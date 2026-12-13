@@ -3,7 +3,14 @@ import { Botao, Campo, classeInput } from '../components/ui';
 import { useToasts } from '../components/Toasts';
 import { productsService } from '../services/cardgrafService';
 import type { Produto, Usuario, VariacaoProduto } from '../types';
-import { ehPorM2, formatarAreaM2, precoM2Aplicado, precoUnitario, reais } from '../utils/format';
+import {
+  ehPorM2,
+  formatarAreaM2,
+  precoM2Aplicado,
+  precoUnitario,
+  reais,
+  rotuloPrazoDiasUteis,
+} from '../utils/format';
 
 /**
  * Produtos / tabela de preços (admin edita tudo).
@@ -547,7 +554,8 @@ export function AbaProdutos({
                     Preço: <strong>{reais(produto.pricePerM2Cents)}/m²</strong>
                     {produto.supportsCut &&
                       ` • com recorte ${reais(precoM2Aplicado(produto, true))}/m² (+${reais(produto.cutExtraPerM2Cents)}/m²)`}{' '}
-                    • prazo de produção: <strong>{produto.productionDays} dia(s)</strong>
+                    • prazo de produção:{' '}
+                    <strong>{rotuloPrazoDiasUteis(produto.productionDays)}</strong>
                   </p>
                   <p className="cg-descricao">
                     Exemplo: 1,20 m × 0,80 m = {formatarAreaM2(0.96)} ×{' '}
@@ -572,7 +580,7 @@ export function AbaProdutos({
                 <>
                   <p className="mt-1 text-sm">
                     Preço-base: <strong>{reais(produto.basePriceCents)}</strong> • prazo de
-                    produção: <strong>{produto.productionDays} dia(s)</strong>
+                    produção: <strong>{rotuloPrazoDiasUteis(produto.productionDays)}</strong>
                     {produto.sizes.length > 0 &&
                       ` • tamanhos ${produto.sizes.map((s) => s.label).join('/')}`}
                     {produto.colorOptions.length > 1 &&
@@ -601,7 +609,7 @@ export function AbaProdutos({
                         />
                       )}
                       {v.label}
-                      {v.productionDays !== null ? ` • ${v.productionDays} dia(s)` : ''}
+                      {v.productionDays !== null ? ` • ${v.productionDays} dia(s) úteis` : ''}
                     </span>
                   ))}
                 </div>

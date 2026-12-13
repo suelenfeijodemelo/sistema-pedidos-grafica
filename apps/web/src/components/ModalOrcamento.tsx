@@ -1,11 +1,16 @@
 import { useState } from 'react';
 import type { Pedido } from '../types';
 import {
+  AVISO_COMPROVANTE_PIX,
   dataBR,
   descricaoItemPedido,
   linkWhatsApp,
   reais,
+  rotuloPrazoDiasUteis,
+  temPixComValor,
   textoEntrada,
+  textoFaltaPagar,
+  textoImpressaoApos50,
   textoOrcamento,
 } from '../utils/format';
 import logoCardGraf from '../assets/logo-cardgraf.svg';
@@ -150,28 +155,56 @@ export function ModalOrcamento({ pedido, fechar }: { pedido: Pedido; fechar: () 
                   : 0,
             })}
           </p>
-          <p>
-            {textoEntrada('2ª entrada (restante)', {
-              amountCents: pedido.entry2AmountCents,
-              method: pedido.entry2Method,
-              installments: pedido.entry2Installments,
-              interestCents: pedido.entry2InterestCents,
-              totalCents: pedido.entry2AmountCents + pedido.entry2InterestCents,
-              installmentValueCents:
-                pedido.entry2Installments > 0
-                  ? Math.round(
-                      (pedido.entry2AmountCents + pedido.entry2InterestCents) /
-                        pedido.entry2Installments,
-                    )
-                  : 0,
+          {pedido.entry2AmountCents > 0 && (
+            <p>
+              {textoEntrada('2ª entrada (restante)', {
+                amountCents: pedido.entry2AmountCents,
+                method: pedido.entry2Method,
+                installments: pedido.entry2Installments,
+                interestCents: pedido.entry2InterestCents,
+                totalCents: pedido.entry2AmountCents + pedido.entry2InterestCents,
+                installmentValueCents:
+                  pedido.entry2Installments > 0
+                    ? Math.round(
+                        (pedido.entry2AmountCents + pedido.entry2InterestCents) /
+                          pedido.entry2Installments,
+                      )
+                    : 0,
+              })}
+            </p>
+          )}
+          {textoFaltaPagar(pedido) && (
+            <p className="font-bold break-words">{textoFaltaPagar(pedido)}</p>
+          )}
+          <p className="break-words">
+            {textoImpressaoApos50({
+              entry1AmountCents: pedido.entry1AmountCents,
+              totalCents: pedido.totalCents,
             })}
           </p>
+          {temPixComValor([
+            { amountCents: pedido.entry1AmountCents, method: pedido.entry1Method },
+            { amountCents: pedido.entry2AmountCents, method: pedido.entry2Method },
+          ]) && <p className="break-words">{AVISO_COMPROVANTE_PIX}</p>}
+          {pedido.artOption === 'contratar' && (
+            <p className="break-words">
+              Arte em processo de criação: envio para aprovação em até 4 dias úteis (sábado e
+              domingo não contam)
+              {pedido.artApprovalDueDate ? ` — previsão: ${dataBR(pedido.artApprovalDueDate)}` : ''}
+              . O designer entra em contato no WhatsApp em até 1 dia útil para receber os dados da
+              arte
+              {pedido.designerContactDueDate
+                ? ` — previsão: ${dataBR(pedido.designerContactDueDate)}`
+                : ''}
+              .
+            </p>
+          )}
           {pedido.interestCents > 0 && (
             <p>Total com juros do cartão: {reais(pedido.amountDueCents)}</p>
           )}
           {pedido.dueDate && (
             <p>
-              Prazo de produção: {pedido.productionDays ?? '—'} dia(s) • previsão:{' '}
+              Prazo de produção: {rotuloPrazoDiasUteis(pedido.productionDays)} • previsão:{' '}
               {dataBR(pedido.dueDate)}
             </p>
           )}

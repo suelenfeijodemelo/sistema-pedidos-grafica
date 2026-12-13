@@ -4,7 +4,7 @@ import { FormularioPedido } from '../components/FormularioPedido';
 import { Botao, classeInput, classeModal, classeModalFundo } from '../components/ui';
 import { useToasts } from '../components/Toasts';
 import type { Pedido, Produto, StatusPersonalizado, Usuario } from '../types';
-import { rotuloPrecoProduto } from '../utils/format';
+import { rotuloPrazoDiasUteis, rotuloPrecoProduto } from '../utils/format';
 import { ListaPedidos } from './Pedidos';
 
 /**
@@ -60,6 +60,10 @@ export function VisaoCliente({
   aoMudarQuantidadeCarrinho?: (quantidade: number) => void;
 }) {
   const visitante = !usuario;
+  // Equipe na página de início: mesmo catálogo/carrinho multi-itens,
+  // finalizando no formulário como equipe (sem persistir no carrinho
+  // do cliente — quem chama não passa aoMudarCarrinho).
+  const equipe = !!usuario && usuario.role !== 'cliente';
   const [abaInterna, setAbaInterna] = useState<'catalogo' | 'pedir' | 'meus'>(
     !visitante && carrinhoInicial.length > 0 ? 'pedir' : 'catalogo',
   );
@@ -145,8 +149,11 @@ export function VisaoCliente({
         <section aria-label="Produtos em destaque">
           <h2 className="cg-titulo">Nossos produtos</h2>
           <p className="cg-descricao mb-2">
-            Toque em um produto para adicionar ao carrinho. Para concluir o pedido, você entra na
-            sua conta ou cria uma — o carrinho fica guardado.
+            {visitante
+              ? 'Toque em um produto para adicionar ao carrinho. Para concluir o pedido, você entra na sua conta ou cria uma — o carrinho fica guardado.'
+              : equipe
+                ? 'Toque nos produtos para adicionar vários itens ao carrinho e finalize o pedido como equipe.'
+                : 'Toque em um produto para adicionar ao carrinho e continue escolhendo quantos itens quiser.'}
           </p>
           <CarrosselProdutos produtos={produtos} aoEscolher={(p) => adicionarAoCarrinho(p)} />
         </section>
@@ -173,7 +180,8 @@ export function VisaoCliente({
                     ? `Ver carrinho / finalizar (${quantidadeCarrinho})`
                     : 'Registrar pedido',
               },
-              { chave: 'meus', rotulo: 'Meus pedidos' },
+              // Equipe acompanha em "Pedidos" no menu principal.
+              ...(equipe ? [] : [{ chave: 'meus', rotulo: 'Meus pedidos' }]),
             ].map((item) => (
               <button
                 key={item.chave}
@@ -335,7 +343,10 @@ export function VisaoCliente({
                     )}
                     <p className="mt-1">
                       <strong className="cg-texto-primaria">{rotuloPrecoProduto(produto)}</strong>
-                      <span className="cg-descricao"> • prazo {produto.productionDays} dia(s)</span>
+                      <span className="cg-descricao">
+                        {' '}
+                        • prazo {rotuloPrazoDiasUteis(produto.productionDays)}
+                      </span>
                     </p>
                     <Botao className="mt-2 w-full" onClick={() => adicionarAoCarrinho(produto)}>
                       Adicionar ao carrinho
@@ -372,13 +383,15 @@ export function VisaoCliente({
               setQuantidadeCarrinho(0);
               setAdicaoCarrinho(null);
               setFormularioMontado(false);
-              setAba('meus');
+              // Equipe volta ao catálogo do início (orçamento já aberto);
+              // cliente vai para "Meus pedidos".
+              setAba(equipe ? 'catalogo' : 'meus');
             }}
           />
         </div>
       )}
 
-      {usuario && !somentePrevia && aba === 'meus' && (
+      {usuario && !equipe && !somentePrevia && aba === 'meus' && (
         <ListaPedidos
           usuario={usuario}
           personalizados={personalizados}
@@ -414,12 +427,14 @@ export function VisaoCliente({
               {imagemExpandida.variations.map((v) => (
                 <p key={v.id} className="mt-1 text-sm">
                   <strong>{v.label}:</strong> {v.description || '—'}
-                  {v.productionDays !== null ? ` • prazo ${v.productionDays} dia(s)` : ''}
+                  {v.productionDays !== null
+                    ? ` • prazo ${rotuloPrazoDiasUteis(v.productionDays)}`
+                    : ''}
                 </p>
               ))}
               <p className="mt-2">
                 <strong className="cg-texto-primaria">{rotuloPrecoProduto(imagemExpandida)}</strong>{' '}
-                • prazo de produção {imagemExpandida.productionDays} dia(s)
+                • prazo de produção {rotuloPrazoDiasUteis(imagemExpandida.productionDays)}
               </p>
               <div className="mt-3 grid gap-2 sm:grid-cols-2">
                 <Botao

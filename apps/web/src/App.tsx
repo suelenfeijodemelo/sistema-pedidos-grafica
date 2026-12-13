@@ -35,9 +35,6 @@ const AbaResumo = lazy(() =>
 const AbaPerfis = lazy(() =>
   import('./pages/ClientesResumoPerfis').then((m) => ({ default: m.AbaPerfis })),
 );
-const VisaoCliente = lazy(() =>
-  import('./pages/VisaoCliente').then((m) => ({ default: m.VisaoCliente })),
-);
 const AbaPersonalizar = lazy(() =>
   import('./pages/Personalizar').then((m) => ({ default: m.AbaPersonalizar })),
 );
@@ -69,7 +66,10 @@ export default function App() {
   const [usuario, setUsuario] = useState<Usuario | null>(() => lerSessao()?.user ?? null);
   const { produtos, personalizados, recarregar } = useProdutosEStatus(usuario);
   const [orcamento, setOrcamento] = useState<Pedido | null>(null);
-  const [aba, setAba] = useState('pedidos');
+  // Equipe começa na página de início (apresentação + catálogo).
+  const [aba, setAba] = useState(() =>
+    lerSessao()?.user.role && lerSessao()?.user.role !== 'cliente' ? 'inicio' : 'pedidos',
+  );
   const [abaCliente, setAbaCliente] = useState<AbaCliente>(() =>
     lerSessao()?.user.role === 'cliente' && lerCarrinhoSalvo().length > 0 ? 'pedir' : 'catalogo',
   );
@@ -125,6 +125,7 @@ export default function App() {
           aoEntrar={(u) => {
             setUsuario(u);
             setTelaVisitante('boas-vindas');
+            if (u.role !== 'cliente') setAba('inicio');
             // Carrinho do visitante restaurado: cliente cai no finalizar.
             if (u.role === 'cliente' && carrinhoSalvo.length > 0) setAbaCliente('pedir');
           }}
@@ -138,6 +139,7 @@ export default function App() {
 
   const equipe = usuario !== null && usuario.role !== 'cliente';
   const abasEquipe = [
+    { chave: 'inicio', rotulo: 'Início' },
     { chave: 'pedidos', rotulo: 'Pedidos' },
     { chave: 'novo', rotulo: 'Novo pedido' },
     { chave: 'clientes', rotulo: 'Clientes' },
@@ -158,7 +160,7 @@ export default function App() {
   /**
    * Clique na logomarca = página inicial de cada perfil, sem perder a
    * sessão: visitante volta às boas-vindas, cliente ao catálogo e a
-   * equipe à tela inicial dela (Pedidos). Na prévia, volta ao início
+   * equipe à página de início dela. Na prévia, volta ao início
    * da prévia (continua "como cliente").
    */
   const irParaInicio = () => {
@@ -169,7 +171,7 @@ export default function App() {
     } else if (!equipe) {
       setAbaCliente('catalogo');
     } else {
-      setAba('pedidos');
+      setAba('inicio');
     }
     rolarParaTopo();
   };
@@ -220,7 +222,7 @@ export default function App() {
       ? [
           { chave: 'inicio', rotulo: 'Início', aoEscolher: irParaInicio },
           { chave: 'catalogo', rotulo: 'Catálogo', aoEscolher: rolarParaCatalogo },
-          { chave: 'entrar', rotulo: 'Entrar', aoEscolher: pedirLogin },
+          // "Entrar" fica só no hero das boas-vindas, sem duplicar no menu.
         ]
       : !equipe
         ? [
@@ -274,6 +276,13 @@ export default function App() {
     canDelete: false,
     lgpdAcceptedAt: 'previa',
   };
+
+  const mostrarBannerTopo =
+    (!!usuario &&
+      !previa &&
+      !(equipe && aba === 'inicio') &&
+      !(!equipe && abaCliente === 'catalogo')) ||
+    (previa?.modo === 'cliente' && abaPreviaCliente !== 'catalogo');
 
   return (
     <div
@@ -389,27 +398,26 @@ export default function App() {
       </header>
 
       <main className="min-w-0 flex-1 space-y-3 pt-4 pb-8">
-        {((usuario && !previa) || previa?.modo === 'cliente') && (
-          <BannerTopo aparencia={aparenciaEfetiva} />
-        )}
+        {/* Banner do topo só onde o hero das boas-vindas não aparece
+            (senão duplicaria a apresentação na mesma tela). */}
+        {mostrarBannerTopo && <BannerTopo aparencia={aparenciaEfetiva} />}
         <Suspense fallback={<p className="cg-descricao">Carregando...</p>}>
           {previa?.modo === 'visitante' && (
             <BoasVindas
               produtos={produtos}
               aparencia={previa.aparencia}
               carrinhoInicial={[]}
-              aoMudarCarrinho={() => undefined}
               aoPedirLogin={bloquearAcaoPrevia}
               somentePrevia
               aoAcaoBloqueadaPrevia={bloquearAcaoPrevia}
             />
           )}
           {previa?.modo === 'cliente' && (
-            <VisaoCliente
+            <BoasVindas
               usuario={clientePrevia}
               produtos={produtos}
+              aparencia={previa.aparencia}
               personalizados={[]}
-              abrirOrcamento={() => undefined}
               carrinhoInicial={[]}
               somentePrevia
               aoAcaoBloqueadaPrevia={bloquearAcaoPrevia}
@@ -429,16 +437,37 @@ export default function App() {
           )}
 
           {!previa && usuario && !equipe && (
-            <VisaoCliente
+            <BoasVindas
               usuario={usuario}
               produtos={produtos}
+              aparencia={aparencia}
               personalizados={personalizados}
               abrirOrcamento={setOrcamento}
               carrinhoInicial={carrinhoSalvo}
               aoMudarCarrinho={aoMudarCarrinho}
+              aoEntrarSistema={() => setAbaCliente('meus')}
               abaControlada={abaCliente}
               aoMudarAbaControlada={setAbaCliente}
               aoMudarQuantidadeCarrinho={setQuantidadeCarrinhoCliente}
+            />
+          )}
+
+          {/* Página de início da equipe: apresentação + catálogo com
+              carrinho multi-itens, finalizando como equipe. Sem
+              aoMudarCarrinho: nada grava no carrinho do cliente
+              (localStorage); ao salvar, abre o orçamento. */}
+          {!previa && usuario && equipe && aba === 'inicio' && (
+            <BoasVindas
+              usuario={usuario}
+              produtos={produtos}
+              aparencia={aparencia}
+              personalizados={personalizados}
+              abrirOrcamento={(pedido) => {
+                setOrcamento(pedido);
+                setVersaoLista((v) => v + 1);
+              }}
+              carrinhoInicial={[]}
+              aoEntrarSistema={() => setAba('pedidos')}
             />
           )}
 

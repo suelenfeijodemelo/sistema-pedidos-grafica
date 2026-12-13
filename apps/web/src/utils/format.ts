@@ -7,6 +7,9 @@ export const STATUS_ROTULOS: Record<string, { rotulo: string; cor: string }> = {
   aguardando_pagamento: { rotulo: 'Aguardando pagamento', cor: '#ca8a04' },
   pago_50: { rotulo: 'Pago 50%', cor: '#0891b2' },
   pago: { rotulo: 'Pago', cor: '#16a34a' },
+  pedido_em_verificacao: { rotulo: 'Pedido em verificação', cor: '#b45309' },
+  arte_em_criacao: { rotulo: 'Arte em processo de criação', cor: '#9333ea' },
+  pagamento_pendente_aprovacao: { rotulo: 'Pagamento pendente de aprovação', cor: '#a16207' },
   em_producao: { rotulo: 'Em produção', cor: '#ff2e88' },
   pronto: { rotulo: 'Pronto', cor: '#7c3aed' },
   entregue: { rotulo: 'Entregue', cor: '#15803d' },
@@ -32,6 +35,119 @@ export function dataBR(iso: string | null): string {
   if (!iso) return '—';
   const [ano, mes, dia] = iso.slice(0, 10).split('-');
   return `${dia}/${mes}/${ano}`;
+}
+
+/**
+ * Prazo em dias úteis: sábado e domingo não contam.
+ * Avança um dia de calendário por vez contando só seg–sex, até
+ * completar a quantidade pedida (espelho da regra do servidor).
+ */
+export function adicionarDiasUteis(base: Date, diasUteis: number): Date {
+  const data = new Date(base.getFullYear(), base.getMonth(), base.getDate());
+  let restantes = Math.max(0, Math.floor(diasUteis) || 0);
+  while (restantes > 0) {
+    data.setDate(data.getDate() + 1);
+    const diaSemana = data.getDay();
+    if (diaSemana !== 0 && diaSemana !== 6) restantes -= 1;
+  }
+  return data;
+}
+
+/** Previsão (dd/mm/aaaa) contando o prazo só em dias úteis a partir de hoje. */
+export function previsaoDiasUteis(diasUteis: number, base = new Date()): string {
+  return adicionarDiasUteis(base, diasUteis).toLocaleDateString('pt-BR');
+}
+
+/** "3 dia(s) úteis (sábado e domingo não contam)" */
+export function rotuloPrazoDiasUteis(dias: number | null | undefined): string {
+  return `${dias ?? '—'} dia(s) úteis (sábado e domingo não contam)`;
+}
+
+/** Quanto ainda falta pagar: remainingCents do servidor (total − 1ª entrada). */
+export function faltaPagarCents(pedido: {
+  totalCents: number;
+  entry1AmountCents: number;
+  remainingCents?: number | null;
+}): number {
+  return Math.max(0, pedido.remainingCents ?? pedido.totalCents - pedido.entry1AmountCents);
+}
+
+/**
+ * Texto claro do que falta pagar — nunca afirma que a 2ª entrada já foi
+ * paga. Ex.: "Falta pagar: R$ 171,00 — deverá pagar na 2ª entrada:
+ * R$ 171,00 (na retirada ou antes da entrega)".
+ * Se a 2ª entrada digitada cobre só parte do que falta, mostra os dois
+ * valores (o devido na 2ª e o que ainda restará depois dela).
+ */
+export function textoFaltaPagar(op: {
+  totalCents: number;
+  entry1AmountCents: number;
+  entry2AmountCents: number;
+  remainingCents?: number | null;
+}): string {
+  const falta = faltaPagarCents(op);
+  if (falta <= 0) return '';
+  const devidoNaSegunda = op.entry2AmountCents > 0 ? Math.min(op.entry2AmountCents, falta) : falta;
+  const depoisDaSegunda = falta - devidoNaSegunda;
+  const base =
+    `Falta pagar: ${reais(falta)} — deverá pagar na 2ª entrada: ${reais(devidoNaSegunda)} ` +
+    '(na retirada ou antes da entrega)';
+  return depoisDaSegunda > 0
+    ? `${base}. Ainda restará ${reais(depoisDaSegunda)} depois da 2ª entrada.`
+    : `${base}.`;
+}
+
+/**
+ * Regra dos 50% em palavras simples (resumo, orçamento e detalhe):
+ * sem o mínimo, avisa; com 50% ou tudo pago, confirma que atingiu.
+ */
+export function textoImpressaoApos50(op: {
+  entry1AmountCents: number;
+  totalCents: number;
+}): string {
+  const minimo = Math.round(Math.max(0, op.totalCents) / 2);
+  if (op.totalCents > 0 && op.entry1AmountCents >= minimo)
+    return 'Pagamento mínimo de 50% atingido: o pedido pode ser colocado para impressão.';
+  return (
+    'O pedido só é colocado para impressão após o pagamento de no mínimo 50% do valor total' +
+    (minimo > 0 ? ` (${reais(minimo)})` : '') +
+    '.'
+  );
+}
+
+export const ehPix = (forma: string) => forma.toLowerCase().includes('pix');
+
+/** Aviso do comprovante Pix (formulário, detalhe do pedido e orçamento). */
+export const AVISO_COMPROVANTE_PIX =
+  'Pagamento via Pix: envie o comprovante Pix pelo WhatsApp (botão “Fale conosco”) ' +
+  'ou anexe a imagem do comprovante no pedido.';
+
+/** Há alguma entrada via Pix com valor? (dispara o aviso do comprovante) */
+export function temPixComValor(entradas: { amountCents: number; method: string }[]): boolean {
+  return entradas.some((e) => e.amountCents > 0 && ehPix(e.method));
+}
+
+/**
+ * Status com que o pedido nasce ao concluir (espelho do servidor):
+ * contratar a arte → Arte em processo de criação; Pago 50% → Pago 50%;
+ * Pago → Pago; valor manual zerado → Pagamento pendente de aprovação;
+ * valor manual parcial → Pedido em verificação.
+ */
+export function statusAoConcluir(op: {
+  artOption: string;
+  paidOption: string;
+  entry1AmountCents: number;
+  totalCents: number;
+  singlePayment?: boolean;
+}): { chave: string; rotulo: string } {
+  let chave: string;
+  if (op.artOption === 'contratar') chave = 'arte_em_criacao';
+  else if (op.singlePayment || op.paidOption === 'pago') chave = 'pago';
+  else if (op.paidOption === 'pago_50') chave = 'pago_50';
+  else if (op.entry1AmountCents <= 0) chave = 'pagamento_pendente_aprovacao';
+  else if (op.totalCents > 0 && op.entry1AmountCents >= op.totalCents) chave = 'pago';
+  else chave = 'pedido_em_verificacao';
+  return { chave, rotulo: STATUS_ROTULOS[chave]?.rotulo ?? chave };
 }
 
 export function precoUnitario(produto: Produto, tamanho: string, cores: number): number {
@@ -166,12 +282,36 @@ export function textoOrcamento(pedido: Pedido): string {
           )
         : 0,
   };
-  linhas.push(textoEntrada('1ª entrada (sinal)', e1), textoEntrada('2ª entrada (restante)', e2));
+  linhas.push(textoEntrada('1ª entrada (sinal)', e1));
+  // 2ª entrada zerada não é "paga": quem diz o valor devido é a linha
+  // "Falta pagar" logo abaixo.
+  if (e2.amountCents > 0) linhas.push(textoEntrada('2ª entrada (restante)', e2));
+  const faltaPagar = textoFaltaPagar(pedido);
+  if (faltaPagar) linhas.push(faltaPagar);
+  linhas.push(
+    textoImpressaoApos50({
+      entry1AmountCents: pedido.entry1AmountCents,
+      totalCents: pedido.totalCents,
+    }),
+  );
+  if (temPixComValor([e1, e2])) linhas.push(AVISO_COMPROVANTE_PIX);
+  if (pedido.artOption === 'contratar') {
+    linhas.push(
+      'Arte em processo de criação: nossa equipe cria a arte e envia para aprovação ' +
+        'em até 4 dias úteis (sábado e domingo não contam).',
+    );
+    if (pedido.designerContactDueDate)
+      linhas.push(
+        `O designer entra em contato no WhatsApp em até 1 dia útil (previsão: ${dataBR(pedido.designerContactDueDate)}) para receber os dados da arte.`,
+      );
+    if (pedido.artApprovalDueDate)
+      linhas.push(`Previsão de envio da arte para aprovação: ${dataBR(pedido.artApprovalDueDate)}`);
+  }
   if (pedido.interestCents > 0)
     linhas.push(`Total com juros do cartão: ${reais(pedido.amountDueCents)}`);
   if (pedido.dueDate)
     linhas.push(
-      `Prazo de produção: ${pedido.productionDays ?? '—'} dia(s) • previsão: ${dataBR(pedido.dueDate)}`,
+      `Prazo de produção: ${rotuloPrazoDiasUteis(pedido.productionDays)} • previsão: ${dataBR(pedido.dueDate)}`,
     );
   if (pedido.deliveryType === 'retirada')
     linhas.push(`Retirada: ${pedido.pickupPointName || 'ponto a combinar'}`);
@@ -235,13 +375,14 @@ export function montarEntradas(op: {
   entry2: EntradaResumo;
   interestCents: number;
   amountDueCents: number;
-  /** O que ainda falta pagar depois das duas entradas (ex.: os outros
-   *  50% do "pago 50%", pagos na retirada ou antes da entrega). */
+  /** O que ainda falta pagar depois da 1ª entrada (total − 1ª entrada):
+   *  ex.: os outros 50% do "pago 50%", devidos na 2ª entrada, na
+   *  retirada ou antes da entrega. */
   remainingCents: number;
 } {
   const total = Math.max(0, Math.round(op.totalCents));
-  let base1 = 0;
-  let base2 = total;
+  let base1: number;
+  let base2: number;
   // Regras travadas (espelho do servidor): "pago 50%" fixa a 1ª entrada na
   // metade e zera a 2ª (o restante é pago na retirada/antes da entrega);
   // "pago" fixa a 1ª em 100% e zera a 2ª; parcela única concentra tudo na
@@ -253,25 +394,17 @@ export function montarEntradas(op: {
     base1 = Math.round(total / 2);
     base2 = 0;
   } else {
-    // Sem opção travada, a equipe pode ajustar os valores manualmente.
-    const m1 =
+    // Valor manual NÃO auto-completa (espelho do servidor): começa
+    // 0/0 e só vale o que a pessoa digitar em cada entrada. O que
+    // falta pagar é total − 1ª entrada (remainingCents abaixo).
+    base1 =
       typeof op.entry1AmountCents === 'number'
         ? Math.min(total, Math.max(0, op.entry1AmountCents))
-        : null;
-    const m2 =
+        : 0;
+    base2 =
       typeof op.entry2AmountCents === 'number'
         ? Math.min(total, Math.max(0, op.entry2AmountCents))
-        : null;
-    if (m1 !== null && m2 !== null) {
-      base1 = m1;
-      base2 = m2;
-    } else if (m1 !== null) {
-      base1 = m1;
-      base2 = total - base1;
-    } else if (m2 !== null) {
-      base2 = m2;
-      base1 = total - base2;
-    }
+        : 0;
   }
   const montar = (base: number, method: string, inst: number): EntradaResumo => {
     const sim =
@@ -294,12 +427,12 @@ export function montarEntradas(op: {
     entry2,
     interestCents: entry1.interestCents + entry2.interestCents,
     amountDueCents: entry1.totalCents + entry2.totalCents,
-    remainingCents: Math.max(0, total - entry1.amountCents - entry2.amountCents),
+    remainingCents: Math.max(0, total - entry1.amountCents),
   };
 }
 
 export function textoEntrada(rotulo: string, e: EntradaResumo): string {
-  if (e.amountCents <= 0) return `${rotulo}: ${reais(0)}`;
+  if (e.amountCents <= 0) return `${rotulo}: ${reais(0)} (ainda não pago)`;
   const parcelas =
     e.installments > 1
       ? ` em ${e.installments}× de ${reais(e.installmentValueCents)} (juros de ${reais(e.interestCents)})`

@@ -4,12 +4,18 @@ import { useToasts } from '../components/Toasts';
 import { ordersService } from '../services/cardgrafService';
 import type { Pedido, StatusPersonalizado, Usuario } from '../types';
 import {
+  AVISO_COMPROVANTE_PIX,
   STATUS_ROTULOS,
   dataBR,
   descricaoItemPedido,
+  faltaPagarCents,
   linkWhatsApp,
   reais,
+  rotuloPrazoDiasUteis,
+  temPixComValor,
   textoEntrada,
+  textoFaltaPagar,
+  textoImpressaoApos50,
 } from '../utils/format';
 
 /** Lista de pedidos compacta + detalhe ao clicar (anexos e aprovação). */
@@ -122,28 +128,43 @@ function DetalhePedido({
                 : 0,
           })}
         </p>
-        <p className="text-sm">
-          {textoEntrada('2ª entrada (restante)', {
-            amountCents: pedido.entry2AmountCents,
-            method: pedido.entry2Method,
-            installments: pedido.entry2Installments,
-            interestCents: pedido.entry2InterestCents,
-            totalCents: pedido.entry2AmountCents + pedido.entry2InterestCents,
-            installmentValueCents:
-              pedido.entry2Installments > 0
-                ? Math.round(
-                    (pedido.entry2AmountCents + pedido.entry2InterestCents) /
-                      pedido.entry2Installments,
-                  )
-                : 0,
+        {pedido.entry2AmountCents > 0 && (
+          <p className="text-sm">
+            {textoEntrada('2ª entrada (restante)', {
+              amountCents: pedido.entry2AmountCents,
+              method: pedido.entry2Method,
+              installments: pedido.entry2Installments,
+              interestCents: pedido.entry2InterestCents,
+              totalCents: pedido.entry2AmountCents + pedido.entry2InterestCents,
+              installmentValueCents:
+                pedido.entry2Installments > 0
+                  ? Math.round(
+                      (pedido.entry2AmountCents + pedido.entry2InterestCents) /
+                        pedido.entry2Installments,
+                    )
+                  : 0,
+            })}
+          </p>
+        )}
+        {textoFaltaPagar(pedido) && (
+          <p className="text-sm font-semibold break-words">{textoFaltaPagar(pedido)}</p>
+        )}
+        <p className="text-sm break-words">
+          {textoImpressaoApos50({
+            entry1AmountCents: pedido.entry1AmountCents,
+            totalCents: pedido.totalCents,
           })}
         </p>
+        {temPixComValor([
+          { amountCents: pedido.entry1AmountCents, method: pedido.entry1Method },
+          { amountCents: pedido.entry2AmountCents, method: pedido.entry2Method },
+        ]) && <p className="text-sm break-words">{AVISO_COMPROVANTE_PIX}</p>}
         <p className="text-sm">
           {pedido.deliveryType === 'retirada'
             ? `Retirada: ${pedido.pickupPointName || 'ponto a combinar'}`
             : `Entrega${pedido.address ? ` em: ${pedido.address}` : ''}`}
           {pedido.productionDays !== null
-            ? ` • prazo de produção: ${pedido.productionDays} dia(s)`
+            ? ` • prazo de produção: ${rotuloPrazoDiasUteis(pedido.productionDays)}`
             : ''}
         </p>
         {(pedido.cep || pedido.addressNumber || pedido.addressReference) && (
@@ -165,6 +186,25 @@ function DetalhePedido({
               ? 'arquivo enviado pelo cliente'
               : 'a definir'}
         </p>
+        {pedido.artOption === 'contratar' && (
+          <div className="mt-2 min-w-0 rounded-xl border border-purple-300 bg-purple-50 p-3 text-sm break-words text-purple-950">
+            <p className="font-bold">Arte em processo de criação</p>
+            <p>
+              Nossa equipe cria a arte e envia para aprovação em até 4 dias úteis (sábado e domingo
+              não contam)
+              {pedido.artApprovalDueDate ? ` — previsão: ${dataBR(pedido.artApprovalDueDate)}` : ''}
+              .
+            </p>
+            <p>
+              O designer entra em contato no WhatsApp em até 1 dia útil para receber os dados da
+              arte
+              {pedido.designerContactDueDate
+                ? ` — previsão: ${dataBR(pedido.designerContactDueDate)}`
+                : ''}
+              .
+            </p>
+          </div>
+        )}
         {pedido.document && <p className="text-sm">CPF/CNPJ: {pedido.document}</p>}
         {pedido.notes && <p className="text-sm">Obs.: {pedido.notes}</p>}
         {pedido.attendantName && <p className="cg-descricao">Atendente: {pedido.attendantName}</p>}
@@ -284,7 +324,7 @@ function DetalhePedido({
         </>
       )}
 
-      {!equipe && !pedido.approvedBy && (
+      {!equipe && !pedido.approvedBy && pedido.artOption !== 'contratar' && (
         <div className="space-y-2 rounded-2xl border-2 border-orange-300 bg-orange-50 p-3">
           <p className="font-bold text-orange-900">Arte em aprovação</p>
           <p className="text-sm text-orange-900">
@@ -327,6 +367,33 @@ function DetalhePedido({
             ))}
         </div>
       )}
+
+      {!equipe &&
+        temPixComValor([
+          { amountCents: pedido.entry1AmountCents, method: pedido.entry1Method },
+          { amountCents: pedido.entry2AmountCents, method: pedido.entry2Method },
+        ]) && (
+          <div className="min-w-0 space-y-2 rounded-2xl border-2 border-green-300 bg-green-50 p-3">
+            <p className="font-bold break-words text-green-950">Comprovante Pix</p>
+            <p className="text-sm break-words text-green-950">{AVISO_COMPROVANTE_PIX}</p>
+            <label className="inline-block max-w-full cursor-pointer rounded-xl bg-[#1faa55] px-4 py-2.5 font-bold break-words text-white">
+              Anexar imagem do comprovante Pix
+              <input
+                type="file"
+                className="hidden"
+                accept="image/*,.pdf"
+                onChange={(e) => anexar('comprovante', e.target.files?.[0] ?? null)}
+              />
+            </label>
+            {pedido.files
+              .filter((f) => f.kind === 'comprovante')
+              .map((f) => (
+                <p key={f.id} className="text-sm break-words">
+                  📎 {f.fileName}
+                </p>
+              ))}
+          </div>
+        )}
 
       <div className="flex flex-wrap gap-2">
         <Botao variante="claro" onClick={() => abrirOrcamento(pedido)}>
@@ -395,12 +462,17 @@ export function ListaPedidos({
   // Cliente vê só estes filtros; equipe vê todos + personalizados.
   const filtrosCliente = [
     { valor: '', rotulo: 'Todos' },
-    { valor: 'cancelado', rotulo: 'Cancelado' },
-    { valor: 'entregue', rotulo: 'Entregue' },
-    { valor: 'pronto', rotulo: 'Pronto' },
-    { valor: 'em_producao', rotulo: 'Em produção' },
+    { valor: 'pedido_em_verificacao', rotulo: 'Pedido em verificação' },
+    { valor: 'arte_em_criacao', rotulo: 'Arte em processo de criação' },
+    { valor: 'pagamento_pendente_aprovacao', rotulo: 'Pagamento pendente de aprovação' },
+    { valor: 'pago_50', rotulo: 'Pago 50%' },
+    { valor: 'pago', rotulo: 'Pago' },
     { valor: 'aguardando_pagamento', rotulo: 'Aguardando pagamento' },
     { valor: 'arte_em_aprovacao', rotulo: 'Arte em aprovação' },
+    { valor: 'em_producao', rotulo: 'Em produção' },
+    { valor: 'pronto', rotulo: 'Pronto' },
+    { valor: 'entregue', rotulo: 'Entregue' },
+    { valor: 'cancelado', rotulo: 'Cancelado' },
   ];
   const filtros: { valor: string; rotulo: string }[] =
     usuario.role === 'cliente'
@@ -441,7 +513,7 @@ export function ListaPedidos({
       <div className="grid min-w-0 gap-3 xl:grid-cols-2">
         {pedidos.map((pedido) => {
           const aberto = abertoId === pedido.id;
-          const restante = pedido.entry2AmountCents + pedido.entry2InterestCents;
+          const restante = faltaPagarCents(pedido);
           return (
             <article
               key={pedido.id}
@@ -462,7 +534,9 @@ export function ListaPedidos({
                   </div>
                   <div className="shrink-0 text-right">
                     <p className="font-black">{reais(pedido.totalCents)}</p>
-                    <p className="cg-descricao">resta {reais(restante)}</p>
+                    <p className="cg-descricao">
+                      {restante > 0 ? `falta pagar ${reais(restante)}` : 'pago'}
+                    </p>
                   </div>
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-2">

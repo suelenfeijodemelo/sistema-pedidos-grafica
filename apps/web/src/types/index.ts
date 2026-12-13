@@ -113,6 +113,12 @@ export interface Pedido {
   entry2InterestCents: number;
   interestCents: number;
   amountDueCents: number;
+  /** Falta pagar depois da 1ª entrada (total − 1ª entrada). */
+  remainingCents: number;
+  /** Arte contratada: previsão de envio da arte para aprovação. */
+  artApprovalDueDate: string | null;
+  /** Arte contratada: previsão do contato do designer no WhatsApp. */
+  designerContactDueDate: string | null;
   deliveryType: string;
   pickupPointId: number | null;
   pickupPointName: string;
