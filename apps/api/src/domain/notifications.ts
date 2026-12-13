@@ -21,6 +21,7 @@ export const TIPOS_NOTIFICACAO = [
   'aguardando_pagamento',
   'arte_aprovada',
   'pagamento',
+  'pagamento_confirmado',
   'status_alterado',
   'atrasado',
   'orcamento',

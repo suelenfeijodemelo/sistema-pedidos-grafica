@@ -248,5 +248,7 @@ export const FILTROS_CLIENTE = [
   'pagamento_pendente_aprovacao',
   'orcamento_enviado',
   'pago_50',
+  'pagamento_confirmado',
   'pago',
+  'pagamento_confirmado_final',
 ] as const;

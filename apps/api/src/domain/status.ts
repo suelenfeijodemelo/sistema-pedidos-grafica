@@ -8,7 +8,13 @@ export const STATUS_FIXOS = [
   'pagamento_pendente_aprovacao',
   'aguardando_pagamento',
   'pago_50',
+  // Pagamento do sinal conferido pela equipe (etapa própria do fluxo,
+  // depois de "Pago 50%") e confirmação do pagamento total, antes da
+  // entrega. Os dois exibem "Pagamento confirmado"; são status
+  // separados para a linha do tempo saber em qual ocorrência está.
+  'pagamento_confirmado',
   'pago',
+  'pagamento_confirmado_final',
   'em_producao',
   'pronto',
   'entregue',
@@ -26,7 +32,9 @@ export const ROTULOS_STATUS: Record<string, string> = {
   pagamento_pendente_aprovacao: 'Pagamento pendente de aprovação',
   aguardando_pagamento: 'Aguardando pagamento',
   pago_50: 'Pago 50%',
+  pagamento_confirmado: 'Pagamento confirmado',
   pago: 'Pago',
+  pagamento_confirmado_final: 'Pagamento confirmado',
   em_producao: 'Em produção',
   pronto: 'Pronto',
   entregue: 'Entregue',
@@ -40,31 +48,39 @@ export function rotuloStatusFixo(status: string): string {
 
 /**
  * Fluxo do pedido (etapas exibidas para equipe e cliente), conforme a
- * arte foi contratada ou não:
- * - sem criação de arte: pagamento -> verificação -> produção -> pronto
- *   -> pago -> entregue;
- * - com criação de arte: pagamento -> arte em criação -> arte em
- *   aprovação -> arte aprovada -> produção -> pronto -> pago -> entregue.
- * O prazo de entrega só começa a contar na aprovação da arte.
+ * arte foi contratada ou não — fluxo oficial da dona:
+ * - sem criação de arte: aguardando pagamento -> pago 50% -> pagamento
+ *   confirmado -> pedido em verificação -> em produção -> pronto ->
+ *   pago -> pagamento confirmado -> entregue;
+ * - com criação de arte: aguardando pagamento -> pago 50% -> pagamento
+ *   confirmado -> arte em processo de criação -> arte em aprovação ->
+ *   arte aprovada -> em produção -> pronto -> pago -> pagamento
+ *   confirmado -> entregue.
+ * O prazo de produção só conta após a aprovação da arte E a
+ * confirmação do pagamento (mínimo de 50%).
  */
 export const FLUXO_SEM_CRIACAO_ARTE = [
   'aguardando_pagamento',
   'pago_50',
+  'pagamento_confirmado',
   'pedido_em_verificacao',
   'em_producao',
   'pronto',
   'pago',
+  'pagamento_confirmado_final',
   'entregue',
 ] as const;
 export const FLUXO_COM_CRIACAO_ARTE = [
   'aguardando_pagamento',
   'pago_50',
+  'pagamento_confirmado',
   'arte_em_criacao',
   'arte_em_aprovacao',
   'arte_aprovada',
   'em_producao',
   'pronto',
   'pago',
+  'pagamento_confirmado_final',
   'entregue',
 ] as const;
 
@@ -90,22 +106,31 @@ export function etapasFluxo(artOption?: string | null): EtapaFluxo[] {
  * desconhecido). Status legados/fora do fluxo escolhido apontam para a
  * etapa equivalente mais próxima já alcançada:
  * - pagamento_pendente_aprovacao/orcamento_enviado -> aguardando pagamento;
- * - pedido_em_verificacao no fluxo com arte -> pago 50% (etapa anterior);
+ * - pedido_em_verificacao no fluxo com arte -> pagamento confirmado;
  * - arte em criação/aprovação/aprovada no fluxo sem arte -> verificação
- *   (última etapa antes da produção).
+ *   (última etapa antes da produção);
+ * - 'pago' antes da arte aprovada (pagou tudo no início) -> etapa de
+ *   verificação/criação, nunca a etapa "Pago" perto da entrega.
  */
-export function etapaFluxo(status: string, artOption?: string | null): number | null {
+export function etapaFluxo(
+  status: string,
+  artOption?: string | null,
+  aprovado = false,
+): number | null {
   if (!status || status === 'cancelado' || status === 'atrasado' || status.startsWith('custom:')) {
     return null;
   }
   const comArte = artOption === 'contratar';
   const fluxo: readonly string[] = comArte ? FLUXO_COM_CRIACAO_ARTE : FLUXO_SEM_CRIACAO_ARTE;
+  if (status === 'pago' && !aprovado) {
+    return fluxo.indexOf(comArte ? 'arte_em_criacao' : 'pedido_em_verificacao');
+  }
   const direto = fluxo.indexOf(status);
   if (direto >= 0) return direto;
   const equivalente: Record<string, string> = {
     pagamento_pendente_aprovacao: 'aguardando_pagamento',
     orcamento_enviado: 'aguardando_pagamento',
-    pedido_em_verificacao: 'pago_50',
+    pedido_em_verificacao: 'pagamento_confirmado',
     arte_em_criacao: 'pedido_em_verificacao',
     arte_em_aprovacao: 'pedido_em_verificacao',
     arte_aprovada: 'pedido_em_verificacao',
@@ -120,13 +145,57 @@ export function fluxoPedido(pedido: {
   status: string;
   customStatusId: number | null;
   artOption?: string | null;
+  approvedAt?: string | null;
 }): FluxoPedido {
   const statusAtual = pedido.customStatusId ? `custom:${pedido.customStatusId}` : pedido.status;
   return {
     comCriacaoArte: pedido.artOption === 'contratar',
     steps: etapasFluxo(pedido.artOption),
-    currentStep: etapaFluxo(statusAtual, pedido.artOption),
+    currentStep: etapaFluxo(statusAtual, pedido.artOption, Boolean(pedido.approvedAt)),
   };
+}
+
+/**
+ * O pagamento (mínimo de 50%) já foi confirmado pela equipe? Vale o
+ * carimbo `paymentConfirmedAt` ou, em pedido antigo sem carimbo, um
+ * status que só existe depois da confirmação. 'pago_50'/'pago' sozinhos
+ * NÃO confirmam: são o cliente dizendo que pagou; a equipe confirma.
+ */
+export function pagamentoConfirmado(pedido: {
+  status: string;
+  paymentConfirmedAt?: string | null;
+}): boolean {
+  if (pedido.paymentConfirmedAt) return true;
+  // Arte em criação/aprovação/aprovada NÃO inferem confirmação: no
+  // fluxo novo a arte pode andar antes de a equipe confirmar o sinal
+  // (pedidos antigos foram carimbados na migration V9).
+  return [
+    'pagamento_confirmado',
+    'em_producao',
+    'pronto',
+    'pagamento_confirmado_final',
+    'entregue',
+  ].includes(pedido.status);
+}
+
+/** Estado do prazo de produção (arte aprovada + pagamento confirmado). */
+export type EstadoPrazo =
+  | 'aguardando_aprovacao_arte'
+  | 'aguardando_confirmacao_pagamento'
+  | 'contando'
+  | 'entregue'
+  | 'cancelado';
+
+export function estadoPrazo(pedido: {
+  status: string;
+  approvedAt?: string | null;
+  paymentConfirmedAt?: string | null;
+}): EstadoPrazo {
+  if (pedido.status === 'cancelado') return 'cancelado';
+  if (pedido.status === 'entregue') return 'entregue';
+  if (!pedido.approvedAt) return 'aguardando_aprovacao_arte';
+  if (!pagamentoConfirmado(pedido)) return 'aguardando_confirmacao_pagamento';
+  return 'contando';
 }
 
 export function hojeISO(agora = new Date()): string {
@@ -135,9 +204,9 @@ export function hojeISO(agora = new Date()): string {
 
 /**
  * Status exibido na tela. Passou do prazo e não entregou/cancelou => "atrasado",
- * sem apagar o status real guardado no banco. O prazo só conta DEPOIS da
- * arte aprovada: pedido sem aprovação nunca aparece atrasado, mesmo que
- * um dueDate antigo (legado) já tenha passado.
+ * sem apagar o status real guardado no banco. O prazo só conta depois da
+ * arte aprovada E da confirmação do pagamento: sem as duas, o pedido
+ * nunca aparece atrasado, mesmo com dueDate antigo (legado) vencido.
  */
 export function statusEfetivo(
   pedido: {
@@ -145,11 +214,12 @@ export function statusEfetivo(
     customStatusId: number | null;
     dueDate: string | null;
     approvedAt?: string | null;
+    paymentConfirmedAt?: string | null;
   },
   hoje: string = hojeISO(),
 ): string {
   if (
-    pedido.approvedAt &&
+    estadoPrazo(pedido) === 'contando' &&
     pedido.dueDate &&
     pedido.dueDate < hoje &&
     pedido.status !== 'entregue' &&

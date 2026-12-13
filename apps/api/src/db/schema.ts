@@ -44,6 +44,21 @@ export const users = sqliteTable(
     // tokens antigos (claim `sv` do JWT). Contas existentes = 0, e token
     // antigo sem `sv` também vale 0 — ninguém é deslogado na migração.
     sessionVersion: integer('session_version').notNull().default(0),
+    // Perfil com edição única (V9): nascimento/estado civil/tipo de
+    // pessoa travam após a 1ª definição pelo usuário; troca de e-mail
+    // pelo usuário é única e com reverificação (pending_email até o
+    // código confirmar). Nenhum hash sai em DTO.
+    birthDateLockedAt: text('birth_date_locked_at'),
+    maritalStatusLockedAt: text('marital_status_locked_at'),
+    personTypeLockedAt: text('person_type_locked_at'),
+    emailChangeUsedAt: text('email_change_used_at'),
+    pendingEmail: text('pending_email'),
+    pendingEmailCodeHash: text('pending_email_code_hash'),
+    pendingEmailExpiresAt: text('pending_email_expires_at'),
+    pendingEmailAttempts: integer('pending_email_attempts').notNull().default(0),
+    pendingEmailLastSentAt: text('pending_email_last_sent_at'),
+    lastEditedBy: text('last_edited_by'),
+    lastEditedAt: text('last_edited_at'),
     createdAt: text('created_at').notNull(),
   },
   (t) => [index('idx_users_role').on(t.role)],
@@ -140,6 +155,13 @@ export const orders = sqliteTable(
     attendantName: text('attendant_name').notNull().default(''),
     approvedBy: text('approved_by'),
     approvedAt: text('approved_at'),
+    // Confirmação de pagamento pela equipe (V9): sinal (mín. 50%) e
+    // total. Prazo de produção só conta com arte aprovada + sinal
+    // confirmado.
+    paymentConfirmedAt: text('payment_confirmed_at'),
+    paymentConfirmedBy: text('payment_confirmed_by'),
+    paymentFinalConfirmedAt: text('payment_final_confirmed_at'),
+    paymentFinalConfirmedBy: text('payment_final_confirmed_by'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
@@ -254,3 +276,35 @@ export const lgpdAcceptances = sqliteTable('lgpd_acceptances', {
   version: text('version').notNull(),
   acceptedAt: text('accepted_at').notNull(),
 });
+
+/** Até 2 endereços por usuário (V9); users.address espelha o principal. */
+export const userAddresses = sqliteTable(
+  'user_addresses',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    userId: integer('user_id').notNull(),
+    label: text('label').notNull().default(''),
+    address: text('address').notNull().default(''),
+    cep: text('cep').notNull().default(''),
+    number: text('number').notNull().default(''),
+    reference: text('reference').notNull().default(''),
+    isPrimary: integer('is_primary').notNull().default(0),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [index('idx_user_addresses_user').on(t.userId)],
+);
+
+/** Auditoria básica de edição de perfil (V9): quem alterou quais campos. */
+export const userAuditLog = sqliteTable(
+  'user_audit_log',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    userId: integer('user_id').notNull(),
+    actorId: integer('actor_id'),
+    actorName: text('actor_name').notNull().default(''),
+    fields: text('fields').notNull().default(''),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [index('idx_user_audit_user').on(t.userId, t.createdAt)],
+);
