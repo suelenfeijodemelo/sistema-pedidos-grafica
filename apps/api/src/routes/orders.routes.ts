@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import {
   atualizarPedidoSchema,
   criarPedidoSchema,
+  excluirPedidosLoteSchema,
   listarPedidosQuerySchema,
   TIPOS_ARQUIVO_PEDIDO,
   type TipoArquivoPedido,
@@ -34,6 +35,15 @@ export function rotasOrders() {
       },
       201,
     ),
+  );
+  // Exclusão em massa da seleção da lista (antes de /orders/:id).
+  app.post('/orders/bulk-delete', async (c) =>
+    ok(c, {
+      resultado: await servicosDe(c).orders.excluirEmLote(
+        c.get('user'),
+        await validarCorpo(c, excluirPedidosLoteSchema),
+      ),
+    }),
   );
   app.get('/orders/:id', async (c) =>
     ok(c, { order: await servicosDe(c).orders.obter(c.get('user'), idDaRota(c)) }),

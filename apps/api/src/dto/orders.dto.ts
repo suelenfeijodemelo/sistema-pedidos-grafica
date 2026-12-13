@@ -112,6 +112,13 @@ export const atualizarPedidoSchema = z.object({
 export const listarPedidosQuerySchema = paginacaoSchema.extend({
   busca: z.string().trim().max(120).optional().default(''),
   status: z.string().max(40).optional().default(''),
+  // Ordenação da lista (pedido da Suelen): por data ou por nome do
+  // cliente, crescente/decrescente — resolvida no servidor (SQL),
+  // combinando com busca/filtro/paginação. Padrão: mais recentes.
+  ordenar: z
+    .enum(['data_desc', 'data_asc', 'nome_asc', 'nome_desc'])
+    .optional()
+    .default('data_desc'),
   // Filtro por cliente (equipe, ao clicar num cliente da lista): id do
   // cadastro de clientes e/ou id do login do cliente. Para o próprio
   // cliente logado são ignorados — ele sempre só vê os pedidos dele.
@@ -126,7 +133,24 @@ export const listarPedidosQuerySchema = paginacaoSchema.extend({
 });
 export type CriarPedidoDto = z.infer<typeof criarPedidoSchema>;
 export type AtualizarPedidoDto = z.infer<typeof atualizarPedidoSchema>;
-export type ListarPedidosQuery = z.infer<typeof listarPedidosQuerySchema>;
+export type OrdenacaoPedidos = 'data_desc' | 'data_asc' | 'nome_asc' | 'nome_desc';
+// ordenar é opcional p/ quem chama o service direto (a rota já aplica o padrão).
+export type ListarPedidosQuery = Omit<z.infer<typeof listarPedidosQuerySchema>, 'ordenar'> & {
+  ordenar?: OrdenacaoPedidos;
+};
+
+/**
+ * Exclusão em massa (seleção na lista): ids dos pedidos marcados.
+ * Teto de 100 (uma página cheia) p/ não estourar limites do D1;
+ * duplicados são removidos no service.
+ */
+export const excluirPedidosLoteSchema = z.object({
+  ids: z
+    .array(z.number().int().positive())
+    .min(1, 'Selecione pelo menos um pedido para excluir.')
+    .max(100, 'Selecione no máximo 100 pedidos por vez.'),
+});
+export type ExcluirPedidosLoteDto = z.infer<typeof excluirPedidosLoteSchema>;
 
 export const TIPOS_ARQUIVO_PEDIDO = ['layout_aprovacao', 'producao', 'comprovante'] as const;
 export type TipoArquivoPedido = (typeof TIPOS_ARQUIVO_PEDIDO)[number];

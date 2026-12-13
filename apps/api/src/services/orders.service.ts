@@ -50,6 +50,7 @@ import {
   pedidoDto,
   type AtualizarPedidoDto,
   type CriarPedidoDto,
+  type ExcluirPedidosLoteDto,
   type ListarPedidosQuery,
   type PedidoDto,
   type TipoArquivoPedido,
@@ -111,6 +112,7 @@ export class OrdersService {
       customerId: usuario.role === 'cliente' ? undefined : query.customerId,
       busca: query.busca || undefined,
       statusEfetivo: query.status || undefined,
+      ordenar: query.ordenar,
       hoje: hojeISO(),
       limit: query.limit,
       offset: (query.page - 1) * query.limit,
@@ -784,6 +786,58 @@ export class OrdersService {
     const arquivos = await this.orders.arquivosDoPedido(id);
     for (const arquivo of arquivos) await this.storage.delete(arquivo.r2Key);
     await this.orders.excluir(id);
+  }
+
+  /**
+   * Exclusão em massa da seleção da lista (ex.: todos de um status).
+   * Permissão é conferida pedido a pedido no servidor: admin exclui
+   * qualquer status; atendente/designer com permissão só cancelado.
+   * Quem não pode (ou já não existe) é PULADO e contado no retorno,
+   * para a tela mostrar quantos foram e quantos não — sem derrubar
+   * a exclusão dos demais.
+   */
+  async excluirEmLote(usuario: TokenPayload, dto: ExcluirPedidosLoteDto) {
+    const ids = [...new Set(dto.ids)];
+    const pedidos = await this.orders.buscarPorIds(ids);
+    const porId = new Map(pedidos.map((p) => [p.id, p]));
+    const excluidos: PedidoRegistro[] = [];
+    const naoExcluidos: { id: number; codigo: string | null; motivo: string }[] = [];
+    for (const id of ids) {
+      const pedido = porId.get(id);
+      if (!pedido) {
+        naoExcluidos.push({ id, codigo: null, motivo: 'Pedido não encontrado (já excluído?).' });
+      } else if (!podeExcluirPedido(usuario, pedido)) {
+        naoExcluidos.push({
+          id,
+          codigo: pedido.code,
+          motivo:
+            usuario.role === 'cliente'
+              ? 'Cliente não exclui pedido.'
+              : 'Sem permissão: atendente/designer com permissão só exclui pedido cancelado.',
+        });
+      } else {
+        excluidos.push(pedido);
+      }
+    }
+    if (excluidos.length) {
+      const arquivos = await this.orders.arquivosDosPedidos(excluidos.map((p) => p.id));
+      for (const arquivo of arquivos) await this.storage.delete(arquivo.r2Key);
+      await this.orders.excluirVarios(excluidos.map((p) => p.id));
+      // Aviso p/ a equipe (sem link: o pedido não existe mais) —
+      // falha ao notificar não derruba a exclusão já feita.
+      await this.notifications?.notificarEquipe(usuario, {
+        tipo: 'pedido_excluido',
+        titulo: `${excluidos.length} pedido(s) excluído(s) em massa`,
+        mensagem: `${usuario.name} excluiu: ${excluidos.map((p) => p.code).join(', ')}.`,
+        dedupe: `exclusao_lote:${usuario.sub}:${excluidos.map((p) => p.id).join('-')}:${agora()}`,
+      });
+    }
+    return {
+      excluidos: excluidos.length,
+      naoExcluidos: naoExcluidos.length,
+      idsExcluidos: excluidos.map((p) => p.id),
+      detalhesNaoExcluidos: naoExcluidos,
+    };
   }
 
   async anexarArquivo(usuario: TokenPayload, id: number, kind: TipoArquivoPedido, arquivo: File) {

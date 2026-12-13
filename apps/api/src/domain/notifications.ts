@@ -29,6 +29,7 @@ export const TIPOS_NOTIFICACAO = [
   'cliente_novo',
   'entrega_retirada',
   'arquivo',
+  'pedido_excluido',
 ] as const;
 export type TipoNotificacao = (typeof TIPOS_NOTIFICACAO)[number];
 

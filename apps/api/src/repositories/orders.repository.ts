@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNotNull, isNull, like, lt, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, like, lt, ne, or, sql } from 'drizzle-orm';
 import { schema, type Db } from '../db/client';
 
 export type PedidoRegistro = typeof schema.orders.$inferSelect;
@@ -12,6 +12,8 @@ export interface FiltroPedidos {
   busca?: string;
   /** Status efetivo filtrado NO BANCO (fixo, custom:<id> ou atrasado). */
   statusEfetivo?: string;
+  /** Ordenação no SQL: data/nome, crescente/decrescente. */
+  ordenar?: 'data_desc' | 'data_asc' | 'nome_asc' | 'nome_desc';
   hoje?: string;
   limit: number;
   offset: number;
@@ -46,6 +48,10 @@ export interface OrdersRepository {
   ): Promise<PedidoRegistro[]>;
   pedidosAtrasados(hoje: string, limit: number): Promise<PedidoRegistro[]>;
   buscarPorId(id: number): Promise<PedidoRegistro | undefined>;
+  /** Vários pedidos numa consulta só (exclusão em massa sem N+1). */
+  buscarPorIds(ids: number[]): Promise<PedidoRegistro[]>;
+  /** Exclui vários pedidos (arquivos, itens e pedidos) em lotes seguros. */
+  excluirVarios(ids: number[]): Promise<void>;
   criar(dados: typeof schema.orders.$inferInsert): Promise<PedidoRegistro>;
   atualizar(
     id: number,
@@ -118,11 +124,23 @@ export class DrizzleOrdersRepository implements OrdersRepository {
       .select({ total: sql<number>`count(*)` })
       .from(schema.orders)
       .where(where);
+    // Ordenação no SQL (nunca em memória): nome sem diferenciar
+    // maiúsculas/acentos simples via COLLATE NOCASE; id como desempate
+    // estável p/ a paginação não repetir/pular pedido entre páginas.
+    const nome = sql`${schema.orders.clientName} COLLATE NOCASE`;
+    const ordenacao =
+      filtro.ordenar === 'data_asc'
+        ? [asc(schema.orders.createdAt), asc(schema.orders.id)]
+        : filtro.ordenar === 'nome_asc'
+          ? [asc(nome), asc(schema.orders.id)]
+          : filtro.ordenar === 'nome_desc'
+            ? [desc(nome), desc(schema.orders.id)]
+            : [desc(schema.orders.createdAt), desc(schema.orders.id)];
     const pedidos = await this.db
       .select()
       .from(schema.orders)
       .where(where)
-      .orderBy(desc(schema.orders.id))
+      .orderBy(...ordenacao)
       .limit(filtro.limit)
       .offset(filtro.offset);
     return { pedidos, total: totalLinha?.total ?? 0 };
@@ -224,6 +242,23 @@ export class DrizzleOrdersRepository implements OrdersRepository {
   async buscarPorId(id: number) {
     const [p] = await this.db.select().from(schema.orders).where(eq(schema.orders.id, id)).limit(1);
     return p;
+  }
+  buscarPorIds(ids: number[]) {
+    return ids.length
+      ? this.db.select().from(schema.orders).where(inArray(schema.orders.id, ids))
+      : Promise.resolve([]);
+  }
+  async excluirVarios(ids: number[]) {
+    // Lotes de 20 ids: cada DELETE liga 1 variável por id e o D1 limita
+    // ~100 variáveis por consulta — 20 fica folgado mesmo com 100
+    // pedidos selecionados (uma página cheia).
+    const IDS_POR_LOTE = 20;
+    for (let i = 0; i < ids.length; i += IDS_POR_LOTE) {
+      const lote = ids.slice(i, i + IDS_POR_LOTE);
+      await this.db.delete(schema.orderFiles).where(inArray(schema.orderFiles.orderId, lote));
+      await this.db.delete(schema.orderItems).where(inArray(schema.orderItems.orderId, lote));
+      await this.db.delete(schema.orders).where(inArray(schema.orders.id, lote));
+    }
   }
   async criar(dados: typeof schema.orders.$inferInsert) {
     const [p] = await this.db.insert(schema.orders).values(dados).returning();
