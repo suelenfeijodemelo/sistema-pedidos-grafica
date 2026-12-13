@@ -198,6 +198,18 @@ export interface ClienteResumo {
   lastOrderAt: string;
 }
 
+export interface Notificacao {
+  id: number;
+  type: string;
+  title: string;
+  message: string;
+  orderId: number | null;
+  actorName: string;
+  isRead: boolean;
+  createdAt: string;
+  readAt: string | null;
+}
+
 export interface Resumo {
   totalOrders: number;
   totalSoldCents: number;

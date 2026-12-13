@@ -7,6 +7,7 @@ import type {
   PontoRetirada,
   Produto,
   Resumo,
+  Notificacao,
   StatusPersonalizado,
   Usuario,
 } from '../types';
@@ -101,7 +102,7 @@ export interface NovoPedido {
 
 export const ordersService = {
   listar: (busca: string, status: string) => {
-    const params = new URLSearchParams({ page: '1', limit: '100' });
+    const params = new URLSearchParams({ page: '1', limit: '50' });
     if (busca) params.set('busca', busca);
     if (status) params.set('status', status);
     return api<{ orders: Pedido[] }>(`/api/orders?${params.toString()}`);
@@ -139,4 +140,21 @@ export const configService = {
   cliente: (id: number) => api<{ customer: ClienteCadastrado }>(`/api/customers/${id}`),
   criarCliente: (dados: unknown) => api('/api/customers', json(dados)),
   atualizarCliente: (id: number, dados: unknown) => api(`/api/customers/${id}`, jsonPatch(dados)),
+};
+
+export const notificationsService = {
+  listar: () =>
+    api<{ notifications: Notificacao[]; unreadCount: number }>(
+      '/api/notifications?page=1&limit=50',
+    ),
+  contarNaoLidas: () => api<{ unreadCount: number }>('/api/notifications/unread-count'),
+  marcarLida: (id: number) =>
+    api<{ ok: boolean; unreadCount: number }>(`/api/notifications/${id}/read`, {
+      method: 'PATCH',
+    }),
+  marcarTodasLidas: () =>
+    api<{ ok: boolean; marcadas: number; unreadCount: number }>(
+      '/api/notifications/read-all',
+      json({}),
+    ),
 };

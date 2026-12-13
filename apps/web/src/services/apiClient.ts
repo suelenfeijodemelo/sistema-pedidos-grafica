@@ -61,26 +61,59 @@ async function tratarResposta<T>(resposta: Response): Promise<T> {
   return corpo.data as T;
 }
 
+const TIMEOUT_MS = 15_000;
+const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Chamada à API com timeout e retry seguro:
+ * - timeout de 15s (a tela nunca fica "pendurada" para sempre);
+ * - GET (leitura) tenta até 3 vezes com espera crescente + jitter em
+ *   erro de rede, 429 ou 503 — degradação graciosa com muita gente;
+ * - escrita (POST/PATCH/DELETE) NUNCA repete sozinha: repetir poderia
+ *   duplicar pedido/pagamento. Quem decide tentar de novo é a pessoa,
+ *   vendo o pop-up com o motivo.
+ */
 export async function api<T>(caminho: string, opcoes: RequestInit = {}): Promise<T> {
-  const sessao = lerSessao();
-  let resposta: Response;
-  try {
-    resposta = await fetch(caminho, {
-      ...opcoes,
-      headers: {
-        'Content-Type': 'application/json',
-        ...(sessao ? { Authorization: `Bearer ${sessao.token}` } : {}),
-        ...(opcoes.headers ?? {}),
-      },
-    });
-  } catch {
-    throw new ApiError(
-      'SEM_CONEXAO',
-      'Não foi possível falar com o servidor. Confira sua internet e tente de novo.',
-      0,
-    );
+  const metodo = (opcoes.method ?? 'GET').toUpperCase();
+  const podeRepetir = metodo === 'GET';
+  let ultimoErro: unknown;
+  for (let tentativa = 0; tentativa < (podeRepetir ? 3 : 1); tentativa++) {
+    if (tentativa > 0) await esperar(400 * 2 ** tentativa + Math.random() * 300);
+    const sessao = lerSessao();
+    const controle = new AbortController();
+    const relogio = setTimeout(() => controle.abort(), TIMEOUT_MS);
+    try {
+      const resposta = await fetch(caminho, {
+        ...opcoes,
+        signal: controle.signal,
+        headers: {
+          'Content-Type': 'application/json',
+          ...(sessao ? { Authorization: `Bearer ${sessao.token}` } : {}),
+          ...(opcoes.headers ?? {}),
+        },
+      });
+      if (podeRepetir && (resposta.status === 429 || resposta.status === 503) && tentativa < 2) {
+        ultimoErro = new ApiError(
+          'MUITAS_REQUISICOES',
+          'O servidor está ocupado. Aguarde alguns segundos e tente de novo.',
+          resposta.status,
+        );
+        continue;
+      }
+      return await tratarResposta<T>(resposta);
+    } catch (erro) {
+      if (erro instanceof ApiError) throw erro;
+      ultimoErro = new ApiError(
+        'SEM_CONEXAO',
+        'Não foi possível falar com o servidor. Confira sua internet e tente de novo.',
+        0,
+      );
+      if (!podeRepetir) throw ultimoErro;
+    } finally {
+      clearTimeout(relogio);
+    }
   }
-  return tratarResposta<T>(resposta);
+  throw ultimoErro;
 }
 
 /** Envio de arquivo (foto, gabarito, layout, comprovante...). */

@@ -7,6 +7,7 @@ import { TelaLogin } from './pages/TelaLogin';
 import { lerSessao, sair } from './services/apiClient';
 import type { Aparencia, Pedido, Usuario } from './types';
 import { BannerTopo } from './components/BannerTopo';
+import { SinoNotificacoes } from './components/Notificacoes';
 import { ModalLgpd } from './components/Lgpd';
 import { configService, authService } from './services/cardgrafService';
 import { salvarSessao, lerSessao as lerSessaoAtual } from './services/apiClient';
@@ -117,6 +118,11 @@ export default function App() {
                   : 'Cliente'}
             </p>
           </div>
+          <SinoNotificacoes
+            aoAbrirPedidos={() => {
+              if (equipe) setAba('pedidos');
+            }}
+          />
           <a
             href={LINK_FALE_CONOSCO}
             target="_blank"
