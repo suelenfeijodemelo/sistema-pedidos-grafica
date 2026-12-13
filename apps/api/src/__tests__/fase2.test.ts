@@ -309,7 +309,11 @@ describe('Fase 2 — cliente paga 50% + arte R$ 40', () => {
       }),
     );
     expect(dto.productionDays).toBe(9); // prazo da variação vence o do produto (5)
-    expect(dto.dueDate).toBe(dataPrevistaEntrega(9));
+    // Prazo de entrega só nasce na aprovação da arte: na criação é null
+    // (o dueDate enviado é ignorado) e o estado é aguardando aprovação.
+    expect(dto.dueDate).toBeNull();
+    expect(dto.deadlineState).toBe('aguardando_aprovacao_arte');
+    expect(dto.artApprovedAt).toBeNull();
     expect(dto.status).toBe('pago_50'); // arte enviada + sinal travado
     expect(dto.artApprovalDueDate).toBeNull(); // sem arte contratada
     expect(dto.designerContactDueDate).toBeNull();
@@ -362,18 +366,19 @@ describe('Fase 2 — cliente paga 50% + arte R$ 40', () => {
     expect(arte?.mensagem).toContain('4 dias úteis');
   });
 
-  it('equipe sem pagamento: nasce pagamento pendente de aprovação e notifica', async () => {
+  it('equipe sem pagamento: nasce aguardando pagamento e notifica', async () => {
     const { service, notificacoes } = montarOrders();
     const admin: TokenPayload = { sub: 1, name: 'Suelen', role: 'admin', canDelete: true, exp: 0 };
     const dto = await service.criar(
       admin,
       criarPedidoSchema.parse({ clientName: 'Maria', items: [{ productId: 1, quantity: 10 }] }),
     );
-    expect(dto.status).toBe('pagamento_pendente_aprovacao');
+    expect(dto.status).toBe('aguardando_pagamento');
     expect(dto.entry1AmountCents).toBe(0);
     expect(dto.entry2AmountCents).toBe(0); // manual zerado, sem auto-completar
     expect(dto.remainingCents).toBe(dto.totalCents);
-    expect(notificacoes.some((n) => n.tipo === 'pagamento_pendente_aprovacao')).toBe(true);
+    expect(dto.dueDate).toBeNull();
+    expect(notificacoes.some((n) => n.tipo === 'aguardando_pagamento')).toBe(true);
   });
 
   it('contratarArte em pedido existente muda p/ arte em criação e notifica', async () => {
@@ -413,7 +418,7 @@ describe('Fase 2 — prazo do produto e tipo física/jurídica', () => {
 });
 
 describe('status inicial do pedido (precedências) e filtros do cliente', () => {
-  it('arte contratada vence tudo, inclusive pago', () => {
+  it('arte contratada só entra em criação com sinal >= 50% ou pago', () => {
     expect(
       statusInicialPedido({
         artOption: 'contratar',
@@ -423,8 +428,20 @@ describe('status inicial do pedido (precedências) e filtros do cliente', () => 
       }),
     ).toBe('arte_em_criacao');
     expect(
-      statusInicialPedido({ artOption: 'contratar', entry1AmountCents: 0, totalCents: 10000 }),
+      statusInicialPedido({
+        artOption: 'contratar',
+        paidOption: 'pago_50',
+        entry1AmountCents: 5000,
+        totalCents: 10000,
+      }),
     ).toBe('arte_em_criacao');
+    // Sem sinal, aguarda pagamento antes de o designer começar.
+    expect(
+      statusInicialPedido({ artOption: 'contratar', entry1AmountCents: 0, totalCents: 10000 }),
+    ).toBe('aguardando_pagamento');
+    expect(
+      statusInicialPedido({ artOption: 'contratar', entry1AmountCents: 3000, totalCents: 10000 }),
+    ).toBe('aguardando_pagamento');
   });
   it('pago / parcela única / 1ª cobre o total => pago', () => {
     expect(
@@ -438,21 +455,29 @@ describe('status inicial do pedido (precedências) e filtros do cliente', () => 
       statusInicialPedido({ paidOption: '', entry1AmountCents: 10000, totalCents: 10000 }),
     ).toBe('pago');
   });
-  it('pago_50, não pagou e manual parcial', () => {
+  it('pago_50, aguardando pagamento (<50%) e manual >=50% em verificação', () => {
     expect(
       statusInicialPedido({ paidOption: 'pago_50', entry1AmountCents: 5000, totalCents: 10000 }),
     ).toBe('pago_50');
     expect(statusInicialPedido({ paidOption: '', entry1AmountCents: 0, totalCents: 10000 })).toBe(
-      'pagamento_pendente_aprovacao',
+      'aguardando_pagamento',
     );
     expect(
       statusInicialPedido({ paidOption: '', entry1AmountCents: 3000, totalCents: 10000 }),
+    ).toBe('aguardando_pagamento');
+    expect(
+      statusInicialPedido({ paidOption: '', entry1AmountCents: 5000, totalCents: 10000 }),
+    ).toBe('pedido_em_verificacao');
+    expect(
+      statusInicialPedido({ paidOption: '', entry1AmountCents: 6000, totalCents: 10000 }),
     ).toBe('pedido_em_verificacao');
   });
   it('status novos são fixos, têm rótulo e estão nos filtros do cliente', () => {
     for (const status of [
       'pedido_em_verificacao',
       'arte_em_criacao',
+      'arte_aprovada',
+      'aguardando_pagamento',
       'pagamento_pendente_aprovacao',
     ] as const) {
       expect(STATUS_FIXOS).toContain(status);
@@ -461,6 +486,8 @@ describe('status inicial do pedido (precedências) e filtros do cliente', () => 
     expect(FILTROS_CLIENTE).toContain('pago_50');
     expect(FILTROS_CLIENTE).toContain('pago');
     expect(FILTROS_CLIENTE).toContain('arte_em_aprovacao'); // antigos mantidos
+    expect(rotuloStatus('arte_aprovada')).toBe('Arte aprovada');
+    expect(rotuloStatus('aguardando_pagamento')).toBe('Aguardando pagamento');
     expect(rotuloStatus('pedido_em_verificacao')).toBe('Pedido em verificação');
     expect(rotuloStatus('arte_em_criacao')).toBe('Arte em processo de criação');
     expect(rotuloStatus('pagamento_pendente_aprovacao')).toBe('Pagamento pendente de aprovação');

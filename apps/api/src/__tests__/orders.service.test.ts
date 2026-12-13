@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { OrdersService } from '../services/orders.service';
+import { dataPrevistaEntrega } from '../domain/pagamento';
 import type { OrdersRepository, PedidoRegistro } from '../repositories/orders.repository';
 import type { ProductsRepository } from '../repositories/products.repository';
 import type { Storage } from '../repositories/storage';
@@ -87,12 +88,16 @@ describe('OrdersService.aprovarArte', () => {
     });
   });
 
-  it('aprova com layout, registra quem aprovou e vai para produção', async () => {
+  it('aprova com layout, registra quem aprovou, vai p/ arte aprovada e nasce o prazo', async () => {
     const { service, orders } = montarService(true);
     const dto = await service.aprovarArte(atendente, 1);
-    expect(dto.status).toBe('em_producao');
+    expect(dto.status).toBe('arte_aprovada');
     expect(dto.approvedBy).toBe('Atendente');
     expect(dto.approvedAt).toBeTruthy();
+    expect(dto.artApprovedAt).toBe(dto.approvedAt);
+    expect(dto.deadlineState).toBe('contando');
+    // Prazo = aprovação + productionDays (7) em dias úteis.
+    expect(dto.dueDate).toBe(dataPrevistaEntrega(7, new Date(dto.approvedAt as string)));
     expect(orders.atualizar).toHaveBeenCalled();
   });
 

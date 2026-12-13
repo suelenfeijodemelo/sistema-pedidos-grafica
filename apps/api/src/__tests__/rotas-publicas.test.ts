@@ -40,12 +40,18 @@ const produtoRegistro = {
 describe('ehRotaPublica — só leitura da vitrine + entrada', () => {
   it('libera catálogo, aparência, fotos e entrada sem login', () => {
     expect(ehRotaPublica('GET', '/api/products')).toBe(true);
+    // Balcões ativos do rodapé são vitrine (escrita segue protegida).
+    expect(ehRotaPublica('GET', '/api/pickup-points')).toBe(true);
     expect(ehRotaPublica('GET', '/api/appearance')).toBe(true);
     expect(ehRotaPublica('GET', '/api/products/1/photo')).toBe(true);
     expect(ehRotaPublica('GET', '/api/products/1/variations/v1/photo')).toBe(true);
     expect(ehRotaPublica('GET', '/api/health')).toBe(true);
     expect(ehRotaPublica('POST', '/api/auth/login')).toBe(true);
     expect(ehRotaPublica('POST', '/api/auth/register-client')).toBe(true);
+    expect(ehRotaPublica('POST', '/api/auth/verify-email')).toBe(true);
+    expect(ehRotaPublica('POST', '/api/auth/resend-verification')).toBe(true);
+    expect(ehRotaPublica('POST', '/api/auth/forgot-password')).toBe(true);
+    expect(ehRotaPublica('POST', '/api/auth/reset-password')).toBe(true);
   });
 
   it('NÃO libera concluir pedido, escrita nem dados internos', () => {
@@ -58,9 +64,9 @@ describe('ehRotaPublica — só leitura da vitrine + entrada', () => {
     expect(ehRotaPublica('PUT', '/api/appearance')).toBe(false);
     expect(ehRotaPublica('GET', '/api/statuses')).toBe(false);
     expect(ehRotaPublica('GET', '/api/customers')).toBe(false);
-    expect(ehRotaPublica('GET', '/api/pickup-points')).toBe(false);
     expect(ehRotaPublica('GET', '/api/cep/50000000')).toBe(false);
     expect(ehRotaPublica('GET', '/api/me')).toBe(false);
+    expect(ehRotaPublica('POST', '/api/auth/change-password')).toBe(false);
   });
 });
 
@@ -87,6 +93,9 @@ describe('DTO público do produto', () => {
 function montarApp() {
   const criarPedido = vi.fn(async () => ({ id: 99 }));
   const servicos = {
+    // Sessão conferida no banco pelo middleware (sv/existência): nos
+    // testes, a conta do token existe e a versão bate.
+    auth: { conferirSessao: vi.fn(async () => true) },
     products: {
       listar: vi.fn(async () => [{ id: 1, name: 'Sacola kraft', hasTemplate: true }]),
       listarPublico: vi.fn(async () => [produtoPublicoDto(produtoRegistro as never)]),
@@ -174,5 +183,34 @@ describe('rotas públicas x concluir pedido sem login', () => {
     const corpo = (await resposta.json()) as { data: { products: Record<string, unknown>[] } };
     expect(corpo.data.products[0]).toMatchObject({ hasTemplate: true });
     expect(servicos.products.listar).toHaveBeenCalledOnce();
+  });
+
+  it('sessão revogada (sv não bate/usuário excluído): 401 no protegido, visitante no público', async () => {
+    const { app, env, servicos, criarPedido } = montarApp();
+    servicos.auth.conferirSessao.mockResolvedValue(false);
+    const token = await criarToken(
+      { sub: 1, name: 'Suelen', role: 'admin', canDelete: true, sv: 0 },
+      SEGREDO_TESTE,
+    );
+    const protegido = await app.request(
+      '/api/orders',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ clientName: 'Maria', items: [{ productId: 1, quantity: 10 }] }),
+      },
+      env,
+    );
+    expect(protegido.status).toBe(401);
+    expect(criarPedido).not.toHaveBeenCalled();
+    // Na vitrine pública, token revogado só vira visitante (DTO público).
+    const catalogo = await app.request(
+      '/api/products',
+      { headers: { Authorization: `Bearer ${token}` } },
+      env,
+    );
+    expect(catalogo.status).toBe(200);
+    const corpo = (await catalogo.json()) as { data: { products: Record<string, unknown>[] } };
+    expect(corpo.data.products[0]).not.toHaveProperty('hasTemplate');
   });
 });

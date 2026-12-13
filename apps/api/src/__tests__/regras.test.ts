@@ -102,19 +102,50 @@ describe('aprovação da arte e atrasado automático', () => {
     expect(podeAprovarArte(true)).toBe(true);
   });
 
-  it('passou do prazo sem entregar => atrasado', () => {
+  it('passou do prazo sem entregar => atrasado (só com arte aprovada)', () => {
     const hoje = '2026-12-13';
+    const aprovado = '2026-12-01T10:00:00Z';
     expect(
-      statusEfetivo({ status: 'em_producao', customStatusId: null, dueDate: '2026-12-10' }, hoje),
+      statusEfetivo(
+        {
+          status: 'em_producao',
+          customStatusId: null,
+          dueDate: '2026-12-10',
+          approvedAt: aprovado,
+        },
+        hoje,
+      ),
     ).toBe('atrasado');
+    // Sem aprovação o prazo nem começou: nunca atrasado, mesmo com
+    // dueDate antigo (legado) já passado.
     expect(
-      statusEfetivo({ status: 'entregue', customStatusId: null, dueDate: '2026-12-10' }, hoje),
+      statusEfetivo(
+        {
+          status: 'arte_em_aprovacao',
+          customStatusId: null,
+          dueDate: '2026-12-10',
+          approvedAt: null,
+        },
+        hoje,
+      ),
+    ).toBe('arte_em_aprovacao');
+    expect(
+      statusEfetivo(
+        { status: 'entregue', customStatusId: null, dueDate: '2026-12-10', approvedAt: aprovado },
+        hoje,
+      ),
     ).toBe('entregue');
     expect(
-      statusEfetivo({ status: 'cancelado', customStatusId: null, dueDate: '2026-12-10' }, hoje),
+      statusEfetivo(
+        { status: 'cancelado', customStatusId: null, dueDate: '2026-12-10', approvedAt: aprovado },
+        hoje,
+      ),
     ).toBe('cancelado');
     expect(
-      statusEfetivo({ status: 'pago', customStatusId: null, dueDate: '2026-12-20' }, hoje),
+      statusEfetivo(
+        { status: 'pago', customStatusId: null, dueDate: '2026-12-20', approvedAt: aprovado },
+        hoje,
+      ),
     ).toBe('pago');
   });
 

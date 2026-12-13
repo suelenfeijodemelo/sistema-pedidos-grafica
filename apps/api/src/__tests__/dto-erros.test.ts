@@ -108,8 +108,9 @@ describe('DTOs e validações (Zod)', () => {
         productionDays: 7,
         attendantId: null,
         attendantName: '',
-        approvedBy: null,
-        approvedAt: null,
+        approvedBy: 'Suelen',
+        // Arte aprovada: o prazo (2000-01-01) está contando e já passou.
+        approvedAt: '1999-12-20T10:00:00Z',
         createdAt: '2026-12-13',
         updatedAt: '2026-12-13',
       },
@@ -129,6 +130,8 @@ describe('DTOs e validações (Zod)', () => {
       ],
     );
     expect(dto.effectiveStatus).toBe('atrasado');
+    expect(dto.dueDate).toBe('2000-01-01');
+    expect(dto.deadlineState).toBe('contando');
     expect(dto.files[0]).not.toHaveProperty('r2Key');
   });
 });

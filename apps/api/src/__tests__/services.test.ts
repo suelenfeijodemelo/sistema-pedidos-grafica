@@ -126,6 +126,17 @@ describe('UsersService/AuthService — perfis', () => {
     personType: null,
     lgpdAcceptedAt: null,
     lgpdVersion: null,
+    email: null,
+    emailVerifiedAt: null,
+    emailVerificationCodeHash: null,
+    emailVerificationExpiresAt: null,
+    emailVerificationAttempts: 0,
+    emailCodeLastSentAt: null,
+    passwordResetCodeHash: null,
+    passwordResetExpiresAt: null,
+    passwordResetAttempts: 0,
+    passwordResetLastSentAt: null,
+    sessionVersion: 0,
     createdAt: 'x',
     ...extra,
   });
@@ -134,17 +145,24 @@ describe('UsersService/AuthService — perfis', () => {
     const criar = vi.fn(async (d: Partial<UsuarioRegistro>) => registro(d));
     const repo = {
       buscarPorUsername: vi.fn(async () => undefined),
+      buscarPorEmail: vi.fn(async () => undefined),
       criar,
     } as unknown as UsersRepository;
     const service = new UsersService(repo);
-    await service.criar(admin, {
+    const criado = await service.criar(admin, {
       name: 'A',
       username: 'a',
+      email: 'a@exemplo.com',
       password: '123456',
       role: 'cliente',
       canDelete: true,
     });
     expect(criar).toHaveBeenCalledWith(expect.objectContaining({ role: 'cliente', canDelete: 0 }));
+    // Admin criando = confirmação manual: nasce verificado, sem vazar hash.
+    expect(criado).toMatchObject({ email: 'a@exemplo.com', emailVerified: true });
+    expect(criado).not.toHaveProperty('passwordHash');
+    expect(criado).not.toHaveProperty('emailVerificationCodeHash');
+    expect(criado).not.toHaveProperty('sessionVersion');
   });
 
   it('não-admin não gerencia perfis', async () => {
@@ -156,7 +174,12 @@ describe('UsersService/AuthService — perfis', () => {
     const repo = { existeAdmin: vi.fn(async () => true) } as unknown as UsersRepository;
     const auth = new AuthService(repo, 'segredo-de-teste', async () => undefined);
     await expect(
-      auth.setup({ name: 'Suelen', username: 'suelen', password: '123456' }),
+      auth.setup({
+        name: 'Suelen',
+        username: 'suelen',
+        email: 'suelen@exemplo.com',
+        password: '123456',
+      }),
     ).rejects.toMatchObject({ codigo: 'ADMIN_JA_CRIADO' });
   });
 

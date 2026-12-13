@@ -28,18 +28,18 @@ describe('Notificações — visibilidade por perfil', () => {
     expect(podeVerNotificacaoDoPedido(usuarios[4], pedidoDoAtendente2)).toBe(false);
   });
 
-  it('atendente vê pedido sem atendente e o que ele atende, não o do colega', () => {
+  it('TODOS os atendentes recebem, mesmo pedido atendido pelo colega', () => {
     expect(podeVerNotificacaoDoPedido(usuarios[1], pedidoDoCliente)).toBe(true);
     expect(podeVerNotificacaoDoPedido(usuarios[2], pedidoDoCliente)).toBe(true);
     expect(podeVerNotificacaoDoPedido(usuarios[1], pedidoDoAtendente2)).toBe(true);
-    expect(podeVerNotificacaoDoPedido(usuarios[2], pedidoDoAtendente2)).toBe(false);
+    expect(podeVerNotificacaoDoPedido(usuarios[2], pedidoDoAtendente2)).toBe(true);
   });
 
-  it('destinatários excluem o ator e quem não pode ver', () => {
+  it('destinatários: equipe toda + cliente dono, excluindo o ator', () => {
     // Cliente 4 criou o pedido: admin + 2 atendentes recebem, ele não.
     expect(destinatariosDoPedido(usuarios, pedidoDoCliente, 4)).toEqual([1, 2, 3]);
-    // Atendente 2 aprovou a arte do pedido dele: admin + cliente dono.
-    expect(destinatariosDoPedido(usuarios, pedidoDoAtendente2, 2)).toEqual([1, 4]);
+    // Atendente 2 aprovou a arte: admin + outro atendente + cliente dono.
+    expect(destinatariosDoPedido(usuarios, pedidoDoAtendente2, 2)).toEqual([1, 3, 4]);
   });
 
   it('evento da equipe (cliente novo) não vai para clientes', () => {
@@ -63,13 +63,21 @@ describe('NotificationsService — geração e leitura', () => {
     } as unknown as NotificationsRepository;
     const users = { listar: vi.fn(async () => usuarios) } as unknown as UsersRepository;
     const orders = {
-      pedidosAtrasados: vi.fn(async () => [
-        { ...pedidoDoCliente, dueDate: '2020-01-01' },
-      ]),
+      pedidosAtrasados: vi.fn(async () => [{ ...pedidoDoCliente, dueDate: '2020-01-01' }]),
     } as unknown as OrdersRepository;
-    return { service: new NotificationsService(notifications, users, orders), criadas, notifications };
+    return {
+      service: new NotificationsService(notifications, users, orders),
+      criadas,
+      notifications,
+    };
   }
-  const cliente: TokenPayload = { sub: 4, name: 'Cliente', role: 'cliente', canDelete: false, exp: 0 };
+  const cliente: TokenPayload = {
+    sub: 4,
+    name: 'Cliente',
+    role: 'cliente',
+    canDelete: false,
+    exp: 0,
+  };
 
   it('gera uma linha por destinatário com dedupe_key', async () => {
     const { service, criadas } = montar();
