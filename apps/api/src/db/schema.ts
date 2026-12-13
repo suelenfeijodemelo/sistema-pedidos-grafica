@@ -26,6 +26,24 @@ export const users = sqliteTable(
     personType: text('person_type'),
     lgpdAcceptedAt: text('lgpd_accepted_at'),
     lgpdVersion: text('lgpd_version'),
+    // E-mail + verificação/recuperação (migration V7). Contas antigas têm
+    // email nulo e continuam entrando; conta nova com e-mail só entra
+    // depois de confirmar o código. Guardamos só o HASH do código
+    // (HMAC), nunca o código em si — e nenhum desses campos sai em DTO.
+    email: text('email'),
+    emailVerifiedAt: text('email_verified_at'),
+    emailVerificationCodeHash: text('email_verification_code_hash'),
+    emailVerificationExpiresAt: text('email_verification_expires_at'),
+    emailVerificationAttempts: integer('email_verification_attempts').notNull().default(0),
+    emailCodeLastSentAt: text('email_code_last_sent_at'),
+    passwordResetCodeHash: text('password_reset_code_hash'),
+    passwordResetExpiresAt: text('password_reset_expires_at'),
+    passwordResetAttempts: integer('password_reset_attempts').notNull().default(0),
+    passwordResetLastSentAt: text('password_reset_last_sent_at'),
+    // Versão da sessão: trocar/redefinir a senha incrementa e revoga os
+    // tokens antigos (claim `sv` do JWT). Contas existentes = 0, e token
+    // antigo sem `sv` também vale 0 — ninguém é deslogado na migração.
+    sessionVersion: integer('session_version').notNull().default(0),
     createdAt: text('created_at').notNull(),
   },
   (t) => [index('idx_users_role').on(t.role)],
