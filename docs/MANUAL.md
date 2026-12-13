@@ -956,3 +956,53 @@ pop-up centralizado (fecha no fundo ou no ×).
 > 1920px: o painel sempre cabe na tela. Para testar no Linux Mint ou no
 > Windows: F12 → modo responsivo → alternar esses tamanhos e abrir
 > notificações, termos e um orçamento.
+
+## 18. Ver como cliente, imagem do aparelho, tamanho do banner e menu hambúrguer
+
+### 18.1 Ver como cliente (só administradora)
+
+Na navegação da adm, **Ver como cliente** mostra o site como o cliente vê
+(aparência salva); em **Personalizar**, o botão de mesmo nome usa o que está
+no formulário, **mesmo sem salvar**. Uma barra amarela fixa avisa que é
+pré-visualização, alterna **Visitante / Cliente logado** e tem **Voltar à
+visão adm**. Nada na prévia cria pedido: adicionar/finalizar/registrar/meus
+pedidos abrem pop-up explicando, e o carrinho real não é tocado. A conta adm
+continua logada o tempo todo.
+
+### 18.2 Imagem do banner e da logomarca pelo aparelho
+
+Em **Personalizar**, **Escolher imagem do banner/logomarca do aparelho** abre
+a galeria/arquivos do celular ou PC. A imagem é redimensionada e comprimida
+no próprio aparelho (logo até 512px, banner até 1600px) e salva na hora, com
+prévia; **Remover imagem enviada** volta ao padrão/URL. O campo por URL
+continua existindo.
+
+Enquanto o **R2 não está ativado**, a imagem otimizada fica guardada no banco
+(tabela de configurações, fora do JSON da aparência), com teto rígido de
+**180 KiB por imagem** conferido no servidor pelo conteúdo real do arquivo
+(só JPEG/PNG/WebP; SVG/HTML são recusados). É pouco espaço (≈360 KiB no
+total) e a leitura é pública com cache. Erros com código e pop-up:
+`IMAGEM_TIPO_INVALIDO`, `IMAGEM_INVALIDA`, `IMAGEM_MUITO_GRANDE`,
+`IMAGEM_NAO_ENCONTRADA`. Foto HEIC de iPhone pode não abrir em alguns
+navegadores — o pop-up orienta usar JPG/PNG ou URL. Quando o R2 ativar, dá
+para migrar mantendo os endereços. Rotas:
+`GET|PUT|DELETE /api/appearance/images/logo|banner` (gravar/remover só adm;
+no Postman, pasta "Personalização avançada").
+
+### 18.3 Tamanho do banner e logo clicável
+
+Em Personalizar, sliders de **altura do banner** (automática ou 120–560px) e
+**largura** (60–100%), com prévia. No celular a altura encolhe sozinha e a
+largura é sempre total; em telas maiores vale o valor escolhido, com tetos
+relativos à tela para nunca estourar. **Clicar na logo** (topo, boas-vindas
+ou login) volta ao início: visitante → boas-vindas, cliente → catálogo,
+equipe → tela inicial dela, sem sair da conta.
+
+### 18.4 Menu hambúrguer no celular
+
+No celular, a navegação fica dentro do botão de **3 listras** no topo (vale
+para visitante, cliente, atendente e adm): toque para abrir, escolha a opção
+e o menu fecha; também fecha tocando fora ou com Esc. No tablet, notebook,
+PC e TV as opções ficam visíveis em linha. É um único conjunto de botões —
+só muda a apresentação, sem duplicados. Sino e "Fale conosco" ficam sempre
+visíveis fora do menu.

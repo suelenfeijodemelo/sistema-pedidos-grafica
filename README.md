@@ -147,6 +147,19 @@ O sistema organiza esse fluxo de ponta a ponta:
   limit e erros codificados `CEP_INVALIDO`/`CEP_NAO_ENCONTRADO`/
   `CEP_INDISPONIVEL`) e preenche o endereço; número e referência são
   campos próprios (migration V6), com preenchimento manual como reserva.
+- **Ver como cliente (admin)**: pré-visualização fiel da visão do visitante
+  e do cliente logado (inclusive com personalização ainda não salva), sem
+  sair da conta, com barra de retorno e ações de pedido bloqueadas com
+  pop-up — nada é criado na prévia.
+- **Imagem do aparelho para banner e logo**: upload da galeria/arquivos com
+  compressão no aparelho (canvas) e teto rígido de 180 KiB por imagem no
+  servidor (JPEG/PNG/WebP conferidos por conteúdo); enquanto o R2 não está
+  ativado, a imagem otimizada fica no banco com leitura pública cacheável —
+  alternativa segura e limitada, migrável ao R2 depois. URL continua aceita.
+- **Tamanho do banner configurável** (altura/largura responsivas), **logo
+  clicável** voltando ao início de cada perfil e **menu hambúrguer no
+  celular** (3 listras, acessível, fecha ao escolher/fora/Esc; um único
+  conjunto de itens, visível em linha do tablet à TV).
 - **Boas-vindas do visitante + carrossel**: sem login, a página abre com
   apresentação (logo/banner/cores do admin), produtos deslizando em
   carrossel lateral (foto/nome/preço, pausa em hover/toque,
@@ -509,7 +522,7 @@ surpresa) e o passo seguinte é o plano pago de US$ 5/mês.
 ## Testes e qualidade
 
 ```bash
-npm test               # testes unitários (Vitest) — 101 testes
+npm test               # testes unitários (Vitest) — 116 testes
 npm run test:carga     # carga local: 10/20/50/100 usuários simultâneos
 npm run test:coverage  # cobertura (domínio perto de 100%)
 npm run check          # typecheck + lint + testes + build — antes de entregar

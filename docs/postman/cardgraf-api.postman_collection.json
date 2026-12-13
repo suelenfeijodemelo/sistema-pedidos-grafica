@@ -1313,6 +1313,120 @@
           "description": "Só conclui pedido logado: sem token retorna 401 NAO_AUTENTICADO."
         }
       ]
+    },
+    {
+      "name": "Personalização avançada",
+      "item": [
+        {
+          "name": "Enviar imagem da logo do aparelho (admin)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/appearance/images/logo",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "appearance", "images", "logo"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"dataUrl\":\"data:image/webp;base64,<imagem otimizada, ate 180 KiB>\"}"
+            }
+          },
+          "description": "So admin. JPEG/PNG/WebP conferidos pelo conteudo; teto 180 KiB (IMAGEM_MUITO_GRANDE)."
+        },
+        {
+          "name": "Enviar imagem do banner do aparelho (admin)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/appearance/images/banner",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "appearance", "images", "banner"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"dataUrl\":\"data:image/webp;base64,<imagem otimizada, ate 180 KiB>\"}"
+            }
+          },
+          "description": ""
+        },
+        {
+          "name": "Ver imagem da logo (publico)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/appearance/images/logo",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "appearance", "images", "logo"]
+            }
+          },
+          "description": "Leitura publica com cache/ETag; 404 IMAGEM_NAO_ENCONTRADA se nao houver."
+        },
+        {
+          "name": "Remover imagem enviada da logo (admin)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/appearance/images/logo",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "appearance", "images", "logo"]
+            }
+          },
+          "description": ""
+        },
+        {
+          "name": "Salvar tamanho do banner (admin)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/appearance",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "appearance"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"bannerAlturaPx\":320,\"bannerLarguraPercentual\":90}"
+            }
+          },
+          "description": "bannerAlturaPx 0=automatica ou 120-560; largura 60-100."
+        }
+      ]
     }
   ]
 }

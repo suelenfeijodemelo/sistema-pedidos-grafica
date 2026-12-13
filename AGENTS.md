@@ -203,4 +203,12 @@ visitante persiste no aparelho e é restaurado após login do cliente.
 Criar pedido sem login = 401 sempre. Sino de notificações é SVG
 branco no canto direito do topo. **Todo** pop-up/modal usa a classe
 compartilhada `.cg-modal*` (largura/altura máximas em vw/dvh, rolagem
-interna) — nunca `fixed inset-0` solto sem limite de altura.
+interna) — nunca `fixed inset-0` solto sem limite de altura. 19. **Ver como cliente / imagem do aparelho / banner / hambúrguer**: prévia
+da adm nunca cria pedido nem toca o carrinho real (ações bloqueadas com
+pop-up). Imagem de logo/banner do aparelho é comprimida no cliente e
+guardada no banco com teto de 180 KiB e validação por conteúdo enquanto
+o R2 não ativa (`domain/imagem-aparencia.ts`, códigos `IMAGEM_*`); URL
+externa continua válida. Tamanho do banner (`bannerAlturaPx` 0=auto ou
+120–560, `bannerLarguraPercentual` 60–100) sempre com tetos relativos à
+tela. Logo clicável volta ao início do perfil. Navegação é um único
+conjunto de itens: hambúrguer <768px, linha visível ≥768px.
