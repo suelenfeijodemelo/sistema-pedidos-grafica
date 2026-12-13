@@ -50,6 +50,10 @@ describe('DTOs e validações (Zod)', () => {
       simulated: 1,
       productionDays: 7,
       variations: '[]',
+      pricingMode: 'unidade',
+      pricePerM2Cents: 0,
+      supportsCut: 0,
+      cutExtraPerM2Cents: 2000,
       createdAt: '2026-12-13',
     });
     expect(produto).not.toHaveProperty('photoKey');
