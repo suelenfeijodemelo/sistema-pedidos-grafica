@@ -7,6 +7,8 @@ export type ArquivoRegistro = typeof schema.orderFiles.$inferSelect;
 
 export interface FiltroPedidos {
   clientUserId?: number;
+  /** Cadastro de clientes (equipe clicando num cliente da lista). */
+  customerId?: number;
   busca?: string;
   /** Status efetivo filtrado NO BANCO (fixo, custom:<id> ou atrasado). */
   statusEfetivo?: string;
@@ -70,14 +72,26 @@ export class DrizzleOrdersRepository implements OrdersRepository {
     const condicoes = [];
     if (filtro.clientUserId !== undefined)
       condicoes.push(eq(schema.orders.clientUserId, filtro.clientUserId));
+    if (filtro.customerId !== undefined)
+      condicoes.push(eq(schema.orders.customerId, filtro.customerId));
     if (filtro.busca) {
       const termo = `%${filtro.busca}%`;
       condicoes.push(or(like(schema.orders.clientName, termo), like(schema.orders.code, termo)));
     }
     // Status efetivo resolvido no SQL com índice — antes buscávamos 1000
     // pedidos e filtrávamos em memória (gargalo com muitos usuários).
+    // "Atrasado" só existe depois da arte aprovada (o prazo nasce na
+    // aprovação): approved_at NOT NULL em todas as condições abaixo.
+    const naoAtrasado = or(
+      isNull(schema.orders.approvedAt),
+      isNull(schema.orders.dueDate),
+      sql`${schema.orders.dueDate} >= ${filtro.hoje ?? ''}`,
+      eq(schema.orders.status, 'entregue'),
+      eq(schema.orders.status, 'cancelado'),
+    );
     if (filtro.statusEfetivo === 'atrasado') {
       condicoes.push(
+        isNotNull(schema.orders.approvedAt),
         isNotNull(schema.orders.dueDate),
         lt(schema.orders.dueDate, filtro.hoje ?? ''),
         ne(schema.orders.status, 'entregue'),
@@ -87,25 +101,11 @@ export class DrizzleOrdersRepository implements OrdersRepository {
       const customId = Number(filtro.statusEfetivo.replace('custom:', ''));
       condicoes.push(eq(schema.orders.customStatusId, customId));
       // Pedido atrasado exibe "atrasado", não o personalizado.
-      condicoes.push(
-        or(
-          isNull(schema.orders.dueDate),
-          sql`${schema.orders.dueDate} >= ${filtro.hoje ?? ''}`,
-          eq(schema.orders.status, 'entregue'),
-          eq(schema.orders.status, 'cancelado'),
-        ),
-      );
+      condicoes.push(naoAtrasado);
     } else if (filtro.statusEfetivo) {
       condicoes.push(eq(schema.orders.status, filtro.statusEfetivo));
       condicoes.push(isNull(schema.orders.customStatusId));
-      condicoes.push(
-        or(
-          isNull(schema.orders.dueDate),
-          sql`${schema.orders.dueDate} >= ${filtro.hoje ?? ''}`,
-          eq(schema.orders.status, 'entregue'),
-          eq(schema.orders.status, 'cancelado'),
-        ),
-      );
+      condicoes.push(naoAtrasado);
     }
     const where = condicoes.length ? and(...condicoes) : undefined;
     const [totalLinha] = await this.db
@@ -131,7 +131,8 @@ export class DrizzleOrdersRepository implements OrdersRepository {
       .select({
         status: schema.orders.status,
         customStatusId: schema.orders.customStatusId,
-        atrasado: sql<number>`CASE WHEN ${schema.orders.dueDate} IS NOT NULL AND ${schema.orders.dueDate} < ${hoje} AND ${schema.orders.status} NOT IN ('entregue','cancelado') THEN 1 ELSE 0 END`,
+        // Atrasado só com arte aprovada (prazo nasce na aprovação).
+        atrasado: sql<number>`CASE WHEN ${schema.orders.approvedAt} IS NOT NULL AND ${schema.orders.dueDate} IS NOT NULL AND ${schema.orders.dueDate} < ${hoje} AND ${schema.orders.status} NOT IN ('entregue','cancelado') THEN 1 ELSE 0 END`,
         total: sql<number>`count(*)`,
         vendido: sql<number>`COALESCE(SUM(CASE WHEN ${schema.orders.status} <> 'cancelado' THEN ${schema.orders.totalCents} ELSE 0 END),0)`,
         receber: sql<number>`COALESCE(SUM(CASE WHEN ${schema.orders.status} = 'cancelado' THEN 0 WHEN ${schema.orders.entry2AmountCents} > 0 AND ${schema.orders.amountDueCents} > 0 THEN ${schema.orders.entry2AmountCents} + ${schema.orders.entry2InterestCents} WHEN ${schema.orders.entry1AmountCents} > 0 THEN CASE WHEN ${schema.orders.totalCents} > ${schema.orders.entry1AmountCents} THEN ${schema.orders.totalCents} - ${schema.orders.entry1AmountCents} ELSE 0 END WHEN ${schema.orders.paidOption} = 'pago' THEN 0 WHEN ${schema.orders.paidOption} = 'pago_50' THEN ${schema.orders.totalCents} - (${schema.orders.totalCents} / 2) ELSE ${schema.orders.totalCents} END),0)`,
@@ -199,6 +200,8 @@ export class DrizzleOrdersRepository implements OrdersRepository {
       .from(schema.orders)
       .where(
         and(
+          // Sem arte aprovada o prazo nem começou: nunca está atrasado.
+          isNotNull(schema.orders.approvedAt),
           isNotNull(schema.orders.dueDate),
           lt(schema.orders.dueDate, hoje),
           ne(schema.orders.status, 'entregue'),

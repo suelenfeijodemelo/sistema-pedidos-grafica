@@ -19,6 +19,8 @@ export function notificacaoDto(n: NotificacaoRegistro) {
     title: n.title,
     message: n.message,
     orderId: n.orderId,
+    // Destino ao clicar na notificação (a tela abre o pedido pelo orderId).
+    link: n.orderId ? `/pedidos/${n.orderId}` : null,
     actorName: n.actorName,
     isRead: n.isRead === 1,
     createdAt: n.createdAt,

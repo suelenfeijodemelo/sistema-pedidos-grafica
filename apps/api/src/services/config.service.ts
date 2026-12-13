@@ -184,6 +184,10 @@ export class ConfigService {
       );
       return {
         ...c,
+        // Ids para a tela abrir os pedidos do cliente ao clicar nele
+        // (GET /api/orders?customerId=... ou ?clientUserId=...).
+        customerId: c.id,
+        clientUserId: c.userId,
         orders: dele.reduce((s, a) => s + a.orders, 0),
         totalCents: dele.reduce((s, a) => s + a.totalCents, 0),
         receivableCents: dele.reduce((s, a) => s + a.receivableCents, 0),

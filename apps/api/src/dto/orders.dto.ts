@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { orderFiles, orderItems, orders } from '../db/schema';
 import { formatarCep, normalizarCep } from '../domain/cep';
-import { statusEfetivo } from '../domain/status';
+import { fluxoPedido, statusEfetivo, type FluxoPedido } from '../domain/status';
 import { dataPrevistaEntrega } from '../domain/pagamento';
 import { paginacaoSchema } from '../http/pagination';
 
@@ -65,6 +65,8 @@ export const criarPedidoSchema = z.object({
   deliveryType: z.enum(['entrega', 'retirada']).optional().default('entrega'),
   pickupPointId: z.number().int().positive().nullable().optional(),
   artOption: z.enum(['', 'enviar', 'contratar']).optional().default(''),
+  // Aceito por compatibilidade, mas IGNORADO na criação: o prazo de
+  // entrega só nasce quando a arte é aprovada (dias úteis a partir dela).
   dueDate: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -105,6 +107,17 @@ export const atualizarPedidoSchema = z.object({
 export const listarPedidosQuerySchema = paginacaoSchema.extend({
   busca: z.string().trim().max(120).optional().default(''),
   status: z.string().max(40).optional().default(''),
+  // Filtro por cliente (equipe, ao clicar num cliente da lista): id do
+  // cadastro de clientes e/ou id do login do cliente. Para o próprio
+  // cliente logado são ignorados — ele sempre só vê os pedidos dele.
+  customerId: z.preprocess(
+    (v) => (v === '' || v === null ? undefined : v),
+    z.coerce.number().int().positive().optional(),
+  ),
+  clientUserId: z.preprocess(
+    (v) => (v === '' || v === null ? undefined : v),
+    z.coerce.number().int().positive().optional(),
+  ),
 });
 export type CriarPedidoDto = z.infer<typeof criarPedidoSchema>;
 export type AtualizarPedidoDto = z.infer<typeof atualizarPedidoSchema>;
@@ -143,8 +156,23 @@ export function itemDto(i: typeof orderItems.$inferSelect): ItemPedidoDto {
     areaM2: i.areaM2X10000 != null ? i.areaM2X10000 / 10_000 : null,
   };
 }
-export interface PedidoDto extends Omit<typeof orders.$inferSelect, never> {
+export type DeadlineState = 'aguardando_aprovacao_arte' | 'contando' | 'entregue' | 'cancelado';
+
+export interface PedidoDto extends Omit<typeof orders.$inferSelect, 'dueDate'> {
   effectiveStatus: string;
+  /**
+   * Prazo de entrega: só existe DEPOIS da arte aprovada (nasce na
+   * aprovação, em dias úteis). Antes disso é null — inclusive em pedido
+   * antigo com dueDate gravado sem aprovação, para não mostrar uma data
+   * enganosa que ainda não está contando.
+   */
+  dueDate: string | null;
+  /** Quando a arte foi aprovada (= approvedAt); null enquanto não aprovada. */
+  artApprovedAt: string | null;
+  /** Estado do prazo: aguardando aprovação, contando, entregue ou cancelado. */
+  deadlineState: DeadlineState;
+  /** Fluxo do pedido: etapas (com/sem criação de arte) e etapa atual. */
+  flow: FluxoPedido;
   /**
    * Restante a pagar na retirada/antes da entrega, em centavos e SEM
    * juros: total − 1ª entrada. No "pago 50%" é a outra metade (a 2ª
@@ -172,8 +200,21 @@ export function pedidoDto(
 ): PedidoDto {
   const criadoEm = new Date(pedido.createdAt);
   const arteContratada = pedido.artOption === 'contratar' && !Number.isNaN(criadoEm.getTime());
+  const deadlineState: DeadlineState =
+    pedido.status === 'cancelado'
+      ? 'cancelado'
+      : pedido.status === 'entregue'
+        ? 'entregue'
+        : pedido.approvedAt
+          ? 'contando'
+          : 'aguardando_aprovacao_arte';
   return {
     ...pedido,
+    // Prazo só depois da arte aprovada (ver PedidoDto.dueDate).
+    dueDate: pedido.approvedAt ? pedido.dueDate : null,
+    artApprovedAt: pedido.approvedAt ?? null,
+    deadlineState,
+    flow: fluxoPedido(pedido),
     effectiveStatus: statusEfetivo(pedido),
     remainingCents: Math.max(0, pedido.totalCents - pedido.entry1AmountCents),
     artApprovalDueDate: arteContratada ? dataPrevistaEntrega(4, criadoEm) : null,

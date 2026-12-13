@@ -8,10 +8,7 @@ import {
 import { hojeISO } from '../domain/status';
 import { notFound } from '../http/errors';
 import { metaPaginacao } from '../http/pagination';
-import {
-  notificacaoDto,
-  type ListarNotificacoesQuery,
-} from '../dto/notifications.dto';
+import { notificacaoDto, type ListarNotificacoesQuery } from '../dto/notifications.dto';
 import type { NotificationsRepository } from '../repositories/notifications.repository';
 import type { OrdersRepository } from '../repositories/orders.repository';
 import type { UsersRepository } from '../repositories/users.repository';
@@ -44,7 +41,7 @@ export class NotificationsService {
     private orders?: OrdersRepository,
   ) {}
 
-  /** Notifica quem pode ver o pedido (admin/atendente do pedido/cliente dono). */
+  /** Notifica todos os envolvidos: equipe toda (admin+atendentes) e o cliente dono. */
   async notificarPedido(
     ator: TokenPayload,
     pedido: PedidoParaNotificacao,
@@ -52,12 +49,7 @@ export class NotificationsService {
   ): Promise<void> {
     try {
       const usuarios = await this.users.listar();
-      const destinatarios = destinatariosDoPedido(
-        usuarios,
-        pedido,
-        ator.sub,
-        evento.incluirAtor,
-      );
+      const destinatarios = destinatariosDoPedido(usuarios, pedido, ator.sub, evento.incluirAtor);
       await this.notifications.criarVarias(
         destinatarios.map((userId) => ({
           userId,

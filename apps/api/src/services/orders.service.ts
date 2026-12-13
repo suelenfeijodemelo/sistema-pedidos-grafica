@@ -98,7 +98,10 @@ export class OrdersService {
     // Filtro por status efetivo resolvido NO BANCO (índices), paginado:
     // nada de buscar 1000 pedidos e filtrar em memória com muita gente.
     const { pedidos, total } = await this.orders.listar({
-      clientUserId: usuario.role === 'cliente' ? usuario.sub : undefined,
+      // Cliente sempre só os próprios (ignora filtro vindo da tela);
+      // equipe pode filtrar por cliente (customerId/clientUserId).
+      clientUserId: usuario.role === 'cliente' ? usuario.sub : query.clientUserId,
+      customerId: usuario.role === 'cliente' ? undefined : query.customerId,
       busca: query.busca || undefined,
       statusEfetivo: query.status || undefined,
       hoje: hojeISO(),
@@ -311,10 +314,10 @@ export class OrdersService {
       pickupPointName = ponto.name;
     }
 
-    // Status inicial pela regra da dona (arte contratada > pago >
-    // pago 50% > pagamento pendente > em verificação) — ver
-    // domain/status.ts. criadoEm único: os prazos da arte contratada
-    // (DTO) derivam do createdAt gravado.
+    // Status inicial pelo fluxo da dona (aguardando pagamento > pago 50%
+    // > verificação/arte em criação > pago) — ver domain/status.ts.
+    // criadoEm único: os prazos da arte contratada (DTO) derivam do
+    // createdAt gravado.
     const statusInicial = statusInicialPedido({
       artOption: dto.artOption,
       paidOption: paidOptionEfetiva,
@@ -366,8 +369,10 @@ export class OrdersService {
       artOption: dto.artOption,
       artFeeCents,
       productionDays: maiorPrazo,
-      // Cliente não seleciona prazo: vem do produto/variação. Equipe pode ajustar.
-      dueDate: !ehCliente && dto.dueDate ? dto.dueDate : dataPrevistaEntrega(maiorPrazo),
+      // Prazo de entrega nasce só na aprovação da arte (dias úteis a
+      // partir dela, usando productionDays): na criação é sempre null e
+      // um dto.dueDate enviado é ignorado de propósito.
+      dueDate: null,
       notes: dto.notes,
       attendantId: ehCliente ? null : usuario.sub,
       attendantName: ehCliente ? '' : usuario.name,
@@ -378,8 +383,8 @@ export class OrdersService {
     await this.orders.atualizar(pedido.id, { code: codigo });
     await this.orders.inserirItens(itens.map((i) => ({ ...i, orderId: pedido.id })));
     const criado = { ...pedido, code: codigo };
-    // Notificações (visibilidade por perfil no NotificationsService),
-    // coerentes com o status inicial do pedido.
+    // Notificações para todos os envolvidos (equipe toda + cliente dono,
+    // sem autonotificar quem criou), coerentes com o status inicial.
     await this.notifications?.notificarPedido(usuario, criado, {
       tipo: 'novo_pedido',
       titulo: `Novo pedido ${codigo}`,
@@ -393,12 +398,12 @@ export class OrdersService {
         mensagem: `Criação de arte contratada: o designer entra em contato até ${dataPrevistaEntrega(1, new Date(criadoEm))} (1 dia útil) e a arte fica para aprovação até ${dataPrevistaEntrega(4, new Date(criadoEm))} (4 dias úteis).`,
         dedupe: `arte_em_criacao:${pedido.id}`,
       });
-    } else if (statusInicial === 'pagamento_pendente_aprovacao') {
+    } else if (statusInicial === 'aguardando_pagamento') {
       await this.notifications?.notificarPedido(usuario, criado, {
-        tipo: 'pagamento_pendente_aprovacao',
-        titulo: `Pagamento pendente de aprovação: ${codigo}`,
-        mensagem: `O pedido de ${formatarReais(totalCents)} aguarda o pagamento da primeira entrada.`,
-        dedupe: `pagamento_pendente_aprovacao:${pedido.id}`,
+        tipo: 'aguardando_pagamento',
+        titulo: `Aguardando pagamento: ${codigo}`,
+        mensagem: `O pedido de ${formatarReais(totalCents)} aguarda o pagamento do sinal (mínimo de 50%) para seguir.`,
+        dedupe: `aguardando_pagamento:${pedido.id}`,
       });
     } else if (statusInicial === 'pedido_em_verificacao') {
       await this.notifications?.notificarPedido(usuario, criado, {
@@ -424,8 +429,8 @@ export class OrdersService {
           : `Entrega no pedido ${codigo}`,
       mensagem:
         dto.deliveryType === 'retirada'
-          ? `Retirada em: ${pickupPointName}. Prazo: ${criado.dueDate ?? 'a definir'}.`
-          : `Entrega para ${clientName}. Prazo: ${criado.dueDate ?? 'a definir'}.`,
+          ? `Retirada em: ${pickupPointName}. O prazo de entrega começa a contar após a aprovação da arte.`
+          : `Entrega para ${clientName}. O prazo de entrega começa a contar após a aprovação da arte.`,
       dedupe: `entrega_retirada:${pedido.id}:${dto.deliveryType}`,
     });
     return this.montarUm(criado);
@@ -447,13 +452,48 @@ export class OrdersService {
         if (dto.status === 'em_producao' && !pedido.approvedAt) {
           throw new BusinessRuleError('ARTE_NAO_APROVADA');
         }
+        if (dto.status === 'arte_aprovada') {
+          // Mesma regra do botão aprovar: só com layout de aprovação
+          // anexado. É aqui que o prazo de entrega nasce (dias úteis a
+          // partir da aprovação); se já tinha sido aprovado antes e o
+          // pedido volta para cá, mantém aprovação e prazo originais.
+          const temLayout = await this.orders.temArquivoDoTipo(id, 'layout_aprovacao');
+          if (!podeAprovarArte(temLayout)) {
+            throw new BusinessRuleError('ARTE_SEM_LAYOUT');
+          }
+          if (!pedido.approvedAt) {
+            const aprovadoEm = agora();
+            alteracoes.approvedBy = usuario.name;
+            alteracoes.approvedAt = aprovadoEm;
+            alteracoes.dueDate = dataPrevistaEntrega(
+              pedido.productionDays ?? 7,
+              new Date(aprovadoEm),
+            );
+          } else if (!pedido.dueDate) {
+            alteracoes.dueDate = dataPrevistaEntrega(
+              pedido.productionDays ?? 7,
+              new Date(pedido.approvedAt),
+            );
+          }
+        }
         alteracoes.status = dto.status;
         alteracoes.customStatusId = null;
       } else {
         throw new ValidationError(undefined, undefined, 'STATUS_INVALIDO');
       }
     }
-    if (typeof dto.dueDate === 'string') alteracoes.dueDate = dto.dueDate || null;
+    if (typeof dto.dueDate === 'string' && dto.dueDate) {
+      // Prazo manual só depois da arte aprovada (ou aprovando neste mesmo
+      // PATCH, como ajuste fino da data calculada). Data vazia é ignorada
+      // para a tela poder enviar o formulário inteiro sem travar.
+      const aprovandoAgora = dto.status === 'arte_aprovada';
+      if (!pedido.approvedAt && !aprovandoAgora) {
+        throw new BusinessRuleError('PRAZO_ANTES_ARTE_APROVADA');
+      }
+      alteracoes.dueDate = dto.dueDate;
+    } else if (dto.dueDate === '' && pedido.approvedAt) {
+      alteracoes.dueDate = null;
+    }
     if (dto.paymentMethod) alteracoes.paymentMethod = dto.paymentMethod;
     if (typeof dto.paidOption === 'string') alteracoes.paidOption = dto.paidOption;
     if (typeof dto.depositPercent === 'number') alteracoes.depositPercent = dto.depositPercent;
@@ -519,7 +559,13 @@ export class OrdersService {
     const atualizado = await this.orders.atualizar(id, alteracoes);
     const depois = atualizado!;
     const carimbo = depois.updatedAt;
-    if (dto.status && dto.status !== pedido.status && !dto.status.startsWith('custom:')) {
+    // Toda mudança de status notifica todos os envolvidos (equipe toda +
+    // cliente dono, sem o ator) — inclusive sair de um status personalizado.
+    if (
+      dto.status &&
+      !dto.status.startsWith('custom:') &&
+      (dto.status !== pedido.status || pedido.customStatusId !== null)
+    ) {
       const tipo =
         dto.status === 'orcamento_enviado'
           ? 'orcamento'
@@ -527,13 +573,17 @@ export class OrdersService {
             ? 'arte_em_aprovacao'
             : dto.status === 'arte_em_criacao'
               ? 'arte_em_criacao'
-              : dto.status === 'pagamento_pendente_aprovacao'
-                ? 'pagamento_pendente_aprovacao'
-                : dto.status === 'pedido_em_verificacao'
-                  ? 'pedido_em_verificacao'
-                  : dto.status === 'pago' || dto.status === 'pago_50'
-                    ? 'pagamento'
-                    : 'status_alterado';
+              : dto.status === 'arte_aprovada'
+                ? 'arte_aprovada'
+                : dto.status === 'pagamento_pendente_aprovacao'
+                  ? 'pagamento_pendente_aprovacao'
+                  : dto.status === 'aguardando_pagamento'
+                    ? 'aguardando_pagamento'
+                    : dto.status === 'pedido_em_verificacao'
+                      ? 'pedido_em_verificacao'
+                      : dto.status === 'pago' || dto.status === 'pago_50'
+                        ? 'pagamento'
+                        : 'status_alterado';
       await this.notifications?.notificarPedido(usuario, depois, {
         tipo,
         titulo: `Pedido ${depois.code}: ${rotuloStatus(dto.status)}`,
@@ -573,25 +623,37 @@ export class OrdersService {
     return this.montarUm(depois);
   }
 
-  /** Aprova a arte só com layout anexado; registra quem aprovou e quando. */
+  /**
+   * Aprova a arte só com layout anexado; registra quem aprovou e quando.
+   * O pedido vai para 'arte_aprovada' (etapa própria do fluxo, antes da
+   * produção) e é aqui que o prazo de entrega nasce: dias ÚTEIS de
+   * produção (productionDays do pedido, padrão 7) a partir da aprovação.
+   * Reaprovar mantém a aprovação e o prazo originais.
+   */
   async aprovarArte(usuario: TokenPayload, id: number): Promise<PedidoDto> {
     if (!ehEquipe(usuario)) throw forbidden();
-    await this.buscarAcessivel(usuario, id);
+    const pedido = await this.buscarAcessivel(usuario, id);
     const temLayout = await this.orders.temArquivoDoTipo(id, 'layout_aprovacao');
     if (!podeAprovarArte(temLayout)) {
       throw new BusinessRuleError('ARTE_SEM_LAYOUT');
     }
+    const aprovadoEm = pedido.approvedAt ?? agora();
+    const prazo =
+      pedido.approvedAt && pedido.dueDate
+        ? pedido.dueDate
+        : dataPrevistaEntrega(pedido.productionDays ?? 7, new Date(aprovadoEm));
     const atualizado = await this.orders.atualizar(id, {
-      status: 'em_producao',
+      status: 'arte_aprovada',
       customStatusId: null,
-      approvedBy: usuario.name,
-      approvedAt: agora(),
+      approvedBy: pedido.approvedBy ?? usuario.name,
+      approvedAt: aprovadoEm,
+      dueDate: prazo,
       updatedAt: agora(),
     });
     await this.notifications?.notificarPedido(usuario, atualizado!, {
       tipo: 'arte_aprovada',
       titulo: `Arte aprovada: ${atualizado!.code}`,
-      mensagem: `Arte aprovada por ${usuario.name}; o pedido foi para produção.`,
+      mensagem: `Arte aprovada por ${usuario.name}. O prazo de entrega começou a contar: previsão para ${prazo}.`,
       dedupe: `arte_aprovada:${id}:${atualizado!.approvedAt}`,
     });
     return this.montarUm(atualizado!);
@@ -687,11 +749,22 @@ export class OrdersService {
       entry1Installments: pedido.entry1Installments,
       entry2Installments: pedido.entry2Installments,
     });
+    // Arte contratada só entra em criação com sinal de 50% (ou pago);
+    // sem sinal, o pedido aguarda pagamento primeiro. Pedido já com arte
+    // aprovada não volta de etapa.
+    const sinalMinimo =
+      pedido.paidOption === 'pago' ||
+      pedido.paidOption === 'pago_50' ||
+      entradas.entry1.amountCents * 2 >= totalCents;
+    const novoStatus = pedido.approvedAt
+      ? pedido.status
+      : sinalMinimo
+        ? 'arte_em_criacao'
+        : 'aguardando_pagamento';
     const atualizado = await this.orders.atualizar(id, {
       totalCents,
-      // Contratar a arte muda o status na hora (designer começa).
-      status: 'arte_em_criacao',
-      customStatusId: null,
+      status: novoStatus,
+      customStatusId: pedido.approvedAt ? pedido.customStatusId : null,
       artOption: 'contratar',
       artFeeCents: VALOR_CRIACAO_ARTE_CENTAVOS,
       entry1AmountCents: entradas.entry1.amountCents,
@@ -707,12 +780,22 @@ export class OrdersService {
     });
     const criadoEmBruto = new Date(pedido.createdAt);
     const criadoEm = Number.isNaN(criadoEmBruto.getTime()) ? new Date() : criadoEmBruto;
-    await this.notifications?.notificarPedido(usuario, atualizado!, {
-      tipo: 'arte_em_criacao',
-      titulo: `Arte em processo de criação: ${atualizado!.code}`,
-      mensagem: `Criação de arte contratada: o designer entra em contato até ${dataPrevistaEntrega(1, criadoEm)} (1 dia útil) e a arte fica para aprovação até ${dataPrevistaEntrega(4, criadoEm)} (4 dias úteis).`,
-      dedupe: `arte_em_criacao:${id}`,
-    });
+    if (novoStatus === 'arte_em_criacao') {
+      await this.notifications?.notificarPedido(usuario, atualizado!, {
+        tipo: 'arte_em_criacao',
+        titulo: `Arte em processo de criação: ${atualizado!.code}`,
+        mensagem: `Criação de arte contratada: o designer entra em contato até ${dataPrevistaEntrega(1, criadoEm)} (1 dia útil) e a arte fica para aprovação até ${dataPrevistaEntrega(4, criadoEm)} (4 dias úteis).`,
+        dedupe: `arte_em_criacao:${id}`,
+      });
+    } else if (novoStatus === 'aguardando_pagamento') {
+      await this.notifications?.notificarPedido(usuario, atualizado!, {
+        tipo: 'aguardando_pagamento',
+        titulo: `Aguardando pagamento: ${atualizado!.code}`,
+        mensagem:
+          'Criação de arte contratada; ela entra em criação após o pagamento do sinal (mínimo de 50%).',
+        dedupe: `aguardando_pagamento:${id}:arte`,
+      });
+    }
     return this.montarUm(atualizado!);
   }
 
@@ -720,6 +803,9 @@ export class OrdersService {
     if (!ehEquipe(usuario)) throw forbidden();
     const agregados = await this.orders.agregacaoPorCliente();
     return agregados.map((a) => ({
+      // Ids para a tela abrir os pedidos do cliente ao clicar nele.
+      customerId: a.customerId,
+      clientUserId: a.clientUserId,
       name: a.clientName,
       whatsapp: a.whatsapp,
       orders: a.orders,

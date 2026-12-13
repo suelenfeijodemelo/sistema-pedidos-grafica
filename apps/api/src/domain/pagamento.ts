@@ -229,18 +229,24 @@ export function dataPrevistaEntrega(diasProducao: number, hoje = new Date()): st
   return data.toISOString().slice(0, 10);
 }
 
-/** Filtros que o cliente vê em "Meus pedidos" (só estes). */
+/**
+ * Filtros que o cliente vê em "Meus pedidos" (só estes): todas as etapas
+ * dos fluxos com/sem criação de arte, mais os legados que pedidos antigos
+ * ainda podem ter (pagamento_pendente_aprovacao/orcamento_enviado).
+ */
 export const FILTROS_CLIENTE = [
   '',
   'cancelado',
   'entregue',
   'pronto',
   'em_producao',
-  'aguardando_pagamento',
+  'arte_aprovada',
   'arte_em_aprovacao',
-  'pedido_em_verificacao',
   'arte_em_criacao',
+  'pedido_em_verificacao',
+  'aguardando_pagamento',
   'pagamento_pendente_aprovacao',
+  'orcamento_enviado',
   'pago_50',
   'pago',
 ] as const;
