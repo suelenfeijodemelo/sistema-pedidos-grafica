@@ -6,7 +6,18 @@
 -- então a tabela users é recriada copiando TODAS as linhas e colunas
 -- (nenhum dado apagado, ids preservados p/ pedidos/clientes/notificações
 -- continuarem apontando para as mesmas contas).
-PRAGMA foreign_keys = OFF;
+-- O D1 mantém foreign_keys ligado e ignora PRAGMA foreign_keys=OFF, então
+-- as referências para users são guardadas em tabelas temporárias de
+-- backup, zeradas, e restauradas depois da troca (ids preservados).
+CREATE TABLE _v10_backup_orders AS
+  SELECT id, client_user_id, attendant_id FROM orders;
+CREATE TABLE _v10_backup_customers AS
+  SELECT id, user_id FROM customers;
+CREATE TABLE _v10_backup_lgpd AS
+  SELECT id, user_id FROM lgpd_acceptances;
+UPDATE orders SET client_user_id = NULL, attendant_id = NULL;
+UPDATE customers SET user_id = NULL;
+UPDATE lgpd_acceptances SET user_id = NULL;
 
 CREATE TABLE users_nova (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -83,4 +94,13 @@ CREATE INDEX IF NOT EXISTS idx_users_role ON users(role);
 CREATE INDEX IF NOT EXISTS idx_users_role_id ON users (role, id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_unico ON users (email) WHERE email IS NOT NULL;
 
-PRAGMA foreign_keys = ON;
+UPDATE orders SET
+  client_user_id = (SELECT client_user_id FROM _v10_backup_orders WHERE _v10_backup_orders.id = orders.id),
+  attendant_id = (SELECT attendant_id FROM _v10_backup_orders WHERE _v10_backup_orders.id = orders.id);
+UPDATE customers SET
+  user_id = (SELECT user_id FROM _v10_backup_customers WHERE _v10_backup_customers.id = customers.id);
+UPDATE lgpd_acceptances SET
+  user_id = (SELECT user_id FROM _v10_backup_lgpd WHERE _v10_backup_lgpd.id = lgpd_acceptances.id);
+DROP TABLE _v10_backup_orders;
+DROP TABLE _v10_backup_customers;
+DROP TABLE _v10_backup_lgpd;
