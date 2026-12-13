@@ -9,7 +9,7 @@ import {
   textoOrcamento,
 } from '../utils/format';
 import logoCardGraf from '../assets/logo-cardgraf.svg';
-import { Botao } from './ui';
+import { Botao, classeModal, classeModalFundo } from './ui';
 import { useToasts } from './Toasts';
 
 /** Orçamento gerado: WhatsApp, PDF (imprimir), imagem e compartilhar. */
@@ -68,11 +68,11 @@ export function ModalOrcamento({ pedido, fechar }: { pedido: Pedido; fechar: () 
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 sm:items-center sm:p-4"
+      className={`${classeModalFundo} z-50 items-end bg-black/60 sm:items-center`}
       onClick={fechar}
     >
       <div
-        className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-t-3xl bg-white p-4 text-neutral-900 sm:rounded-3xl sm:p-5 lg:max-w-2xl"
+        className={`${classeModal('xl')} rounded-3xl bg-white p-4 text-neutral-900 sm:p-5`}
         onClick={(e) => e.stopPropagation()}
       >
         <div
@@ -181,7 +181,7 @@ export function ModalOrcamento({ pedido, fechar }: { pedido: Pedido; fechar: () 
               : 'Entrega no endereço do cliente'}
           </p>
           <p className="mt-3 text-center text-sm text-neutral-500">
-            WhatsApp: (81) 99658-7414 • (81) 99624-3106
+            Fale conosco no WhatsApp • Instagram: @cardgrafsg
           </p>
         </div>
 

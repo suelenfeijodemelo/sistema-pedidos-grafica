@@ -18,7 +18,7 @@ import {
 } from '../utils/format';
 import { configService, ordersService } from '../services/cardgrafService';
 import { ApiError } from '../services/apiClient';
-import { Botao, Campo, classeInput } from './ui';
+import { Botao, Campo, classeInput, classeModal, classeModalFundo } from './ui';
 import { useToasts } from './Toasts';
 
 /**
@@ -83,6 +83,7 @@ export function FormularioPedido({
   adicaoCarrinho,
   aoContinuarEscolhendo,
   aoMudarItens,
+  aoMudarItensIds,
   aoSalvar,
 }: {
   produtos: Produto[];
@@ -95,6 +96,8 @@ export function FormularioPedido({
   /** Cliente: volta ao catálogo mantendo o carrinho (form segue montado). */
   aoContinuarEscolhendo?: () => void;
   aoMudarItens?: (quantidade: number) => void;
+  /** Ids dos itens atuais, p/ manter o carrinho guardado em sincronia. */
+  aoMudarItensIds?: (ids: number[]) => void;
   aoSalvar: (pedido: Pedido) => void;
 }) {
   const ehCliente = usuario.role === 'cliente';
@@ -137,7 +140,9 @@ export function FormularioPedido({
     const iniciais = (produtosIniciais ?? [])
       .map((id) => produtos.find((p) => p.id === id))
       .filter((p): p is Produto => Boolean(p));
-    if (iniciais.length) return iniciais.map((p) => linhaPadrao(p));
+    // Carrinho restaurado: só os itens dele (produto excluído não vira
+    // item padrão fantasma; carrinho vazio mostra a mensagem de vazio).
+    if (produtosIniciais?.length) return iniciais.map((p) => linhaPadrao(p));
     const primeiro = produtos.find((p) => p.id === produtoInicial) ?? produtos[0];
     return [linhaPadrao(primeiro)];
   });
@@ -152,7 +157,9 @@ export function FormularioPedido({
   }, [adicaoCarrinho]);
   useEffect(() => {
     aoMudarItens?.(itens.length);
-  }, [itens.length]);
+    aoMudarItensIds?.(itens.map((i) => i.productId));
+    // Callbacks do pai são estáveis o bastante; reagir só aos itens.
+  }, [itens]);
 
   useEffect(() => {
     configService
@@ -396,7 +403,7 @@ export function FormularioPedido({
             toasts.erro(
               new ApiError(
                 err.codigo,
-                'Seu pedido foi criado, mas o envio de arquivos ainda não está ativado. Envie a arte pelo WhatsApp (81) 99658-7414 ou contrate a criação de arte por R$ 40,00 dentro do pedido em "Meus pedidos".',
+                'Seu pedido foi criado, mas o envio de arquivos ainda não está ativado. Envie a arte pelo nosso WhatsApp (botão “Fale conosco” no topo da tela) ou contrate a criação de arte por R$ 40,00 dentro do pedido em "Meus pedidos".',
                 err.status,
               ),
               'Pedido criado — arte não enviada',
@@ -616,7 +623,7 @@ export function FormularioPedido({
         ) : (
           <p className="cg-descricao">
             Nenhum ponto de retirada cadastrado ainda — escolha entrega ou fale conosco no WhatsApp
-            (81) 99658-7414.
+            pelo botão “Fale conosco” no topo da tela.
           </p>
         )}
       </fieldset>
@@ -627,22 +634,12 @@ export function FormularioPedido({
             {ehCliente ? 'Seu carrinho' : 'Itens do pedido'} ({itens.length}{' '}
             {itens.length === 1 ? 'item' : 'itens'})
           </h3>
-          {ehCliente && aoContinuarEscolhendo && (
-            <Botao
-              type="button"
-              variante="claro"
-              className="ml-auto"
-              onClick={aoContinuarEscolhendo}
-            >
-              Continuar escolhendo
-            </Botao>
-          )}
         </div>
         {itens.length === 0 && (
           <p className="cg-painel rounded-2xl px-4 py-3 cg-descricao">
             Carrinho vazio.{' '}
             {ehCliente
-              ? 'Volte ao catálogo em "Continuar escolhendo" e adicione um produto.'
+              ? 'Volte ao catálogo pelo botão "Continuar escolhendo" abaixo e adicione um produto.'
               : 'Adicione um produto abaixo.'}
           </p>
         )}
@@ -872,7 +869,7 @@ export function FormularioPedido({
             <strong>Vou enviar o arquivo da minha arte</strong>
             <span className="block cg-descricao">
               {armazenamentoOk === false
-                ? 'O envio de arquivos ainda não está ativado: você pode concluir o pedido e enviar a arte pelo WhatsApp (81) 99658-7414.'
+                ? 'O envio de arquivos ainda não está ativado: você pode concluir o pedido e enviar a arte pelo nosso WhatsApp (botão “Fale conosco” no topo da tela).'
                 : 'JPG, PNG, PDF, CDR e outros formatos.'}
             </span>
             {arteOpcao === 'enviar' && (
@@ -1095,11 +1092,8 @@ export function FormularioPedido({
       </p>
 
       {popupArte && (
-        <div
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4"
-          role="alertdialog"
-        >
-          <div className="w-full max-w-md cg-card rounded-3xl p-6 shadow-xl">
+        <div className={`${classeModalFundo} z-[70] items-center bg-black/60`} role="alertdialog">
+          <div className={`${classeModal('md')} cg-card rounded-3xl p-5 shadow-xl sm:p-6`}>
             <h3 className="cg-titulo">Envio de arte ainda não ativado</h3>
             <p className="mt-2 cg-descricao">
               O armazenamento de arquivos ainda não foi ativado, então não conseguimos receber o

@@ -269,7 +269,7 @@ export function AbaPersonalizar({
               </p>
             </div>
             <div className="cg-rodape rounded-2xl px-4 py-3 text-sm">
-              Rodapé • WhatsApp: (81) 99658-7414 • Instagram: @cardgrafsg
+              Rodapé • Instagram: @cardgrafsg
             </div>
           </div>
         </div>

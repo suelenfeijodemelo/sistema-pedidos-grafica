@@ -122,6 +122,9 @@ export function descontoPorQuantidade(qtd: number): number {
   return 0;
 }
 
+/** "Fale conosco": link do WhatsApp comercial (o número não é exibido). */
+export const LINK_FALE_CONOSCO = 'https://wa.me/5581996587414';
+
 /** Texto do orçamento, usado no WhatsApp, na cópia e no compartilhamento. */
 export function textoOrcamento(pedido: Pedido): string {
   const linhas = [
@@ -173,7 +176,7 @@ export function textoOrcamento(pedido: Pedido): string {
   if (pedido.deliveryType === 'retirada')
     linhas.push(`Retirada: ${pedido.pickupPointName || 'ponto a combinar'}`);
   else if (pedido.address) linhas.push(`Entrega no endereço: ${pedido.address}`);
-  linhas.push('', 'WhatsApp: (81) 99658-7414 • (81) 99624-3106', 'Instagram: @cardgrafsg');
+  linhas.push('', `Fale conosco no WhatsApp: ${LINK_FALE_CONOSCO}`, 'Instagram: @cardgrafsg');
   return linhas.join('\n');
 }
 
@@ -186,7 +189,6 @@ export function linkWhatsApp(numero: string, texto: string): string {
 /** Fase 2 — espelho das regras de pagamento do servidor (domain/pagamento.ts). */
 export const TAXA_JUROS_CARTAO_MENSAL = 0.0299; // 2,99% a.m. simulado; 1x sem juros
 export const VALOR_CRIACAO_ARTE_CENTAVOS = 4000;
-export const LINK_FALE_CONOSCO = 'https://wa.me/5581996587414';
 
 export function simularParcelas(valorCents: number, parcelas: number) {
   const n = Math.min(12, Math.max(1, Math.floor(parcelas) || 1));

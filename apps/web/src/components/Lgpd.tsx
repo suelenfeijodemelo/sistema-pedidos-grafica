@@ -1,11 +1,11 @@
-import { Botao } from './ui';
+import { Botao, classeModal, classeModalFundo } from './ui';
 
 /** Textos LGPD em pt-BR (versão 2026-12-13) + pop-up de aceite registrado. */
 export const VERSAO_LGPD = '2026-12-13';
 
 export function TextoTermos() {
   return (
-    <div className="max-h-[55vh] space-y-3 overflow-y-auto pr-1 text-left cg-descricao">
+    <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1 text-left cg-descricao">
       <h3 className="cg-titulo">Termos de Uso — CardGraf SG</h3>
       <p>
         Ao usar o Sistema de Pedidos da CardGraf SG (gráfica online, Recife/PE), você concorda com
@@ -47,8 +47,8 @@ export function TextoTermos() {
       </p>
       <p>
         <strong>Seus direitos:</strong> você pode pedir acesso, correção ou exclusão dos seus dados
-        pessoais, e revogar este consentimento, pelo WhatsApp (81) 99658-7414. Pedidos já produzidos
-        podem ser mantidos pelo prazo legal/fiscal aplicável.
+        pessoais, e revogar este consentimento, pelo botão “Fale conosco” no WhatsApp. Pedidos já
+        produzidos podem ser mantidos pelo prazo legal/fiscal aplicável.
       </p>
       <p className="cg-descricao">
         Versão {VERSAO_LGPD}. O aceite fica registrado com data e versão no seu perfil.
@@ -65,14 +65,13 @@ export function ModalLgpd({
   aceitando?: boolean;
 }) {
   return (
-    <div
-      className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60 p-4"
-      role="alertdialog"
-    >
-      <div className="w-full max-w-lg cg-card rounded-3xl p-6 shadow-xl">
-        <h2 className="mb-3 text-lg font-black">Termos de Uso e Privacidade (LGPD)</h2>
+    <div className={`${classeModalFundo} z-[80] items-center bg-black/60`} role="alertdialog">
+      <div
+        className={`${classeModal('lg')} cg-modal-coluna cg-card rounded-3xl p-5 shadow-xl sm:p-6`}
+      >
+        <h2 className="mb-3 shrink-0 text-lg font-black">Termos de Uso e Privacidade (LGPD)</h2>
         <TextoTermos />
-        <Botao className="mt-4 w-full py-3" onClick={aoAceitar} disabled={aceitando}>
+        <Botao className="mt-4 w-full shrink-0 py-3" onClick={aoAceitar} disabled={aceitando}>
           {aceitando
             ? 'Registrando aceite...'
             : 'Li e aceito os Termos e a Política de Privacidade'}

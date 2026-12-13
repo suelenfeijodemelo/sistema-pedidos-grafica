@@ -9,7 +9,19 @@ import { LINK_FALE_CONOSCO } from '../utils/format';
 import logoCardGraf from '../assets/logo-cardgraf.svg';
 
 /** Login, primeiro acesso (cria admin) e cadastro de cliente. */
-export function TelaLogin({ aoEntrar }: { aoEntrar: (u: Usuario) => void }) {
+export function TelaLogin({
+  aoEntrar,
+  aoVoltar,
+  itensCarrinho = 0,
+  logoUrl,
+}: {
+  aoEntrar: (u: Usuario) => void;
+  /** Volta à vitrine (boas-vindas/catálogo) sem entrar. */
+  aoVoltar?: () => void;
+  /** Itens guardados do visitante: avisa que o carrinho não se perde. */
+  itensCarrinho?: number;
+  logoUrl?: string;
+}) {
   const [modo, setModo] = useState<'login' | 'setup' | 'cliente'>('login');
   const [precisaAdmin, setPrecisaAdmin] = useState(false);
   const [nome, setNome] = useState('');
@@ -66,9 +78,18 @@ export function TelaLogin({ aoEntrar }: { aoEntrar: (u: Usuario) => void }) {
 
   return (
     <div className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center px-4 py-8 sm:max-w-lg lg:max-w-xl">
+      {aoVoltar && (
+        <button
+          type="button"
+          onClick={aoVoltar}
+          className="mb-3 self-start font-bold cg-texto-primaria"
+        >
+          ← Voltar ao catálogo
+        </button>
+      )}
       <div className="rounded-3xl bg-[#111111] p-6 text-center text-white">
         <img
-          src={logoCardGraf}
+          src={logoUrl || logoCardGraf}
           alt="Logomarca CardGraf SG"
           className="mx-auto mb-3 h-24 w-24 rounded-3xl object-cover"
         />
@@ -83,6 +104,13 @@ export function TelaLogin({ aoEntrar }: { aoEntrar: (u: Usuario) => void }) {
         onSubmit={enviar}
         className="cg-card mt-4 min-w-0 space-y-3 rounded-3xl p-5 shadow sm:p-6 lg:p-8"
       >
+        {itensCarrinho > 0 && (
+          <p className="cg-painel rounded-2xl px-4 py-3 text-sm font-semibold" role="status">
+            Seu carrinho com {itensCarrinho}{' '}
+            {itensCarrinho === 1 ? 'item está guardado' : 'itens estão guardados'}: ao entrar ou
+            criar sua conta, você continua o pedido de onde parou.
+          </p>
+        )}
         <h1 className="cg-titulo">
           {modo === 'setup'
             ? 'Primeiro acesso: crie o perfil administrador'
@@ -183,7 +211,7 @@ export function TelaLogin({ aoEntrar }: { aoEntrar: (u: Usuario) => void }) {
         rel="noreferrer"
         className="mt-4 rounded-full bg-[#1faa55] px-4 py-2.5 text-center font-bold text-white"
       >
-        Fale conosco no WhatsApp (81) 99658-7414
+        Fale conosco no WhatsApp
       </a>
       {mostrarLgpd && (
         <ModalLgpd

@@ -289,7 +289,7 @@ function DetalhePedido({
           <p className="font-bold text-orange-900">Arte em aprovação</p>
           <p className="text-sm text-orange-900">
             Envie o arquivo da sua arte ou contrate a criação por R$ 40,00. Se o envio não estiver
-            disponível, mande pelo WhatsApp (81) 99658-7414.
+            disponível, mande pelo nosso WhatsApp (botão “Fale conosco” no topo da tela).
           </p>
           <div className="flex flex-wrap gap-2">
             <label className="cursor-pointer rounded-xl cg-primaria px-4 py-2.5 font-bold text-white">
