@@ -508,7 +508,7 @@ describe('pedido: CEP gravado e sinal do cliente', () => {
     });
   });
 
-  it('cliente sem manual cai no 50% travado; com manual pode pagar mais de 50%', async () => {
+  it('cliente sem opção cai no 50% travado; valor manual é recusado (só equipe)', async () => {
     const { service } = montarOrders();
     const base = { items: [{ productId: 1, quantity: 100 }], artOption: 'enviar' as const };
     // Total: 100 × R$ 1,00 − 5% = R$ 95,00.
@@ -521,17 +521,12 @@ describe('pedido: CEP gravado e sinal do cliente', () => {
     expect(travado.entry2AmountCents).toBe(0);
     expect(travado.remainingCents).toBe(4750);
 
-    const manual = await service.criar(
-      cliente,
-      criarPedidoSchema.parse({ ...base, entry1AmountCents: 8000, entry1Method: 'Pix' }),
-    );
-    expect(manual.entry1AmountCents).toBe(8000);
-    // Manual não auto-completa: 2ª zerada; os R$ 15 que faltam ficam no
-    // restante e o pedido parcial nasce "em verificação".
-    expect(manual.entry2AmountCents).toBe(0);
-    expect(manual.remainingCents).toBe(1500);
-    expect(manual.amountDueCents).toBe(9500);
-    expect(manual.status).toBe('pedido_em_verificacao');
+    await expect(
+      service.criar(
+        cliente,
+        criarPedidoSchema.parse({ ...base, entry1AmountCents: 8000, entry1Method: 'Pix' }),
+      ),
+    ).rejects.toMatchObject({ codigo: 'VALOR_MANUAL_SOMENTE_EQUIPE' });
   });
 
   it('atualizar grava endereço estruturado e trava pago_50 ignorando manual', async () => {
@@ -577,6 +572,10 @@ describe('pedido: CEP gravado e sinal do cliente', () => {
       attendantName: 'Suelen',
       approvedBy: null,
       approvedAt: null,
+      paymentConfirmedAt: null,
+      paymentConfirmedBy: null,
+      paymentFinalConfirmedAt: null,
+      paymentFinalConfirmedBy: null,
       createdAt: '2026-12-13T00:00:00Z',
       updatedAt: '2026-12-13T00:00:00Z',
     };

@@ -111,6 +111,10 @@ describe('DTOs e validações (Zod)', () => {
         approvedBy: 'Suelen',
         // Arte aprovada: o prazo (2000-01-01) está contando e já passou.
         approvedAt: '1999-12-20T10:00:00Z',
+        paymentConfirmedAt: '1999-12-20T10:00:00Z',
+        paymentConfirmedBy: 'Suelen',
+        paymentFinalConfirmedAt: null,
+        paymentFinalConfirmedBy: null,
         createdAt: '2026-12-13',
         updatedAt: '2026-12-13',
       },

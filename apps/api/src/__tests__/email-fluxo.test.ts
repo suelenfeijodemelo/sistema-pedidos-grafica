@@ -85,6 +85,17 @@ class UsuariosMemoria implements UsersRepository {
       passwordResetAttempts: dados.passwordResetAttempts ?? 0,
       passwordResetLastSentAt: dados.passwordResetLastSentAt ?? null,
       sessionVersion: dados.sessionVersion ?? 0,
+      birthDateLockedAt: dados.birthDateLockedAt ?? null,
+      maritalStatusLockedAt: dados.maritalStatusLockedAt ?? null,
+      personTypeLockedAt: dados.personTypeLockedAt ?? null,
+      emailChangeUsedAt: dados.emailChangeUsedAt ?? null,
+      pendingEmail: dados.pendingEmail ?? null,
+      pendingEmailCodeHash: dados.pendingEmailCodeHash ?? null,
+      pendingEmailExpiresAt: dados.pendingEmailExpiresAt ?? null,
+      pendingEmailAttempts: dados.pendingEmailAttempts ?? 0,
+      pendingEmailLastSentAt: dados.pendingEmailLastSentAt ?? null,
+      lastEditedBy: dados.lastEditedBy ?? null,
+      lastEditedAt: dados.lastEditedAt ?? null,
       createdAt: dados.createdAt,
     };
     this.lista.push(registro);
@@ -96,6 +107,40 @@ class UsuariosMemoria implements UsersRepository {
   }
   async excluir(id: number) {
     this.lista = this.lista.filter((u) => u.id !== id);
+    this.enderecos = this.enderecos.filter((e) => e.userId !== id);
+  }
+  enderecos: import('../repositories/users.repository').EnderecoRegistro[] = [];
+  auditoria: unknown[] = [];
+  private proximoEnderecoId = 1;
+  async enderecosDosUsuarios(ids: number[]) {
+    return this.enderecos.filter((e) => ids.includes(e.userId));
+  }
+  async enderecosDoUsuario(userId: number) {
+    return this.enderecos.filter((e) => e.userId === userId);
+  }
+  async substituirEnderecos(
+    userId: number,
+    lista: Parameters<UsersRepository['substituirEnderecos']>[1],
+  ) {
+    this.enderecos = this.enderecos.filter((e) => e.userId !== userId);
+    for (const e of lista) {
+      this.enderecos.push({
+        id: this.proximoEnderecoId++,
+        userId,
+        label: e.label ?? '',
+        address: e.address ?? '',
+        cep: e.cep ?? '',
+        number: e.number ?? '',
+        reference: e.reference ?? '',
+        isPrimary: e.isPrimary ?? 0,
+        createdAt: e.createdAt,
+        updatedAt: e.updatedAt,
+      });
+    }
+    return this.enderecosDoUsuario(userId);
+  }
+  async registrarAuditoria(dados: Parameters<UsersRepository['registrarAuditoria']>[0]) {
+    this.auditoria.push(dados);
   }
 }
 
@@ -566,28 +611,34 @@ describe('fluxo do pedido e prazo após aprovação', () => {
     expect(FLUXO_SEM_CRIACAO_ARTE).toEqual([
       'aguardando_pagamento',
       'pago_50',
+      'pagamento_confirmado',
       'pedido_em_verificacao',
       'em_producao',
       'pronto',
       'pago',
+      'pagamento_confirmado_final',
       'entregue',
     ]);
     expect(FLUXO_COM_CRIACAO_ARTE).toEqual([
       'aguardando_pagamento',
       'pago_50',
+      'pagamento_confirmado',
       'arte_em_criacao',
       'arte_em_aprovacao',
       'arte_aprovada',
       'em_producao',
       'pronto',
       'pago',
+      'pagamento_confirmado_final',
       'entregue',
     ]);
     expect(etapasFluxo('contratar').map((e) => e.label)).toContain('Arte aprovada');
     expect(etapaFluxo('pagamento_pendente_aprovacao', '')).toBe(0);
     expect(etapaFluxo('orcamento_enviado', 'contratar')).toBe(0);
-    expect(etapaFluxo('arte_aprovada', 'contratar')).toBe(4);
-    expect(etapaFluxo('pago', '')).toBe(5);
+    expect(etapaFluxo('arte_aprovada', 'contratar')).toBe(5);
+    expect(etapaFluxo('pago', '', true)).toBe(6);
+    // Pago tudo no início, sem arte aprovada: fica na verificação.
+    expect(etapaFluxo('pago', '')).toBe(3);
     expect(etapaFluxo('cancelado', '')).toBeNull();
     expect(etapaFluxo('atrasado', 'contratar')).toBeNull();
     expect(etapaFluxo('custom:3', '')).toBeNull();
@@ -636,6 +687,10 @@ describe('fluxo do pedido e prazo após aprovação', () => {
       attendantName: 'Atendente',
       approvedBy: null,
       approvedAt: null,
+      paymentConfirmedAt: null,
+      paymentConfirmedBy: null,
+      paymentFinalConfirmedAt: null,
+      paymentFinalConfirmedBy: null,
       createdAt: '2026-12-13T00:00:00Z',
       updatedAt: '2026-12-13T00:00:00Z',
       ...extra,
@@ -649,7 +704,7 @@ describe('fluxo do pedido e prazo após aprovação', () => {
     expect(dto.deadlineState).toBe('aguardando_aprovacao_arte');
     expect(dto.effectiveStatus).toBe('aguardando_pagamento');
     expect(dto.flow).toMatchObject({ comCriacaoArte: true, currentStep: 0 });
-    expect(dto.flow.steps).toHaveLength(9);
+    expect(dto.flow.steps).toHaveLength(11);
 
     const entregue = pedidoDto(
       pedidoBase({ status: 'entregue', approvedAt: '2026-12-01T00:00:00Z', dueDate: '2026-12-10' }),
@@ -658,7 +713,7 @@ describe('fluxo do pedido e prazo após aprovação', () => {
     );
     expect(entregue.deadlineState).toBe('entregue');
     expect(entregue.dueDate).toBe('2026-12-10');
-    expect(entregue.flow.currentStep).toBe(8);
+    expect(entregue.flow.currentStep).toBe(10);
     expect(pedidoDto(pedidoBase({ status: 'cancelado' }), [], []).deadlineState).toBe('cancelado');
     expect(pedidoDto(pedidoBase({ status: 'cancelado' }), [], []).flow.currentStep).toBeNull();
   });
@@ -704,7 +759,7 @@ describe('fluxo do pedido e prazo após aprovação', () => {
       ),
     ).rejects.toMatchObject({ codigo: 'ARTE_SEM_LAYOUT' });
 
-    const pedido = pedidoBase({ status: 'arte_em_aprovacao' });
+    const pedido = pedidoBase({ status: 'arte_em_aprovacao', entry1AmountCents: 5000 });
     const { service, eventos } = montarOrders(pedido, true);
     const dto = await service.atualizar(
       admin,

@@ -268,7 +268,7 @@ describe('Fase 2 — cliente paga 50% + arte R$ 40', () => {
     expect(criado.clientName).toBe('Maria');
   });
 
-  it('cliente com entrada menor que 50% é recusado (CLIENTE_SINAL_50)', async () => {
+  it('cliente sem valor manual: manual/valores digitados são recusados (só equipe)', async () => {
     const { service } = montarOrders();
     await expect(
       service.criar(
@@ -281,7 +281,19 @@ describe('Fase 2 — cliente paga 50% + arte R$ 40', () => {
           entry2Method: 'Pix',
         }),
       ),
-    ).rejects.toMatchObject({ codigo: 'CLIENTE_SINAL_50' });
+    ).rejects.toMatchObject({ codigo: 'VALOR_MANUAL_SOMENTE_EQUIPE' });
+    await expect(
+      service.criar(
+        cliente,
+        criarPedidoSchema.parse({
+          items: [{ productId: 1, quantity: 100 }],
+          artOption: 'enviar',
+          paidOption: 'manual',
+          entry1AmountCents: 9000,
+          entry1Method: 'Pix',
+        }),
+      ),
+    ).rejects.toMatchObject({ codigo: 'VALOR_MANUAL_SOMENTE_EQUIPE' });
   });
 
   it('cliente não usa "a combinar" nem escolhe prazo (vem da variação)', async () => {

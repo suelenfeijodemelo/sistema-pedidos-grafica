@@ -137,6 +137,17 @@ describe('UsersService/AuthService — perfis', () => {
     passwordResetAttempts: 0,
     passwordResetLastSentAt: null,
     sessionVersion: 0,
+    birthDateLockedAt: null,
+    maritalStatusLockedAt: null,
+    personTypeLockedAt: null,
+    emailChangeUsedAt: null,
+    pendingEmail: null,
+    pendingEmailCodeHash: null,
+    pendingEmailExpiresAt: null,
+    pendingEmailAttempts: 0,
+    pendingEmailLastSentAt: null,
+    lastEditedBy: null,
+    lastEditedAt: null,
     createdAt: 'x',
     ...extra,
   });
@@ -146,6 +157,8 @@ describe('UsersService/AuthService — perfis', () => {
     const repo = {
       buscarPorUsername: vi.fn(async () => undefined),
       buscarPorEmail: vi.fn(async () => undefined),
+      buscarPorId: vi.fn(async () => undefined),
+      registrarAuditoria: vi.fn(async () => undefined),
       criar,
     } as unknown as UsersRepository;
     const service = new UsersService(repo);

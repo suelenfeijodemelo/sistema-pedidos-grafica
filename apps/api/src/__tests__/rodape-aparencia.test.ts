@@ -66,7 +66,7 @@ describe('textos do rodapé na aparência', () => {
     const depois = await service.salvarAparencia(admin, { aviso: 'Promoção!' });
     expect(depois.rodapeEndereco).toBe('Pina, Recife/PE');
     expect(depois.rodapeHorario).toBe('Seg a sex, 9h às 18h');
-    expect(depois.rodapeTextoEntrega).toBe('');
+    expect(depois.rodapeTextoEntrega).toBe(depois.rodape.textoEntrega);
   });
 
   it('só a administradora edita os textos do rodapé', async () => {
