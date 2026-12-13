@@ -303,3 +303,11 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     confirmação (legado carimbado na V9).
     Cliente não tem valor manual (só adm/atendente; servidor recusa
     com `VALOR_MANUAL_SOMENTE_EQUIPE`); pago 50%/pago iguais ao adm.
+
+24. **Carrinho no topo (manual §23.7)**: valor exibido = soma do **total
+    do pedido** em montagem em todos os perfis — mesma conta do
+    formulário (`calcularTotaisCarrinho`/`totalEstimadoCarrinhoCents`
+    em `apps/web/src/utils/carrinho.ts`), nunca soma de unitários.
+    Clicar no carrinho (topo ou rodapé) abre o carrinho/pedido em
+    montagem também p/ adm/atendente; visitante com itens vai ao login
+    sem perder o carrinho, sem itens vai ao catálogo.

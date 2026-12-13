@@ -1595,13 +1595,26 @@ continua sem constar como paga; quem carrega o devido é o restante
 (`remainingCents`). Resumo, orçamento, detalhe e WhatsApp mostram a linha
 "A pagar na 2ª entrada…" e o "Falta pagar" sem duplicar o mesmo valor.
 
-### 23.7 Carrinho no topo (adm e responsivo)
+### 23.7 Carrinho no topo: total do pedido e clique abre o carrinho
 
-Clicar no carrinho como **administradora/atendente** vai para a página
-de **catálogo** (início da equipe, rolando até o catálogo). No ícone:
-**celular** mostra só o número de itens (selo); **computador** mostra
-itens + **valor total estimado** da compra (soma item a item), sem
+Em **todos os perfis** (visitante, cliente, atendente e administradora),
+o valor do carrinho é a **soma do valor total do pedido** em montagem —
+o total de cada item (unitário × quantidade; por m², área × preço do
+m² × peças), com desconto por quantidade e criação de arte quando
+houver — **nunca a soma dos preços unitários**. É a mesma conta do
+formulário/resumo (`calcularTotaisCarrinho` em
+`apps/web/src/utils/carrinho.ts`); antes de o formulário montar
+(visitante), vale a estimativa com a configuração padrão de cada item
+(100 peças; 1 peça de 1,00 × 1,00 m). No ícone: **celular** mostra só o
+número de itens (selo); **computador** mostra itens + valor total, sem
 poluir a tela pequena.
+
+**Clicar no carrinho abre o carrinho de compras** (pedido em montagem)
+em todos os perfis logados, **inclusive administradora/atendente** —
+correção de teste real: antes, a equipe caía na página de catálogo.
+O link "Carrinho" do rodapé faz o mesmo. Visitante com itens vai ao
+login para concluir, sem perder o carrinho guardado; visitante sem
+itens vai ao catálogo escolher.
 
 ### 23.8 WhatsApp no cadastro e integrações futuras (WAHA/n8n/gateway)
 

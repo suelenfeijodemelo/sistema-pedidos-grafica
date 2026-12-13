@@ -206,7 +206,11 @@ O sistema organiza esse fluxo de ponta a ponta:
 - **Carrinho um item por vez**: o cliente adiciona produto a produto no
   catálogo, continua escolhendo sem perder os itens e finaliza quando
   quiser; o resumo do pedido é escuro com fontes brancas e um único
-  destaque (2 cores).
+  destaque (2 cores). O ícone do carrinho no topo mostra, em todos os
+  perfis, a **soma do valor total do pedido** em montagem (totais dos
+  itens configurados — quantidade, m², desconto e arte), nunca a soma
+  dos preços unitários; e **clicar no carrinho abre o carrinho de
+  compras** também para administradora/atendente (não o catálogo).
 - **Arte**: cliente envia o arquivo **ou** contrata a criação por
   **R$ 40,00** (somado ao total). Ao contratar, some para o cliente a opção
   de enviar arquivo e vale o fluxo **Arte em processo de criação**: envio
