@@ -27,5 +27,12 @@ export interface PerfilDto {
   role: string;
   canDelete: boolean;
   whatsapp: string | null;
+  document: string | null;
+  address: string | null;
+  birthDate: string | null;
+  maritalStatus: string | null;
+  personType: string | null;
+  lgpdAcceptedAt: string | null;
+  lgpdVersion: string | null;
   createdAt: string;
 }

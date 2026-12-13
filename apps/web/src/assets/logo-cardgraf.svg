@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640" role="img" aria-label="CardGraf SG — Gráfica Online">
+  <rect width="640" height="640" rx="48" fill="#111111"/>
+  <path d="M150 470 V190 Q150 140 200 140 H500" fill="none" stroke="#ff2e88" stroke-width="22" stroke-linecap="round"/>
+  <path d="M515 165 V455 Q515 505 465 505 H360 L320 545 L280 505 H205" fill="none" stroke="#ffc400" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M150 500 V455 Q150 505 200 505" fill="none" stroke="#00a8e8" stroke-width="22" stroke-linecap="round"/>
+  <text x="320" y="300" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="118" font-weight="300" fill="#ffffff" letter-spacing="6">CARD</text>
+  <text x="320" y="445" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="128" font-weight="800" fill="#ffffff" letter-spacing="4">GRAF</text>
+  <rect x="150" y="565" width="340" height="44" rx="10" fill="#3a3a3a"/>
+  <text x="320" y="596" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="27" fill="#ffffff" letter-spacing="3">GRÁFICA ONLINE</text>
+</svg>

@@ -1,11 +1,17 @@
-import { Suspense, lazy, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { FormularioPedido } from './components/FormularioPedido';
 import { GerenciarStatus } from './components/GerenciarStatus';
 import { ModalOrcamento } from './components/ModalOrcamento';
 import { useProdutosEStatus } from './hooks/useProdutosEStatus';
 import { TelaLogin } from './pages/TelaLogin';
 import { lerSessao, sair } from './services/apiClient';
-import type { Pedido, Usuario } from './types';
+import type { Aparencia, Pedido, Usuario } from './types';
+import { BannerTopo } from './components/BannerTopo';
+import { ModalLgpd } from './components/Lgpd';
+import { configService, authService } from './services/cardgrafService';
+import { salvarSessao, lerSessao as lerSessaoAtual } from './services/apiClient';
+import { LINK_FALE_CONOSCO } from './utils/format';
+import logoCardGraf from './assets/logo-cardgraf.svg';
 
 // Code splitting: cada aba pesada só é baixada quando a usuária abre a aba,
 // o que deixa a abertura inicial do sistema mais rápida no celular.
@@ -27,6 +33,9 @@ const AbaPerfis = lazy(() =>
 const VisaoCliente = lazy(() =>
   import('./pages/VisaoCliente').then((m) => ({ default: m.VisaoCliente })),
 );
+const AbaPersonalizar = lazy(() =>
+  import('./pages/Personalizar').then((m) => ({ default: m.AbaPersonalizar })),
+);
 
 /**
  * Componente principal: decide a tela conforme o perfil logado.
@@ -38,6 +47,30 @@ export default function App() {
   const [orcamento, setOrcamento] = useState<Pedido | null>(null);
   const [aba, setAba] = useState('pedidos');
   const [versaoLista, setVersaoLista] = useState(0);
+  const [aparencia, setAparencia] = useState<Aparencia | null>(null);
+  const [aceitandoLgpd, setAceitandoLgpd] = useState(false);
+
+  useEffect(() => {
+    configService
+      .aparencia()
+      .then((r) => setAparencia(r.appearance))
+      .catch(() => undefined);
+  }, []);
+  useEffect(() => {
+    if (aparencia) document.body.style.background = aparencia.corFundo;
+  }, [aparencia]);
+  // Perfil completo (dados do cliente logado + aceite LGPD registrado).
+  useEffect(() => {
+    if (!usuario) return;
+    authService
+      .meuPerfil()
+      .then((r) => {
+        setUsuario(r.user);
+        const sessao = lerSessaoAtual();
+        if (sessao) salvarSessao(sessao.token, r.user);
+      })
+      .catch(() => undefined);
+  }, [usuario?.id]);
 
   if (!usuario) return <TelaLogin aoEntrar={setUsuario} />;
 
@@ -48,13 +81,27 @@ export default function App() {
     { chave: 'clientes', rotulo: 'Clientes' },
     { chave: 'produtos', rotulo: 'Produtos / Tabela' },
     { chave: 'resumo', rotulo: 'Resumo' },
-    ...(usuario.role === 'admin' ? [{ chave: 'perfis', rotulo: 'Perfis' }] : []),
+    ...(usuario.role === 'admin'
+      ? [
+          { chave: 'perfis', rotulo: 'Perfis' },
+          { chave: 'personalizar', rotulo: 'Personalizar' },
+        ]
+      : []),
   ];
 
   return (
     <div className="mx-auto min-h-screen max-w-5xl px-3 pb-10 sm:px-4">
-      <header className="sticky top-0 z-40 -mx-3 bg-[#111111] px-4 py-3 text-white shadow sm:-mx-4 sm:rounded-b-3xl">
-        <div className="flex flex-wrap items-center gap-2">
+      <header
+        className="sticky top-0 z-40 -mx-3 px-4 py-3 text-white shadow sm:-mx-4 sm:rounded-b-3xl"
+        style={{ background: aparencia?.corTopo ?? '#111111' }}
+      >
+        <div className="flex flex-wrap items-center gap-3">
+          {/* Área do letreiro do topo para a logomarca */}
+          <img
+            src={aparencia?.logoUrl || logoCardGraf}
+            alt="Logomarca CardGraf SG"
+            className="h-14 w-14 shrink-0 rounded-2xl object-cover"
+          />
           <div className="min-w-0 flex-1">
             <p className="truncate text-lg font-black">
               CARD <span className="text-[#ff2e88]">GRAF</span>{' '}
@@ -70,6 +117,14 @@ export default function App() {
                   : 'Cliente'}
             </p>
           </div>
+          <a
+            href={LINK_FALE_CONOSCO}
+            target="_blank"
+            rel="noreferrer"
+            className="rounded-xl bg-[#1faa55] px-3 py-2 text-sm font-bold text-white"
+          >
+            Fale conosco
+          </a>
           <button
             className="rounded-xl bg-white/10 px-3 py-2 text-sm font-bold"
             onClick={() => {
@@ -86,8 +141,13 @@ export default function App() {
               <button
                 key={item.chave}
                 onClick={() => setAba(item.chave)}
+                style={
+                  aba === item.chave
+                    ? { background: aparencia?.corPrimaria ?? '#ff2e88' }
+                    : undefined
+                }
                 className={`rounded-full px-3.5 py-1.5 text-sm font-bold ${
-                  aba === item.chave ? 'bg-[#ff2e88] text-white' : 'bg-white/10 text-white'
+                  aba === item.chave ? 'text-white' : 'bg-white/10 text-white'
                 }`}
               >
                 {item.rotulo}
@@ -97,7 +157,8 @@ export default function App() {
         )}
       </header>
 
-      <main className="pt-4">
+      <main className="space-y-3 pt-4">
+        <BannerTopo aparencia={aparencia} />
         <Suspense fallback={<p className="text-neutral-500">Carregando...</p>}>
           {!equipe && (
             <VisaoCliente
@@ -142,10 +203,30 @@ export default function App() {
           )}
           {equipe && aba === 'resumo' && <AbaResumo personalizados={personalizados} />}
           {usuario.role === 'admin' && aba === 'perfis' && <AbaPerfis />}
+          {usuario.role === 'admin' && aba === 'personalizar' && (
+            <AbaPersonalizar aparencia={aparencia} aoSalvarAparencia={setAparencia} />
+          )}
         </Suspense>
       </main>
 
       {orcamento && <ModalOrcamento pedido={orcamento} fechar={() => setOrcamento(null)} />}
+      {!usuario.lgpdAcceptedAt && (
+        <ModalLgpd
+          aceitando={aceitandoLgpd}
+          aoAceitar={async () => {
+            setAceitandoLgpd(true);
+            try {
+              const r = (await authService.aceitarLgpd()) as { lgpdAcceptedAt: string };
+              const atualizado = { ...usuario, lgpdAcceptedAt: r.lgpdAcceptedAt };
+              setUsuario(atualizado);
+              const sessao = lerSessaoAtual();
+              if (sessao) salvarSessao(sessao.token, atualizado);
+            } finally {
+              setAceitandoLgpd(false);
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

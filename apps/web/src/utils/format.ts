@@ -57,21 +57,51 @@ export function textoOrcamento(pedido: Pedido): string {
     '',
     ...pedido.items.map(
       (i) =>
-        `• ${i.quantity}× ${i.productName}${i.size ? ` (${i.size}` : ''}${i.size ? ` · ${i.colors} cor${i.colors > 1 ? 'es' : ''})` : ''} — ${reais(i.totalCents)}`,
+        `• ${i.productName}${i.variationLabel ? ` — ${i.variationLabel}` : ''}${i.size ? ` (${i.size} · ${i.colors} cor${i.colors > 1 ? 'es' : ''})` : ''}: ${reais(i.unitPriceCents)} × ${i.quantity} = ${reais(i.totalCents)}`,
     ),
     '',
     `Subtotal: ${reais(pedido.subtotalCents)}`,
   ];
   if (pedido.discountCents > 0)
     linhas.push(`Desconto por quantidade: -${reais(pedido.discountCents)}`);
-  const sinal = Math.round((pedido.totalCents * pedido.depositPercent) / 100);
-  linhas.push(
-    `*TOTAL: ${reais(pedido.totalCents)}*`,
-    `Sinal (${pedido.depositPercent}%): ${reais(sinal)} • Restante: ${reais(pedido.totalCents - sinal)}`,
-    `Forma de pagamento: ${pedido.paymentMethod}`,
-  );
-  if (pedido.dueDate) linhas.push(`Prazo de entrega: ${dataBR(pedido.dueDate)}`);
-  if (pedido.address) linhas.push(`Endereço: ${pedido.address}`);
+  if (pedido.artFeeCents > 0) linhas.push(`Criação de arte: ${reais(pedido.artFeeCents)}`);
+  linhas.push(`*TOTAL: ${reais(pedido.totalCents)}*`);
+  const e1 = {
+    amountCents: pedido.entry1AmountCents,
+    method: pedido.entry1Method,
+    installments: pedido.entry1Installments,
+    interestCents: pedido.entry1InterestCents,
+    totalCents: pedido.entry1AmountCents + pedido.entry1InterestCents,
+    installmentValueCents:
+      pedido.entry1Installments > 0
+        ? Math.round(
+            (pedido.entry1AmountCents + pedido.entry1InterestCents) / pedido.entry1Installments,
+          )
+        : 0,
+  };
+  const e2 = {
+    amountCents: pedido.entry2AmountCents,
+    method: pedido.entry2Method,
+    installments: pedido.entry2Installments,
+    interestCents: pedido.entry2InterestCents,
+    totalCents: pedido.entry2AmountCents + pedido.entry2InterestCents,
+    installmentValueCents:
+      pedido.entry2Installments > 0
+        ? Math.round(
+            (pedido.entry2AmountCents + pedido.entry2InterestCents) / pedido.entry2Installments,
+          )
+        : 0,
+  };
+  linhas.push(textoEntrada('1ª entrada (sinal)', e1), textoEntrada('2ª entrada (restante)', e2));
+  if (pedido.interestCents > 0)
+    linhas.push(`Total com juros do cartão: ${reais(pedido.amountDueCents)}`);
+  if (pedido.dueDate)
+    linhas.push(
+      `Prazo de produção: ${pedido.productionDays ?? '—'} dia(s) • previsão: ${dataBR(pedido.dueDate)}`,
+    );
+  if (pedido.deliveryType === 'retirada')
+    linhas.push(`Retirada: ${pedido.pickupPointName || 'ponto a combinar'}`);
+  else if (pedido.address) linhas.push(`Entrega no endereço: ${pedido.address}`);
   linhas.push('', 'WhatsApp: (81) 99658-7414 • (81) 99624-3106', 'Instagram: @cardgrafsg');
   return linhas.join('\n');
 }
@@ -80,4 +110,114 @@ export function linkWhatsApp(numero: string, texto: string): string {
   const digitos = numero.replace(/\D/g, '');
   const comPais = digitos.startsWith('55') ? digitos : `55${digitos}`;
   return `https://wa.me/${comPais}?text=${encodeURIComponent(texto)}`;
+}
+
+/** Fase 2 — espelho das regras de pagamento do servidor (domain/pagamento.ts). */
+export const TAXA_JUROS_CARTAO_MENSAL = 0.0299; // 2,99% a.m. simulado; 1x sem juros
+export const VALOR_CRIACAO_ARTE_CENTAVOS = 4000;
+export const LINK_FALE_CONOSCO = 'https://wa.me/5581996587414';
+
+export function simularParcelas(valorCents: number, parcelas: number) {
+  const n = Math.min(12, Math.max(1, Math.floor(parcelas) || 1));
+  if (valorCents <= 0 || n === 1)
+    return {
+      parcelas: n,
+      valorParcelaCents: Math.max(0, valorCents),
+      totalCents: Math.max(0, valorCents),
+      jurosCents: 0,
+    };
+  const i = TAXA_JUROS_CARTAO_MENSAL;
+  const parcela = Math.round((valorCents * i) / (1 - Math.pow(1 + i, -n)));
+  return {
+    parcelas: n,
+    valorParcelaCents: parcela,
+    totalCents: parcela * n,
+    jurosCents: parcela * n - valorCents,
+  };
+}
+
+export const ehCartaoCredito = (forma: string) => forma.toLowerCase().includes('crédito');
+
+export interface EntradaResumo {
+  amountCents: number;
+  method: string;
+  installments: number;
+  interestCents: number;
+  totalCents: number;
+  installmentValueCents: number;
+}
+
+export function montarEntradas(op: {
+  totalCents: number;
+  paidOption: string;
+  entry1AmountCents?: number | null;
+  entry2AmountCents?: number | null;
+  entry1Method: string;
+  entry2Method: string;
+  entry1Installments: number;
+  entry2Installments: number;
+  singlePayment?: boolean;
+}): {
+  entry1: EntradaResumo;
+  entry2: EntradaResumo;
+  interestCents: number;
+  amountDueCents: number;
+} {
+  const total = Math.max(0, Math.round(op.totalCents));
+  let base1 =
+    op.paidOption === 'pago' ? total : op.paidOption === 'pago_50' ? Math.round(total / 2) : 0;
+  let base2 = total - base1;
+  const m1 =
+    typeof op.entry1AmountCents === 'number'
+      ? Math.min(total, Math.max(0, op.entry1AmountCents))
+      : null;
+  const m2 =
+    typeof op.entry2AmountCents === 'number'
+      ? Math.min(total, Math.max(0, op.entry2AmountCents))
+      : null;
+  if (m1 !== null && m2 !== null) {
+    base1 = m1;
+    base2 = m2;
+  } else if (m1 !== null) {
+    base1 = m1;
+    base2 = total - base1;
+  } else if (m2 !== null) {
+    base2 = m2;
+    base1 = total - base2;
+  }
+  if (op.singlePayment) {
+    base1 = total;
+    base2 = 0;
+  }
+  const montar = (base: number, method: string, inst: number): EntradaResumo => {
+    const sim =
+      base > 0 && ehCartaoCredito(method)
+        ? simularParcelas(base, inst)
+        : { parcelas: 1, valorParcelaCents: base, totalCents: base, jurosCents: 0 };
+    return {
+      amountCents: base,
+      method: base > 0 ? method : '',
+      installments: sim.parcelas,
+      interestCents: sim.jurosCents,
+      totalCents: sim.totalCents,
+      installmentValueCents: sim.valorParcelaCents,
+    };
+  };
+  const entry1 = montar(base1, op.entry1Method, op.entry1Installments);
+  const entry2 = montar(base2, op.entry2Method, op.entry2Installments);
+  return {
+    entry1,
+    entry2,
+    interestCents: entry1.interestCents + entry2.interestCents,
+    amountDueCents: entry1.totalCents + entry2.totalCents,
+  };
+}
+
+export function textoEntrada(rotulo: string, e: EntradaResumo): string {
+  if (e.amountCents <= 0) return `${rotulo}: ${reais(0)}`;
+  const parcelas =
+    e.installments > 1
+      ? ` em ${e.installments}× de ${reais(e.installmentValueCents)} (juros de ${reais(e.interestCents)})`
+      : '';
+  return `${rotulo}: ${reais(e.totalCents)} — ${e.method}${parcelas}`;
 }

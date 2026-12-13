@@ -4,6 +4,9 @@ import { useToasts } from '../components/Toasts';
 import { salvarSessao } from '../services/apiClient';
 import { authService } from '../services/cardgrafService';
 import type { Usuario } from '../types';
+import { ModalLgpd } from '../components/Lgpd';
+import { LINK_FALE_CONOSCO } from '../utils/format';
+import logoCardGraf from '../assets/logo-cardgraf.svg';
 
 /** Login, primeiro acesso (cria admin) e cadastro de cliente. */
 export function TelaLogin({ aoEntrar }: { aoEntrar: (u: Usuario) => void }) {
@@ -15,6 +18,8 @@ export function TelaLogin({ aoEntrar }: { aoEntrar: (u: Usuario) => void }) {
   const [whatsapp, setWhatsapp] = useState('');
   const [erro, setErro] = useState('');
   const [carregando, setCarregando] = useState(false);
+  const [lgpdAceita, setLgpdAceita] = useState(false);
+  const [mostrarLgpd, setMostrarLgpd] = useState(false);
   const toasts = useToasts();
 
   useEffect(() => {
@@ -31,8 +36,19 @@ export function TelaLogin({ aoEntrar }: { aoEntrar: (u: Usuario) => void }) {
     e.preventDefault();
     setErro('');
     setCarregando(true);
+    if (modo !== 'login' && !lgpdAceita) {
+      setMostrarLgpd(true);
+      setCarregando(false);
+      return;
+    }
     try {
-      const dados = { name: nome, username: usuario, password: senha, whatsapp };
+      const dados = {
+        name: nome,
+        username: usuario,
+        password: senha,
+        whatsapp,
+        lgpdAccepted: lgpdAceita,
+      };
       const resposta =
         modo === 'setup'
           ? await authService.setup(dados)
@@ -51,6 +67,11 @@ export function TelaLogin({ aoEntrar }: { aoEntrar: (u: Usuario) => void }) {
   return (
     <div className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4 py-8">
       <div className="rounded-3xl bg-[#111111] p-6 text-center text-white">
+        <img
+          src={logoCardGraf}
+          alt="Logomarca CardGraf SG"
+          className="mx-auto mb-3 h-24 w-24 rounded-3xl object-cover"
+        />
         <div className="text-3xl font-black">
           CARD <span className="text-[#ff2e88]">GRAF</span>{' '}
           <span className="text-[#ffc400]">SG</span>
@@ -105,6 +126,27 @@ export function TelaLogin({ aoEntrar }: { aoEntrar: (u: Usuario) => void }) {
             />
           </Campo>
         )}
+        {modo !== 'login' && (
+          <label className="flex cursor-pointer items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={lgpdAceita}
+              onChange={(e) => setLgpdAceita(e.target.checked)}
+            />
+            <span>
+              Li e aceito os{' '}
+              <button
+                type="button"
+                className="font-bold text-[#ff2e88] underline"
+                onClick={() => setMostrarLgpd(true)}
+              >
+                Termos de Uso e a Política de Privacidade (LGPD)
+              </button>
+              .
+            </span>
+          </label>
+        )}
         {erro && (
           <p className="rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700">{erro}</p>
         )}
@@ -132,6 +174,22 @@ export function TelaLogin({ aoEntrar }: { aoEntrar: (u: Usuario) => void }) {
           )}
         </div>
       </form>
+      <a
+        href={LINK_FALE_CONOSCO}
+        target="_blank"
+        rel="noreferrer"
+        className="mt-4 rounded-full bg-[#1faa55] px-4 py-2.5 text-center font-bold text-white"
+      >
+        Fale conosco no WhatsApp (81) 99658-7414
+      </a>
+      {mostrarLgpd && (
+        <ModalLgpd
+          aoAceitar={() => {
+            setLgpdAceita(true);
+            setMostrarLgpd(false);
+          }}
+        />
+      )}
     </div>
   );
 }

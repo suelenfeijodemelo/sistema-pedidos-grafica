@@ -1,7 +1,10 @@
-import { ConflictError, UnauthorizedError } from '../http/errors';
+import { AppError, ConflictError, UnauthorizedError } from '../http/errors';
+import { tipoPessoaPorDocumento } from '../domain/pagamento';
+import type { ConfigRepository } from '../repositories/config.repository';
 import type { UsersRepository } from '../repositories/users.repository';
 import { conferirSenha, criarToken, hashSenha, type TokenPayload } from '../security/auth';
 import {
+  VERSAO_LGPD,
   usuarioDto,
   type LoginDto,
   type RegistrarClienteDto,
@@ -17,13 +20,14 @@ export class AuthService {
     private users: UsersRepository,
     private jwtSecret: string,
     private aoCriarAdmin: () => Promise<void>,
+    private config?: ConfigRepository,
   ) {}
 
   async precisaAdmin(): Promise<boolean> {
     return !(await this.users.existeAdmin());
   }
 
-  private async sessao(usuario: { id: number; name: string; role: string; canDelete: number }) {
+  private async sessao(usuario: Parameters<typeof usuarioDto>[0]) {
     const payload = {
       sub: usuario.id,
       name: usuario.name,
@@ -37,6 +41,7 @@ export class AuthService {
   }
 
   async setup(dto: SetupDto) {
+    if (dto.lgpdAccepted === false) throw new AppError('LGPD_NAO_ACEITA');
     if (await this.users.existeAdmin()) throw new ConflictError('ADMIN_JA_CRIADO');
     const admin = await this.users.criar({
       name: dto.name,
@@ -44,8 +49,11 @@ export class AuthService {
       passwordHash: await hashSenha(dto.password),
       role: 'admin',
       canDelete: 1,
+      lgpdAcceptedAt: dto.lgpdAccepted ? agora() : null,
+      lgpdVersion: dto.lgpdAccepted ? VERSAO_LGPD : null,
       createdAt: agora(),
     });
+    if (dto.lgpdAccepted) await this.config?.registrarAceiteLgpd(admin.id, VERSAO_LGPD, agora());
     await this.aoCriarAdmin();
     return this.sessao(admin);
   }
@@ -60,6 +68,7 @@ export class AuthService {
 
   /** Cliente cria a própria conta: perfil forçado, sem permissão de excluir. */
   async registrarCliente(dto: RegistrarClienteDto) {
+    if (!dto.lgpdAccepted) throw new AppError('LGPD_NAO_ACEITA');
     if (await this.users.buscarPorUsername(dto.username)) {
       throw new ConflictError('USUARIO_JA_EXISTE');
     }
@@ -70,8 +79,81 @@ export class AuthService {
       role: 'cliente',
       canDelete: 0,
       whatsapp: dto.whatsapp ?? null,
+      address: dto.address ?? null,
+      document: dto.document ?? null,
+      personType: tipoPessoaPorDocumento(dto.document ?? ''),
+      lgpdAcceptedAt: agora(),
+      lgpdVersion: VERSAO_LGPD,
       createdAt: agora(),
     });
+    await this.config?.registrarAceiteLgpd(cliente.id, VERSAO_LGPD, agora());
+    // Cliente já nasce cadastrado (sem recadastrar no pedido).
+    await this.config?.criarCliente({
+      userId: cliente.id,
+      name: cliente.name,
+      whatsapp: cliente.whatsapp ?? '',
+      address: cliente.address ?? '',
+      document: cliente.document ?? '',
+      birthDate: null,
+      maritalStatus: null,
+      personType: cliente.personType,
+      createdAt: agora(),
+      updatedAt: agora(),
+    });
     return this.sessao(cliente);
+  }
+
+  /** Dados do usuário logado (perfil cliente usa daqui, sem recadastrar). */
+  async meuPerfil(usuario: TokenPayload) {
+    const registro = await this.users.buscarPorId(usuario.sub);
+    if (!registro) throw new UnauthorizedError();
+    return usuarioDto(registro);
+  }
+
+  async atualizarMeuPerfil(
+    usuario: TokenPayload,
+    dto: {
+      name?: string;
+      whatsapp?: string | null;
+      address?: string | null;
+      document?: string | null;
+      birthDate?: string | null;
+      maritalStatus?: string | null;
+    },
+  ) {
+    const registro = await this.users.buscarPorId(usuario.sub);
+    if (!registro) throw new UnauthorizedError();
+    const documento = dto.document ?? registro.document ?? '';
+    await this.users.atualizar(usuario.sub, {
+      ...(dto.name ? { name: dto.name } : {}),
+      ...(dto.whatsapp !== undefined ? { whatsapp: dto.whatsapp } : {}),
+      ...(dto.address !== undefined ? { address: dto.address } : {}),
+      ...(dto.document !== undefined ? { document: dto.document } : {}),
+      ...(dto.birthDate !== undefined ? { birthDate: dto.birthDate } : {}),
+      ...(dto.maritalStatus !== undefined ? { maritalStatus: dto.maritalStatus } : {}),
+      personType: tipoPessoaPorDocumento(documento),
+    });
+    const cliente = await this.config?.buscarClientePorUsuario(usuario.sub);
+    if (cliente) {
+      await this.config?.atualizarCliente(cliente.id, {
+        ...(dto.name ? { name: dto.name } : {}),
+        ...(dto.whatsapp !== undefined ? { whatsapp: dto.whatsapp ?? '' } : {}),
+        ...(dto.address !== undefined ? { address: dto.address ?? '' } : {}),
+        ...(dto.document !== undefined ? { document: dto.document ?? '' } : {}),
+        ...(dto.birthDate !== undefined ? { birthDate: dto.birthDate } : {}),
+        ...(dto.maritalStatus !== undefined ? { maritalStatus: dto.maritalStatus } : {}),
+        personType: tipoPessoaPorDocumento(documento),
+        updatedAt: agora(),
+      });
+    }
+    return this.meuPerfil(usuario);
+  }
+
+  /** Registra o aceite dos Termos/Privacidade (LGPD) com data e versão. */
+  async aceitarLgpd(usuario: TokenPayload, version = VERSAO_LGPD) {
+    const quando = agora();
+    await this.users.atualizar(usuario.sub, { lgpdAcceptedAt: quando, lgpdVersion: version });
+    await this.config?.registrarAceiteLgpd(usuario.sub, version, quando);
+    return { lgpdAcceptedAt: quando, version };
   }
 }

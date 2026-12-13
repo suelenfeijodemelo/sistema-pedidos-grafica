@@ -30,6 +30,11 @@ const CODIGOS_MODAL = new Set([
   'ARTE_NAO_APROVADA',
   'SEM_CONEXAO',
   'ERRO_INTERNO',
+  'ARMAZENAMENTO_INDISPONIVEL',
+  'CLIENTE_SINAL_50',
+  'ARTE_OPCAO_OBRIGATORIA',
+  'LGPD_NAO_ACEITA',
+  'PONTO_RETIRADA_INVALIDO',
 ]);
 
 export function ToastsProvider({ children }: { children: ReactNode }) {

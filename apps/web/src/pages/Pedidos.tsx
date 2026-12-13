@@ -3,7 +3,7 @@ import { Botao, CaixaEntrega, Campo, SeloStatus, classeInput } from '../componen
 import { useToasts } from '../components/Toasts';
 import { ordersService } from '../services/cardgrafService';
 import type { Pedido, StatusPersonalizado, Usuario } from '../types';
-import { STATUS_ROTULOS, dataBR, linkWhatsApp, reais } from '../utils/format';
+import { STATUS_ROTULOS, dataBR, linkWhatsApp, reais, textoEntrada } from '../utils/format';
 
 /** Lista de pedidos compacta + detalhe ao clicar (anexos e aprovação). */
 const ROTULOS_ARQUIVO: Record<string, string> = {
@@ -86,23 +86,69 @@ function DetalhePedido({
         {pedido.items.map((i) => (
           <div key={i.id} className="flex justify-between gap-2 text-sm">
             <span>
-              {i.quantity}× {i.productName}
-              {i.size ? ` (${i.size} · ${i.colors} cor${i.colors > 1 ? 'es' : ''})` : ''}
+              {i.productName}
+              {i.variationLabel ? ` — ${i.variationLabel}` : ''}
+              {i.size ? ` (${i.size} · ${i.colors} cor${i.colors > 1 ? 'es' : ''})` : ''}:{' '}
+              {reais(i.unitPriceCents)} × {i.quantity}
             </span>
             <strong>{reais(i.totalCents)}</strong>
           </div>
         ))}
         <p className="mt-1 text-sm">
-          Total {reais(pedido.totalCents)} • sinal ({pedido.depositPercent}%){' '}
-          {reais(Math.round((pedido.totalCents * pedido.depositPercent) / 100))} •{' '}
-          {pedido.paymentMethod}
-          {pedido.paidOption === 'pago'
-            ? ' • PAGO'
-            : pedido.paidOption === 'pago_50'
-              ? ' • Pago 50%'
-              : ''}
+          Total {reais(pedido.totalCents)}
+          {pedido.artFeeCents > 0 ? ` (inclui criação de arte ${reais(pedido.artFeeCents)})` : ''}
+          {pedido.interestCents > 0
+            ? ` • com juros do cartão: ${reais(pedido.amountDueCents)}`
+            : ''}
         </p>
-        {pedido.address && <p className="text-sm">Endereço: {pedido.address}</p>}
+        <p className="text-sm">
+          {textoEntrada('1ª entrada (sinal)', {
+            amountCents: pedido.entry1AmountCents,
+            method: pedido.entry1Method,
+            installments: pedido.entry1Installments,
+            interestCents: pedido.entry1InterestCents,
+            totalCents: pedido.entry1AmountCents + pedido.entry1InterestCents,
+            installmentValueCents:
+              pedido.entry1Installments > 0
+                ? Math.round(
+                    (pedido.entry1AmountCents + pedido.entry1InterestCents) /
+                      pedido.entry1Installments,
+                  )
+                : 0,
+          })}
+        </p>
+        <p className="text-sm">
+          {textoEntrada('2ª entrada (restante)', {
+            amountCents: pedido.entry2AmountCents,
+            method: pedido.entry2Method,
+            installments: pedido.entry2Installments,
+            interestCents: pedido.entry2InterestCents,
+            totalCents: pedido.entry2AmountCents + pedido.entry2InterestCents,
+            installmentValueCents:
+              pedido.entry2Installments > 0
+                ? Math.round(
+                    (pedido.entry2AmountCents + pedido.entry2InterestCents) /
+                      pedido.entry2Installments,
+                  )
+                : 0,
+          })}
+        </p>
+        <p className="text-sm">
+          {pedido.deliveryType === 'retirada'
+            ? `Retirada: ${pedido.pickupPointName || 'ponto a combinar'}`
+            : `Entrega${pedido.address ? ` em: ${pedido.address}` : ''}`}
+          {pedido.productionDays !== null
+            ? ` • prazo de produção: ${pedido.productionDays} dia(s)`
+            : ''}
+        </p>
+        <p className="text-sm">
+          Arte:{' '}
+          {pedido.artOption === 'contratar'
+            ? 'criação contratada (R$ 40,00)'
+            : pedido.artOption === 'enviar'
+              ? 'arquivo enviado pelo cliente'
+              : 'a definir'}
+        </p>
         {pedido.document && <p className="text-sm">CPF/CNPJ: {pedido.document}</p>}
         {pedido.notes && <p className="text-sm">Obs.: {pedido.notes}</p>}
         {pedido.attendantName && (
@@ -224,6 +270,50 @@ function DetalhePedido({
         </>
       )}
 
+      {!equipe && !pedido.approvedBy && (
+        <div className="space-y-2 rounded-2xl border-2 border-orange-300 bg-orange-50 p-3">
+          <p className="font-bold text-orange-900">Arte em aprovação</p>
+          <p className="text-sm text-orange-900">
+            Envie o arquivo da sua arte ou contrate a criação por R$ 40,00. Se o envio não estiver
+            disponível, mande pelo WhatsApp (81) 99658-7414.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <label className="cursor-pointer rounded-xl bg-[#ff2e88] px-4 py-2.5 font-bold text-white">
+              Enviar arquivo da arte
+              <input
+                type="file"
+                className="hidden"
+                accept=".jpg,.jpeg,.png,.webp,.pdf,.cdr,.ai,.eps,.psd"
+                onChange={(e) => anexar('layout_aprovacao', e.target.files?.[0] ?? null)}
+              />
+            </label>
+            {pedido.artFeeCents === 0 && (
+              <Botao
+                variante="preto"
+                onClick={async () => {
+                  try {
+                    await ordersService.contratarArte(pedido.id);
+                    setAviso('Criação de arte contratada por R$ 40,00 e somada ao pedido.');
+                    recarregar();
+                  } catch (err) {
+                    toasts.erro(err);
+                  }
+                }}
+              >
+                Contratar criação de arte (R$ 40,00)
+              </Botao>
+            )}
+          </div>
+          {pedido.files
+            .filter((f) => f.kind === 'layout_aprovacao')
+            .map((f) => (
+              <p key={f.id} className="text-sm">
+                📎 {f.fileName}
+              </p>
+            ))}
+        </div>
+      )}
+
       <div className="flex flex-wrap gap-2">
         <Botao variante="claro" onClick={() => abrirOrcamento(pedido)}>
           Orçamento
@@ -288,11 +378,24 @@ export function ListaPedidos({
     });
   }, [recarregar]);
 
-  const filtros: { valor: string; rotulo: string }[] = [
+  // Cliente vê só estes filtros; equipe vê todos + personalizados.
+  const filtrosCliente = [
     { valor: '', rotulo: 'Todos' },
-    ...Object.entries(STATUS_ROTULOS).map(([valor, { rotulo }]) => ({ valor, rotulo })),
-    ...personalizados.map((s) => ({ valor: `custom:${s.id}`, rotulo: s.name })),
+    { valor: 'cancelado', rotulo: 'Cancelado' },
+    { valor: 'entregue', rotulo: 'Entregue' },
+    { valor: 'pronto', rotulo: 'Pronto' },
+    { valor: 'em_producao', rotulo: 'Em produção' },
+    { valor: 'aguardando_pagamento', rotulo: 'Aguardando pagamento' },
+    { valor: 'arte_em_aprovacao', rotulo: 'Arte em aprovação' },
   ];
+  const filtros: { valor: string; rotulo: string }[] =
+    usuario.role === 'cliente'
+      ? filtrosCliente
+      : [
+          { valor: '', rotulo: 'Todos' },
+          ...Object.entries(STATUS_ROTULOS).map(([valor, { rotulo }]) => ({ valor, rotulo })),
+          ...personalizados.map((s) => ({ valor: `custom:${s.id}`, rotulo: s.name })),
+        ];
 
   return (
     <div className="space-y-3">
@@ -327,8 +430,7 @@ export function ListaPedidos({
 
       {pedidos.map((pedido) => {
         const aberto = abertoId === pedido.id;
-        const restante =
-          pedido.totalCents - Math.round((pedido.totalCents * pedido.depositPercent) / 100);
+        const restante = pedido.entry2AmountCents + pedido.entry2InterestCents;
         return (
           <article
             key={pedido.id}

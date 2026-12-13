@@ -18,8 +18,12 @@ const ROTAS_PUBLICAS = new Set([
 
 export const autenticacao: MiddlewareHandler<AppEnv> = async (c, next) => {
   const caminho = new URL(c.req.url).pathname;
-  const fotoPublica = c.req.method === 'GET' && /^\/api\/products\/\d+\/photo$/.test(caminho);
-  if (ROTAS_PUBLICAS.has(caminho) || fotoPublica) return next();
+  const fotoPublica =
+    c.req.method === 'GET' &&
+    (/^\/api\/products\/\d+\/photo$/.test(caminho) ||
+      /^\/api\/products\/\d+\/variations\/[A-Za-z0-9_-]+\/photo$/.test(caminho));
+  const aparenciaPublica = c.req.method === 'GET' && caminho === '/api/appearance';
+  if (ROTAS_PUBLICAS.has(caminho) || fotoPublica || aparenciaPublica) return next();
   const token = (c.req.header('Authorization') ?? '').replace(/^Bearer\s+/i, '');
   const usuario = token ? await validarToken(token, c.env.JWT_SECRET) : null;
   if (!usuario) throw unauthorized();

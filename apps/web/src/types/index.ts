@@ -2,9 +2,21 @@
 export interface SizeOption {
   label: string;
   factor: number;
+  description?: string;
+  productionDays?: number | null;
 }
 export interface ColorOption {
   colors: number;
+  factor: number;
+  description?: string;
+  productionDays?: number | null;
+}
+export interface VariacaoProduto {
+  id: string;
+  label: string;
+  description: string;
+  photoUrl: string | null;
+  productionDays: number | null;
   factor: number;
 }
 
@@ -16,6 +28,8 @@ export interface Produto {
   basePriceCents: number;
   sizes: SizeOption[];
   colorOptions: ColorOption[];
+  productionDays: number;
+  variations: VariacaoProduto[];
   photoUrl: string | null;
   hasTemplate: boolean;
   templateName: string | null;
@@ -37,6 +51,8 @@ export interface ItemPedido {
   quantity: number;
   unitPriceCents: number;
   totalCents: number;
+  variationLabel: string;
+  productionDays: number | null;
 }
 
 export interface ArquivoPedido {
@@ -65,6 +81,23 @@ export interface Pedido {
   totalCents: number;
   depositPercent: number;
   paidOption: string;
+  customerId: number | null;
+  entry1AmountCents: number;
+  entry1Method: string;
+  entry1Installments: number;
+  entry1InterestCents: number;
+  entry2AmountCents: number;
+  entry2Method: string;
+  entry2Installments: number;
+  entry2InterestCents: number;
+  interestCents: number;
+  amountDueCents: number;
+  deliveryType: string;
+  pickupPointId: number | null;
+  pickupPointName: string;
+  artOption: string;
+  artFeeCents: number;
+  productionDays: number | null;
   dueDate: string | null;
   notes: string;
   attendantName: string;
@@ -82,16 +115,65 @@ export interface Perfil {
   role: string;
   canDelete: boolean;
   whatsapp: string | null;
+  document?: string | null;
+  address?: string | null;
+  birthDate?: string | null;
+  maritalStatus?: string | null;
+  personType?: string | null;
 }
 
 export interface Usuario {
   id: number;
   name: string;
+  username?: string;
   role: 'admin' | 'atendente' | 'cliente';
   canDelete: boolean;
+  whatsapp?: string | null;
+  address?: string | null;
+  document?: string | null;
+  birthDate?: string | null;
+  maritalStatus?: string | null;
+  personType?: string | null;
+  lgpdAcceptedAt?: string | null;
+}
+export interface ClienteCadastrado {
+  id: number;
+  userId: number | null;
+  name: string;
+  whatsapp: string;
+  address: string;
+  document: string;
+  birthDate: string | null;
+  maritalStatus: string | null;
+  personType: string | null;
+  orders: number;
+  totalCents: number;
+  receivableCents: number;
+  lastOrderAt: string | null;
+  pedidos?: { id: number; code: string; status: string; totalCents: number; createdAt: string }[];
+}
+export interface PontoRetirada {
+  id: number;
+  name: string;
+  address: string;
+  notes: string;
+  active: boolean;
+}
+export interface Aparencia {
+  corPrimaria: string;
+  corSecundaria: string;
+  corFundo: string;
+  corTopo: string;
+  aviso: string;
+  bannerTitulo: string;
+  bannerTexto: string;
+  bannerImagemUrl: string;
+  bannerAnimacao: string;
+  logoUrl: string;
 }
 
 export interface ClienteResumo {
+  id?: number;
   name: string;
   whatsapp: string;
   orders: number;

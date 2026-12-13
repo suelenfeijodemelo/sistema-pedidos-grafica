@@ -1,5 +1,11 @@
 import { Hono } from 'hono';
-import { loginSchema, registrarClienteSchema, setupSchema } from '../dto/auth.dto';
+import {
+  aceitarLgpdSchema,
+  atualizarMeuPerfilSchema,
+  loginSchema,
+  registrarClienteSchema,
+  setupSchema,
+} from '../dto/auth.dto';
 import { ok } from '../http/responses';
 import { validarCorpo } from '../http/validate';
 import type { AppEnv } from '../middleware/auth';
@@ -25,9 +31,18 @@ export function rotasAuth() {
       201,
     ),
   );
-  app.get('/me', (c) => {
-    const u = c.get('user');
-    return ok(c, { user: { id: u.sub, name: u.name, role: u.role, canDelete: u.canDelete } });
+  app.get('/me', async (c) => ok(c, { user: await servicosDe(c).auth.meuPerfil(c.get('user')) }));
+  app.patch('/me', async (c) =>
+    ok(c, {
+      user: await servicosDe(c).auth.atualizarMeuPerfil(
+        c.get('user'),
+        await validarCorpo(c, atualizarMeuPerfilSchema),
+      ),
+    }),
+  );
+  app.post('/me/lgpd-accept', async (c) => {
+    const dto = await validarCorpo(c, aceitarLgpdSchema).catch(() => ({ version: undefined }));
+    return ok(c, await servicosDe(c).auth.aceitarLgpd(c.get('user'), dto.version));
   });
   return app;
 }

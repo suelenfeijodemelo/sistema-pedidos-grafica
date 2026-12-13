@@ -33,3 +33,84 @@ body {
     box-shadow: none !important;
   }
 }
+
+/* Animações pré-definidas dos banners/imagens do topo (Fase 2). */
+@keyframes cg-deslizar {
+  from {
+    transform: translateX(-24px);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+@keyframes cg-pulso {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.03);
+  }
+}
+@keyframes cg-zoom {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.12);
+  }
+}
+@keyframes cg-letreiro {
+  from {
+    transform: translateX(18%);
+  }
+  to {
+    transform: translateX(-18%);
+  }
+}
+@keyframes cg-brilho {
+  0%,
+  100% {
+    filter: brightness(1);
+  }
+  50% {
+    filter: brightness(1.25);
+  }
+}
+.animacao-deslizar {
+  animation: cg-deslizar 0.8s ease-out both;
+}
+.animacao-pulso {
+  animation: cg-pulso 2.4s ease-in-out infinite;
+}
+.animacao-zoom {
+  animation: cg-zoom 6s ease-in-out infinite alternate;
+}
+.animacao-letreiro {
+  animation: cg-letreiro 9s linear infinite alternate;
+  white-space: nowrap;
+}
+.animacao-brilho {
+  animation: cg-brilho 2.8s ease-in-out infinite;
+}
+
+/* Card de produto: expansão leve da imagem ao clicar. */
+.imagem-expansivel {
+  transition: transform 0.35s ease;
+  cursor: zoom-in;
+}
+.imagem-expandida {
+  animation: cg-expandir 0.35s ease both;
+}
+@keyframes cg-expandir {
+  from {
+    transform: scale(0.92);
+    opacity: 0.6;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}

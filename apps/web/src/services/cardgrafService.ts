@@ -1,7 +1,10 @@
 import type {
+  Aparencia,
+  ClienteCadastrado,
   ClienteResumo,
   Pedido,
   Perfil,
+  PontoRetirada,
   Produto,
   Resumo,
   StatusPersonalizado,
@@ -21,7 +24,7 @@ const jsonPatch = (dados: unknown): RequestInit => ({
 
 export const authService = {
   statusSetup: () => api<{ needsAdmin: boolean }>('/api/setup/status'),
-  setup: (dados: { name: string; username: string; password: string }) =>
+  setup: (dados: { name: string; username: string; password: string; lgpdAccepted?: boolean }) =>
     api<{ token: string; user: Usuario }>('/api/setup', json(dados)),
   login: (dados: { username: string; password: string; name?: string; whatsapp?: string }) =>
     api<{ token: string; user: Usuario }>('/api/auth/login', json(dados)),
@@ -30,7 +33,13 @@ export const authService = {
     username: string;
     password: string;
     whatsapp?: string;
+    address?: string;
+    document?: string;
+    lgpdAccepted?: boolean;
   }) => api<{ token: string; user: Usuario }>('/api/auth/register-client', json(dados)),
+  meuPerfil: () => api<{ user: Usuario }>('/api/me'),
+  atualizarMeuPerfil: (dados: unknown) => api<{ user: Usuario }>('/api/me', jsonPatch(dados)),
+  aceitarLgpd: () => api('/api/me/lgpd-accept', json({})),
 };
 
 export const usersService = {
@@ -47,6 +56,8 @@ export const productsService = {
   excluir: (id: number) => api(`/api/products/${id}`, { method: 'DELETE' }),
   enviarArquivo: (id: number, tipo: 'photo' | 'template', formulario: FormData) =>
     apiUpload(`/api/products/${id}/${tipo}`, formulario),
+  enviarFotoVariacao: (id: number, variationId: string, formulario: FormData) =>
+    apiUpload(`/api/products/${id}/variations/${variationId}/photo`, formulario),
   baixarGabarito: (id: number, nome: string) => baixarArquivo(`/api/products/${id}/template`, nome),
 };
 
@@ -59,13 +70,31 @@ export const statusesService = {
 
 export interface NovoPedido {
   clientName: string;
+  customerId?: number | null;
   whatsapp: string;
   address: string;
   document: string;
   paymentMethod: string;
-  items: { productId: number; size: string; colors: number; quantity: number }[];
+  items: {
+    productId: number;
+    size: string;
+    colors: number;
+    quantity: number;
+    variationId?: string;
+    variationLabel?: string;
+  }[];
   depositPercent: number;
   paidOption: string;
+  entry1AmountCents?: number | null;
+  entry2AmountCents?: number | null;
+  entry1Method?: string;
+  entry2Method?: string;
+  entry1Installments?: number;
+  entry2Installments?: number;
+  singlePayment?: boolean;
+  deliveryType?: string;
+  pickupPointId?: number | null;
+  artOption?: string;
   dueDate: string;
   notes: string;
 }
@@ -89,4 +118,25 @@ export const ordersService = {
     api(`/api/orders/${pedidoId}/files/${fileId}`, { method: 'DELETE' }),
   clientes: () => api<{ clients: ClienteResumo[] }>('/api/clients'),
   resumo: () => api<Resumo>('/api/summary'),
+  contratarArte: (id: number) => api<{ order: Pedido }>(`/api/orders/${id}/art-service`, json({})),
+  statusArmazenamento: () => api<{ disponivel: boolean }>('/api/storage/status'),
+};
+
+export const configService = {
+  aparencia: () => api<{ appearance: Aparencia }>('/api/appearance'),
+  salvarAparencia: (dados: Partial<Aparencia>) =>
+    api<{ appearance: Aparencia }>('/api/appearance', {
+      method: 'PUT',
+      body: JSON.stringify(dados),
+    }),
+  pontosRetirada: (todos = false) =>
+    api<{ pickupPoints: PontoRetirada[] }>(`/api/pickup-points${todos ? '?todos=1' : ''}`),
+  criarPontoRetirada: (dados: unknown) => api('/api/pickup-points', json(dados)),
+  atualizarPontoRetirada: (id: number, dados: unknown) =>
+    api(`/api/pickup-points/${id}`, jsonPatch(dados)),
+  excluirPontoRetirada: (id: number) => api(`/api/pickup-points/${id}`, { method: 'DELETE' }),
+  clientesCadastrados: () => api<{ customers: ClienteCadastrado[] }>('/api/customers'),
+  cliente: (id: number) => api<{ customer: ClienteCadastrado }>(`/api/customers/${id}`),
+  criarCliente: (dados: unknown) => api('/api/customers', json(dados)),
+  atualizarCliente: (id: number, dados: unknown) => api(`/api/customers/${id}`, jsonPatch(dados)),
 };
