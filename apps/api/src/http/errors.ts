@@ -146,6 +146,10 @@ export const CODIGOS_ERRO = {
     mensagem: 'Este produto não tem a opção com recorte.',
   },
   NOTIFICACAO_NAO_ENCONTRADA: { http: 404, mensagem: 'Notificação não encontrada.' },
+  NOTIFICACAO_NAO_LIDA: {
+    http: 422,
+    mensagem: 'Leia a notificação antes de removê-la: só notificações lidas podem ser limpas.',
+  },
   CEP_INVALIDO: {
     http: 400,
     mensagem: 'CEP inválido. Informe os 8 dígitos do CEP (com ou sem hífen).',

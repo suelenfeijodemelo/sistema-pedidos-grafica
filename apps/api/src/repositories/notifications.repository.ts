@@ -16,6 +16,13 @@ export interface NotificationsRepository {
   contarNaoLidas(userId: number): Promise<number>;
   marcarLida(userId: number, id: number, quando: string): Promise<boolean>;
   marcarTodasLidas(userId: number, quando: string): Promise<number>;
+  /** Limpa as já lidas DESTE usuário (não lidas e alheias ficam). Retorna quantas saíram. */
+  apagarLidasDoUsuario(userId: number): Promise<number>;
+  /**
+   * Remove uma notificação já lida DESTE usuário.
+   * 'removida' | 'nao_lida' (existe, mas ainda não foi lida) | 'nao_encontrada'.
+   */
+  removerLida(userId: number, id: number): Promise<'removida' | 'nao_lida' | 'nao_encontrada'>;
   /** Limpeza: apaga lidas antigas para a tabela não crescer sem limite. */
   apagarLidasAntigas(antesDe: string): Promise<void>;
 }
@@ -55,9 +62,7 @@ export class DrizzleNotificationsRepository implements NotificationsRepository {
     const [linha] = await this.db
       .select({ total: sql<number>`count(*)` })
       .from(schema.notifications)
-      .where(
-        and(eq(schema.notifications.userId, userId), eq(schema.notifications.isRead, 0)),
-      );
+      .where(and(eq(schema.notifications.userId, userId), eq(schema.notifications.isRead, 0)));
     return linha?.total ?? 0;
   }
 
@@ -75,11 +80,43 @@ export class DrizzleNotificationsRepository implements NotificationsRepository {
     const alteradas = await this.db
       .update(schema.notifications)
       .set({ isRead: 1, readAt: quando })
-      .where(
-        and(eq(schema.notifications.userId, userId), eq(schema.notifications.isRead, 0)),
-      )
+      .where(and(eq(schema.notifications.userId, userId), eq(schema.notifications.isRead, 0)))
       .returning({ id: schema.notifications.id });
     return alteradas.length;
+  }
+
+  async apagarLidasDoUsuario(userId: number): Promise<number> {
+    // Filtro por user_id + is_read: cada um limpa só as suas já lidas;
+    // não lidas continuam no sininho e ninguém apaga a do outro.
+    const apagadas = await this.db
+      .delete(schema.notifications)
+      .where(and(eq(schema.notifications.userId, userId), eq(schema.notifications.isRead, 1)))
+      .returning({ id: schema.notifications.id });
+    return apagadas.length;
+  }
+
+  async removerLida(
+    userId: number,
+    id: number,
+  ): Promise<'removida' | 'nao_lida' | 'nao_encontrada'> {
+    const apagadas = await this.db
+      .delete(schema.notifications)
+      .where(
+        and(
+          eq(schema.notifications.id, id),
+          eq(schema.notifications.userId, userId),
+          eq(schema.notifications.isRead, 1),
+        ),
+      )
+      .returning({ id: schema.notifications.id });
+    if (apagadas.length > 0) return 'removida';
+    // Não apagou: ou é de outro usuário/não existe (404, sem vazar),
+    // ou é deste usuário mas ainda não foi lida (regra clara na tela).
+    const [existente] = await this.db
+      .select({ id: schema.notifications.id })
+      .from(schema.notifications)
+      .where(and(eq(schema.notifications.id, id), eq(schema.notifications.userId, userId)));
+    return existente ? 'nao_lida' : 'nao_encontrada';
   }
 
   async apagarLidasAntigas(antesDe: string): Promise<void> {

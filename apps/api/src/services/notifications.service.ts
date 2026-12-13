@@ -6,7 +6,7 @@ import {
   type TipoNotificacao,
 } from '../domain/notifications';
 import { hojeISO } from '../domain/status';
-import { notFound } from '../http/errors';
+import { AppError, notFound } from '../http/errors';
 import { metaPaginacao } from '../http/pagination';
 import { notificacaoDto, type ListarNotificacoesQuery } from '../dto/notifications.dto';
 import type { NotificationsRepository } from '../repositories/notifications.repository';
@@ -153,6 +153,32 @@ export class NotificationsService {
   async marcarTodasLidas(usuario: TokenPayload) {
     const marcadas = await this.notifications.marcarTodasLidas(usuario.sub, agora());
     return { ok: true, marcadas, unreadCount: 0 };
+  }
+
+  /**
+   * Limpa as notificações já lidas do próprio usuário (pedido da
+   * Suelen: depois de ler, poder limpar o sininho). Não lidas ficam e
+   * o contador volta conferido do banco.
+   */
+  async limparLidas(usuario: TokenPayload) {
+    const removidas = await this.notifications.apagarLidasDoUsuario(usuario.sub);
+    return {
+      ok: true,
+      removidas,
+      unreadCount: await this.notifications.contarNaoLidas(usuario.sub),
+    };
+  }
+
+  /** Remove uma notificação já lida do próprio usuário. */
+  async removerLida(usuario: TokenPayload, id: number) {
+    const resultado = await this.notifications.removerLida(usuario.sub, id);
+    if (resultado === 'nao_encontrada') throw notFound('Notificação');
+    if (resultado === 'nao_lida') throw new AppError('NOTIFICACAO_NAO_LIDA');
+    return {
+      ok: true,
+      removidas: 1,
+      unreadCount: await this.notifications.contarNaoLidas(usuario.sub),
+    };
   }
 }
 

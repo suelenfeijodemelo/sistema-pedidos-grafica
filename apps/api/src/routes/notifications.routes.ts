@@ -32,5 +32,13 @@ export function rotasNotifications() {
   app.post('/notifications/read-all', async (c) =>
     ok(c, await servicosDe(c).notifications.marcarTodasLidas(c.get('user'))),
   );
+  // Limpar o sininho depois de ler: apaga só as já lidas do próprio
+  // usuário (não lidas ficam). Rota fixa antes de /:id por clareza.
+  app.delete('/notifications/read', async (c) =>
+    ok(c, await servicosDe(c).notifications.limparLidas(c.get('user'))),
+  );
+  app.delete('/notifications/:id', async (c) =>
+    ok(c, await servicosDe(c).notifications.removerLida(c.get('user'), idDaRota(c))),
+  );
   return app;
 }

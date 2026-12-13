@@ -309,4 +309,14 @@ export const notificationsService = {
       '/api/notifications/read-all',
       json({}),
     ),
+  /** Limpa as já lidas do próprio usuário; não lidas ficam. */
+  limparLidas: () =>
+    api<{ ok: boolean; removidas: number; unreadCount: number }>('/api/notifications/read', {
+      method: 'DELETE',
+    }),
+  /** Remove uma notificação já lida do próprio usuário. */
+  removerLida: (id: number) =>
+    api<{ ok: boolean; removidas: number; unreadCount: number }>(`/api/notifications/${id}`, {
+      method: 'DELETE',
+    }),
 };

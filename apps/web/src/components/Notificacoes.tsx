@@ -142,6 +142,41 @@ export function SinoNotificacoes({
     }
   }
 
+  const lidasNaLista = lista.filter((n) => n.isRead).length;
+
+  /** Limpa as já lidas (só as minhas; não lidas ficam no sininho). */
+  async function limparLidas() {
+    if (
+      !confirm(
+        `Limpar ${lidasNaLista} ${lidasNaLista === 1 ? 'notificação já lida' : 'notificações já lidas'}? As não lidas continuam aqui.`,
+      )
+    )
+      return;
+    try {
+      const r = await notificationsService.limparLidas();
+      setLista((atuais) => atuais.filter((n) => !n.isRead));
+      setNaoLidas(r.unreadCount);
+      toasts.sucesso(
+        r.removidas === 1
+          ? '1 notificação lida foi limpa.'
+          : `${r.removidas} notificações lidas foram limpas.`,
+      );
+    } catch (erro) {
+      toasts.erro(erro, 'Não foi possível limpar as notificações lidas');
+    }
+  }
+
+  /** Remove uma notificação já lida, sem abrir o pedido. */
+  async function removerLida(notificacao: Notificacao) {
+    try {
+      const r = await notificationsService.removerLida(notificacao.id);
+      setLista((atuais) => atuais.filter((n) => n.id !== notificacao.id));
+      setNaoLidas(r.unreadCount);
+    } catch (erro) {
+      toasts.erro(erro, 'Não foi possível remover a notificação');
+    }
+  }
+
   return (
     <>
       <button
@@ -191,7 +226,7 @@ export function SinoNotificacoes({
                 Notificações
                 {naoLidas > 0 && <span className="cg-texto-primaria"> ({naoLidas} não lidas)</span>}
               </p>
-              <span className="flex items-center gap-3">
+              <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 {naoLidas > 0 && (
                   <button
                     type="button"
@@ -199,6 +234,15 @@ export function SinoNotificacoes({
                     className="min-h-11 text-sm font-bold cg-texto-primaria"
                   >
                     Marcar todas como lidas
+                  </button>
+                )}
+                {lidasNaLista > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => void limparLidas()}
+                    className="min-h-11 text-sm font-bold text-red-600"
+                  >
+                    Limpar lidas ({lidasNaLista})
                   </button>
                 )}
                 <button
@@ -219,8 +263,13 @@ export function SinoNotificacoes({
               {lista.map((n) => {
                 const clicavel = Boolean(n.orderId || n.link);
                 return (
-                  <button
+                  <div
                     key={n.id}
+                    className={`flex min-w-0 items-stretch border-b last:border-b-0 ${
+                      n.isRead ? 'opacity-70' : 'cg-painel/60'
+                    }`}
+                  >
+                  <button
                     type="button"
                     onClick={() => void marcarLida(n)}
                     aria-label={
@@ -228,9 +277,9 @@ export function SinoNotificacoes({
                         ? `${n.title}. ${n.message} Toque para abrir o pedido.`
                         : `${n.title}. ${n.message}`
                     }
-                    className={`block min-h-11 w-full border-b px-4 py-3 text-left last:border-b-0 ${
+                    className={`block min-h-11 min-w-0 flex-1 px-4 py-3 text-left ${
                       clicavel ? 'cursor-pointer cg-hover' : ''
-                    } ${n.isRead ? 'opacity-70' : 'cg-painel/60'}`}
+                    }`}
                   >
                     <span className="flex items-start gap-2">
                       <span aria-hidden>{ICONES[n.type] ?? '🔔'}</span>
@@ -254,6 +303,18 @@ export function SinoNotificacoes({
                       </span>
                     </span>
                   </button>
+                  {n.isRead && (
+                    <button
+                      type="button"
+                      onClick={() => void removerLida(n)}
+                      aria-label={`Remover notificação lida: ${n.title}`}
+                      title="Remover esta notificação lida"
+                      className="grid min-h-11 w-11 shrink-0 place-items-center font-black text-red-600"
+                    >
+                      🗑️
+                    </button>
+                  )}
+                  </div>
                 );
               })}
             </div>
