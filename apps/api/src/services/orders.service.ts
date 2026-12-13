@@ -14,7 +14,13 @@ import {
   podeAprovarArte,
   podeExcluirPedido,
 } from '../domain/permissions';
-import { calcularPedido, precoUnitarioCentavos, valorAReceberCentavos } from '../domain/pricing';
+import {
+  calcularPedido,
+  calcularPrecoPorM2,
+  formatarMetros,
+  precoUnitarioCentavos,
+  valorAReceberCentavos,
+} from '../domain/pricing';
 import {
   VALOR_CRIACAO_ARTE_CENTAVOS,
   clientePagouSinalMinimo,
@@ -127,11 +133,63 @@ export class OrdersService {
           v.id === item.variationId || (item.variationLabel && v.label === item.variationLabel),
       );
       const fatorVariacao = variacao?.factor ?? 1;
+      const dias = prazoProducaoDias(produto, variacao);
+      maiorPrazo = Math.max(maiorPrazo, dias);
+
+      // Banner/adesivo por m²: valor da peça = largura × altura (área em
+      // m²) × preço do m²; adesivo com recorte soma o adicional POR M²
+      // do produto (padrão +R$ 20,00/m²). Medidas e preços ficam em
+      // snapshot no item, p/ o orçamento não mudar se a tabela mudar.
+      if (produto.pricingMode === 'm2') {
+        if (!item.widthMeters || !item.heightMeters) {
+          throw new BusinessRuleError(
+            'MEDIDAS_OBRIGATORIAS',
+            `Informe a largura e a altura (em metros) de "${produto.name}" para calcular a área em m².`,
+          );
+        }
+        if (!(produto.pricePerM2Cents > 0)) {
+          throw new BusinessRuleError(
+            'PRECO_M2_NAO_CONFIGURADO',
+            `"${produto.name}" é vendido por m², mas o preço do m² ainda não foi configurado na tabela de produtos.`,
+          );
+        }
+        const comRecorte = item.cutOption === 'com_recorte';
+        if (comRecorte && !produto.supportsCut) {
+          throw new BusinessRuleError(
+            'RECORTE_NAO_DISPONIVEL',
+            `"${produto.name}" não tem a opção com recorte.`,
+          );
+        }
+        const calculoM2 = calcularPrecoPorM2({
+          larguraMetros: item.widthMeters,
+          alturaMetros: item.heightMeters,
+          precoM2Centavos: produto.pricePerM2Cents,
+          comRecorte,
+          recorteExtraM2Centavos: produto.cutExtraPerM2Cents,
+        });
+        const unitPriceCents = Math.round(calculoM2.unitPriceCents * fatorVariacao);
+        return {
+          productId: produto.id,
+          productName: produto.name,
+          size: `${formatarMetros(item.widthMeters)} m × ${formatarMetros(item.heightMeters)} m`,
+          colors: 1,
+          quantity: item.quantity,
+          unitPriceCents,
+          totalCents: unitPriceCents * item.quantity,
+          variationLabel: variacao?.label ?? item.variationLabel ?? '',
+          productionDays: dias,
+          widthMm: calculoM2.larguraMm,
+          heightMm: calculoM2.alturaMm,
+          areaM2X10000: calculoM2.areaM2X10000,
+          pricePerM2Cents: produto.pricePerM2Cents,
+          cutExtraPerM2Cents: comRecorte ? produto.cutExtraPerM2Cents : 0,
+          cutOption: produto.supportsCut ? (comRecorte ? 'com_recorte' : 'sem_recorte') : '',
+        };
+      }
+
       const unitPriceCents = Math.round(
         precoUnitarioCentavos(produto, item.size, item.colors) * fatorVariacao,
       );
-      const dias = prazoProducaoDias(produto, variacao);
-      maiorPrazo = Math.max(maiorPrazo, dias);
       return {
         productId: produto.id,
         productName: produto.name,
@@ -142,6 +200,12 @@ export class OrdersService {
         totalCents: unitPriceCents * item.quantity,
         variationLabel: variacao?.label ?? item.variationLabel ?? '',
         productionDays: dias,
+        widthMm: null,
+        heightMm: null,
+        areaM2X10000: null,
+        pricePerM2Cents: null,
+        cutExtraPerM2Cents: null,
+        cutOption: '',
       };
     });
     const calculado = calcularPedido(itens, descontoPorQuantidade);

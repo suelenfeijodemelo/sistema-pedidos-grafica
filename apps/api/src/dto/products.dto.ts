@@ -22,6 +22,15 @@ export const variationSchema = z.object({
   factor: z.number().positive().max(100).optional(),
 });
 
+// Cobrança por unidade ou por m² (banner/adesivo: largura × altura).
+export const pricingModeSchema = z.enum(['unidade', 'm2']);
+const camposM2 = {
+  pricingMode: pricingModeSchema.optional(),
+  pricePerM2Cents: z.number().int().min(0).optional(),
+  supportsCut: z.boolean().optional(),
+  cutExtraPerM2Cents: z.number().int().min(0).optional(),
+};
+
 export const criarProdutoSchema = z.object({
   name: z.string().trim().min(1, 'Informe o nome do produto.'),
   category: z.string().trim().max(80).optional(),
@@ -31,6 +40,7 @@ export const criarProdutoSchema = z.object({
   colorOptions: z.array(colorOption).max(4).optional(),
   productionDays: z.number().int().min(0).max(365).optional(),
   variations: z.array(variationSchema).max(50).optional(),
+  ...camposM2,
 });
 // Sem .default() aqui: editar um campo não pode zerar os outros.
 export const atualizarProdutoSchema = z.object({
@@ -42,6 +52,7 @@ export const atualizarProdutoSchema = z.object({
   colorOptions: z.array(colorOption).max(4).optional(),
   productionDays: z.number().int().min(0).max(365).optional(),
   variations: z.array(variationSchema).max(50).optional(),
+  ...camposM2,
   active: z.boolean().optional(),
 });
 export type CriarProdutoDto = z.infer<typeof criarProdutoSchema>;
@@ -67,6 +78,12 @@ export interface ProdutoDto {
   colorOptions: ColorOption[];
   productionDays: number;
   variations: VariacaoDto[];
+  /** 'unidade' ou 'm2' (banner/adesivo: largura × altura × preço do m²). */
+  pricingMode: 'unidade' | 'm2';
+  pricePerM2Cents: number;
+  /** Adesivo: oferece com/sem recorte (+ adicional por m²). */
+  supportsCut: boolean;
+  cutExtraPerM2Cents: number;
   photoUrl: string | null;
   hasTemplate: boolean;
   templateName: string | null;
@@ -102,6 +119,10 @@ export function produtoDto(p: typeof products.$inferSelect): ProdutoDto {
       productionDays: v.productionDays ?? null,
       factor: v.factor ?? 1,
     })),
+    pricingMode: p.pricingMode === 'm2' ? 'm2' : 'unidade',
+    pricePerM2Cents: p.pricePerM2Cents ?? 0,
+    supportsCut: p.supportsCut === 1,
+    cutExtraPerM2Cents: p.cutExtraPerM2Cents ?? 2000,
     photoUrl: p.photoKey ? `/api/products/${p.id}/photo` : null,
     hasTemplate: Boolean(p.templateKey),
     templateName: p.templateName,

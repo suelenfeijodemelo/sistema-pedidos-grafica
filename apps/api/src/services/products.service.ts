@@ -1,6 +1,7 @@
 import { forbidden, notFound, ValidationError } from '../http/errors';
 import { CATALOGO_SIMULADO, type ProductVariation } from '../domain/catalogo';
 import { podeGerenciarProdutos } from '../domain/permissions';
+import { RECORTE_EXTRA_PADRAO_CENTAVOS } from '../domain/pricing';
 import type { ProductsRepository } from '../repositories/products.repository';
 import type { Storage } from '../repositories/storage';
 import type { TokenPayload } from '../security/auth';
@@ -38,6 +39,10 @@ export class ProductsService {
         colorOptions: JSON.stringify(item.colorOptions),
         productionDays: item.productionDays ?? 7,
         variations: '[]',
+        pricingMode: item.pricingMode ?? 'unidade',
+        pricePerM2Cents: item.pricePerM2Cents ?? 0,
+        supportsCut: item.supportsCut ? 1 : 0,
+        cutExtraPerM2Cents: item.cutExtraPerM2Cents ?? RECORTE_EXTRA_PADRAO_CENTAVOS,
         simulated: 0,
         createdAt: agora(),
       });
@@ -73,6 +78,13 @@ export class ProductsService {
 
   async criar(usuario: TokenPayload, dto: CriarProdutoDto): Promise<ProdutoDto> {
     this.exigirAdmin(usuario, 'cadastra');
+    if (dto.pricingMode === 'm2' && !(dto.pricePerM2Cents && dto.pricePerM2Cents > 0)) {
+      throw new ValidationError(
+        'Informe o preço por m² do produto (ex.: banner R$ 60,00/m²).',
+        undefined,
+        'PRECO_M2_NAO_CONFIGURADO',
+      );
+    }
     const novo = await this.products.criar({
       name: dto.name,
       category: dto.category || 'Geral',
@@ -82,6 +94,10 @@ export class ProductsService {
       colorOptions: JSON.stringify(dto.colorOptions ?? [{ colors: 1, factor: 1 }]),
       productionDays: dto.productionDays ?? 7,
       variations: JSON.stringify(this.mesclarVariacoes([], dto.variations ?? [])),
+      pricingMode: dto.pricingMode ?? 'unidade',
+      pricePerM2Cents: dto.pricePerM2Cents ?? 0,
+      supportsCut: dto.supportsCut ? 1 : 0,
+      cutExtraPerM2Cents: dto.cutExtraPerM2Cents ?? RECORTE_EXTRA_PADRAO_CENTAVOS,
       simulated: 0,
       createdAt: agora(),
     });
@@ -108,6 +124,25 @@ export class ProductsService {
       alteracoes.variations = JSON.stringify(
         this.mesclarVariacoes(parseVariations(atual.variations), dto.variations),
       );
+    }
+    if (dto.pricingMode) alteracoes.pricingMode = dto.pricingMode;
+    if (typeof dto.pricePerM2Cents === 'number') alteracoes.pricePerM2Cents = dto.pricePerM2Cents;
+    if (typeof dto.supportsCut === 'boolean') alteracoes.supportsCut = dto.supportsCut ? 1 : 0;
+    if (typeof dto.cutExtraPerM2Cents === 'number')
+      alteracoes.cutExtraPerM2Cents = dto.cutExtraPerM2Cents;
+    if (dto.pricingMode || typeof dto.pricePerM2Cents === 'number') {
+      // Produto por m² sem preço do m² geraria pedido de graça: barra aqui.
+      const atual = await this.products.buscarPorId(id);
+      if (!atual) throw notFound('Produto');
+      const modoFinal = dto.pricingMode ?? atual.pricingMode;
+      const precoFinal = dto.pricePerM2Cents ?? atual.pricePerM2Cents;
+      if (modoFinal === 'm2' && !(precoFinal > 0)) {
+        throw new ValidationError(
+          'Informe o preço por m² do produto (ex.: banner R$ 60,00/m²).',
+          undefined,
+          'PRECO_M2_NAO_CONFIGURADO',
+        );
+      }
     }
     if (typeof dto.active === 'boolean') alteracoes.active = dto.active ? 1 : 0;
     const atualizado = await this.products.atualizar(id, alteracoes);

@@ -59,6 +59,20 @@ export const CODIGOS_ERRO = {
     http: 422,
     mensagem: 'Escolha um ponto de retirada válido ou selecione entrega.',
   },
+  MEDIDAS_OBRIGATORIAS: {
+    http: 422,
+    mensagem:
+      'Informe a largura e a altura (em metros) do banner/adesivo para calcular a área em m².',
+  },
+  PRECO_M2_NAO_CONFIGURADO: {
+    http: 422,
+    mensagem:
+      'Este produto é vendido por m², mas o preço do m² ainda não foi configurado na tabela de produtos.',
+  },
+  RECORTE_NAO_DISPONIVEL: {
+    http: 422,
+    mensagem: 'Este produto não tem a opção com recorte.',
+  },
   ERRO_INTERNO: { http: 500, mensagem: 'Algo deu errado. Tente novamente.' },
 } as const;
 

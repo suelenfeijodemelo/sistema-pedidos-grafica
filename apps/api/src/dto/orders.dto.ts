@@ -10,6 +10,13 @@ export const itemPedidoSchema = z.object({
   quantity: z.number().int().min(1).max(1_000_000),
   variationId: z.string().max(60).optional().default(''),
   variationLabel: z.string().max(80).optional().default(''),
+  // Produto por m² (banner/adesivo): medidas em metros. Obrigatórias
+  // quando o produto é por m² (regra conferida no service, que conhece
+  // o produto); ignoradas em produto por unidade.
+  widthMeters: z.number().positive().max(50).nullable().optional(),
+  heightMeters: z.number().positive().max(50).nullable().optional(),
+  // Adesivo: 'com_recorte' soma o adicional por m² do produto.
+  cutOption: z.enum(['', 'com_recorte', 'sem_recorte']).optional().default(''),
 });
 const formaPagamento = z.string().trim().max(60);
 export const criarPedidoSchema = z.object({
@@ -89,9 +96,24 @@ export function arquivoDto(f: typeof orderFiles.$inferSelect): ArquivoPedidoDto 
   const { r2Key: _interno, ...publico } = f;
   return publico;
 }
+/** Item do pedido com medidas/área já convertidas p/ metros e m². */
+export interface ItemPedidoDto extends Omit<typeof orderItems.$inferSelect, never> {
+  widthMeters: number | null;
+  heightMeters: number | null;
+  areaM2: number | null;
+}
+export function itemDto(i: typeof orderItems.$inferSelect): ItemPedidoDto {
+  return {
+    ...i,
+    cutOption: i.cutOption ?? '',
+    widthMeters: i.widthMm != null ? i.widthMm / 1000 : null,
+    heightMeters: i.heightMm != null ? i.heightMm / 1000 : null,
+    areaM2: i.areaM2X10000 != null ? i.areaM2X10000 / 10_000 : null,
+  };
+}
 export interface PedidoDto extends Omit<typeof orders.$inferSelect, never> {
   effectiveStatus: string;
-  items: (typeof orderItems.$inferSelect)[];
+  items: ItemPedidoDto[];
   files: ArquivoPedidoDto[];
 }
 export function pedidoDto(
@@ -99,5 +121,10 @@ export function pedidoDto(
   items: (typeof orderItems.$inferSelect)[],
   files: (typeof orderFiles.$inferSelect)[],
 ): PedidoDto {
-  return { ...pedido, effectiveStatus: statusEfetivo(pedido), items, files: files.map(arquivoDto) };
+  return {
+    ...pedido,
+    effectiveStatus: statusEfetivo(pedido),
+    items: items.map(itemDto),
+    files: files.map(arquivoDto),
+  };
 }

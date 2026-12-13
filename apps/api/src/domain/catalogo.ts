@@ -45,6 +45,14 @@ export interface SeedProduct {
   sizes: SizeOption[];
   colorOptions: ColorOption[];
   productionDays?: number;
+  /** 'unidade' (padrão) ou 'm2' (banner/adesivo: largura × altura). */
+  pricingMode?: 'unidade' | 'm2';
+  /** Preço por m² em centavos (só p/ pricingMode 'm2'; editável na tabela). */
+  pricePerM2Cents?: number;
+  /** Adesivo: oferece com/sem recorte. */
+  supportsCut?: boolean;
+  /** Adicional do recorte por m² em centavos (padrão R$ 20,00/m²). */
+  cutExtraPerM2Cents?: number;
 }
 
 const TAMANHOS_SACOLA_PAPEL: SizeOption[] = [
@@ -138,24 +146,32 @@ export const CATALOGO_SIMULADO: SeedProduct[] = [
     colorOptions: CORES_1_A_4,
   },
   {
-    name: 'Adesivo com recorte',
+    // Vendido por m²: sem recorte R$ 80,00/m²; com recorte +R$ 20,00/m²
+    // (= R$ 100,00/m²). Valores iniciais editáveis na tabela de preços.
+    name: 'Adesivo',
     category: 'Adesivos',
-    description: 'Adesivo personalizado com recorte no formato da arte.',
-    basePriceCents: 30,
+    description:
+      'Adesivo personalizado vendido por m² (largura × altura). Com recorte no formato da arte: +R$ 20,00 por m².',
+    basePriceCents: 8000,
     sizes: SEM_TAMANHO,
     colorOptions: UMA_COR,
+    pricingMode: 'm2',
+    pricePerM2Cents: 8000,
+    supportsCut: true,
+    cutExtraPerM2Cents: 2000,
   },
   {
+    // Vendido por m²: largura × altura × preço do m² (editável na tabela).
     name: 'Banner',
     category: 'Comunicação visual',
-    description: 'Banner em lona com impressão colorida. Preço por unidade simulado.',
+    description: 'Banner em lona com impressão colorida, vendido por m² (largura × altura).',
     basePriceCents: 6000,
-    sizes: [
-      { label: '60x90 cm', factor: 1 },
-      { label: '80x120 cm', factor: 1.6 },
-      { label: '100x150 cm', factor: 2.2 },
-    ],
+    sizes: SEM_TAMANHO,
     colorOptions: UMA_COR,
+    pricingMode: 'm2',
+    pricePerM2Cents: 6000,
+    supportsCut: false,
+    cutExtraPerM2Cents: 2000,
   },
   {
     name: 'Panfleto',
