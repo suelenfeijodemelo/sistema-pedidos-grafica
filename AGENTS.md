@@ -227,3 +227,9 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     como devido na 2ª entrada; comprovante Pix por WhatsApp/anexo; aviso
     "só imprime após mínimo de 50% pago"; botão Entrar na boas-vindas p/
     todos os perfis, sem duplicar no menu.
+
+21. **Content-Type do frontend**: assets já foram servidos como
+    `application/octet-stream` e o navegador baixava o site (manual §20).
+    O Worker corrige o tipo pela extensão em `http/static-assets.ts` e o
+    `wrangler.toml` usa `run_worker_first = true`; não remova nenhum dos
+    dois. Depois de deploy, confira `curl -I` em `/`, num JS e num CSS.

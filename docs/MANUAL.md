@@ -1086,3 +1086,48 @@ anexar o layout para aprovação.
   para impressão após o pagamento de no mínimo 50% do valor total."**
 - Botão **Entrar** visível na página de boas-vindas para todos os perfis
   (visitante entra/cadastra; logado entra no sistema), sem duplicar no menu.
+
+## 20. Erro real: link baixava um arquivo em vez de abrir o site
+
+**Sintoma (13/12/2026):** ao clicar em
+https://cardgraf-sistema.cardgraf-sg.workers.dev o navegador **baixava um
+arquivo** (sem extensão, ex. `~/Downloads/Dy2QhQq9`) em vez de abrir o
+sistema.
+
+**Causa:** os arquivos do frontend (assets do Worker) estavam gravados com
+`Content-Type: application/octet-stream` — inclusive o `index.html`, o JS e
+o CSS. Com esse tipo, o navegador entende "arquivo para baixar", não
+"página para mostrar". O tipo é definido no envio dos assets: se o upload
+não informa o tipo de cada arquivo, fica `octet-stream`; e como o hash do
+asset não muda quando só o tipo está errado, um novo deploy comum **não**
+reenvia os arquivos e o erro continua.
+
+**Solução aplicada (na raiz, em duas camadas):**
+
+1. O Worker define o Content-Type pela extensão ao servir o frontend
+   (`apps/api/src/http/static-assets.ts`, com testes em
+   `__tests__/static-assets.test.ts`): rota sem extensão e `.html` →
+   `text/html; charset=utf-8`, `.js` → `text/javascript`, `.css` →
+   `text/css`, imagens/fontes idem, mais `x-content-type-options: nosniff`.
+   Para isso valer sempre, `run_worker_first = true` no `[assets]` do
+   `wrangler.toml` (o Worker roda antes dos assets).
+2. Os assets foram reenviados com o tipo correto de cada arquivo (forçando
+   hash novo), preservando bindings `APP_NAME/ASSETS/DB` e o segredo
+   `JWT_SECRET` (`keep_bindings: ["secret_text"]`), sem apagar dados.
+
+**Como conferir depois de qualquer deploy:**
+
+```bash
+curl -I https://cardgraf-sistema.cardgraf-sg.workers.dev/
+# esperado: Content-Type: text/html; charset=utf-8
+curl -I https://cardgraf-sistema.cardgraf-sg.workers.dev/assets/<arquivo>.js
+# esperado: Content-Type: text/javascript; charset=utf-8
+curl -I https://cardgraf-sistema.cardgraf-sg.workers.dev/assets/<arquivo>.css
+# esperado: Content-Type: text/css; charset=utf-8
+```
+
+Se voltar `application/octet-stream`, não adianta só republicar: é preciso
+reenviar os assets com o tipo certo (ou manter a correção do item 1, que já
+protege o site mesmo se o upload vier sem tipo). Atenção ao cache da borda:
+logo após corrigir, o `/` pode responder o tipo antigo por alguns instantes
+(`CF-Cache-Status: HIT`); teste também com `?v=1` no fim do link.

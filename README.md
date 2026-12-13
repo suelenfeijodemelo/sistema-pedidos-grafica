@@ -83,7 +83,11 @@ olhar no código:
 - Deploy em produção gratuita na **Cloudflare** (Workers + D1/SQLite + R2),
   **Docker** para desenvolvimento local com PostgreSQL, modo local sem
   Cloudflare (SQLite ou Postgres), migrations aplicadas em ordem em todos
-  os ambientes e convenção de commits por tema em pt-BR.
+  os ambientes e convenção de commits por tema em pt-BR. O Worker serve o
+  frontend corrigindo o `Content-Type` pela extensão
+  (`http/static-assets.ts`, `run_worker_first`): já houve incidente de
+  assets como `application/octet-stream` fazendo o navegador baixar o
+  site em vez de abrir (manual §20).
 
 ---
 
