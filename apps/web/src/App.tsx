@@ -16,7 +16,7 @@ import { salvarSessao, lerSessao as lerSessaoAtual } from './services/apiClient'
 import { Rodape, type AcoesRodape } from './components/Rodape';
 import { FaixaTopo } from './components/Vitrine';
 import { reais, rotuloPrecoProduto } from './utils/format';
-import { lerCarrinhoSalvo, salvarCarrinho } from './utils/carrinho';
+import { lerCarrinhoSalvo, salvarCarrinho, totalEstimadoCarrinhoCents } from './utils/carrinho';
 import { aplicarTema, normalizarAparencia, variaveisTema } from './utils/tema';
 import logoCardGraf from './assets/logo-cardgraf.svg';
 
@@ -80,6 +80,13 @@ export default function App() {
   const [quantidadeCarrinhoCliente, setQuantidadeCarrinhoCliente] = useState(0);
   // Ids do carrinho da equipe (só memória, p/ total no topo desktop).
   const [idsCarrinhoEquipe, setIdsCarrinhoEquipe] = useState<number[]>([]);
+  // Valor total do pedido em montagem, vindo do formulário (soma dos
+  // totais dos itens configurados). Null = formulário ainda não montou:
+  // o topo usa a estimativa pelos ids, com a configuração padrão.
+  const [totalCarrinhoConfigurado, setTotalCarrinhoConfigurado] = useState<number | null>(null);
+  // Clique no carrinho do topo: nonce que abre o carrinho da equipe no
+  // início (adm/atendente), em vez de rolar para o catálogo.
+  const [abrirCarrinhoNonce, setAbrirCarrinhoNonce] = useState(0);
   const [versaoLista, setVersaoLista] = useState(0);
   const [aparencia, setAparencia] = useState<Aparencia | null>(null);
   const [previa, setPrevia] = useState<PreviaCliente | null>(null);
@@ -257,38 +264,50 @@ export default function App() {
       setCategoriaDropdown(categoria);
     }
   };
-  // Carrinho do topo: visitante/cliente pelos ids salvos (× produtos =
-  // total estimado); equipe só contador (itens vivem no início dela);
-  // prévia nunca mostra carrinho real.
+  // Carrinho do topo em todos os perfis: valor = soma do TOTAL do
+  // pedido em montagem (totais dos itens configurados no formulário;
+  // antes dele montar, estimativa pelos ids com a configuração
+  // padrão) — nunca a soma dos preços unitários. Prévia nunca mostra
+  // carrinho real.
   const quantidadeCarrinhoTopo = previa
     ? 0
     : !usuario
       ? carrinhoSalvo.length
       : quantidadeCarrinhoCliente;
   const idsTotalTopo = equipe ? idsCarrinhoEquipe : carrinhoSalvo;
-  const totalCarrinhoTopo = previa
-    ? 0
-    : idsTotalTopo.reduce((soma, id) => {
-        const produto = produtos.find((prod) => prod.id === id);
-        if (!produto) return soma;
-        return (
-          soma + (produto.pricingMode === 'm2' ? produto.pricePerM2Cents : produto.basePriceCents)
-        );
-      }, 0);
+  const totalCarrinhoTopo =
+    previa || quantidadeCarrinhoTopo === 0
+      ? 0
+      : (totalCarrinhoConfigurado ?? totalEstimadoCarrinhoCents(idsTotalTopo, produtos));
+  /** Abre o carrinho/pedido em montagem da equipe (início, aba pedir). */
+  const abrirCarrinhoEquipe = () => {
+    setAba('inicio');
+    setAbrirCarrinhoNonce((n) => n + 1);
+    rolarParaTopo();
+  };
   const aoClicarCarrinhoTopo = () => {
     if (previa) return bloquearAcaoPrevia();
-    if (!usuario) return irParaCatalogoTopo();
-    if (!equipe && quantidadeCarrinhoTopo > 0) {
+    if (!usuario) {
+      // Visitante só conclui logado: com itens, vai ao login sem perder
+      // o carrinho guardado; vazio, vai escolher no catálogo.
+      if (quantidadeCarrinhoTopo > 0) return pedirLogin();
+      return irParaCatalogoTopo();
+    }
+    // Logado (cliente, atendente e adm): clicar no carrinho abre o
+    // carrinho de compras, nunca o catálogo.
+    if (!equipe) {
       setAbaCliente('pedir');
       return rolarParaTopo();
     }
-    irParaCatalogoTopo();
+    abrirCarrinhoEquipe();
   };
   const aoClicarPerfilTopo = () => {
     if (previa) return bloquearAcaoPrevia();
     if (!equipe) setAbaCliente('perfil');
     else {
       setQuantidadeCarrinhoCliente(0);
+      setIdsCarrinhoEquipe([]);
+      setTotalCarrinhoConfigurado(null);
       setAba('perfil');
     }
     rolarParaTopo();
@@ -337,6 +356,8 @@ export default function App() {
     sair();
     setUsuario(null);
     setQuantidadeCarrinhoCliente(0);
+    setIdsCarrinhoEquipe([]);
+    setTotalCarrinhoConfigurado(null);
     setBuscaCatalogo('');
     setCategoriaCatalogo('');
     setPrevia(null);
@@ -407,7 +428,11 @@ export default function App() {
               aoEscolher: () => {
                 // Carrinho da equipe vive no início: sair dele zera o
                 // contador do topo (a tela desmonta e perde os itens).
-                if (item.chave !== 'inicio') setQuantidadeCarrinhoCliente(0);
+                if (item.chave !== 'inicio') {
+                  setQuantidadeCarrinhoCliente(0);
+                  setIdsCarrinhoEquipe([]);
+                  setTotalCarrinhoConfigurado(null);
+                }
                 if (item.chave === 'clientes') setClientesVisitada(true);
                 if (item.chave !== 'pedidos') setOrigemPedido(null);
                 setAba(item.chave);
@@ -465,7 +490,7 @@ export default function App() {
           aoMeusDados: pedirLogin,
           aoPagamentos: pedirLogin,
           aoMeusPedidos: pedirLogin,
-          aoCarrinho: rolarParaCatalogo,
+          aoCarrinho: () => (carrinhoSalvo.length > 0 ? pedirLogin() : irParaCatalogoTopo()),
         }
       : !equipe
         ? {
@@ -480,10 +505,7 @@ export default function App() {
             aoMeusDados: irParaAbaEquipe('perfil'),
             aoPagamentos: irParaAbaEquipe('pedidos'),
             aoMeusPedidos: irParaAbaEquipe('pedidos'),
-            aoCarrinho: () => {
-              setAba('inicio');
-              setTimeout(rolarParaCatalogo, 80);
-            },
+            aoCarrinho: abrirCarrinhoEquipe,
           };
 
   const mostrarBannerTopo =
@@ -599,14 +621,16 @@ export default function App() {
             </button>
           )}
 
-          {/* Carrinho com itens e total estimado (equipe: só contador). */}
+          {/* Carrinho: itens e valor total do pedido, em todos os perfis. */}
           <button
             type="button"
             onClick={aoClicarCarrinhoTopo}
             aria-label={
               quantidadeCarrinhoTopo > 0
                 ? `Carrinho com ${quantidadeCarrinhoTopo} ${quantidadeCarrinhoTopo === 1 ? 'item' : 'itens'}${totalCarrinhoTopo > 0 ? `, total estimado de ${reais(totalCarrinhoTopo)}` : ''}`
-                : 'Carrinho vazio — ver catálogo'
+                : usuario
+                  ? 'Abrir carrinho de compras'
+                  : 'Carrinho vazio — ver catálogo'
             }
             className="relative flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-white/10 px-3 py-2 font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
           >
@@ -631,8 +655,8 @@ export default function App() {
             )}
             {totalCarrinhoTopo > 0 && (
               <span className="hidden text-sm whitespace-nowrap md:inline">
-                {quantidadeCarrinhoTopo}{' '}
-                {quantidadeCarrinhoTopo === 1 ? 'item' : 'itens'} • {reais(totalCarrinhoTopo)}
+                {quantidadeCarrinhoTopo} {quantidadeCarrinhoTopo === 1 ? 'item' : 'itens'} •{' '}
+                {reais(totalCarrinhoTopo)}
               </span>
             )}
           </button>
@@ -893,6 +917,7 @@ export default function App() {
               abaControlada={abaCliente}
               aoMudarAbaControlada={setAbaCliente}
               aoMudarQuantidadeCarrinho={setQuantidadeCarrinhoCliente}
+              aoMudarTotalCarrinho={setTotalCarrinhoConfigurado}
               abrirPedidoId={abrirPedido?.id ?? null}
               abrirPedidoNonce={abrirPedido?.nonce ?? 0}
               aoAtualizarUsuario={aoAtualizarUsuario}
@@ -920,6 +945,8 @@ export default function App() {
               carrinhoInicial={[]}
               aoMudarCarrinho={setIdsCarrinhoEquipe}
               aoMudarQuantidadeCarrinho={setQuantidadeCarrinhoCliente}
+              aoMudarTotalCarrinho={setTotalCarrinhoConfigurado}
+              abrirCarrinhoNonce={abrirCarrinhoNonce}
               aoEntrarSistema={() => setAba('pedidos')}
             />
           )}

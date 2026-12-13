@@ -37,6 +37,8 @@ export function VisaoCliente({
   abaControlada,
   aoMudarAbaControlada,
   aoMudarQuantidadeCarrinho,
+  aoMudarTotalCarrinho,
+  abrirCarrinhoNonce = 0,
   abrirPedidoId,
   abrirPedidoNonce = 0,
   aoAtualizarUsuario,
@@ -71,6 +73,14 @@ export function VisaoCliente({
   aoMudarAbaControlada?: (aba: 'catalogo' | 'pedir' | 'meus' | 'perfil') => void;
   /** Contador do carrinho p/ o rótulo na navegação do topo. */
   aoMudarQuantidadeCarrinho?: (quantidade: number) => void;
+  /** Valor total do pedido em montagem p/ o ícone do carrinho no topo. */
+  aoMudarTotalCarrinho?: (totalCents: number) => void;
+  /**
+   * Clique no carrinho do topo (todos os perfis logados, incl.
+   * adm/atendente): abre o carrinho/pedido em montagem, nunca o
+   * catálogo. O nonce muda a cada clique, mesmo já estando no início.
+   */
+  abrirCarrinhoNonce?: number;
   /** Pedido p/ abrir direto em "Meus pedidos" (notificação). */
   abrirPedidoId?: number | null;
   abrirPedidoNonce?: number;
@@ -112,6 +122,14 @@ export function VisaoCliente({
   useEffect(() => {
     aoMudarQuantidadeCarrinho?.(quantidadeCarrinho);
   }, [quantidadeCarrinho, aoMudarQuantidadeCarrinho]);
+  // Carrinho do topo clicado: abre o finalizar/carrinho (equipe inclusa).
+  useEffect(() => {
+    if (abrirCarrinhoNonce > 0 && !visitante && !somentePrevia) {
+      setFormularioMontado(true);
+      setAba('pedir');
+    }
+    // setAba é recriada a cada render; o nonce é o gatilho.
+  }, [abrirCarrinhoNonce, visitante, somentePrevia]);
 
   function atualizarCarrinho(ids: number[]) {
     carrinhoRef.current = ids;
@@ -405,6 +423,7 @@ export function VisaoCliente({
             adicaoCarrinho={adicaoCarrinho}
             aoContinuarEscolhendo={() => setAba('catalogo')}
             aoMudarItens={setQuantidadeCarrinho}
+            aoMudarTotalCarrinho={aoMudarTotalCarrinho}
             aoMudarItensIds={(ids) => {
               if (carrinhoAtivoRef.current) atualizarCarrinho(ids);
             }}
@@ -413,6 +432,7 @@ export function VisaoCliente({
               carrinhoAtivoRef.current = false;
               atualizarCarrinho([]);
               setQuantidadeCarrinho(0);
+              aoMudarTotalCarrinho?.(0);
               setAdicaoCarrinho(null);
               setFormularioMontado(false);
               // Equipe volta ao catálogo do início (orçamento já aberto);

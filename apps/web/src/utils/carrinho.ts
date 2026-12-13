@@ -1,3 +1,6 @@
+import type { Produto } from '../types';
+import { calcularItemPorM2, descontoPorQuantidade, ehPorM2, precoUnitario } from './format';
+
 /**
  * Carrinho guardado no navegador (localStorage): só os ids dos produtos,
  * um por clique em "Adicionar ao carrinho". É o que permite ao visitante
@@ -31,4 +34,78 @@ export function salvarCarrinho(ids: number[]) {
     // Navegador sem localStorage (modo privado antigo): o carrinho segue
     // valendo na tela, só não sobrevive ao login/recarregar.
   }
+}
+
+/** Item do carrinho já configurado no formulário (quantidade, m² etc.). */
+export interface ItemCarrinhoConfigurado {
+  produto: Produto;
+  quantidade: number;
+  tamanho?: string;
+  cores?: number;
+  /** Fator da variação escolhida (1 = sem variação). */
+  fatorVariacao?: number;
+  larguraMetros?: number;
+  alturaMetros?: number;
+  comRecorte?: boolean;
+}
+
+/**
+ * Totais do carrinho/pedido em montagem — a MESMA conta do formulário e
+ * do ícone do topo, para nunca divergirem: soma o TOTAL de cada item
+ * (unitário × quantidade; por m², área × preço do m² × peças), nunca a
+ * soma dos preços unitários. Desconto por quantidade e criação de arte
+ * entram igual ao resumo do pedido.
+ */
+export function calcularTotaisCarrinho(
+  itens: ItemCarrinhoConfigurado[],
+  arteCents = 0,
+): { subtotal: number; desconto: number; arte: number; total: number } {
+  let subtotal = 0;
+  let quantidadeTotal = 0;
+  for (const item of itens) {
+    const fator = item.fatorVariacao ?? 1;
+    const unitario = ehPorM2(item.produto)
+      ? Math.round(
+          calcularItemPorM2(
+            item.produto,
+            item.larguraMetros ?? 0,
+            item.alturaMetros ?? 0,
+            item.comRecorte ?? false,
+          ).unitarioCents * fator,
+        )
+      : Math.round(precoUnitario(item.produto, item.tamanho ?? '', item.cores ?? 1) * fator);
+    subtotal += unitario * item.quantidade;
+    quantidadeTotal += item.quantidade;
+  }
+  const desconto = Math.round(subtotal * descontoPorQuantidade(quantidadeTotal));
+  return { subtotal, desconto, arte: arteCents, total: subtotal - desconto + arteCents };
+}
+
+/**
+ * Total estimado a partir só dos ids guardados (visitante, ou antes de o
+ * formulário montar): usa a configuração padrão de cada item novo —
+ * a mesma de `linhaPadrao` no FormularioPedido (100 peças no item por
+ * unidade; 1 peça de 1,00 × 1,00 m no item por m², com recorte quando o
+ * produto oferece; 1ª variação/tamanho/cor padrão). Assim o topo mostra
+ * a soma dos totais dos itens, não dos unitários. Ao abrir o carrinho,
+ * o total configurado no formulário assume o lugar desta estimativa.
+ */
+export function totalEstimadoCarrinhoCents(ids: number[], produtos: Produto[]): number {
+  const itens: ItemCarrinhoConfigurado[] = [];
+  for (const id of ids) {
+    const produto = produtos.find((p) => p.id === id);
+    if (!produto) continue;
+    const porM2 = ehPorM2(produto);
+    itens.push({
+      produto,
+      quantidade: porM2 ? 1 : 100,
+      tamanho: produto.sizes[1]?.label ?? produto.sizes[0]?.label ?? '',
+      cores: produto.colorOptions[0]?.colors ?? 1,
+      fatorVariacao: produto.variations[0]?.factor ?? 1,
+      larguraMetros: 1,
+      alturaMetros: 1,
+      comRecorte: produto.supportsCut,
+    });
+  }
+  return calcularTotaisCarrinho(itens).total;
 }

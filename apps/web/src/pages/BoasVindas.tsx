@@ -39,6 +39,8 @@ export function BoasVindas({
   abaControlada,
   aoMudarAbaControlada,
   aoMudarQuantidadeCarrinho,
+  aoMudarTotalCarrinho,
+  abrirCarrinhoNonce = 0,
   abrirPedidoId,
   abrirPedidoNonce = 0,
   aoAtualizarUsuario,
@@ -64,6 +66,10 @@ export function BoasVindas({
   abaControlada?: 'catalogo' | 'pedir' | 'meus' | 'perfil';
   aoMudarAbaControlada?: (aba: 'catalogo' | 'pedir' | 'meus' | 'perfil') => void;
   aoMudarQuantidadeCarrinho?: (quantidade: number) => void;
+  /** Valor total do pedido em montagem p/ o ícone do carrinho no topo. */
+  aoMudarTotalCarrinho?: (totalCents: number) => void;
+  /** Clique no carrinho do topo: abre o carrinho em todos os perfis. */
+  abrirCarrinhoNonce?: number;
   abrirPedidoId?: number | null;
   abrirPedidoNonce?: number;
   aoAtualizarUsuario?: (u: Usuario, token?: string) => void;
@@ -155,6 +161,8 @@ export function BoasVindas({
           abaControlada={abaControlada}
           aoMudarAbaControlada={aoMudarAbaControlada}
           aoMudarQuantidadeCarrinho={aoMudarQuantidadeCarrinho}
+          aoMudarTotalCarrinho={aoMudarTotalCarrinho}
+          abrirCarrinhoNonce={abrirCarrinhoNonce}
           abrirPedidoId={abrirPedidoId}
           abrirPedidoNonce={abrirPedidoNonce}
           aoAtualizarUsuario={aoAtualizarUsuario}

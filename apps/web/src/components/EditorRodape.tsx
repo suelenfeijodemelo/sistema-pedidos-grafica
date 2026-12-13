@@ -25,7 +25,7 @@ const DESTINO_MINHA_CONTA: Record<string, string> = {
   meus_dados: 'vai para Meus dados / Meu perfil',
   pagamentos: 'vai para os pagamentos (meus pedidos)',
   meus_pedidos: 'vai para Meus pedidos',
-  carrinho: 'vai para o carrinho / catálogo',
+  carrinho: 'vai para o carrinho de compras',
 };
 
 export function EditorRodape({

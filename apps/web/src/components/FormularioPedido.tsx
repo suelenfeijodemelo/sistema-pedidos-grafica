@@ -5,7 +5,6 @@ import {
   FORMAS_PAGAMENTO,
   VALOR_CRIACAO_ARTE_CENTAVOS,
   calcularItemPorM2,
-  descontoPorQuantidade,
   ehCartaoCredito,
   ehPorM2,
   formatarAreaM2,
@@ -23,6 +22,7 @@ import {
   textoAPagarSegundaEntrada,
   textoFaltaPagar,
 } from '../utils/format';
+import { calcularTotaisCarrinho } from '../utils/carrinho';
 import { configService, ordersService } from '../services/cardgrafService';
 import { ApiError } from '../services/apiClient';
 import { Botao, Campo, classeInput, classeModal, classeModalFundo } from './ui';
@@ -100,6 +100,7 @@ export function FormularioPedido({
   aoContinuarEscolhendo,
   aoMudarItens,
   aoMudarItensIds,
+  aoMudarTotalCarrinho,
   aoSalvar,
 }: {
   produtos: Produto[];
@@ -114,6 +115,12 @@ export function FormularioPedido({
   aoMudarItens?: (quantidade: number) => void;
   /** Ids dos itens atuais, p/ manter o carrinho guardado em sincronia. */
   aoMudarItensIds?: (ids: number[]) => void;
+  /**
+   * Valor total do pedido em montagem (soma dos totais dos itens já
+   * configurados, com desconto/arte), p/ o ícone do carrinho no topo
+   * mostrar o total — nunca a soma dos preços unitários.
+   */
+  aoMudarTotalCarrinho?: (totalCents: number) => void;
   aoSalvar: (pedido: Pedido) => void;
 }) {
   const ehCliente = usuario.role === 'cliente';
@@ -334,31 +341,40 @@ export function FormularioPedido({
   }
 
   const calculo = useMemo(() => {
-    let subtotal = 0;
-    let quantidadeTotal = 0;
     let maiorPrazo = 0;
-    for (const item of itens) {
+    const configurados = itens.flatMap((item) => {
       const produto = produtos.find((p) => p.id === item.productId);
-      if (!produto) continue;
+      if (!produto) return [];
       const variacao = produto.variations.find((v) => v.id === item.variationId);
-      const unitario = ehPorM2(produto)
-        ? Math.round(
-            calcularItemPorM2(
-              produto,
-              paraMetros(item.largura) || 0,
-              paraMetros(item.altura) || 0,
-              item.comRecorte,
-            ).unitarioCents * (variacao?.factor ?? 1),
-          )
-        : Math.round(precoUnitario(produto, item.size, item.colors) * (variacao?.factor ?? 1));
-      subtotal += unitario * item.quantity;
-      quantidadeTotal += item.quantity;
       maiorPrazo = Math.max(maiorPrazo, variacao?.productionDays ?? produto.productionDays ?? 7);
-    }
-    const desconto = Math.round(subtotal * descontoPorQuantidade(quantidadeTotal));
-    const arte = arteOpcao === 'contratar' ? VALOR_CRIACAO_ARTE_CENTAVOS : 0;
-    return { subtotal, desconto, arte, total: subtotal - desconto + arte, maiorPrazo };
+      return [
+        {
+          produto,
+          quantidade: item.quantity,
+          tamanho: item.size,
+          cores: item.colors,
+          fatorVariacao: variacao?.factor ?? 1,
+          larguraMetros: paraMetros(item.largura) || 0,
+          alturaMetros: paraMetros(item.altura) || 0,
+          comRecorte: item.comRecorte,
+        },
+      ];
+    });
+    // Mesma conta do ícone do carrinho no topo (utils/carrinho):
+    // soma dos totais dos itens, nunca dos unitários.
+    const totais = calcularTotaisCarrinho(
+      configurados,
+      arteOpcao === 'contratar' ? VALOR_CRIACAO_ARTE_CENTAVOS : 0,
+    );
+    return { ...totais, maiorPrazo };
   }, [itens, produtos, arteOpcao]);
+
+  // Total configurado sobe p/ o topo: o carrinho mostra o valor total
+  // do pedido em montagem em todos os perfis.
+  useEffect(() => {
+    aoMudarTotalCarrinho?.(itens.length > 0 ? calculo.total : 0);
+    // Callback do pai é estável o bastante; reagir só ao total/itens.
+  }, [calculo.total, itens.length]);
 
   const entradas = useMemo(
     () =>
