@@ -31,7 +31,7 @@ import {
 import type { ConfigRepository } from '../repositories/config.repository';
 import type { UsersRepository } from '../repositories/users.repository';
 import { parseVariations } from '../dto/products.dto';
-import { STATUS_FIXOS, hojeISO } from '../domain/status';
+import { STATUS_FIXOS, hojeISO, statusInicialPedido } from '../domain/status';
 import { rotuloStatus } from '../domain/notifications';
 import type { NotificationsService } from './notifications.service';
 import type { OrdersRepository, PedidoRegistro } from '../repositories/orders.repository';
@@ -311,6 +311,18 @@ export class OrdersService {
       pickupPointName = ponto.name;
     }
 
+    // Status inicial pela regra da dona (arte contratada > pago >
+    // pago 50% > pagamento pendente > em verificação) — ver
+    // domain/status.ts. criadoEm único: os prazos da arte contratada
+    // (DTO) derivam do createdAt gravado.
+    const statusInicial = statusInicialPedido({
+      artOption: dto.artOption,
+      paidOption: paidOptionEfetiva,
+      singlePayment: dto.singlePayment,
+      entry1AmountCents: entradas.entry1.amountCents,
+      totalCents,
+    });
+    const criadoEm = agora();
     const pedido = await this.orders.criar({
       // Sufixo aleatório: com muita gente criando pedido no mesmo milissegundo,
       // TMP-<timestamp> colidia na coluna única. UUID não colide.
@@ -326,7 +338,7 @@ export class OrdersService {
       addressReference: dto.addressReference,
       document,
       paymentMethod: entradas.entry1.method || entradas.entry2.method || forma1,
-      status: 'arte_em_aprovacao', // todo pedido nasce aguardando aprovação da arte
+      status: statusInicial,
       subtotalCents: calculado.subtotalCents,
       discountCents: calculado.discountCents,
       totalCents,
@@ -359,26 +371,43 @@ export class OrdersService {
       notes: dto.notes,
       attendantId: ehCliente ? null : usuario.sub,
       attendantName: ehCliente ? '' : usuario.name,
-      createdAt: agora(),
-      updatedAt: agora(),
+      createdAt: criadoEm,
+      updatedAt: criadoEm,
     });
     const codigo = `CG-${String(pedido.id).padStart(4, '0')}`;
     await this.orders.atualizar(pedido.id, { code: codigo });
     await this.orders.inserirItens(itens.map((i) => ({ ...i, orderId: pedido.id })));
     const criado = { ...pedido, code: codigo };
-    // Notificações (visibilidade por perfil no NotificationsService).
+    // Notificações (visibilidade por perfil no NotificationsService),
+    // coerentes com o status inicial do pedido.
     await this.notifications?.notificarPedido(usuario, criado, {
       tipo: 'novo_pedido',
       titulo: `Novo pedido ${codigo}`,
-      mensagem: `${clientName} registrou um pedido de ${formatarReais(totalCents)} — arte em aprovação.`,
+      mensagem: `${clientName} registrou um pedido de ${formatarReais(totalCents)} — ${rotuloStatus(statusInicial)}.`,
       dedupe: `novo_pedido:${pedido.id}`,
     });
-    await this.notifications?.notificarPedido(usuario, criado, {
-      tipo: 'arte_em_aprovacao',
-      titulo: `Arte em aprovação: ${codigo}`,
-      mensagem: 'O pedido aguarda o layout da arte para aprovação.',
-      dedupe: `arte_em_aprovacao:${pedido.id}`,
-    });
+    if (statusInicial === 'arte_em_criacao') {
+      await this.notifications?.notificarPedido(usuario, criado, {
+        tipo: 'arte_em_criacao',
+        titulo: `Arte em processo de criação: ${codigo}`,
+        mensagem: `Criação de arte contratada: o designer entra em contato até ${dataPrevistaEntrega(1, new Date(criadoEm))} (1 dia útil) e a arte fica para aprovação até ${dataPrevistaEntrega(4, new Date(criadoEm))} (4 dias úteis).`,
+        dedupe: `arte_em_criacao:${pedido.id}`,
+      });
+    } else if (statusInicial === 'pagamento_pendente_aprovacao') {
+      await this.notifications?.notificarPedido(usuario, criado, {
+        tipo: 'pagamento_pendente_aprovacao',
+        titulo: `Pagamento pendente de aprovação: ${codigo}`,
+        mensagem: `O pedido de ${formatarReais(totalCents)} aguarda o pagamento da primeira entrada.`,
+        dedupe: `pagamento_pendente_aprovacao:${pedido.id}`,
+      });
+    } else if (statusInicial === 'pedido_em_verificacao') {
+      await this.notifications?.notificarPedido(usuario, criado, {
+        tipo: 'pedido_em_verificacao',
+        titulo: `Pedido em verificação: ${codigo}`,
+        mensagem: `Primeira entrada manual de ${formatarReais(entradas.entry1.amountCents)}; a equipe confere o pagamento.`,
+        dedupe: `pedido_em_verificacao:${pedido.id}`,
+      });
+    }
     if (entradas.entry1.amountCents > 0) {
       await this.notifications?.notificarPedido(usuario, criado, {
         tipo: 'pagamento',
@@ -496,9 +525,15 @@ export class OrdersService {
           ? 'orcamento'
           : dto.status === 'arte_em_aprovacao'
             ? 'arte_em_aprovacao'
-            : dto.status === 'pago' || dto.status === 'pago_50'
-              ? 'pagamento'
-              : 'status_alterado';
+            : dto.status === 'arte_em_criacao'
+              ? 'arte_em_criacao'
+              : dto.status === 'pagamento_pendente_aprovacao'
+                ? 'pagamento_pendente_aprovacao'
+                : dto.status === 'pedido_em_verificacao'
+                  ? 'pedido_em_verificacao'
+                  : dto.status === 'pago' || dto.status === 'pago_50'
+                    ? 'pagamento'
+                    : 'status_alterado';
       await this.notifications?.notificarPedido(usuario, depois, {
         tipo,
         titulo: `Pedido ${depois.code}: ${rotuloStatus(dto.status)}`,
@@ -640,6 +675,13 @@ export class OrdersService {
         pedido.entry1AmountCents > 0
           ? pedido.entry1AmountCents + Math.round(VALOR_CRIACAO_ARTE_CENTAVOS / 2)
           : 0,
+      // Manual não auto-completa mais: a outra metade da arte entra na
+      // 2ª entrada só se ela já estava planejada; senão fica no
+      // restante (remainingCents = total − 1ª entrada).
+      entry2AmountCents:
+        pedido.entry2AmountCents > 0
+          ? pedido.entry2AmountCents + Math.round(VALOR_CRIACAO_ARTE_CENTAVOS / 2)
+          : 0,
       entry1Method: pedido.entry1Method || 'Pix',
       entry2Method: pedido.entry2Method || pedido.entry1Method || 'Pix',
       entry1Installments: pedido.entry1Installments,
@@ -647,6 +689,9 @@ export class OrdersService {
     });
     const atualizado = await this.orders.atualizar(id, {
       totalCents,
+      // Contratar a arte muda o status na hora (designer começa).
+      status: 'arte_em_criacao',
+      customStatusId: null,
       artOption: 'contratar',
       artFeeCents: VALOR_CRIACAO_ARTE_CENTAVOS,
       entry1AmountCents: entradas.entry1.amountCents,
@@ -659,6 +704,14 @@ export class OrdersService {
       amountDueCents: entradas.amountDueCents,
       depositPercent: entradas.depositPercent,
       updatedAt: agora(),
+    });
+    const criadoEmBruto = new Date(pedido.createdAt);
+    const criadoEm = Number.isNaN(criadoEmBruto.getTime()) ? new Date() : criadoEmBruto;
+    await this.notifications?.notificarPedido(usuario, atualizado!, {
+      tipo: 'arte_em_criacao',
+      titulo: `Arte em processo de criação: ${atualizado!.code}`,
+      mensagem: `Criação de arte contratada: o designer entra em contato até ${dataPrevistaEntrega(1, criadoEm)} (1 dia útil) e a arte fica para aprovação até ${dataPrevistaEntrega(4, criadoEm)} (4 dias úteis).`,
+      dedupe: `arte_em_criacao:${id}`,
     });
     return this.montarUm(atualizado!);
   }

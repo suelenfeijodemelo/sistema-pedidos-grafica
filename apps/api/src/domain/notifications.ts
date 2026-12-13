@@ -12,7 +12,10 @@ import type { TokenPayload } from '../security/auth';
  */
 export const TIPOS_NOTIFICACAO = [
   'novo_pedido',
+  'pedido_em_verificacao',
+  'arte_em_criacao',
   'arte_em_aprovacao',
+  'pagamento_pendente_aprovacao',
   'arte_aprovada',
   'pagamento',
   'status_alterado',
@@ -76,7 +79,10 @@ export function destinatariosEquipe(usuarios: UsuarioParaNotificacao[], atorId: 
 
 export const ROTULOS_STATUS_NOTIFICACAO: Record<string, string> = {
   orcamento_enviado: 'Orçamento enviado',
+  pedido_em_verificacao: 'Pedido em verificação',
+  arte_em_criacao: 'Arte em processo de criação',
   arte_em_aprovacao: 'Arte em aprovação',
+  pagamento_pendente_aprovacao: 'Pagamento pendente de aprovação',
   aguardando_pagamento: 'Aguardando pagamento',
   pago_50: 'Pago 50%',
   pago: 'Pago',

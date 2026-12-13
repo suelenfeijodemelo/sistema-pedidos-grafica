@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { orderFiles, orderItems, orders } from '../db/schema';
 import { formatarCep, normalizarCep } from '../domain/cep';
 import { statusEfetivo } from '../domain/status';
+import { dataPrevistaEntrega } from '../domain/pagamento';
 import { paginacaoSchema } from '../http/pagination';
 
 /**
@@ -145,6 +146,14 @@ export interface PedidoDto extends Omit<typeof orders.$inferSelect, never> {
    * 2ª entrada também mostra o restante certo.
    */
   remainingCents: number;
+  /**
+   * Prazos da criação de arte contratada (derivados na saída, sem
+   * coluna nova): aprovação da arte até createdAt + 4 dias ÚTEIS e
+   * contato do designer até createdAt + 1 dia útil. Null quando a arte
+   * não foi contratada (artOption != 'contratar').
+   */
+  artApprovalDueDate: string | null;
+  designerContactDueDate: string | null;
   items: ItemPedidoDto[];
   files: ArquivoPedidoDto[];
 }
@@ -153,10 +162,14 @@ export function pedidoDto(
   items: (typeof orderItems.$inferSelect)[],
   files: (typeof orderFiles.$inferSelect)[],
 ): PedidoDto {
+  const criadoEm = new Date(pedido.createdAt);
+  const arteContratada = pedido.artOption === 'contratar' && !Number.isNaN(criadoEm.getTime());
   return {
     ...pedido,
     effectiveStatus: statusEfetivo(pedido),
     remainingCents: Math.max(0, pedido.totalCents - pedido.entry1AmountCents),
+    artApprovalDueDate: arteContratada ? dataPrevistaEntrega(4, criadoEm) : null,
+    designerContactDueDate: arteContratada ? dataPrevistaEntrega(1, criadoEm) : null,
     items: items.map(itemDto),
     files: files.map(arquivoDto),
   };

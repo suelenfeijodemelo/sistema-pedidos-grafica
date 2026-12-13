@@ -110,7 +110,7 @@ export interface DuasEntradas {
   entry1: EntradaPagamento;
   entry2: EntradaPagamento;
   interestCents: number;
-  /** Total a pagar do pedido: total + juros (nas opções travadas/única). */
+  /** Total a pagar do pedido: SEMPRE total + juros, em qualquer modo. */
   amountDueCents: number;
   /**
    * Restante a pagar na retirada/antes da entrega, em centavos e SEM
@@ -134,22 +134,23 @@ export interface DuasEntradas {
  *    restante a pagar na retirada/antes da entrega (remainingCents).
  *    Valor manual divergente é IGNORADO. Para editar valores na mão, a
  *    tela precisa voltar paidOption para ''.
- * 4. Sem paidOption e sem singlePayment: manual/duas entradas como antes —
- *    valores manuais (entry1/2AmountCents) limitados ao total; se só um
- *    for manual, o outro completa o restante; sem manual, 1ª zerada
- *    (não pagou) e restante inteiro na 2ª. É neste modo que o cliente
- *    pode pagar mais de 50% na 1ª entrada (regra do sinal mínimo).
+ * 4. Sem paidOption e sem singlePayment: manual SEM auto-completar
+ *    (regra nova da dona): cada entrada vale o valor manual informado
+ *    (limitado ao total) ou ZERO quando não informado — escolher "valor
+ *    manual" na tela zera as duas para a pessoa digitar. Sem manual,
+ *    as duas ficam zeradas (ainda não pagou; o restante inteiro fica em
+ *    remainingCents). É neste modo que o cliente pode pagar mais de 50%
+ *    na 1ª entrada (regra do sinal mínimo).
  *
- * Nas opções travadas/única, amountDueCents continua sendo total + juros
- * (juros só da 1ª entrada, ex.: sinal no cartão parcelado) mesmo com a 2ª
- * zerada. No modo manual, amountDueCents é a soma das duas entradas com
- * juros, como antes. Entrada zerada nunca tem forma de pagamento.
+ * amountDueCents é SEMPRE total + juros (inclusive no manual zerado e
+ * nas opções travadas com a 2ª zerada): é o total a pagar do pedido,
+ * não a soma do que já foi digitado nas entradas. remainingCents é o
+ * que falta pagar: total − 1ª entrada (inclui a 2ª entrada devida).
+ * Entrada zerada nunca tem forma de pagamento.
  */
 export function montarDuasEntradas(op: OpcoesEntradas): DuasEntradas {
   const total = Math.max(0, Math.round(op.totalCents));
   const metade = Math.round(total / 2);
-  const travado =
-    Boolean(op.singlePayment) || op.paidOption === 'pago' || op.paidOption === 'pago_50';
   let base1: number;
   let base2: number;
   if (op.singlePayment || op.paidOption === 'pago') {
@@ -159,26 +160,12 @@ export function montarDuasEntradas(op: OpcoesEntradas): DuasEntradas {
     base1 = metade;
     base2 = 0;
   } else {
-    base1 = 0;
-    base2 = total;
-    const manual1 =
-      typeof op.entry1AmountCents === 'number'
-        ? Math.min(total, Math.max(0, Math.round(op.entry1AmountCents)))
-        : null;
-    const manual2 =
-      typeof op.entry2AmountCents === 'number'
-        ? Math.min(total, Math.max(0, Math.round(op.entry2AmountCents)))
-        : null;
-    if (manual1 !== null && manual2 !== null) {
-      base1 = manual1;
-      base2 = manual2;
-    } else if (manual1 !== null) {
-      base1 = manual1;
-      base2 = total - base1;
-    } else if (manual2 !== null) {
-      base2 = manual2;
-      base1 = total - base2;
-    }
+    // Manual sem auto-completar: sem valor informado a entrada fica
+    // zerada (não "completa" a outra nem joga o total na 2ª).
+    const manual = (valor?: number | null) =>
+      typeof valor === 'number' ? Math.min(total, Math.max(0, Math.round(valor))) : 0;
+    base1 = manual(op.entry1AmountCents);
+    base2 = manual(op.entry2AmountCents);
   }
   const entry1 = montarEntrada(base1, op.entry1Method || 'Pix', op.entry1Installments ?? 1);
   const entry2 = montarEntrada(
@@ -191,7 +178,7 @@ export function montarDuasEntradas(op: OpcoesEntradas): DuasEntradas {
     entry1,
     entry2,
     interestCents,
-    amountDueCents: travado ? total + interestCents : entry1.totalCents + entry2.totalCents,
+    amountDueCents: total + interestCents,
     remainingCents: Math.max(0, total - entry1.amountCents),
     depositPercent: total > 0 ? Math.round((entry1.amountCents / total) * 100) : 0,
   };
@@ -212,7 +199,8 @@ export function tipoPessoaPorDocumento(documento: string): 'fisica' | 'juridica'
 
 /**
  * Prazo de produção: o da variação escolhida vence o do produto.
- * O prazo do pedido é o maior prazo entre os itens (dias corridos).
+ * O prazo do pedido é o maior prazo entre os itens, em dias ÚTEIS
+ * (sábado e domingo não contam — ver dataPrevistaEntrega).
  */
 export function prazoProducaoDias(
   produto: { productionDays?: number | null },
@@ -222,9 +210,22 @@ export function prazoProducaoDias(
   return Math.min(365, Math.max(0, Math.floor(dias) || 0));
 }
 
+/**
+ * Data prevista somando dias ÚTEIS: avança dia a dia e só conta
+ * segunda–sexta (sábado/domingo são pulados). dias = 0 devolve hoje,
+ * mesmo caindo no fim de semana. Ex.: sexta + 1 = segunda;
+ * sábado + 1 = segunda; domingo + 5 = sexta.
+ * Usa UTC para a data não mudar conforme o fuso de quem roda (Worker
+ * roda em UTC; o teste local também precisa dar o mesmo resultado).
+ */
 export function dataPrevistaEntrega(diasProducao: number, hoje = new Date()): string {
   const data = new Date(hoje);
-  data.setDate(data.getDate() + diasProducao);
+  let restantes = Math.max(0, Math.floor(diasProducao) || 0);
+  while (restantes > 0) {
+    data.setUTCDate(data.getUTCDate() + 1);
+    const diaSemana = data.getUTCDay(); // 0 = domingo, 6 = sábado
+    if (diaSemana !== 0 && diaSemana !== 6) restantes--;
+  }
   return data.toISOString().slice(0, 10);
 }
 
@@ -237,4 +238,9 @@ export const FILTROS_CLIENTE = [
   'em_producao',
   'aguardando_pagamento',
   'arte_em_aprovacao',
+  'pedido_em_verificacao',
+  'arte_em_criacao',
+  'pagamento_pendente_aprovacao',
+  'pago_50',
+  'pago',
 ] as const;
