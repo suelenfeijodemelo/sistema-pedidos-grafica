@@ -730,7 +730,7 @@
                 "orders?page=1&limit=50&busca=&status="
               ]
             },
-            "description": ""
+            "description": "Paginado, com busca, filtro de status e ordenação: ?ordenar=data_desc (padrão)|data_asc|nome_asc|nome_desc."
           }
         },
         {
@@ -967,6 +967,34 @@
               "mode": "raw",
               "raw": "{\n  \"clientName\": \"Cliente Exemplo\",\n  \"whatsapp\": \"81999990000\",\n  \"paymentMethod\": \"Pix\",\n  \"items\": [\n    {\n      \"productId\": 1,\n      \"size\": \"P\",\n      \"colors\": 1,\n      \"quantity\": 100\n    },\n    {\n      \"productId\": 10,\n      \"size\": \"\",\n      \"colors\": 1,\n      \"quantity\": 1,\n      \"widthMeters\": 1.2,\n      \"heightMeters\": 0.8,\n      \"cutOption\": \"\"\n    }\n  ],\n  \"paidOption\": \"pago_50\",\n  \"entry1Method\": \"Pix\",\n  \"deliveryType\": \"entrega\",\n  \"artOption\": \"enviar\",\n  \"cep\": \"54440000\",\n  \"addressNumber\": \"10\",\n  \"addressReference\": \"perto da praça\"\n}"
             }
+          }
+        },
+        {
+          "name": "Excluir pedidos em massa (seleção)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ids\": [1, 2, 3]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/bulk-delete",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "bulk-delete"
+              ]
+            },
+            "description": "Exclui os pedidos selecionados respeitando a permissão por perfil (admin qualquer status; atendente/designer com permissão só cancelado). Retorna excluidos/naoExcluidos — quem não pode é pulado e contado. Ordenação da lista: GET /api/orders?ordenar=data_desc|data_asc|nome_asc|nome_desc."
           }
         }
       ]

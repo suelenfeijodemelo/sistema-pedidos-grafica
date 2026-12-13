@@ -1699,3 +1699,35 @@ em pedidos com o status 'pedido em verificação', ficando depois da etapa
   reescritos: quem já estava em arte em criação/aprovação continua na
   sua etapa. Prazo de produção continua contando só após arte aprovada
   **e** pagamento confirmado.
+
+## 26. Lista de pedidos: seleção em massa, ordenação e cards compactos
+
+Pedido da Suelen: *"em pedidos, adicionar a opção para selecionar todos
+os pedidos de um status selecionado e ter as opções de excluir, ordenar
+por data, nome, e diminuir mais um pouco os cards para caber mais em
+página"*.
+
+- **Selecionar todos de um status:** filtre pelo status desejado e marque
+  **"Selecionar todos de '<status>'"** — marca todos os pedidos exibidos
+  na página daquele filtro (até 50 por página). Também dá para marcar um
+  a um na caixinha de cada card. O contador mostra quantos estão
+  selecionados, com **Limpar seleção**. Trocar busca/filtro limpa da
+  seleção quem saiu da lista. Só vê as caixinhas quem pode excluir algum
+  pedido (administradora, ou atendente/designer com permissão de
+  exclusão liberada); cliente não seleciona nem exclui.
+- **Excluir selecionados:** pede confirmação e exclui em massa no
+  servidor (`POST /api/orders/bulk-delete`, até 100 ids por vez, em
+  lotes seguros p/ o limite de variáveis do D1). A permissão é conferida
+  **pedido a pedido**: administradora exclui qualquer status;
+  atendente/designer com permissão só exclui **cancelado**. Quem não
+  pode ser excluído é **pulado** e o aviso mostra quantos foram e
+  quantos não, com os códigos. A equipe recebe notificação da exclusão
+  em massa (sem link, pois os pedidos não existem mais).
+- **Ordenar por:** data (mais recentes/mais antigos) ou nome do cliente
+  (A a Z / Z a A), no seletor acima da lista. A ordenação é feita no
+  servidor (SQL, `GET /api/orders?ordenar=data_desc|data_asc|nome_asc|nome_desc`)
+  e combina com busca, filtro de status e paginação.
+- **Cards menores:** padding e textos reduzidos e mais colunas em telas
+  maiores (1 no celular, 2 do tablet/notebook, 3 em telas bem largas),
+  cabendo mais pedidos por página sem perder código, cliente, itens,
+  total, falta pagar, status e data. Detalhe ao clicar continua igual.

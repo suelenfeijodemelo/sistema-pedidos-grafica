@@ -646,6 +646,8 @@ surpresa) e o passo seguinte é o plano pago de US$ 5/mês.
 
 ```bash
 npm test               # testes unitários (Vitest) — 168 testes
+
+- **Lista de pedidos:** seleção em massa (todos de um status), exclusão em lote com permissão por perfil, ordenação por data/nome no servidor e cards compactos (manual §26).
 npm run test:carga     # carga local: 10/20/50/100 usuários simultâneos
 npm run test:coverage  # cobertura (domínio perto de 100%)
 npm run check          # typecheck + lint + testes + build — antes de entregar

@@ -323,3 +323,14 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     cliente nem como admin. Painel Perfis lista Funcionários e Clientes
     em seções separadas; `GET /api/customers` exclui ficha ligada a
     conta de funcionário. `PerfilDto` expõe `grupo`/`rotuloPerfil`.
+
+26. **Lista de pedidos — seleção em massa/ordenação** (manual §26):
+    selecionar todos do status filtrado (página exibida) + individual,
+    contador e limpar; exclusão em lote via `POST /api/orders/bulk-delete`
+    (máx. 100 ids, lotes de 20 no D1) conferindo `podeExcluirPedido`
+    pedido a pedido — sem permissão é pulado e contado no retorno
+    (`excluidos`/`naoExcluidos`), nunca derruba os demais; equipe é
+    notificada (`pedido_excluido`, sem link). Ordenação
+    `?ordenar=data_desc|data_asc|nome_asc|nome_desc` no SQL com desempate
+    por id. Cards compactos (1/2/3 colunas); caixinhas só p/ quem pode
+    excluir algum pedido.
