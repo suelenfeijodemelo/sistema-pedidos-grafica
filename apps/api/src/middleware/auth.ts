@@ -7,26 +7,42 @@ import { validarToken, type TokenPayload } from '../security/auth';
 export type AppVariables = { user: TokenPayload; servicos: Servicos };
 export type AppEnv = { Bindings: Bindings; Variables: AppVariables };
 
-/** Rotas públicas (sem login). Foto do produto é pública p/ o catálogo. */
+/**
+ * Rotas públicas (sem login): SOMENTE leitura da vitrine + entrada no
+ * sistema. O visitante vê boas-vindas/catálogo/fotos e a aparência, mas
+ * concluir pedido (POST /api/orders) e todo o resto exige login.
+ * A liberação é por método + caminho exato: liberar "GET /api/products"
+ * não libera criar produto, baixar gabarito nem qualquer escrita.
+ */
 const ROTAS_PUBLICAS = new Set([
-  '/api/health',
-  '/api/setup/status',
-  '/api/setup',
-  '/api/auth/login',
-  '/api/auth/register-client',
+  'GET /api/health',
+  'GET /api/setup/status',
+  'POST /api/setup',
+  'POST /api/auth/login',
+  'POST /api/auth/register-client',
+  // Vitrine do visitante (somente leitura):
+  'GET /api/appearance',
+  'GET /api/products',
 ]);
+
+/** Foto do produto/variação é pública p/ o catálogo e o carrossel. */
+const FOTO_PUBLICA =
+  /^\/api\/products\/\d+\/photo$|^\/api\/products\/\d+\/variations\/[A-Za-z0-9_-]+\/photo$/;
+
+export function ehRotaPublica(metodo: string, caminho: string): boolean {
+  if (ROTAS_PUBLICAS.has(`${metodo} ${caminho}`)) return true;
+  return metodo === 'GET' && FOTO_PUBLICA.test(caminho);
+}
 
 export const autenticacao: MiddlewareHandler<AppEnv> = async (c, next) => {
   const caminho = new URL(c.req.url).pathname;
-  const fotoPublica =
-    c.req.method === 'GET' &&
-    (/^\/api\/products\/\d+\/photo$/.test(caminho) ||
-      /^\/api\/products\/\d+\/variations\/[A-Za-z0-9_-]+\/photo$/.test(caminho));
-  const aparenciaPublica = c.req.method === 'GET' && caminho === '/api/appearance';
-  if (ROTAS_PUBLICAS.has(caminho) || fotoPublica || aparenciaPublica) return next();
   const token = (c.req.header('Authorization') ?? '').replace(/^Bearer\s+/i, '');
+  // Token válido é reconhecido também nas rotas públicas (ex.: catálogo
+  // logado devolve o DTO completo); token ausente/expirado numa rota
+  // pública trata a pessoa como visitante, sem barrar a vitrine.
   const usuario = token ? await validarToken(token, c.env.JWT_SECRET) : null;
+  if (usuario) c.set('user', usuario);
+  if (ehRotaPublica(c.req.method, caminho)) return next();
   if (!usuario) throw unauthorized();
-  c.set('user', usuario);
   return next();
 };

@@ -37,9 +37,10 @@ export interface Produto {
   supportsCut: boolean;
   cutExtraPerM2Cents: number;
   photoUrl: string | null;
-  hasTemplate: boolean;
-  templateName: string | null;
-  simulated: boolean;
+  /** Só no DTO logado; a vitrine pública não expõe gabarito/internos. */
+  hasTemplate?: boolean;
+  templateName?: string | null;
+  simulated?: boolean;
 }
 
 export interface StatusPersonalizado {

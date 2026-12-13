@@ -1,6 +1,6 @@
 import type { MiddlewareHandler } from 'hono';
 import { AppError } from '../http/errors';
-import type { AppEnv } from './auth';
+import { ehRotaPublica, type AppEnv } from './auth';
 
 /**
  * Rate limiting básico por janela fixa, em memória do isolate.
@@ -12,7 +12,10 @@ import type { AppEnv } from './auth';
  * - login/cadastro: 30/min por IP+usuário (força bruta numa conta),
  *   sem bloquear 100 pessoas da mesma rede logando juntas;
  * - polling de notificações: 120/min por usuário (a tela usa 2/min);
- * - consulta de CEP: 60/min por usuário (protege a cota do ViaCEP).
+ * - consulta de CEP: 60/min por usuário (protege a cota do ViaCEP);
+ * - vitrine pública (catálogo/aparência/fotos, sem login): 600/min por
+ *   IP — folga p/ rede compartilhada (loja/NAT) carregando as fotos do
+ *   carrossel, mas barra loop/scraping agressivo de um mesmo IP.
  *
  * Honestidade técnica: a memória é por isolate da Cloudflare, então o
  * limite é aproximado (não é um contador global). Para este tamanho é
@@ -46,7 +49,11 @@ export const rateLimit: MiddlewareHandler<AppEnv> = async (c, next) => {
 
   let chave: string;
   let limite: number;
-  if (caminho === '/api/auth/login' || caminho === '/api/auth/register-client' || caminho === '/api/setup') {
+  if (
+    caminho === '/api/auth/login' ||
+    caminho === '/api/auth/register-client' ||
+    caminho === '/api/setup'
+  ) {
     // Por IP + usuário: força bruta numa conta é barrada, mas 100 pessoas
     // da mesma loja/rede (mesmo IP) logando juntas NÃO se bloqueiam.
     let nomeUsuario: string;
@@ -58,6 +65,10 @@ export const rateLimit: MiddlewareHandler<AppEnv> = async (c, next) => {
     }
     chave = `auth:${ip}:${nomeUsuario}`;
     limite = 30;
+  } else if (!usuario && ehRotaPublica(c.req.method, caminho)) {
+    // Visitante sem login: limite por IP só da vitrine pública.
+    chave = `publico:${ip}`;
+    limite = 600;
   } else if (caminho.startsWith('/api/notifications')) {
     chave = `notif:${usuario?.sub ?? ip}`;
     limite = 120;

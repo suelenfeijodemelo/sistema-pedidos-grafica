@@ -10,9 +10,21 @@ export function rotasProducts() {
   const app = new Hono<AppEnv>();
 
   app.get('/products', async (c) => {
-    const products = await servicosDe(c).products.listar();
-    // Catálogo muda pouco: cache curto no navegador acelera a abertura.
-    c.header('Cache-Control', 'private, max-age=30, stale-while-revalidate=120');
+    // Rota pública de leitura (vitrine do visitante): sem login devolve o
+    // DTO público (sem gabarito/dados internos); logado, o DTO completo
+    // que a equipe/cliente já usava. Escrever continua exigindo login.
+    const usuario = c.get('user') as unknown;
+    const products = usuario
+      ? await servicosDe(c).products.listar()
+      : await servicosDe(c).products.listarPublico();
+    // Catálogo muda pouco: cache curto acelera a abertura (público só na
+    // vitrine; o DTO completo logado fica em cache privado do navegador).
+    c.header(
+      'Cache-Control',
+      usuario
+        ? 'private, max-age=30, stale-while-revalidate=120'
+        : 'public, max-age=30, stale-while-revalidate=120',
+    );
     return ok(c, { products });
   });
   app.post('/products', async (c) =>

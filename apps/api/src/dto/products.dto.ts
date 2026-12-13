@@ -131,3 +131,34 @@ export function produtoDto(p: typeof products.$inferSelect): ProdutoDto {
     createdAt: p.createdAt,
   };
 }
+
+/**
+ * DTO da vitrine pública (visitante sem login): só o que o catálogo e o
+ * carrossel de boas-vindas mostram. Sem gabarito (hasTemplate/templateName),
+ * sem campos internos de controle (active/simulated/createdAt) e, como no
+ * DTO completo, nunca photoKey/templateKey.
+ */
+export type ProdutoPublicoDto = Omit<
+  ProdutoDto,
+  'hasTemplate' | 'templateName' | 'active' | 'simulated' | 'createdAt'
+>;
+
+export function produtoPublicoDto(p: typeof products.$inferSelect): ProdutoPublicoDto {
+  const completo = produtoDto(p);
+  return {
+    id: completo.id,
+    name: completo.name,
+    category: completo.category,
+    description: completo.description,
+    basePriceCents: completo.basePriceCents,
+    sizes: completo.sizes,
+    colorOptions: completo.colorOptions,
+    productionDays: completo.productionDays,
+    variations: completo.variations,
+    pricingMode: completo.pricingMode,
+    pricePerM2Cents: completo.pricePerM2Cents,
+    supportsCut: completo.supportsCut,
+    cutExtraPerM2Cents: completo.cutExtraPerM2Cents,
+    photoUrl: completo.photoUrl,
+  };
+}

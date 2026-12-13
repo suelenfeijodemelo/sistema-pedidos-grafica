@@ -1,47 +1,86 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { CarrosselProdutos } from '../components/CarrosselProdutos';
 import { FormularioPedido } from '../components/FormularioPedido';
-import { Botao, classeInput } from '../components/ui';
+import { Botao, classeInput, classeModal, classeModalFundo } from '../components/ui';
 import { useToasts } from '../components/Toasts';
 import type { Pedido, Produto, StatusPersonalizado, Usuario } from '../types';
-import { LINK_FALE_CONOSCO, rotuloPrecoProduto } from '../utils/format';
+import { rotuloPrecoProduto } from '../utils/format';
 import { ListaPedidos } from './Pedidos';
 
 /**
- * Visão do cliente: catálogo com busca e menu lateral expansível de
- * categorias, carrinho (um item por clique, sem sair do catálogo),
- * registrar pedido e acompanhar os seus (filtros reduzidos).
+ * Visão do cliente e vitrine do visitante (mesmo catálogo):
+ * - visitante (usuario null): boas-vindas com carrossel + catálogo com
+ *   busca/categorias e carrinho guardado no navegador; ao finalizar, vai
+ *   para login/cadastro SEM perder o carrinho (concluir exige login).
+ * - cliente logado: catálogo, carrinho (um item por clique, sem sair do
+ *   catálogo), registrar pedido — com o carrinho restaurado no
+ *   formulário — e acompanhar os seus (filtros reduzidos).
  * O formulário fica montado (oculto no catálogo) para "continuar
  * escolhendo" não perder os itens já configurados.
+ * Sem botão "Fale conosco" aqui: o único da tela fica no topo (App).
  */
 export function VisaoCliente({
   usuario,
   produtos,
   personalizados,
   abrirOrcamento,
+  carrinhoInicial = [],
+  aoMudarCarrinho,
+  aoPedirLogin,
+  mostrarCarrossel = false,
 }: {
-  usuario: Usuario;
+  /** null = visitante sem login (só vitrine; finalizar pede login). */
+  usuario: Usuario | null;
   produtos: Produto[];
   personalizados: StatusPersonalizado[];
   abrirOrcamento: (p: Pedido) => void;
+  /** Itens guardados no navegador (carrinho do visitante/cliente). */
+  carrinhoInicial?: number[];
+  aoMudarCarrinho?: (ids: number[]) => void;
+  /** Visitante clicou em finalizar: App mostra login/cadastro. */
+  aoPedirLogin?: () => void;
+  /** Tela de boas-vindas: carrossel de produtos acima do catálogo. */
+  mostrarCarrossel?: boolean;
 }) {
-  const [aba, setAba] = useState<'catalogo' | 'pedir' | 'meus'>('catalogo');
+  const visitante = !usuario;
+  const [aba, setAba] = useState<'catalogo' | 'pedir' | 'meus'>(
+    !visitante && carrinhoInicial.length > 0 ? 'pedir' : 'catalogo',
+  );
   const toasts = useToasts();
-  // Carrinho: ids adicionados (um por clique) + contador sincronizado
-  // com o formulário (remover item lá atualiza o selo aqui).
-  const [carrinho, setCarrinho] = useState<number[]>([]);
-  const [quantidadeCarrinho, setQuantidadeCarrinho] = useState(0);
+  // Carrinho: ids adicionados (um por clique), guardados no navegador
+  // via aoMudarCarrinho + contador sincronizado com o formulário
+  // (remover item lá atualiza o selo e o carrinho guardado aqui).
+  const [carrinho, setCarrinho] = useState<number[]>(carrinhoInicial);
+  const carrinhoRef = useRef<number[]>(carrinhoInicial);
+  // Só persiste o que veio do carrinho: o item padrão do formulário
+  // ("Registrar pedido" sem passar pelo catálogo) não vira carrinho.
+  const carrinhoAtivoRef = useRef(carrinhoInicial.length > 0);
+  const [quantidadeCarrinho, setQuantidadeCarrinho] = useState(carrinhoInicial.length);
   const [adicaoCarrinho, setAdicaoCarrinho] = useState<{ produtoId: number; nonce: number } | null>(
     null,
   );
-  const [formularioMontado, setFormularioMontado] = useState(false);
+  const [formularioMontado, setFormularioMontado] = useState(
+    !visitante && carrinhoInicial.length > 0,
+  );
+
+  function atualizarCarrinho(ids: number[]) {
+    carrinhoRef.current = ids;
+    setCarrinho(ids);
+    aoMudarCarrinho?.(ids);
+  }
 
   function adicionarAoCarrinho(produto: Produto, finalizar = false) {
-    setCarrinho((atuais) => [...atuais, produto.id]);
-    setQuantidadeCarrinho((n) => n + 1);
+    carrinhoAtivoRef.current = true;
+    const novos = [...carrinhoRef.current, produto.id];
+    atualizarCarrinho(novos);
+    setQuantidadeCarrinho(visitante ? novos.length : (n) => n + 1);
     setAdicaoCarrinho({ produtoId: produto.id, nonce: Date.now() + Math.random() });
-    setFormularioMontado(true);
+    if (!visitante) setFormularioMontado(true);
     if (finalizar) {
-      setAba('pedir');
+      // Visitante conclui só logado: carrinho já está guardado e volta
+      // restaurado no formulário depois do login/cadastro.
+      if (visitante) aoPedirLogin?.();
+      else setAba('pedir');
     } else {
       toasts.sucesso(`"${produto.name}" adicionado ao carrinho. Continue escolhendo!`);
     }
@@ -69,39 +108,56 @@ export function VisaoCliente({
 
   return (
     <div className="space-y-3">
+      {mostrarCarrossel && aba === 'catalogo' && produtos.length > 0 && (
+        <section aria-label="Produtos em destaque">
+          <h2 className="cg-titulo">Nossos produtos</h2>
+          <p className="cg-descricao mb-2">
+            Toque em um produto para adicionar ao carrinho. Para concluir o pedido, você entra na
+            sua conta ou cria uma — o carrinho fica guardado.
+          </p>
+          <CarrosselProdutos produtos={produtos} aoEscolher={(p) => adicionarAoCarrinho(p)} />
+        </section>
+      )}
+
       <div className="flex flex-wrap gap-2">
-        {[
-          { chave: 'catalogo', rotulo: 'Catálogo' },
-          {
-            chave: 'pedir',
-            rotulo:
-              quantidadeCarrinho > 0
+        {visitante ? (
+          <>
+            <button className="cg-primaria rounded-full px-4 py-2 font-bold">Catálogo</button>
+            <button
+              onClick={() => aoPedirLogin?.()}
+              className="cg-card border cg-borda rounded-full px-4 py-2 font-bold"
+            >
+              {quantidadeCarrinho > 0
                 ? `Ver carrinho / finalizar (${quantidadeCarrinho})`
-                : 'Registrar pedido',
-          },
-          { chave: 'meus', rotulo: 'Meus pedidos' },
-        ].map((item) => (
-          <button
-            key={item.chave}
-            onClick={() => {
-              if (item.chave === 'pedir') setFormularioMontado(true);
-              setAba(item.chave as typeof aba);
-            }}
-            className={`rounded-full px-4 py-2 font-bold ${
-              aba === item.chave ? 'cg-primaria' : 'cg-card border cg-borda'
-            }`}
-          >
-            {item.rotulo}
-          </button>
-        ))}
-        <a
-          href={LINK_FALE_CONOSCO}
-          target="_blank"
-          rel="noreferrer"
-          className="ml-auto rounded-full bg-[#1faa55] px-4 py-2 font-bold text-white"
-        >
-          Fale conosco no WhatsApp
-        </a>
+                : 'Entrar para finalizar'}
+            </button>
+          </>
+        ) : (
+          [
+            { chave: 'catalogo', rotulo: 'Catálogo' },
+            {
+              chave: 'pedir',
+              rotulo:
+                quantidadeCarrinho > 0
+                  ? `Ver carrinho / finalizar (${quantidadeCarrinho})`
+                  : 'Registrar pedido',
+            },
+            { chave: 'meus', rotulo: 'Meus pedidos' },
+          ].map((item) => (
+            <button
+              key={item.chave}
+              onClick={() => {
+                if (item.chave === 'pedir') setFormularioMontado(true);
+                setAba(item.chave as typeof aba);
+              }}
+              className={`rounded-full px-4 py-2 font-bold ${
+                aba === item.chave ? 'cg-primaria' : 'cg-card border cg-borda'
+              }`}
+            >
+              {item.rotulo}
+            </button>
+          ))
+        )}
       </div>
 
       {aba === 'catalogo' && (
@@ -252,24 +308,12 @@ export function VisaoCliente({
         </div>
       )}
 
-      {aba === 'catalogo' && quantidadeCarrinho > 0 && (
-        <div className="sticky bottom-3 z-30 flex justify-center">
-          <Botao
-            className="shadow-xl"
-            onClick={() => {
-              setFormularioMontado(true);
-              setAba('pedir');
-            }}
-          >
-            Ver carrinho / finalizar ({quantidadeCarrinho}{' '}
-            {quantidadeCarrinho === 1 ? 'item' : 'itens'})
-          </Botao>
-        </div>
-      )}
-
       {/* Formulário montado uma vez e oculto no catálogo: voltar para
           escolher mais produtos não perde o carrinho configurado. */}
-      {formularioMontado && (
+      {!visitante && aba === 'pedir' && produtos.length === 0 && (
+        <p className="cg-card rounded-2xl p-5 cg-descricao shadow">Carregando catálogo...</p>
+      )}
+      {usuario && formularioMontado && produtos.length > 0 && (
         <div className={aba === 'pedir' ? '' : 'hidden'}>
           <FormularioPedido
             produtos={produtos}
@@ -278,9 +322,13 @@ export function VisaoCliente({
             adicaoCarrinho={adicaoCarrinho}
             aoContinuarEscolhendo={() => setAba('catalogo')}
             aoMudarItens={setQuantidadeCarrinho}
+            aoMudarItensIds={(ids) => {
+              if (carrinhoAtivoRef.current) atualizarCarrinho(ids);
+            }}
             aoSalvar={(pedido) => {
               abrirOrcamento(pedido);
-              setCarrinho([]);
+              carrinhoAtivoRef.current = false;
+              atualizarCarrinho([]);
               setQuantidadeCarrinho(0);
               setAdicaoCarrinho(null);
               setFormularioMontado(false);
@@ -290,7 +338,7 @@ export function VisaoCliente({
         </div>
       )}
 
-      {aba === 'meus' && (
+      {usuario && aba === 'meus' && (
         <ListaPedidos
           usuario={usuario}
           personalizados={personalizados}
@@ -300,25 +348,27 @@ export function VisaoCliente({
 
       {imagemExpandida && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+          className={`${classeModalFundo} z-50 items-center bg-black/70`}
           onClick={() => setImagemExpandida(null)}
           role="dialog"
           aria-label={imagemExpandida.name}
         >
           <figure
-            className="imagem-expandida w-full max-w-lg overflow-hidden cg-card rounded-3xl shadow-xl"
+            className={`imagem-expandida ${classeModal('lg')} cg-modal-coluna cg-card rounded-3xl shadow-xl`}
             onClick={(e) => e.stopPropagation()}
           >
             {imagemExpandida.photoUrl ? (
               <img
                 src={imagemExpandida.photoUrl}
                 alt={imagemExpandida.name}
-                className="max-h-[60vh] w-full object-cover"
+                className="max-h-[42dvh] w-full shrink-0 object-cover sm:max-h-[52dvh]"
               />
             ) : (
-              <div className="flex h-64 items-center justify-center cg-painel text-7xl">📦</div>
+              <div className="flex h-48 shrink-0 items-center justify-center cg-painel text-7xl sm:h-64">
+                📦
+              </div>
             )}
-            <figcaption className="p-4">
+            <figcaption className="min-h-0 overflow-y-auto p-4">
               <p className="cg-titulo">{imagemExpandida.name}</p>
               <p className="cg-descricao">{imagemExpandida.description}</p>
               {imagemExpandida.variations.map((v) => (
@@ -347,7 +397,7 @@ export function VisaoCliente({
                     setImagemExpandida(null);
                   }}
                 >
-                  Adicionar e finalizar
+                  {visitante ? 'Adicionar e entrar para finalizar' : 'Adicionar e finalizar'}
                 </Botao>
               </div>
             </figcaption>

@@ -12,6 +12,7 @@ import { ModalLgpd } from './components/Lgpd';
 import { configService, authService } from './services/cardgrafService';
 import { salvarSessao, lerSessao as lerSessaoAtual } from './services/apiClient';
 import { LINK_FALE_CONOSCO } from './utils/format';
+import { lerCarrinhoSalvo, salvarCarrinho } from './utils/carrinho';
 import { aplicarTema, normalizarAparencia, variaveisTema } from './utils/tema';
 import logoCardGraf from './assets/logo-cardgraf.svg';
 
@@ -38,6 +39,9 @@ const VisaoCliente = lazy(() =>
 const AbaPersonalizar = lazy(() =>
   import('./pages/Personalizar').then((m) => ({ default: m.AbaPersonalizar })),
 );
+const BoasVindas = lazy(() =>
+  import('./pages/BoasVindas').then((m) => ({ default: m.BoasVindas })),
+);
 
 /**
  * Componente principal: decide a tela conforme o perfil logado.
@@ -51,6 +55,18 @@ export default function App() {
   const [versaoLista, setVersaoLista] = useState(0);
   const [aparencia, setAparencia] = useState<Aparencia | null>(null);
   const [aceitandoLgpd, setAceitandoLgpd] = useState(false);
+  // Visitante sem login: boas-vindas/catálogo primeiro; login só ao
+  // finalizar (ou pelo botão Entrar), sem perder o carrinho guardado.
+  const [telaVisitante, setTelaVisitante] = useState<'boas-vindas' | 'login'>('boas-vindas');
+  const [carrinhoSalvo, setCarrinhoSalvo] = useState<number[]>(() => lerCarrinhoSalvo());
+  const aoMudarCarrinho = (ids: number[]) => {
+    setCarrinhoSalvo(ids);
+    salvarCarrinho(ids);
+  };
+  const pedirLogin = () => {
+    setTelaVisitante('login');
+    window.scrollTo({ top: 0 });
+  };
 
   useEffect(() => {
     configService
@@ -75,16 +91,30 @@ export default function App() {
       .catch(() => undefined);
   }, [usuario?.id]);
 
-  if (!usuario) return <TelaLogin aoEntrar={setUsuario} />;
+  if (!usuario && telaVisitante === 'login') {
+    return (
+      <div style={variaveisTema(aparencia)}>
+        <TelaLogin
+          aoEntrar={(u) => {
+            setUsuario(u);
+            setTelaVisitante('boas-vindas');
+          }}
+          aoVoltar={() => setTelaVisitante('boas-vindas')}
+          itensCarrinho={carrinhoSalvo.length}
+          logoUrl={aparencia?.logoUrl}
+        />
+      </div>
+    );
+  }
 
-  const equipe = usuario.role !== 'cliente';
+  const equipe = usuario !== null && usuario.role !== 'cliente';
   const abasEquipe = [
     { chave: 'pedidos', rotulo: 'Pedidos' },
     { chave: 'novo', rotulo: 'Novo pedido' },
     { chave: 'clientes', rotulo: 'Clientes' },
     { chave: 'produtos', rotulo: 'Produtos / Tabela' },
     { chave: 'resumo', rotulo: 'Resumo' },
-    ...(usuario.role === 'admin'
+    ...(usuario?.role === 'admin'
       ? [
           { chave: 'perfis', rotulo: 'Perfis' },
           { chave: 'personalizar', rotulo: 'Personalizar' },
@@ -111,19 +141,17 @@ export default function App() {
               </span>
             </p>
             <p className="text-xs opacity-70">
-              {usuario.name} •{' '}
-              {usuario.role === 'admin'
-                ? 'Administrador'
-                : usuario.role === 'atendente'
-                  ? 'Atendente'
-                  : 'Cliente'}
+              {usuario
+                ? `${usuario.name} • ${
+                    usuario.role === 'admin'
+                      ? 'Administrador'
+                      : usuario.role === 'atendente'
+                        ? 'Atendente'
+                        : 'Cliente'
+                  }`
+                : 'Gráfica Online • Recife/PE'}
             </p>
           </div>
-          <SinoNotificacoes
-            aoAbrirPedidos={() => {
-              if (equipe) setAba('pedidos');
-            }}
-          />
           <a
             href={LINK_FALE_CONOSCO}
             target="_blank"
@@ -132,15 +160,33 @@ export default function App() {
           >
             Fale conosco
           </a>
-          <button
-            className="shrink-0 rounded-xl bg-white/10 px-3 py-2 text-sm font-bold whitespace-nowrap"
-            onClick={() => {
-              sair();
-              setUsuario(null);
-            }}
-          >
-            Sair
-          </button>
+          {usuario ? (
+            <button
+              className="shrink-0 rounded-xl bg-white/10 px-3 py-2 text-sm font-bold whitespace-nowrap"
+              onClick={() => {
+                sair();
+                setUsuario(null);
+                setTelaVisitante('boas-vindas');
+              }}
+            >
+              Sair
+            </button>
+          ) : (
+            <button
+              className="cg-primaria shrink-0 rounded-xl px-3 py-2 text-sm font-bold whitespace-nowrap"
+              onClick={pedirLogin}
+            >
+              Entrar
+            </button>
+          )}
+          {/* Sino no canto direito do topo (só logado). */}
+          {usuario && (
+            <SinoNotificacoes
+              aoAbrirPedidos={() => {
+                if (equipe) setAba('pedidos');
+              }}
+            />
+          )}
         </div>
         {equipe && (
           <nav
@@ -163,14 +209,26 @@ export default function App() {
       </header>
 
       <main className="min-w-0 flex-1 space-y-3 pt-4 pb-8">
-        <BannerTopo aparencia={aparencia} />
+        {usuario && <BannerTopo aparencia={aparencia} />}
         <Suspense fallback={<p className="cg-descricao">Carregando...</p>}>
-          {!equipe && (
+          {!usuario && (
+            <BoasVindas
+              produtos={produtos}
+              aparencia={aparencia}
+              carrinhoInicial={carrinhoSalvo}
+              aoMudarCarrinho={aoMudarCarrinho}
+              aoPedirLogin={pedirLogin}
+            />
+          )}
+
+          {usuario && !equipe && (
             <VisaoCliente
               usuario={usuario}
               produtos={produtos}
               personalizados={personalizados}
               abrirOrcamento={setOrcamento}
+              carrinhoInicial={carrinhoSalvo}
+              aoMudarCarrinho={aoMudarCarrinho}
             />
           )}
 
@@ -190,7 +248,7 @@ export default function App() {
             </div>
           )}
 
-          {equipe && aba === 'novo' && (
+          {usuario && equipe && aba === 'novo' && (
             <FormularioPedido
               produtos={produtos}
               usuario={usuario}
@@ -207,8 +265,8 @@ export default function App() {
             <AbaProdutos usuario={usuario} produtos={produtos} recarregar={recarregar} />
           )}
           {equipe && aba === 'resumo' && <AbaResumo personalizados={personalizados} />}
-          {usuario.role === 'admin' && aba === 'perfis' && <AbaPerfis />}
-          {usuario.role === 'admin' && aba === 'personalizar' && (
+          {usuario?.role === 'admin' && aba === 'perfis' && <AbaPerfis />}
+          {usuario?.role === 'admin' && aba === 'personalizar' && (
             <AbaPersonalizar
               aparencia={aparencia}
               aoSalvarAparencia={(a) => setAparencia(normalizarAparencia(a))}
@@ -224,21 +282,12 @@ export default function App() {
             <span style={{ color: 'var(--cg-secundaria)' }}>SG</span>
             <span className="ml-2 font-medium opacity-80">Gráfica Online • Recife/PE</span>
           </p>
-          <p className="opacity-90">WhatsApp: (81) 99658-7414 • (81) 99624-3106</p>
           <p className="opacity-90">Instagram: @cardgrafsg</p>
-          <a
-            href={LINK_FALE_CONOSCO}
-            target="_blank"
-            rel="noreferrer"
-            className="ml-auto font-bold underline underline-offset-2"
-          >
-            Fale conosco
-          </a>
         </div>
       </footer>
 
       {orcamento && <ModalOrcamento pedido={orcamento} fechar={() => setOrcamento(null)} />}
-      {!usuario.lgpdAcceptedAt && (
+      {usuario && !usuario.lgpdAcceptedAt && (
         <ModalLgpd
           aceitando={aceitandoLgpd}
           aoAceitar={async () => {

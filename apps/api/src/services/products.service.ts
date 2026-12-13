@@ -8,9 +8,11 @@ import type { TokenPayload } from '../security/auth';
 import {
   parseVariations,
   produtoDto,
+  produtoPublicoDto,
   type AtualizarProdutoDto,
   type CriarProdutoDto,
   type ProdutoDto,
+  type ProdutoPublicoDto,
 } from '../dto/products.dto';
 
 const agora = () => new Date().toISOString();
@@ -92,6 +94,13 @@ export class ProductsService {
     await this.semearCatalogoSeVazio();
     const lista = await this.products.listarAtivos();
     return lista.map(produtoDto);
+  }
+
+  /** Vitrine do visitante (sem login): DTO público, sem gabarito/internos. */
+  async listarPublico(): Promise<ProdutoPublicoDto[]> {
+    await this.semearCatalogoSeVazio();
+    const lista = await this.products.listarAtivos();
+    return lista.map(produtoPublicoDto);
   }
 
   async criar(usuario: TokenPayload, dto: CriarProdutoDto): Promise<ProdutoDto> {
