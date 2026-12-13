@@ -270,3 +270,146 @@ video {
     opacity: 1;
   }
 }
+
+/*
+ * Carrossel infinito de boas-vindas: trilha com duas metades idênticas
+ * deslizando -50% em loop sem emenda. Pausa no hover, no foco do teclado,
+ * no toque (:active) ou pelo botão pausar (.cg-carrossel-pausado).
+ */
+.cg-carrossel {
+  overflow: hidden;
+  /* Suaviza as bordas onde os produtos entram/saem. */
+  mask-image: linear-gradient(to right, transparent, black 4%, black 96%, transparent);
+}
+.cg-carrossel-trilha {
+  display: flex;
+  width: max-content;
+  animation-name: cg-rolagem-lateral;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+.cg-carrossel:hover .cg-carrossel-trilha,
+.cg-carrossel:focus-within .cg-carrossel-trilha,
+.cg-carrossel:active .cg-carrossel-trilha,
+.cg-carrossel-pausado .cg-carrossel-trilha {
+  animation-play-state: paused;
+}
+@keyframes cg-rolagem-lateral {
+  to {
+    transform: translateX(-50%);
+  }
+}
+/* Quem prefere menos movimento: sem animação, rolagem manual de lado. */
+@media (prefers-reduced-motion: reduce) {
+  .cg-carrossel {
+    overflow-x: auto;
+    mask-image: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .cg-carrossel-trilha {
+    animation: none;
+  }
+  html {
+    scroll-behavior: auto;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+/*
+ * Modais/pop-ups responsivos (classe compartilhada — ver classeModal em
+ * components/ui.tsx): NUNCA maiores que a tela, do celular à TV.
+ * - fundo fixo com margens seguras (incl. safe-area do celular);
+ * - painel com largura/altura máximas relativas à tela (vw/dvh) e
+ *   rolagem interna quando o conteúdo é maior que a tela;
+ * - tamanhos sm/md/lg/xl crescem um pouco em tablet/PC/TV.
+ * O z-index e o fundo escuro continuam nas classes de cada modal.
+ */
+.cg-modal-fundo {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  padding: max(0.75rem, env(safe-area-inset-top)) max(0.75rem, env(safe-area-inset-right))
+    max(0.75rem, env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.cg-modal {
+  width: 100%;
+  min-width: 0;
+  margin: auto;
+  max-height: calc(100vh - 1.5rem);
+  max-height: calc(100dvh - 1.5rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: break-word;
+}
+.cg-modal-sm {
+  max-width: min(24rem, calc(100vw - 1.5rem));
+}
+.cg-modal-md {
+  max-width: min(28rem, calc(100vw - 1.5rem));
+}
+.cg-modal-lg {
+  max-width: min(32rem, calc(100vw - 1.5rem));
+}
+.cg-modal-xl {
+  max-width: min(36rem, calc(100vw - 1.5rem));
+}
+/* Painel em coluna: cabeçalho/rodapé fixos, miolo rola (notificações,
+   termos, imagem expandida). */
+.cg-modal-coluna {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+@media (min-width: 768px) {
+  /* Tablet */
+  .cg-modal-fundo {
+    padding: 1.5rem;
+  }
+  .cg-modal {
+    max-height: calc(100vh - 3rem);
+    max-height: calc(100dvh - 3rem);
+  }
+  .cg-modal-lg {
+    max-width: min(36rem, calc(100vw - 3rem));
+  }
+  .cg-modal-xl {
+    max-width: min(42rem, calc(100vw - 3rem));
+  }
+}
+@media (min-width: 1024px) {
+  /* Notebook/PC */
+  .cg-modal-fundo {
+    padding: 2rem;
+  }
+  .cg-modal {
+    max-height: calc(100vh - 4rem);
+    max-height: calc(100dvh - 4rem);
+  }
+}
+@media (min-width: 1920px) {
+  /* TV/monitor grande: modal um pouco maior, sem virar tela cheia. */
+  .cg-modal-fundo {
+    padding: 2.5rem;
+  }
+  .cg-modal {
+    max-height: calc(100vh - 5rem);
+    max-height: calc(100dvh - 5rem);
+  }
+  .cg-modal-md {
+    max-width: min(32rem, calc(100vw - 5rem));
+  }
+  .cg-modal-lg {
+    max-width: min(40rem, calc(100vw - 5rem));
+  }
+  .cg-modal-xl {
+    max-width: min(46rem, calc(100vw - 5rem));
+  }
+}

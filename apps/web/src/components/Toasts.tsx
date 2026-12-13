@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
 import { ApiError } from '../services/apiClient';
+import { classeModal, classeModalFundo } from './ui';
 
 /**
  * Avisos ao usuário: toast para sucesso/erro comum e modal para erro
@@ -87,12 +88,12 @@ export function ToastsProvider({ children }: { children: ReactNode }) {
       {children}
 
       {/* Toasts no canto inferior */}
-      <div className="pointer-events-none fixed inset-x-3 bottom-3 z-[60] flex flex-col items-center gap-2 sm:items-end">
+      <div className="pointer-events-none fixed inset-x-3 bottom-3 z-[60] flex max-h-[calc(100dvh-1.5rem)] flex-col items-center gap-2 overflow-hidden sm:items-end">
         {toasts.map((toast) => (
           <div
             key={toast.id}
             role="alert"
-            className={`pointer-events-auto w-full max-w-sm rounded-2xl px-4 py-3 shadow-lg ${
+            className={`pointer-events-auto w-full max-w-sm shrink-0 overflow-y-auto rounded-2xl px-4 py-3 break-words shadow-lg ${
               toast.tipo === 'sucesso' ? 'bg-green-600 text-white' : 'bg-red-600 text-white'
             }`}
           >
@@ -108,11 +109,10 @@ export function ToastsProvider({ children }: { children: ReactNode }) {
 
       {/* Modal para erro importante */}
       {modal && (
-        <div
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4"
-          role="alertdialog"
-        >
-          <div className="cg-card w-full max-w-sm rounded-3xl p-6 text-center shadow-xl">
+        <div className={`${classeModalFundo} z-[70] items-center bg-black/60`} role="alertdialog">
+          <div
+            className={`${classeModal('sm')} cg-card rounded-3xl p-5 text-center shadow-xl sm:p-6`}
+          >
             <div className="text-4xl">⚠️</div>
             <h2 className="cg-titulo mt-2">{modal.titulo}</h2>
             <p className="cg-descricao mt-1">{modal.mensagem}</p>

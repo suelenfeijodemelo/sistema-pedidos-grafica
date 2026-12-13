@@ -35,6 +35,18 @@ export function Campo(props: { rotulo: string; children: React.ReactNode }) {
 
 export const classeInput = 'cg-input w-full min-w-0 rounded-xl px-3 py-2.5 text-base outline-none';
 
+/**
+ * Modal/pop-up responsivo compartilhado (estilos .cg-modal* em index.css):
+ * fundo fixo com margens seguras + painel que nunca passa da tela
+ * (largura/altura máximas em vw/dvh, rolagem interna), do celular à TV.
+ * Uso: fundo = `${classeModalFundo} z-50 items-center bg-black/60`,
+ * painel = `${classeModal('lg')} cg-card rounded-3xl p-5 shadow-xl`
+ * (some `cg-modal-coluna` quando o miolo deve rolar com topo/rodapé fixos).
+ */
+export const classeModalFundo = 'cg-modal-fundo';
+export const classeModal = (tamanho: 'sm' | 'md' | 'lg' | 'xl' = 'md') =>
+  `cg-modal cg-modal-${tamanho}`;
+
 export function SeloStatus({
   pedido,
   personalizados,
