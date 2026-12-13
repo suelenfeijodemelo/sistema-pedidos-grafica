@@ -1140,11 +1140,16 @@ Ao registrar o pedido, no detalhe e no orçamento aparece uma **linha do
 tempo visual** com a etapa atual destacada:
 
 - **Sem criação de arte:** 1 Aguardando pagamento → 2 Pago 50% →
-  3 Pedido em verificação → 4 Em produção → 5 Pronto → 6 Pago →
-  7 Entregue.
+  3 Pagamento confirmado → 4 Pedido em verificação → 5 Em produção →
+  6 Pronto → 7 Pago → 8 Pagamento confirmado → 9 Entregue.
 - **Com criação de arte:** 1 Aguardando pagamento → 2 Pago 50% →
-  3 Arte em processo de criação → 4 Arte em aprovação → 5 Arte aprovada →
-  6 Em produção → 7 Pronto → 8 Pago → 9 Entregue.
+  3 Pagamento confirmado → 4 Arte em processo de criação →
+  5 Arte em aprovação → 6 Arte aprovada → 7 Em produção → 8 Pronto →
+  9 Pago → 10 Pagamento confirmado → 11 Entregue.
+
+(Atualizado na seção 23: entraram as etapas **Pagamento confirmado** e,
+no carrinho/registro, o fluxo começa do zero — nenhuma etapa marcada
+antes de registrar o pedido.)
 
 Status antigos continuam válidos (ex.: "pagamento pendente de aprovação"
 conta como Aguardando pagamento na linha do tempo). Pedido sem sinal de
@@ -1154,7 +1159,7 @@ para **Pedido em verificação**; pago total nasce **Pago** (mas, com arte
 contratada, nasce em criação de arte, porque a arte precisa ser feita e
 aprovada antes da produção).
 
-### 21.2 Prazo de entrega só conta depois da arte aprovada
+### 21.2 Prazo de produção (atualizado na seção 23)
 
 O prazo (dias úteis, sábado/domingo fora) **só começa a contar** quando um
 atendente ou a administradora altera o status para **Arte aprovada** — o
@@ -1177,7 +1182,7 @@ notificação marca como lida e **abre o pedido** direto no detalhe.
 
 Cadastro público (cliente e primeira administradora) pede **e-mail válido
 e único**. A conta só passa a valer depois de digitar o **código de 6
-dígitos enviado ao e-mail** (vale 15 minutos, no máximo 5 tentativas,
+dígitos enviado ao e-mail** (vale 30 minutos, no máximo 5 tentativas,
 reenvio com espera de 60 segundos; o código fica guardado só como hash).
 Login aceita **usuário ou e-mail**; conta pendente recebe o erro
 `EMAIL_NAO_VERIFICADO` e a tela abre a verificação/reenvio.
@@ -1467,3 +1472,144 @@ Conferência rápida depois de salvar: abra a página inicial como visitante
 (ou “Ver como cliente”), veja faixa, banners, bolinhas, selos e seções na
 ordem certa, toque numa categoria para filtrar e confira no celular e no
 computador — a vitrine se adapta sem rolagem horizontal.
+
+## 23. Rodapé editável, perfil com edição única, pagamento confirmado e e-mail que não chega
+
+### 23.1 Rodapé 100% editável no Personalizar (adm)
+
+Em **Personalizar → Rodapé**, a administradora edita **todos os textos e
+cores** do rodapé: títulos das colunas (Institucional, Minha conta, Fale
+com a gente, Pagamento, Entrega), rótulo e visibilidade de cada link,
+texto/endereço/horário de contato, texto do botão de WhatsApp (o número
+continua **sem ser exibido**), Instagram, formas de pagamento exibidas
+(adicionar/remover), textos de entrega e de prazo, nome da marca, avisos
+da linha final, texto de direitos (aceita `{ano}`) e as cores de fundo,
+texto, título e link. A prévia e o **Ver como cliente** mostram antes de
+salvar; **Restaurar padrão do rodapé** volta aos textos originais. Os
+destinos dos links são fixos (telas reais do sistema) para nunca virar
+link morto. Por baixo, é o JSON `rodape` dentro da aparência
+(`domain/rodape.ts`), sem tabela nova; aparência antiga ganha os padrões
+e aproveita endereço/horário/cor já salvos.
+
+### 23.2 Meu perfil: primeira vez, maioridade e até 2 endereços
+
+- **Data de nascimento, estado civil e tipo de pessoa**: o cliente define
+  **uma única vez** em Meu perfil; depois o campo trava (erro
+  `CAMPO_TRAVADO`) e só a administradora corrige no painel de perfis.
+  Repetir o mesmo valor (enviar o formulário inteiro) continua permitido.
+- **Maioridade**: nascimento informado precisa dar **18 anos ou mais**
+  (cadastro, Meu perfil e painel da adm), senão `MENOR_DE_IDADE` com
+  pop-up claro. No cadastro público o campo é opcional; se preencher e
+  for menor, o cadastro é recusado.
+- **Endereços**: até **2 cadastrados** (`ENDERECOS_LIMITE`), editáveis
+  sempre — rótulo, endereço, CEP, número e referência, com um principal.
+  O principal vira o endereço padrão do pedido. Endereço antigo em texto
+  virou o principal na migration, sem perder nada.
+- **E-mail**: cliente só **adiciona** e-mail se ainda não tem, **uma
+  única vez**, com código de confirmação (`POST /auth/me/email-change` +
+  `/confirm`); quem já tem e-mail **não altera sozinho**
+  (`EMAIL_TROCA_JA_USADA`). **Atendente pode editar** e-mail (o próprio e
+  o de clientes/atendentes) e a **administradora** edita qualquer conta
+  pelo painel de usuários. Sem o envio de e-mail ativado, nada é fingido
+  nem consumido: erro `EMAIL_NAO_CONFIGURADO` e a equipe cadastra/confirma
+  manualmente em Perfis.
+- **Painel da administradora (Perfis)**: edita qualquer informação de
+  cada usuário — nome, usuário, e-mail, confirmação manual do e-mail,
+  perfil/permissão, WhatsApp, documento, nascimento, estado civil, tipo
+  de pessoa, endereços e nova senha. Toda edição grava **auditoria**
+  (quem alterou e quais campos, sem valores) e a tela mostra a última
+  edição.
+
+### 23.3 Fluxo com Pagamento confirmado e prazo de produção
+
+Fluxos oficiais (linha do tempo no registro, detalhe e orçamento, com
+concluída/atual/a seguir):
+
+- **Sem criação de arte:** Aguardando pagamento → Pago 50% →
+  **Pagamento confirmado** → Pedido em verificação → Em produção →
+  Pronto → Pago → **Pagamento confirmado** → Entregue.
+- **Com criação de arte:** Aguardando pagamento → Pago 50% →
+  **Pagamento confirmado** → Arte em processo de criação → Arte em
+  aprovação → Arte aprovada → Em produção → Pronto → Pago →
+  **Pagamento confirmado** → Entregue.
+
+No carrinho/registro, o fluxo **começa do zero**: nenhuma etapa concluída
+ou atual marcada antes de registrar; só depois do registro o status/etapa
+anda conforme pagamento e arte.
+
+**Pagamento confirmado** é a equipe conferindo o dinheiro (status
+`pagamento_confirmado` para o sinal e `pagamento_confirmado_final` para o
+total — na tela os dois leem "Pagamento confirmado"). Exige o mínimo
+registrado (50% / total), senão `PAGAMENTO_NAO_CONFIRMADO`. Avançar o
+pedido para arte/produção/pronto/pago/entregue com o sinal mínimo já
+registrado confirma implicitamente; equipe registrando pedido com sinal
+também já confirma. Mudança de status continua notificando todos.
+
+**O prazo de produção conta após a aprovação da arte e confirmação de
+pagamento.** Antes das duas confirmações não há data (a tela diz o que
+falta: aprovação da arte ou confirmação de pagamento) e o pedido nunca
+fica "atrasado". Quando a segunda confirmação chega, a data prevista
+nasce somando os dias úteis de produção a partir dela. **Em produção**
+exige arte aprovada + pagamento confirmado. Pedidos antigos que já
+passaram da confirmação foram carimbados na migration V9, sem voltar de
+etapa.
+
+### 23.4 Erro real: "o código de confirmação demorou demais e não chegou no e-mail"
+
+**Sintoma:** cliente se cadastra, espera o código e ele nunca chega.
+**Causa:** o envio de e-mail ainda **não está ativado** (nenhum provedor/
+chave configurados — seção 21.5). Não é demora: sem provedor, o código
+não sai. **O que a tela faz agora:** avisa com todas as letras que o
+código não vai chegar, desabilita o reenvio nesse caso e mostra o caminho
+alternativo — a **administradora confirma o e-mail manualmente em
+Perfis** (botão "Confirmar e-mail manualmente"), sem código. **Solução
+definitiva (passo único da administradora):** criar a conta gratuita no
+**Brevo**, verificar o remetente, gerar a chave de API e cadastrá-la como
+segredo `EMAIL_API_KEY` + `EMAIL_PROVIDER=brevo` + `EMAIL_FROM` (passo a
+passo na seção 21.5; nunca colar a chave no chat nem no código). Com o
+envio ligado, o código vale **30 minutos**, com reenvio após 60 segundos
+(a tela mostra a espera). Não há forma legítima de enviar e-mail para
+clientes sem provedor/chave da própria conta: o gratuito da Cloudflare só
+entrega para endereços verificados da conta dela.
+
+### 23.5 Cliente sem valor manual
+
+O pagamento do cliente é **igual ao do perfil adm** nos textos e valores:
+**Pago 50%** e **Pago** setam e bloqueiam as entradas, com falta pagar e
+aviso do comprovante Pix iguais. A única diferença: o cliente **não tem a
+opção "Valor manual"** — valor manual é só adm/atendente, e o servidor
+recusa valor manual vindo de cliente (`VALOR_MANUAL_SOMENTE_EQUIPE`).
+
+### 23.6 Bloco da 2ª entrada mostra o valor devido
+
+Em todos os perfis, o bloco **"A pagar na 2ª entrada (restante)"** mostra
+o valor devido (ex.: R$ 85,50 no pago 50%), não 0,00 — bloqueado quando
+pago 50%/pago, com o rótulo deixando claro que é para pagar **na retirada
+ou antes da entrega, ainda não pago**. No registro a 2ª entrada continua
+zerada (não consta como paga); quem carrega o devido é o restante
+(`remainingCents`). Resumo, orçamento, detalhe e WhatsApp mostram a linha
+"A pagar na 2ª entrada…" e o "Falta pagar" sem duplicar o mesmo valor.
+
+### 23.7 Carrinho no topo (adm e responsivo)
+
+Clicar no carrinho como **administradora/atendente** vai para a página
+de **catálogo** (início da equipe, rolando até o catálogo). No ícone:
+**celular** mostra só o número de itens (selo); **computador** mostra
+itens + **valor total estimado** da compra (soma item a item), sem
+poluir a tela pequena.
+
+### 23.8 WhatsApp no cadastro e integrações futuras (WAHA/n8n/gateway)
+
+O cadastro pede **WhatsApp com DDD** (máscara `(81) 99999-9999`,
+validação brasileira) e salva **normalizado só com dígitos e código do
+país** (`5581999999999`). Editável em Meu perfil e no painel da adm;
+visível só para a própria conta e a equipe — nunca para outros clientes.
+
+**Preparado, não implementado** (sem credenciais agora): quando a
+automação entrar, os pontos naturais de integração são os eventos que o
+sistema já gera — pedido novo, mudança de status, pagamento confirmado,
+arte em aprovação/aprovada, pronto para retirada — via webhook de saída
+para o **n8n**, que chamaria o **WAHA** para avisar o cliente no WhatsApp
+cadastrado; e o **gateway de pagamento/cartão** entraria na confirmação
+do sinal/total (webhook do gateway marcando `pagamento_confirmado`),
+sem mudar as regras de fluxo/prazo. Nada disso está ligado hoje.

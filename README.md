@@ -188,12 +188,14 @@ O sistema organiza esse fluxo de ponta a ponta:
 - **WhatsApp sem número exibido e sem botão duplicado**: um único
   "Fale conosco" por tela (o botão verde do rodapé); o número não aparece
   em tela, login, termos nem orçamento impresso.
-- **Rodapé completo** em todas as telas/perfis: Institucional, Minha
-  conta, Fale com a gente (endereço/horário editáveis pelo admin na
-  aparência, Instagram @cardgrafsg), Pagamento (selos genéricos das
-  formas aceitas), Entrega e linha final com logo/avisos/©. Links reais
-  por perfil, políticas nos termos existentes, balcões com os pontos de
-  retirada ativos (leitura pública), responsivo e no tema modular.
+- **Rodapé completo e editável** em todas as telas/perfis: Institucional,
+  Minha conta, Fale com a gente, Pagamento, Entrega e linha final com
+  logo/avisos/©. No **Personalizar**, a administradora edita todos os
+  textos, links (rótulo/visibilidade), formas de pagamento exibidas,
+  avisos e cores do rodapé (`Aparencia.rodape`, JSON com defaults na
+  leitura, prévia “Ver como cliente” e restaurar padrão). Links reais por
+  perfil, políticas nos termos existentes, balcões com os pontos ativos,
+  WhatsApp sem exibir número, responsivo.
 - **Sino SVG branco no canto do topo** e **modais responsivos**: todos os
   pop-ups (notificações, erros, orçamento, termos, imagem) usam classe
   compartilhada com largura/altura máximas relativas à tela (vw/dvh),
@@ -215,18 +217,20 @@ O sistema organiza esse fluxo de ponta a ponta:
   ao clicar; a equipe tem **página de início** com apresentação/catálogo
   para montar carrinho com vários itens. Itens são gravados em lotes
   (limite de variáveis do D1) — pedido com muitos itens não estoura.
-- **Prazo em dias úteis, só após a arte aprovada**: a previsão de
-  entrega/retirada pula sábado/domingo e **só começa a contar** quando a
-  equipe altera o status para **Arte aprovada** (com layout anexado);
-  antes disso a tela mostra que o prazo aguarda a aprovação, sem data
-  enganosa e sem "atrasado".
-- **Fluxo do pedido em linha do tempo visual** (registro, detalhe e
-  orçamento, etapa atual destacada): sem criação de arte, Aguardando
-  pagamento → Pago 50% → Pedido em verificação → Em produção → Pronto →
-  Pago → Entregue; com criação, Aguardando pagamento → Pago 50% → Arte em
-  processo de criação → Arte em aprovação → Arte aprovada → Em produção →
-  Pronto → Pago → Entregue. O DTO expõe `flow`/`deadlineState` calculados
-  no servidor; status legados são mapeados para a etapa equivalente.
+- **Prazo de produção em dias úteis, após arte + pagamento**: “o prazo
+  de produção conta após a aprovação da arte e confirmação de
+  pagamento”. Sem as duas confirmações não há data (a tela diz o que
+  falta) e nada fica “atrasado”; quando a segunda chega, a previsão nasce
+  somando os dias úteis a partir dela. **Em produção** exige as duas.
+- **Fluxo do pedido em linha do tempo visual** (detalhe e orçamento,
+  etapa atual destacada; no carrinho/registro começa do zero, sem etapa
+  marcada antes de registrar): sem criação de arte, Aguardando pagamento
+  → Pago 50% → **Pagamento confirmado** → Pedido em verificação → Em
+  produção → Pronto → Pago → **Pagamento confirmado** → Entregue; com
+  criação, Aguardando pagamento → Pago 50% → **Pagamento confirmado** →
+  Arte em processo de criação → Arte em aprovação → Arte aprovada → Em
+  produção → Pronto → Pago → **Pagamento confirmado** → Entregue. O DTO
+  expõe `flow`/`deadlineState`/`paymentConfirmed` do servidor.
 
 ### Produtos e catálogo
 
@@ -319,20 +323,28 @@ o pedido (não dá para se passar por outro cliente).
 
 - **E-mail verificado no cadastro**: cadastro público exige e-mail válido
   e único e só vale após o **código de 6 dígitos** enviado ao e-mail
-  (hash no banco, 15 min, 5 tentativas, reenvio com cooldown de 60s).
+  (hash no banco, 30 min, 5 tentativas, reenvio com cooldown de 60s).
   Login por usuário **ou e-mail**. Contas anteriores sem e-mail seguem
-  entrando (transição sem trancar ninguém); a administradora cadastra/
-  confirma o e-mail delas e é a **única que edita e-mail** (próprio e dos
-  outros) — cliente/atendente veem o campo bloqueado em **Meu perfil**.
-- **Meu perfil + senha para todos**: página com todos os dados da conta,
-  edição dos campos permitidos, **alterar senha** e **esqueci minha
-  senha** por código no e-mail (resposta genérica, sem revelar se o
-  e-mail existe). Trocar/resetar a senha incrementa `session_version` e
-  **revoga as outras sessões** (JWT com `sv` conferido no banco).
+  entrando (transição sem trancar ninguém).
+- **Meu perfil com regras de edição**: nascimento (**18+**), estado civil
+  e tipo de pessoa são definidos **uma única vez** pelo usuário e depois
+  travam (só a administradora corrige); **até 2 endereços** editáveis
+  sempre, com principal; **troca de e-mail única** com reverificação por
+  código no novo e-mail (depois, só a administradora). **Painel da
+  administradora** edita qualquer usuário, confirma e-mail manualmente
+  (caminho enquanto o envio não está ativado) e grava **auditoria** de
+  quem alterou quais campos. **Alterar/esqueci senha** para todos;
+  trocar/resetar revoga as outras sessões (`session_version`/JWT `sv`).
+- **WhatsApp normalizado no cadastro** (DDD + número, salvo como
+  `55DDD9XXXXXXXX`): preparo para automação futura WAHA/n8n (webhooks de
+  pedido/status/pagamento confirmado) e gateway de pagamento — pontos de
+  integração documentados no manual §23.8, nada ligado ainda.
 - **Envio de e-mail plugável e honesto**: adaptadores **Brevo/Resend**
   (`EMAIL_PROVIDER`, `EMAIL_FROM` e `EMAIL_API_KEY` como secret). Sem
-  provedor configurado, **nenhum e-mail é fingido**: a tela avisa e a
-  conta aguarda verificação. O Workers Free da Cloudflare só envia para
+  provedor configurado, **nenhum e-mail é fingido**: a tela avisa com
+  todas as letras que o código não vai chegar, desabilita o reenvio e
+  aponta a confirmação manual em Perfis (erro real relatado, manual
+  §23.4). O Workers Free da Cloudflare só envia para
   endereços verificados da própria conta, por isso o provedor externo
   gratuito (manual §21.5).
 

@@ -282,3 +282,24 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
   número como único CTA de contato por tela, links reais por perfil,
   políticas = termos existentes, balcões = pontos ativos (GET público só
   leitura). Não copiar dados de empresa de foto de referência.
+
+23. **Rodapé editável / perfil / pagamento confirmado** (manual §23,
+    migration V9): rodapé é JSON na aparência (`Aparencia.rodape`,
+    `domain/rodape.ts`, destinos de link fixos, legado sincronizado).
+    Nascimento (18+ `MENOR_DE_IDADE`), estado civil e tipo de pessoa:
+    definição única do usuário, depois `CAMPO_TRAVADO` (adm corrige no
+    painel, com auditoria em `user_audit_log`). Até 2 endereços
+    (`user_addresses`, principal espelha `users.address`). Troca de
+    e-mail do usuário é única e com reverificação
+    (`/auth/me/email-change` + `/confirm`, `pending_email`); sem
+    provedor, `EMAIL_NAO_CONFIGURADO` sem consumir a troca nem fingir
+    envio — adm confirma manualmente em Perfis. Código vale 30 min.
+    Fluxo oficial tem **Pagamento confirmado** após Pago 50% e após
+    Pago (`pagamento_confirmado`/`pagamento_confirmado_final`, mesmo
+    rótulo); no carrinho/registro o fluxo começa do zero (nenhuma
+    etapa marcada). **Prazo de produção só conta após arte aprovada E
+    pagamento confirmado** (`estadoPrazo`, `payment_confirmed_at`);
+    produção exige os dois; arte aprovada sozinha NÃO infere
+    confirmação (legado carimbado na V9).
+    Cliente não tem valor manual (só adm/atendente; servidor recusa
+    com `VALOR_MANUAL_SOMENTE_EQUIPE`); pago 50%/pago iguais ao adm.
