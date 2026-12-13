@@ -32,7 +32,8 @@
     "db:postgres:down": "docker compose stop db",
     "db:migrate:postgres": "node --env-file-if-exists=.env --import tsx scripts/migrar-local.ts",
     "db:migrate:sqlite": "node --env-file-if-exists=.env --import tsx scripts/migrar-local.ts",
-    "db:seed:local": "node --env-file-if-exists=.env --import tsx scripts/migrar-local.ts"
+    "db:seed:local": "node --env-file-if-exists=.env --import tsx scripts/migrar-local.ts",
+    "test:carga": "node scripts/carga.mjs"
   },
   "version": "1.0.0",
   "workspaces": [
