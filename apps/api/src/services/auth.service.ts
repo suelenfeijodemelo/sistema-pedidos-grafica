@@ -1,6 +1,7 @@
 import { AppError, ConflictError, UnauthorizedError } from '../http/errors';
 import { tipoPessoaPorDocumento } from '../domain/pagamento';
 import type { ConfigRepository } from '../repositories/config.repository';
+import type { NotificationsService } from './notifications.service';
 import type { UsersRepository } from '../repositories/users.repository';
 import { conferirSenha, criarToken, hashSenha, type TokenPayload } from '../security/auth';
 import {
@@ -21,6 +22,7 @@ export class AuthService {
     private jwtSecret: string,
     private aoCriarAdmin: () => Promise<void>,
     private config?: ConfigRepository,
+    private notifications?: NotificationsService,
   ) {}
 
   async precisaAdmin(): Promise<boolean> {
@@ -100,6 +102,15 @@ export class AuthService {
       createdAt: agora(),
       updatedAt: agora(),
     });
+    await this.notifications?.notificarEquipe(
+      { sub: cliente.id, name: cliente.name },
+      {
+        tipo: 'cliente_novo',
+        titulo: 'Cliente novo no sistema',
+        mensagem: `${cliente.name} criou uma conta de cliente.`,
+        dedupe: `cliente_novo:usuario:${cliente.id}`,
+      },
+    );
     return this.sessao(cliente);
   }
 

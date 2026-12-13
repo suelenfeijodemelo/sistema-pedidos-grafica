@@ -9,6 +9,8 @@ import { rotasProducts } from './routes/products.routes';
 import { rotasStatuses } from './routes/statuses.routes';
 import { rotasUsers } from './routes/users.routes';
 import { rotasConfig } from './routes/config.routes';
+import { rotasNotifications } from './routes/notifications.routes';
+import { limiteCorpoJson, rateLimit } from './middleware/rate-limit';
 
 /**
  * Monta a aplicação: API REST em /api/* + frontend compilado no restante.
@@ -25,7 +27,11 @@ app.use('/api/*', async (c, next) => {
   c.set('servicos', criarServicos(c.env));
   return next();
 });
+app.use('/api/*', limiteCorpoJson);
 app.use('/api/*', autenticacao);
+// Rate limit depois da autenticação: limite por usuário logado (e por IP
+// no login), para um cliente em loop não derrubar os outros.
+app.use('/api/*', rateLimit);
 app.onError((erro, c) => tratarErro(erro, c));
 
 app.get('/api/health', (c) => ok(c, { ok: true, app: c.env.APP_NAME ?? 'CardGraf SG' }));
@@ -35,6 +41,7 @@ app.route('/api', rotasProducts());
 app.route('/api', rotasStatuses());
 app.route('/api', rotasOrders());
 app.route('/api', rotasConfig());
+app.route('/api', rotasNotifications());
 
 app.all('/api/*', (c) =>
   c.json({ codigo: 'NAO_ENCONTRADO', mensagem: 'Rota não encontrada.' }, 404),

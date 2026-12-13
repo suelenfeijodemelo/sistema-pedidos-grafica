@@ -1,0 +1,167 @@
+import {
+  destinatariosDoPedido,
+  destinatariosEquipe,
+  rotuloStatus,
+  type PedidoParaNotificacao,
+  type TipoNotificacao,
+} from '../domain/notifications';
+import { hojeISO } from '../domain/status';
+import { notFound } from '../http/errors';
+import { metaPaginacao } from '../http/pagination';
+import {
+  notificacaoDto,
+  type ListarNotificacoesQuery,
+} from '../dto/notifications.dto';
+import type { NotificationsRepository } from '../repositories/notifications.repository';
+import type { OrdersRepository } from '../repositories/orders.repository';
+import type { UsersRepository } from '../repositories/users.repository';
+import type { TokenPayload } from '../security/auth';
+
+const agora = () => new Date().toISOString();
+
+export interface EventoPedido {
+  tipo: TipoNotificacao;
+  titulo: string;
+  mensagem: string;
+  /** Chave anti-duplicação (ex.: `status:12:em_producao:2026-...`). */
+  dedupe: string;
+  incluirAtor?: boolean;
+}
+
+/**
+ * Central de notificações do próprio sistema.
+ *
+ * Geração no servidor, uma linha por destinatário conforme o perfil
+ * (ver domain/notifications.ts). A tela faz polling leve (30s, pausado
+ * com a aba escondida) — sem WebSocket, que o plano gratuito não pede
+ * para este tamanho. Falha ao notificar NUNCA derruba a ação principal
+ * (criar pedido, aprovar arte...): registra no log e segue.
+ */
+export class NotificationsService {
+  constructor(
+    private notifications: NotificationsRepository,
+    private users: UsersRepository,
+    private orders?: OrdersRepository,
+  ) {}
+
+  /** Notifica quem pode ver o pedido (admin/atendente do pedido/cliente dono). */
+  async notificarPedido(
+    ator: TokenPayload,
+    pedido: PedidoParaNotificacao,
+    evento: EventoPedido,
+  ): Promise<void> {
+    try {
+      const usuarios = await this.users.listar();
+      const destinatarios = destinatariosDoPedido(
+        usuarios,
+        pedido,
+        ator.sub,
+        evento.incluirAtor,
+      );
+      await this.notifications.criarVarias(
+        destinatarios.map((userId) => ({
+          userId,
+          type: evento.tipo,
+          title: evento.titulo,
+          message: evento.mensagem,
+          orderId: pedido.id,
+          actorName: ator.name,
+          dedupeKey: evento.dedupe,
+          isRead: 0,
+          createdAt: agora(),
+        })),
+      );
+    } catch (erro) {
+      console.error('Falha ao gerar notificação de pedido', evento.tipo, erro);
+    }
+  }
+
+  /** Notifica a equipe (evento sem pedido, ex.: cliente novo). */
+  async notificarEquipe(
+    ator: { sub: number; name: string },
+    evento: Omit<EventoPedido, 'incluirAtor'>,
+  ): Promise<void> {
+    try {
+      const usuarios = await this.users.listar();
+      await this.notifications.criarVarias(
+        destinatariosEquipe(usuarios, ator.sub).map((userId) => ({
+          userId,
+          type: evento.tipo,
+          title: evento.titulo,
+          message: evento.mensagem,
+          orderId: null,
+          actorName: ator.name,
+          dedupeKey: evento.dedupe,
+          isRead: 0,
+          createdAt: agora(),
+        })),
+      );
+    } catch (erro) {
+      console.error('Falha ao gerar notificação da equipe', evento.tipo, erro);
+    }
+  }
+
+  /**
+   * Gera (uma vez por pedido/prazo) o aviso de atrasado. Chamado ao abrir
+   * a central/contagem — sem cron: o dedupe_key impede repetição mesmo
+   * com 100 pessoas fazendo polling ao mesmo tempo.
+   */
+  async gerarAtrasadosSeNecessario(): Promise<void> {
+    if (!this.orders) return;
+    try {
+      const hoje = hojeISO();
+      const atrasados = await this.orders.pedidosAtrasados(hoje, 100);
+      if (!atrasados.length) return;
+      const usuarios = await this.users.listar();
+      const linhas = atrasados.flatMap((pedido) =>
+        destinatariosDoPedido(usuarios, pedido, 0, true).map((userId) => ({
+          userId,
+          type: 'atrasado',
+          title: `Pedido ${pedido.code} atrasado`,
+          message: `O prazo de entrega (${pedido.dueDate}) passou e o pedido ainda não foi entregue.`,
+          orderId: pedido.id,
+          actorName: 'Sistema',
+          dedupeKey: `atrasado:${pedido.id}:${pedido.dueDate}`,
+          isRead: 0,
+          createdAt: agora(),
+        })),
+      );
+      await this.notifications.criarVarias(linhas);
+    } catch (erro) {
+      console.error('Falha ao gerar notificações de atraso', erro);
+    }
+  }
+
+  async listar(usuario: TokenPayload, query: ListarNotificacoesQuery) {
+    await this.gerarAtrasadosSeNecessario();
+    const { notificacoes, total, naoLidas } = await this.notifications.listarDoUsuario(
+      usuario.sub,
+      query.limit,
+      (query.page - 1) * query.limit,
+      query.naoLidas,
+    );
+    return {
+      notifications: notificacoes.map(notificacaoDto),
+      unreadCount: naoLidas,
+      meta: metaPaginacao(query, total),
+    };
+  }
+
+  async contarNaoLidas(usuario: TokenPayload) {
+    await this.gerarAtrasadosSeNecessario();
+    return { unreadCount: await this.notifications.contarNaoLidas(usuario.sub) };
+  }
+
+  async marcarLida(usuario: TokenPayload, id: number) {
+    const ok = await this.notifications.marcarLida(usuario.sub, id, agora());
+    if (!ok) throw notFound('Notificação');
+    return { ok: true, unreadCount: await this.notifications.contarNaoLidas(usuario.sub) };
+  }
+
+  async marcarTodasLidas(usuario: TokenPayload) {
+    const marcadas = await this.notifications.marcarTodasLidas(usuario.sub, agora());
+    return { ok: true, marcadas, unreadCount: 0 };
+  }
+}
+
+export { rotuloStatus };

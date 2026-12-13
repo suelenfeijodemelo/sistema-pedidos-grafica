@@ -6,12 +6,14 @@ import { DrizzleStatusesRepository } from './repositories/statuses.repository';
 import { R2Storage } from './repositories/storage';
 import { DrizzleUsersRepository } from './repositories/users.repository';
 import { DrizzleConfigRepository } from './repositories/config.repository';
+import { DrizzleNotificationsRepository } from './repositories/notifications.repository';
 import { ConfigService } from './services/config.service';
 import { AuthService } from './services/auth.service';
 import { OrdersService } from './services/orders.service';
 import { ProductsService } from './services/products.service';
 import { StatusesService } from './services/statuses.service';
 import { UsersService } from './services/users.service';
+import { NotificationsService } from './services/notifications.service';
 
 /**
  * Injeção de dependências simples: monta repositories -> services.
@@ -28,17 +30,24 @@ export function criarServicos(env: Bindings) {
   const configRepo = new DrizzleConfigRepository(db);
 
   const products = new ProductsService(productsRepo, storage);
+  const notifications = new NotificationsService(
+    new DrizzleNotificationsRepository(db),
+    usersRepo,
+    ordersRepo,
+  );
   return {
     auth: new AuthService(
       usersRepo,
       env.JWT_SECRET,
       () => products.semearCatalogoSeVazio(),
       configRepo,
+      notifications,
     ),
-    users: new UsersService(usersRepo),
+    users: new UsersService(usersRepo, notifications),
     products,
     statuses: new StatusesService(statusesRepo, ordersRepo),
-    config: new ConfigService(configRepo, ordersRepo),
+    config: new ConfigService(configRepo, ordersRepo, notifications),
+    notifications,
     armazenamentoDisponivel: Boolean(env.FILES),
     orders: new OrdersService(
       ordersRepo,
@@ -46,6 +55,7 @@ export function criarServicos(env: Bindings) {
       storage,
       () => products.semearCatalogoSeVazio(),
       { config: configRepo, users: usersRepo },
+      notifications,
     ),
   };
 }

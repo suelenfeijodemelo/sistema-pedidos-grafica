@@ -2,13 +2,17 @@ import { badRequest, ConflictError, forbidden, notFound } from '../http/errors';
 import { podeGerenciarPerfis } from '../domain/permissions';
 import type { UsersRepository } from '../repositories/users.repository';
 import { hashSenha, type TokenPayload } from '../security/auth';
+import type { NotificationsService } from './notifications.service';
 import type { AtualizarUsuarioDto, CriarUsuarioDto, PerfilDto } from '../dto/users.dto';
 
 const agora = () => new Date().toISOString();
 
 /** Perfis de login — somente o administrador gerencia. */
 export class UsersService {
-  constructor(private users: UsersRepository) {}
+  constructor(
+    private users: UsersRepository,
+    private notifications?: NotificationsService,
+  ) {}
 
   private exigirAdmin(usuario: TokenPayload) {
     if (!podeGerenciarPerfis(usuario)) throw forbidden('Só o administrador gerencia perfis.');
@@ -37,6 +41,14 @@ export class UsersService {
       whatsapp: dto.whatsapp ?? null,
       createdAt: agora(),
     });
+    if (novo.role === 'cliente') {
+      await this.notifications?.notificarEquipe(usuario, {
+        tipo: 'cliente_novo',
+        titulo: 'Cliente novo cadastrado',
+        mensagem: `${novo.name} foi cadastrado por ${usuario.name}.`,
+        dedupe: `cliente_novo:usuario:${novo.id}`,
+      });
+    }
     const { passwordHash: _hash, ...resto } = novo;
     return { ...resto, canDelete: resto.canDelete === 1 };
   }

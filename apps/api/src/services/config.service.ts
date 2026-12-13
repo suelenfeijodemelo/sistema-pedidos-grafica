@@ -3,8 +3,8 @@ import { ehEquipe } from '../domain/permissions';
 import { tipoPessoaPorDocumento } from '../domain/pagamento';
 import type { ConfigRepository } from '../repositories/config.repository';
 import type { OrdersRepository } from '../repositories/orders.repository';
-import { valorAReceberCentavos } from '../domain/pricing';
 import type { TokenPayload } from '../security/auth';
+import type { NotificationsService } from './notifications.service';
 import {
   APARENCIA_PADRAO,
   type AparenciaDto,
@@ -20,6 +20,7 @@ export class ConfigService {
   constructor(
     private config: ConfigRepository,
     private orders: OrdersRepository,
+    private notifications?: NotificationsService,
   ) {}
 
   async aparencia(): Promise<AparenciaDto> {
@@ -86,28 +87,27 @@ export class ConfigService {
     await this.config.excluirPontoRetirada(id);
   }
 
-  /** Clientes cadastrados + nº de pedidos/totais (clique abre os dados). */
+  /** Clientes + totais agregados NO BANCO (sem carregar todos os pedidos). */
   async clientes(usuario: TokenPayload) {
     if (!ehEquipe(usuario)) throw forbidden();
-    const [clientes, pedidos] = await Promise.all([
+    const [clientes, agregados] = await Promise.all([
       this.config.listarClientes(),
-      this.orders.listarTodos(),
+      this.orders.agregacaoPorCliente(),
     ]);
     return clientes.map((c) => {
-      const dele = pedidos.filter(
-        (p) =>
-          p.customerId === c.id ||
-          (c.userId !== null && p.clientUserId === c.userId) ||
-          (!p.customerId && p.clientName === c.name && p.whatsapp === c.whatsapp),
+      const dele = agregados.filter(
+        (a) =>
+          a.customerId === c.id ||
+          (c.userId !== null && a.clientUserId === c.userId) ||
+          (a.customerId === null && a.clientName === c.name && a.whatsapp === c.whatsapp),
       );
       return {
         ...c,
-        orders: dele.length,
-        totalCents: dele.reduce((s, p) => s + p.totalCents, 0),
-        receivableCents: dele
-          .filter((p) => p.status !== 'cancelado')
-          .reduce((s, p) => s + valorAReceberCentavos(p), 0),
-        lastOrderAt: dele[0]?.createdAt ?? null,
+        orders: dele.reduce((s, a) => s + a.orders, 0),
+        totalCents: dele.reduce((s, a) => s + a.totalCents, 0),
+        receivableCents: dele.reduce((s, a) => s + a.receivableCents, 0),
+        lastOrderAt:
+          dele.map((a) => a.lastOrderAt).sort().at(-1) ?? null,
       };
     });
   }
@@ -116,10 +116,7 @@ export class ConfigService {
     const lista = await this.clientes(usuario);
     const encontrado = lista.find((c) => c.id === id);
     if (!encontrado) throw notFound('Cliente');
-    const pedidos = (await this.orders.listarTodos()).filter(
-      (p) =>
-        p.customerId === id || (encontrado.userId !== null && p.clientUserId === encontrado.userId),
-    );
+    const pedidos = await this.orders.pedidosDoCliente(id, encontrado.userId, 100);
     return {
       ...encontrado,
       pedidos: pedidos.map((p) => ({
@@ -134,7 +131,7 @@ export class ConfigService {
 
   async criarCliente(usuario: TokenPayload, dto: ClienteInput) {
     if (!ehEquipe(usuario)) throw forbidden();
-    return this.config.criarCliente({
+    const novo = await this.config.criarCliente({
       name: dto.name,
       whatsapp: dto.whatsapp ?? '',
       address: dto.address ?? '',
@@ -145,6 +142,13 @@ export class ConfigService {
       createdAt: agora(),
       updatedAt: agora(),
     });
+    await this.notifications?.notificarEquipe(usuario, {
+      tipo: 'cliente_novo',
+      titulo: 'Cliente novo cadastrado',
+      mensagem: `${novo.name} foi cadastrado por ${usuario.name}.`,
+      dedupe: `cliente_novo:${novo.id}`,
+    });
+    return novo;
   }
 
   async atualizarCliente(usuario: TokenPayload, id: number, dto: Partial<ClienteInput>) {

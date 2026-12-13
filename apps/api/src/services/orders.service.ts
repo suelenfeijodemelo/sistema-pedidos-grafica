@@ -19,7 +19,6 @@ import {
   calcularPrecoPorM2,
   formatarMetros,
   precoUnitarioCentavos,
-  valorAReceberCentavos,
 } from '../domain/pricing';
 import {
   VALOR_CRIACAO_ARTE_CENTAVOS,
@@ -32,7 +31,9 @@ import {
 import type { ConfigRepository } from '../repositories/config.repository';
 import type { UsersRepository } from '../repositories/users.repository';
 import { parseVariations } from '../dto/products.dto';
-import { STATUS_FIXOS, statusEfetivo } from '../domain/status';
+import { STATUS_FIXOS, hojeISO } from '../domain/status';
+import { rotuloStatus } from '../domain/notifications';
+import type { NotificationsService } from './notifications.service';
 import type { OrdersRepository, PedidoRegistro } from '../repositories/orders.repository';
 import type { ProductsRepository } from '../repositories/products.repository';
 import type { Storage } from '../repositories/storage';
@@ -49,6 +50,8 @@ import {
 import { produtoDto } from '../dto/products.dto';
 
 const agora = () => new Date().toISOString();
+const formatarReais = (centavos: number) =>
+  (centavos / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 /**
  * Regras de negócio dos pedidos: cálculo, status, aprovação da arte,
@@ -61,6 +64,7 @@ export class OrdersService {
     private storage: Storage,
     private semearCatalogo: () => Promise<void>,
     private extras?: { config: ConfigRepository; users: UsersRepository },
+    private notifications?: NotificationsService,
   ) {}
 
   /** Monta DTOs de vários pedidos com 2 consultas em lote (sem N+1). */
@@ -91,23 +95,17 @@ export class OrdersService {
   }
 
   async listar(usuario: TokenPayload, query: ListarPedidosQuery) {
-    // Filtro por status efetivo (inclui "atrasado"/personalizado) é calculado
-    // na aplicação; buscamos uma janela ampla e paginamos o resultado.
-    const filtroStatus = query.status;
+    // Filtro por status efetivo resolvido NO BANCO (índices), paginado:
+    // nada de buscar 1000 pedidos e filtrar em memória com muita gente.
     const { pedidos, total } = await this.orders.listar({
       clientUserId: usuario.role === 'cliente' ? usuario.sub : undefined,
       busca: query.busca || undefined,
-      limit: filtroStatus ? 1000 : query.limit,
-      offset: filtroStatus ? 0 : (query.page - 1) * query.limit,
+      statusEfetivo: query.status || undefined,
+      hoje: hojeISO(),
+      limit: query.limit,
+      offset: (query.page - 1) * query.limit,
     });
-    let montados = await this.montarVarios(pedidos);
-    let totalFinal = total;
-    if (filtroStatus) {
-      montados = montados.filter((p) => p.effectiveStatus === filtroStatus);
-      totalFinal = montados.length;
-      montados = montados.slice((query.page - 1) * query.limit, query.page * query.limit);
-    }
-    return { pedidos: montados, meta: metaPaginacao(query, totalFinal) };
+    return { pedidos: await this.montarVarios(pedidos), meta: metaPaginacao(query, total) };
   }
 
   async obter(usuario: TokenPayload, id: number): Promise<PedidoDto> {
@@ -306,7 +304,9 @@ export class OrdersService {
     }
 
     const pedido = await this.orders.criar({
-      code: `TMP-${Date.now()}`,
+      // Sufixo aleatório: com muita gente criando pedido no mesmo milissegundo,
+      // TMP-<timestamp> colidia na coluna única. UUID não colide.
+      code: `TMP-${crypto.randomUUID()}`,
       clientUserId: ehCliente ? usuario.sub : null,
       customerId,
       clientName,
@@ -352,7 +352,41 @@ export class OrdersService {
     const codigo = `CG-${String(pedido.id).padStart(4, '0')}`;
     await this.orders.atualizar(pedido.id, { code: codigo });
     await this.orders.inserirItens(itens.map((i) => ({ ...i, orderId: pedido.id })));
-    return this.montarUm({ ...pedido, code: codigo });
+    const criado = { ...pedido, code: codigo };
+    // Notificações (visibilidade por perfil no NotificationsService).
+    await this.notifications?.notificarPedido(usuario, criado, {
+      tipo: 'novo_pedido',
+      titulo: `Novo pedido ${codigo}`,
+      mensagem: `${clientName} registrou um pedido de ${formatarReais(totalCents)} — arte em aprovação.`,
+      dedupe: `novo_pedido:${pedido.id}`,
+    });
+    await this.notifications?.notificarPedido(usuario, criado, {
+      tipo: 'arte_em_aprovacao',
+      titulo: `Arte em aprovação: ${codigo}`,
+      mensagem: 'O pedido aguarda o layout da arte para aprovação.',
+      dedupe: `arte_em_aprovacao:${pedido.id}`,
+    });
+    if (entradas.entry1.amountCents > 0) {
+      await this.notifications?.notificarPedido(usuario, criado, {
+        tipo: 'pagamento',
+        titulo: `Pagamento no pedido ${codigo}`,
+        mensagem: `Primeira entrada de ${formatarReais(entradas.entry1.amountCents)} (${entradas.entry1.method}).`,
+        dedupe: `pagamento:${pedido.id}:entrada1:${entradas.entry1.amountCents}`,
+      });
+    }
+    await this.notifications?.notificarPedido(usuario, criado, {
+      tipo: 'entrega_retirada',
+      titulo:
+        dto.deliveryType === 'retirada'
+          ? `Retirada no pedido ${codigo}`
+          : `Entrega no pedido ${codigo}`,
+      mensagem:
+        dto.deliveryType === 'retirada'
+          ? `Retirada em: ${pickupPointName}. Prazo: ${criado.dueDate ?? 'a definir'}.`
+          : `Entrega para ${clientName}. Prazo: ${criado.dueDate ?? 'a definir'}.`,
+      dedupe: `entrega_retirada:${pedido.id}:${dto.deliveryType}`,
+    });
+    return this.montarUm(criado);
   }
 
   async atualizar(usuario: TokenPayload, id: number, dto: AtualizarPedidoDto): Promise<PedidoDto> {
@@ -428,7 +462,52 @@ export class OrdersService {
     if (typeof dto.whatsapp === 'string') alteracoes.whatsapp = dto.whatsapp;
 
     const atualizado = await this.orders.atualizar(id, alteracoes);
-    return this.montarUm(atualizado!);
+    const depois = atualizado!;
+    const carimbo = depois.updatedAt;
+    if (dto.status && dto.status !== pedido.status && !dto.status.startsWith('custom:')) {
+      const tipo =
+        dto.status === 'orcamento_enviado'
+          ? 'orcamento'
+          : dto.status === 'arte_em_aprovacao'
+            ? 'arte_em_aprovacao'
+            : dto.status === 'pago' || dto.status === 'pago_50'
+              ? 'pagamento'
+              : 'status_alterado';
+      await this.notifications?.notificarPedido(usuario, depois, {
+        tipo,
+        titulo: `Pedido ${depois.code}: ${rotuloStatus(dto.status)}`,
+        mensagem: `O status mudou de ${rotuloStatus(pedido.status)} para ${rotuloStatus(dto.status)}.`,
+        dedupe: `status:${id}:${dto.status}:${carimbo}`,
+      });
+    }
+    if (dto.status?.startsWith('custom:')) {
+      await this.notifications?.notificarPedido(usuario, depois, {
+        tipo: 'status_alterado',
+        titulo: `Pedido ${depois.code} atualizado`,
+        mensagem: 'O status do pedido foi alterado pela equipe.',
+        dedupe: `status:${id}:${dto.status}:${carimbo}`,
+      });
+    }
+    if (mexeuPagamento) {
+      await this.notifications?.notificarPedido(usuario, depois, {
+        tipo: 'pagamento',
+        titulo: `Pagamento atualizado: ${depois.code}`,
+        mensagem: `Entradas: ${formatarReais(depois.entry1AmountCents)} + ${formatarReais(depois.entry2AmountCents)}. Restante: ${formatarReais(depois.amountDueCents)}.`,
+        dedupe: `pagamento:${id}:${carimbo}`,
+      });
+    }
+    if (dto.deliveryType || dto.pickupPointId !== undefined) {
+      await this.notifications?.notificarPedido(usuario, depois, {
+        tipo: 'entrega_retirada',
+        titulo: `Entrega/retirada do pedido ${depois.code}`,
+        mensagem:
+          depois.deliveryType === 'retirada'
+            ? `Retirada em: ${depois.pickupPointName || 'ponto a definir'}.`
+            : 'O pedido será entregue no endereço cadastrado.',
+        dedupe: `entrega_retirada:${id}:${carimbo}`,
+      });
+    }
+    return this.montarUm(depois);
   }
 
   /** Aprova a arte só com layout anexado; registra quem aprovou e quando. */
@@ -445,6 +524,12 @@ export class OrdersService {
       approvedBy: usuario.name,
       approvedAt: agora(),
       updatedAt: agora(),
+    });
+    await this.notifications?.notificarPedido(usuario, atualizado!, {
+      tipo: 'arte_aprovada',
+      titulo: `Arte aprovada: ${atualizado!.code}`,
+      mensagem: `Arte aprovada por ${usuario.name}; o pedido foi para produção.`,
+      dedupe: `arte_aprovada:${id}:${atualizado!.approvedAt}`,
     });
     return this.montarUm(atualizado!);
   }
@@ -464,8 +549,14 @@ export class OrdersService {
     // Cliente envia a arte (layout) e o comprovante do próprio pedido;
     // arquivo de produção continua sendo só da equipe.
     if (!ehEquipe(usuario) && kind === 'producao') throw forbidden();
-    await this.buscarAcessivel(usuario, id);
-    const chave = `pedidos/${id}/${kind}-${Date.now()}-${arquivo.name}`;
+    const pedidoArquivo = await this.buscarAcessivel(usuario, id);
+    if (arquivo.size > 25 * 1024 * 1024) {
+      throw new BusinessRuleError(
+        'CORPO_MUITO_GRANDE',
+        'Arquivo maior que 25 MB. Envie uma versão menor ou fale com a CardGraf.',
+      );
+    }
+    const chave = `pedidos/${id}/${kind}-${crypto.randomUUID()}-${arquivo.name}`;
     await this.storage.put(chave, arquivo.stream(), arquivo.type || 'application/octet-stream');
     const registro = await this.orders.registrarArquivo({
       orderId: id,
@@ -476,6 +567,17 @@ export class OrdersService {
       sizeBytes: arquivo.size,
       uploadedBy: usuario.name,
       createdAt: agora(),
+    });
+    await this.notifications?.notificarPedido(usuario, pedidoArquivo, {
+      tipo: kind === 'comprovante' ? 'pagamento' : 'arquivo',
+      titulo:
+        kind === 'layout_aprovacao'
+          ? `Layout da arte enviado: ${pedidoArquivo.code}`
+          : kind === 'comprovante'
+            ? `Comprovante enviado: ${pedidoArquivo.code}`
+            : `Arquivo enviado: ${pedidoArquivo.code}`,
+      mensagem: `${arquivo.name} foi anexado ao pedido.`,
+      dedupe: `arquivo:${registro.id}`,
     });
     return arquivoDto(registro);
   }
@@ -535,54 +637,19 @@ export class OrdersService {
 
   async clientes(usuario: TokenPayload) {
     if (!ehEquipe(usuario)) throw forbidden();
-    const pedidos = await this.orders.listarTodos();
-    const mapa = new Map<
-      string,
-      {
-        name: string;
-        whatsapp: string;
-        orders: number;
-        totalCents: number;
-        receivableCents: number;
-        lastOrderAt: string;
-      }
-    >();
-    for (const p of pedidos) {
-      const chave = `${p.clientName}|${p.whatsapp}`;
-      const atual = mapa.get(chave) ?? {
-        name: p.clientName,
-        whatsapp: p.whatsapp,
-        orders: 0,
-        totalCents: 0,
-        receivableCents: 0,
-        lastOrderAt: p.createdAt,
-      };
-      atual.orders += 1;
-      atual.totalCents += p.totalCents;
-      if (p.status !== 'cancelado') {
-        atual.receivableCents += valorAReceberCentavos(p);
-      }
-      mapa.set(chave, atual);
-    }
-    return [...mapa.values()];
+    const agregados = await this.orders.agregacaoPorCliente();
+    return agregados.map((a) => ({
+      name: a.clientName,
+      whatsapp: a.whatsapp,
+      orders: a.orders,
+      totalCents: a.totalCents,
+      receivableCents: a.receivableCents,
+      lastOrderAt: a.lastOrderAt,
+    }));
   }
 
   async resumo(usuario: TokenPayload) {
     if (!ehEquipe(usuario)) throw forbidden();
-    const pedidos = await this.orders.listarTodos();
-    const byStatus: Record<string, number> = {};
-    let totalSoldCents = 0;
-    let receivableCents = 0;
-    let overdue = 0;
-    for (const p of pedidos) {
-      const efetivo = statusEfetivo(p);
-      byStatus[efetivo] = (byStatus[efetivo] ?? 0) + 1;
-      if (efetivo === 'atrasado') overdue += 1;
-      if (p.status !== 'cancelado') {
-        totalSoldCents += p.totalCents;
-        receivableCents += valorAReceberCentavos(p);
-      }
-    }
-    return { totalOrders: pedidos.length, totalSoldCents, receivableCents, overdue, byStatus };
+    return this.orders.resumoAgregado(hojeISO());
   }
 }
