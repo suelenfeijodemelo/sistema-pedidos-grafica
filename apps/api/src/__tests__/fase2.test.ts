@@ -39,7 +39,10 @@ describe('Fase 2 — duas entradas de pagamento', () => {
     expect(e.entry1.method).toBe('');
     expect(e.entry2.amountCents).toBe(10000);
   });
-  it('pago 50%: metade em cada, formas próprias', () => {
+  it('pago 50%: sinal travado na metade, 2ª zerada e restante p/ retirada', () => {
+    // Regra nova (interpretação da Suelen): a outra metade NÃO é uma 2ª
+    // entrada — a 2ª fica zerada/sem forma e o restante vai em
+    // remainingCents (pagar na retirada/antes da entrega).
     const e = montarDuasEntradas({
       totalCents: 10001,
       paidOption: 'pago_50',
@@ -47,9 +50,11 @@ describe('Fase 2 — duas entradas de pagamento', () => {
       entry2Method: 'Dinheiro',
     });
     expect(e.entry1.amountCents).toBe(5001);
-    expect(e.entry2.amountCents).toBe(5000);
+    expect(e.entry2.amountCents).toBe(0);
     expect(e.entry1.method).toBe('Pix');
-    expect(e.entry2.method).toBe('Dinheiro');
+    expect(e.entry2.method).toBe('');
+    expect(e.remainingCents).toBe(5000);
+    expect(e.amountDueCents).toBe(10001);
   });
   it('pago 100%: tudo na 1ª, restante zerado', () => {
     const e = montarDuasEntradas({ totalCents: 10000, paidOption: 'pago', entry1Method: 'Pix' });
@@ -57,16 +62,20 @@ describe('Fase 2 — duas entradas de pagamento', () => {
     expect(e.entry2.amountCents).toBe(0);
     expect(e.entry2.method).toBe('');
   });
-  it('valor manual editável: um manual completa o outro', () => {
+  it('valor manual editável: um manual completa o outro (sem paidOption)', () => {
+    // Manual só vale sem paidOption/singlePayment: com 'pago_50' o sinal é
+    // travado em 50% e o manual divergente é ignorado (teste novo em
+    // tema-cep-pagamento.test.ts).
     const e = montarDuasEntradas({
       totalCents: 10000,
-      paidOption: 'pago_50',
+      paidOption: '',
       entry1AmountCents: 3000,
       entry1Method: 'Pix',
       entry2Method: 'Boleto',
     });
     expect(e.entry1.amountCents).toBe(3000);
     expect(e.entry2.amountCents).toBe(7000);
+    expect(e.remainingCents).toBe(7000);
   });
   it('parcela única = uma forma só', () => {
     const e = montarDuasEntradas({
@@ -82,9 +91,12 @@ describe('Fase 2 — duas entradas de pagamento', () => {
     expect(e.amountDueCents).toBe(10000 + e.interestCents);
   });
   it('juros só no crédito parcelado, por entrada', () => {
+    // Modo manual (sem paidOption): com 'pago_50' a 2ª entrada é zerada,
+    // então juros de 2ª entrada só existem no manual/duas entradas.
     const e = montarDuasEntradas({
       totalCents: 20000,
-      paidOption: 'pago_50',
+      paidOption: '',
+      entry1AmountCents: 10000,
       entry1Method: 'Pix',
       entry2Method: 'Cartão de crédito',
       entry2Installments: 4,
@@ -168,6 +180,11 @@ describe('Fase 2 — cliente paga 50% + arte R$ 40', () => {
     expect(dto.artFeeCents).toBe(4000);
     expect(dto.status).toBe('arte_em_aprovacao');
     expect(dto.entry1AmountCents).toBe(6750);
+    // Pago 50%: 2ª entrada zerada; a outra metade é o restante.
+    expect(dto.entry2AmountCents).toBe(0);
+    expect(dto.entry2Method).toBe('');
+    expect(dto.remainingCents).toBe(6750);
+    expect(dto.amountDueCents).toBe(13500);
     expect(criado.clientName).toBe('Maria');
   });
 
