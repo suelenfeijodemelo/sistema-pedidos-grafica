@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { describe, expect, it, vi } from 'vitest';
 import { APARENCIA_PADRAO, aparenciaSchema } from '../dto/config.dto';
 import { atualizarPedidoSchema, criarPedidoSchema } from '../dto/orders.dto';
-import { formatarCep, mapearViaCep, normalizarCep } from '../domain/cep';
+import { formatarCep, mapearBrasilApi, mapearViaCep, normalizarCep } from '../domain/cep';
 import { montarDuasEntradas } from '../domain/pagamento';
 import { tratarErro } from '../http/responses';
 import type { AppEnv } from '../middleware/auth';
@@ -120,6 +120,28 @@ describe('CEP — domínio puro', () => {
     expect(mapearViaCep(null)).toBeNull();
     expect(mapearViaCep({ cep: 'x' })).toBeNull();
   });
+
+  it('mapeia BrasilAPI (street/neighborhood/city/state) sem complemento', () => {
+    expect(
+      mapearBrasilApi({
+        cep: '50000000',
+        state: 'pe',
+        city: 'Recife',
+        neighborhood: 'Centro',
+        street: 'Rua Exemplo',
+        service: 'correios',
+      }),
+    ).toEqual({
+      cep: '50000-000',
+      logradouro: 'Rua Exemplo',
+      bairro: 'Centro',
+      cidade: 'Recife',
+      uf: 'PE',
+      complemento: '',
+    });
+    expect(mapearBrasilApi(null)).toBeNull();
+    expect(mapearBrasilApi({ cep: '50000000' })).toBeNull();
+  });
 });
 
 describe('CEP — service ViaCEP (fetch mockado, sem internet)', () => {
@@ -162,13 +184,62 @@ describe('CEP — service ViaCEP (fetch mockado, sem internet)', () => {
     expect(buscar).not.toHaveBeenCalled();
   });
 
-  it('{ erro: true } vira 404 CEP_NAO_ENCONTRADO', async () => {
-    const service = new CepService((async () =>
-      respostaJson({ erro: true })) as unknown as typeof fetch);
+  it('{ erro: true } vira 404 CEP_NAO_ENCONTRADO sem fallback p/ BrasilAPI', async () => {
+    const buscar = vi.fn(async () => respostaJson({ erro: true }));
+    const service = new CepService(buscar as unknown as typeof fetch);
     await expect(service.consultar('99999999')).rejects.toMatchObject({
       codigo: 'CEP_NAO_ENCONTRADO',
       httpStatus: 404,
     });
+    expect(buscar).toHaveBeenCalledTimes(1); // só o ViaCEP
+  });
+
+  it('ViaCEP fora (rede/HTTP/malformado) cai p/ BrasilAPI e mapeia', async () => {
+    const brasilApi = {
+      cep: '50000000',
+      state: 'PE',
+      city: 'Recife',
+      neighborhood: 'Centro',
+      street: 'Rua Exemplo',
+    };
+    const falhasViaCep: Array<() => Promise<Response>> = [
+      async () => {
+        throw new Error('rede fora');
+      },
+      async () => respostaJson({ erro: 'indisponível' }, 503),
+      async () => respostaJson({ qualquer: 'coisa' }), // malformado
+      async () => new Response('não é json', { status: 200 }),
+    ];
+    for (const falha of falhasViaCep) {
+      const buscar = vi.fn(async (url: string) =>
+        url.includes('brasilapi') ? respostaJson(brasilApi) : falha(),
+      );
+      const service = new CepService(buscar as unknown as typeof fetch);
+      await expect(service.consultar('50000-000')).resolves.toEqual({
+        cep: '50000-000',
+        logradouro: 'Rua Exemplo',
+        bairro: 'Centro',
+        cidade: 'Recife',
+        uf: 'PE',
+        complemento: '',
+      });
+      expect(buscar).toHaveBeenCalledWith(
+        'https://brasilapi.com.br/api/cep/v2/50000000',
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      );
+    }
+  });
+
+  it('as duas fontes fora vira 502 CEP_INDISPONIVEL', async () => {
+    const buscar = vi.fn(async () => {
+      throw new Error('tudo fora');
+    });
+    const service = new CepService(buscar as unknown as typeof fetch);
+    await expect(service.consultar('50000000')).rejects.toMatchObject({
+      codigo: 'CEP_INDISPONIVEL',
+      httpStatus: 502,
+    });
+    expect(buscar).toHaveBeenCalledTimes(2); // ViaCEP + BrasilAPI
   });
 
   it('falha de rede/HTTP/JSON vira 502 CEP_INDISPONIVEL sem vazar o erro cru', async () => {
@@ -346,7 +417,7 @@ describe('pagamento travado (pago_50 / pago / único)', () => {
     expect(e.amountDueCents).toBe(10000);
   });
 
-  it('sem paidOption e sem único: manual/duas entradas como antes', () => {
+  it('sem paidOption e sem único: manual sem auto-completar (regra nova)', () => {
     const manual = montarDuasEntradas({
       totalCents: 10000,
       paidOption: '',
@@ -361,10 +432,13 @@ describe('pagamento travado (pago_50 / pago / único)', () => {
     expect(manual.remainingCents).toBe(7000);
     expect(manual.amountDueCents).toBe(10000);
 
+    // Sem valor manual as duas ficam zeradas (antes o total ia p/ a 2ª);
+    // falta pagar o total inteiro e amountDue continua total + juros.
     const naoPagou = montarDuasEntradas({ totalCents: 10000, paidOption: '', entry2Method: 'Pix' });
     expect(naoPagou.entry1.amountCents).toBe(0);
-    expect(naoPagou.entry2.amountCents).toBe(10000);
+    expect(naoPagou.entry2.amountCents).toBe(0);
     expect(naoPagou.remainingCents).toBe(10000);
+    expect(naoPagou.amountDueCents).toBe(10000);
   });
 });
 
@@ -452,8 +526,12 @@ describe('pedido: CEP gravado e sinal do cliente', () => {
       criarPedidoSchema.parse({ ...base, entry1AmountCents: 8000, entry1Method: 'Pix' }),
     );
     expect(manual.entry1AmountCents).toBe(8000);
-    expect(manual.entry2AmountCents).toBe(1500);
+    // Manual não auto-completa: 2ª zerada; os R$ 15 que faltam ficam no
+    // restante e o pedido parcial nasce "em verificação".
+    expect(manual.entry2AmountCents).toBe(0);
     expect(manual.remainingCents).toBe(1500);
+    expect(manual.amountDueCents).toBe(9500);
+    expect(manual.status).toBe('pedido_em_verificacao');
   });
 
   it('atualizar grava endereço estruturado e trava pago_50 ignorando manual', async () => {
