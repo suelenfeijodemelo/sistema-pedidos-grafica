@@ -3,6 +3,7 @@ import type {
   ClienteCadastrado,
   ClienteResumo,
   EnderecoCep,
+  EnderecoUsuario,
   Pedido,
   Perfil,
   PontoRetirada,
@@ -39,6 +40,37 @@ export interface RespostaVerificacaoEmail {
   emailSent: boolean;
 }
 
+/** PATCH /api/me (sem e-mail: ver trocarEmail). Endereços: máximo 2. */
+export interface DadosMeuPerfil {
+  name?: string;
+  whatsapp?: string | null;
+  document?: string | null;
+  birthDate?: string | null;
+  maritalStatus?: string | null;
+  personType?: string | null;
+  addresses?: EnderecoUsuario[];
+  /** Endereço legado (texto único), mantido por compatibilidade. */
+  address?: string | null;
+}
+
+/** PATCH /api/users/:id (painel da administradora, inclui e-mail). */
+export interface DadosUsuarioAdmin {
+  name?: string;
+  username?: string;
+  email?: string | null;
+  emailVerified?: boolean;
+  role?: string;
+  canDelete?: boolean;
+  whatsapp?: string | null;
+  document?: string | null;
+  birthDate?: string | null;
+  maritalStatus?: string | null;
+  personType?: string | null;
+  addresses?: EnderecoUsuario[];
+  address?: string | null;
+  password?: string;
+}
+
 export const authService = {
   statusSetup: () => api<{ needsAdmin: boolean }>('/api/setup/status'),
   setup: (dados: {
@@ -59,6 +91,8 @@ export const authService = {
     whatsapp?: string;
     address?: string;
     document?: string;
+    /** Opcional no cadastro; se vier, o servidor valida 18+. */
+    birthDate?: string;
     lgpdAccepted?: boolean;
   }) => api<RespostaVerificacaoEmail>('/api/auth/register-client', json(dados)),
   verificarEmail: (dados: { email: string; code: string }) =>
@@ -78,14 +112,37 @@ export const authService = {
   alterarSenha: (dados: { currentPassword: string; newPassword: string }) =>
     api<RespostaSessao>('/api/auth/change-password', json(dados)),
   meuPerfil: () => api<{ user: Usuario }>('/api/me'),
-  atualizarMeuPerfil: (dados: unknown) => api<{ user: Usuario }>('/api/me', jsonPatch(dados)),
+  /**
+   * PATCH /me: NUNCA envia e-mail (troca é pelo fluxo de código abaixo;
+   * administradora altera e-mail pelo painel de Perfis).
+   */
+  atualizarMeuPerfil: (dados: DadosMeuPerfil) =>
+    api<{ user: Usuario }>('/api/me', jsonPatch(dados)),
+  /**
+   * Troca de e-mail por conta própria (uma única vez): pede o código
+   * para o novo e-mail. emailDeliveryConfigured=false = envio ainda
+   * não ativado, o código NÃO chega agora.
+   */
+  trocarEmail: (email: string) =>
+    api<{
+      ok: boolean;
+      emailDeliveryConfigured: boolean;
+      emailSent: boolean;
+      pendingEmail: string | null;
+    }>('/api/auth/me/email-change', json({ email })),
+  confirmarTrocaEmail: (code: string) =>
+    api<{ user: Usuario }>('/api/auth/me/email-change/confirm', json({ code })),
   aceitarLgpd: () => api('/api/me/lgpd-accept', json({})),
 };
 
 export const usersService = {
   listar: () => api<{ users: Perfil[] }>('/api/users'),
   criar: (dados: unknown) => api('/api/users', json(dados)),
-  atualizar: (id: number, dados: unknown) => api(`/api/users/${id}`, jsonPatch(dados)),
+  atualizar: (id: number, dados: DadosUsuarioAdmin) =>
+    api<{ user: Perfil }>(`/api/users/${id}`, jsonPatch(dados)),
+  /** Mesmo PATCH /users/:id, nome explícito p/ o painel de Perfis. */
+  atualizarUsuario: (id: number, dados: DadosUsuarioAdmin) =>
+    api<{ user: Perfil }>(`/api/users/${id}`, jsonPatch(dados)),
   excluir: (id: number) => api(`/api/users/${id}`, { method: 'DELETE' }),
 };
 

@@ -4,6 +4,7 @@ import { useToasts } from '../components/Toasts';
 import { ApiError, salvarSessao } from '../services/apiClient';
 import { authService } from '../services/cardgrafService';
 import type { Usuario } from '../types';
+import { maiorDeIdade, mascaraWhatsappBr, whatsappBrValido } from '../utils/format';
 import { ModalLgpd } from '../components/Lgpd';
 import logoCardGraf from '../assets/logo-cardgraf.svg';
 
@@ -13,10 +14,12 @@ const emailValido = (valor: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(valo
 
 /**
  * Login (usuário ou e-mail), primeiro acesso (admin), cadastro de
- * cliente com verificação de e-mail por código de 6 dígitos e
- * "esqueci minha senha". Se o envio de e-mail ainda não estiver
- * configurado, a tela diz isso com honestidade — nunca afirma que
- * um código foi enviado.
+ * cliente com verificação de e-mail por código de 6 dígitos (vale
+ * 30 minutos, reenvio com espera de 60s) e "esqueci minha senha".
+ * Se o envio de e-mail ainda não estiver ativado, a tela diz com
+ * todas as letras que o código NÃO vai chegar agora (não adianta
+ * esperar/reenviar; reenvio fica desabilitado) e aponta o caminho:
+ * administradora confirma manualmente em Perfis / fale conosco.
  */
 export function TelaLogin({
   aoEntrar,
@@ -41,6 +44,7 @@ export function TelaLogin({
   const [whatsapp, setWhatsapp] = useState('');
   const [endereco, setEndereco] = useState('');
   const [documento, setDocumento] = useState('');
+  const [nascimento, setNascimento] = useState('');
   const [carregando, setCarregando] = useState(false);
   const [lgpdAceita, setLgpdAceita] = useState(false);
   const [mostrarLgpd, setMostrarLgpd] = useState(false);
@@ -72,7 +76,7 @@ export function TelaLogin({
     aoEntrar(user);
   }
 
-  function irParaVerificacao(emailConta: string, configurado: boolean, enviado: boolean) {
+  function irParaVerificacao(emailConta: string, configurado: boolean | null, enviado: boolean) {
     setEmail(emailConta);
     setEnvioConfigurado(configurado);
     setCodigo('');
@@ -80,8 +84,8 @@ export function TelaLogin({
     setAviso(
       configurado
         ? enviado
-          ? `Enviamos um código de 6 dígitos para ${emailConta}. Digite o código abaixo para confirmar seu e-mail e entrar.`
-          : `Digite o código de 6 dígitos do e-mail ${emailConta} ou peça um novo código abaixo.`
+          ? `Enviamos um código de 6 dígitos para ${emailConta}. Digite o código abaixo para confirmar seu e-mail e entrar. O código vale por 30 minutos.`
+          : `Digite o código de 6 dígitos do e-mail ${emailConta} (vale por 30 minutos) ou peça um novo código abaixo.`
         : '',
     );
     setModo('verificar');
@@ -101,9 +105,9 @@ export function TelaLogin({
             // Conta existe mas o e-mail não foi confirmado: abre a
             // tela de verificação/reenvio (e-mail editável se a pessoa
             // entrou com o usuário em vez do e-mail).
-            irParaVerificacao(emailValido(usuario) ? usuario.trim() : email, true, false);
+            irParaVerificacao(emailValido(usuario) ? usuario.trim() : email, null, false);
             setAviso(
-              'Seu e-mail ainda não foi verificado. Digite o código de 6 dígitos do seu e-mail ou peça um novo código abaixo.',
+              'Seu e-mail ainda não foi verificado. Digite o código de 6 dígitos do seu e-mail (vale por 30 minutos) ou peça um novo código abaixo.',
             );
             return;
           }
@@ -144,7 +148,7 @@ export function TelaLogin({
         // Mensagem genérica: não revela se o e-mail tem cadastro.
         setAviso(
           resposta.emailDeliveryConfigured
-            ? 'Se este e-mail estiver cadastrado, enviamos um código de 6 dígitos para ele. Digite o código e a nova senha abaixo.'
+            ? 'Se este e-mail estiver cadastrado, enviamos um código de 6 dígitos para ele (vale por 30 minutos). Digite o código e a nova senha abaixo.'
             : '',
         );
         setModo('redefinir');
@@ -205,6 +209,26 @@ export function TelaLogin({
           entrarComSessao(resposta.token, resposta.user);
         }
       } else {
+        if (!whatsappBrValido(whatsapp)) {
+          toasts.erro(
+            new Error('Informe um WhatsApp válido com DDD, ex.: (81) 99999-9999.'),
+            'WhatsApp inválido',
+          );
+          return;
+        }
+        if (nascimento && maiorDeIdade(nascimento) === false) {
+          toasts.erro(
+            new Error(
+              'É preciso ter 18 anos ou mais para criar conta na CardGraf SG. Confira a data de nascimento informada.',
+            ),
+            'Menor de 18 anos',
+          );
+          return;
+        }
+        if (nascimento && maiorDeIdade(nascimento) === null) {
+          toasts.erro(new Error('Informe uma data de nascimento válida.'), 'Data inválida');
+          return;
+        }
         const resposta = await authService.registrarCliente({
           name: nome,
           username: usuario.trim(),
@@ -213,6 +237,7 @@ export function TelaLogin({
           whatsapp,
           address: endereco,
           document: documento,
+          ...(nascimento ? { birthDate: nascimento } : {}),
           lgpdAccepted: lgpdAceita,
         });
         irParaVerificacao(resposta.email, resposta.emailDeliveryConfigured, resposta.emailSent);
@@ -225,7 +250,8 @@ export function TelaLogin({
   }
 
   async function reenviarCodigo() {
-    if (cooldown > 0 || carregando) return;
+    // Sem envio ativado, reenviar não adianta: botão já vem desabilitado.
+    if (cooldown > 0 || carregando || envioConfigurado === false) return;
     if (!emailValido(email)) {
       toasts.erro(
         new Error('Informe o e-mail da conta para reenviar o código.'),
@@ -244,8 +270,8 @@ export function TelaLogin({
         setCooldown(60);
         setAviso(
           modo === 'redefinir'
-            ? 'Se este e-mail estiver cadastrado, enviamos um novo código de 6 dígitos para ele.'
-            : `Enviamos um novo código de 6 dígitos para ${email.trim()}.`,
+            ? 'Se este e-mail estiver cadastrado, enviamos um novo código de 6 dígitos para ele (vale por 30 minutos).'
+            : `Enviamos um novo código de 6 dígitos para ${email.trim()} (vale por 30 minutos).`,
         );
       } else {
         setAviso('');
@@ -342,11 +368,12 @@ export function TelaLogin({
         {avisoSemEnvio && (
           <p
             className="rounded-xl bg-amber-50 px-3 py-2 text-sm font-medium break-words text-amber-950"
-            role="status"
+            role="alert"
           >
+            <strong>O código não vai chegar agora.</strong>{' '}
             {modo === 'verificar'
-              ? 'Sua conta foi criada e está aguardando a verificação do e-mail, mas o envio de e-mail ainda não foi configurado pela CardGraf — por isso nenhum código foi enviado agora. Fale conosco pelo botão “Fale por WhatsApp” no rodapé abaixo para liberarmos seu acesso.'
-              : 'O envio de e-mail ainda não foi configurado pela CardGraf, então não conseguimos enviar o código de recuperação agora. Fale conosco pelo botão “Fale por WhatsApp” no rodapé abaixo para ajudarmos você a entrar.'}
+              ? 'Sua conta foi criada, mas o envio de e-mail ainda não foi ativado pela CardGraf — nenhum código foi enviado e não adianta esperar nem pedir reenvio. Para liberar seu acesso, a administradora confirma seu e-mail manualmente em Perfis: fale conosco pelo botão de WhatsApp no rodapé abaixo.'
+              : 'O envio de e-mail ainda não foi ativado pela CardGraf, então não conseguimos enviar o código de recuperação — não adianta esperar nem pedir reenvio. Fale conosco pelo botão de WhatsApp no rodapé abaixo: a administradora ajuda você a entrar (em Perfis, ela confirma e-mails manualmente e pode redefinir sua senha).'}
           </p>
         )}
 
@@ -418,8 +445,8 @@ export function TelaLogin({
               <input
                 className={classeInput}
                 value={whatsapp}
-                onChange={(e) => setWhatsapp(e.target.value)}
-                placeholder="(81) 90000-0000"
+                onChange={(e) => setWhatsapp(mascaraWhatsappBr(e.target.value))}
+                placeholder="(81) 99999-9999" inputMode="tel"
                 autoComplete="tel"
               />
             </Campo>
@@ -438,6 +465,22 @@ export function TelaLogin({
                 onChange={(e) => setDocumento(e.target.value)}
               />
             </Campo>
+            <div className="min-w-0">
+              <Campo rotulo="Data de nascimento (opcional, só maiores de 18 anos)">
+                <input
+                  type="date"
+                  className={classeInput}
+                  value={nascimento}
+                  max={new Date().toISOString().slice(0, 10)}
+                  aria-describedby="ajuda-nascimento-cadastro"
+                  onChange={(e) => setNascimento(e.target.value)}
+                />
+              </Campo>
+              <p id="ajuda-nascimento-cadastro" className="cg-descricao mt-1">
+                A conta é só para maiores de 18 anos. Se informar agora, a data trava depois do
+                cadastro e só a administradora corrige.
+              </p>
+            </div>
           </>
         )}
 
@@ -512,11 +555,15 @@ export function TelaLogin({
             type="button"
             variante="claro"
             className="min-h-11 w-full"
-            disabled={carregando || cooldown > 0}
+            disabled={carregando || cooldown > 0 || envioConfigurado === false}
             onClick={() => void reenviarCodigo()}
             aria-live="polite"
           >
-            {cooldown > 0 ? `Reenviar código em ${cooldown}s` : 'Reenviar código para meu e-mail'}
+            {envioConfigurado === false
+              ? 'Reenvio indisponível: envio de e-mail não ativado'
+              : cooldown > 0
+                ? `Reenviar código em ${cooldown}s`
+                : 'Reenviar código para meu e-mail'}
           </Botao>
         )}
 
@@ -566,7 +613,7 @@ export function TelaLogin({
             )}
           {modo === 'esqueci' && (
             <span className="cg-descricao self-center">
-              Enviaremos um código para o seu e-mail.
+              Enviaremos um código para o seu e-mail (vale por 30 minutos).
             </span>
           )}
         </div>

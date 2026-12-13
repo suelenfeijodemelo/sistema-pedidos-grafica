@@ -78,6 +78,8 @@ export default function App() {
   );
   const [abaPreviaCliente, setAbaPreviaCliente] = useState<AbaCliente>('catalogo');
   const [quantidadeCarrinhoCliente, setQuantidadeCarrinhoCliente] = useState(0);
+  // Ids do carrinho da equipe (só memória, p/ total no topo desktop).
+  const [idsCarrinhoEquipe, setIdsCarrinhoEquipe] = useState<number[]>([]);
   const [versaoLista, setVersaoLista] = useState(0);
   const [aparencia, setAparencia] = useState<Aparencia | null>(null);
   const [previa, setPrevia] = useState<PreviaCliente | null>(null);
@@ -263,9 +265,10 @@ export default function App() {
     : !usuario
       ? carrinhoSalvo.length
       : quantidadeCarrinhoCliente;
+  const idsTotalTopo = equipe ? idsCarrinhoEquipe : carrinhoSalvo;
   const totalCarrinhoTopo = previa
     ? 0
-    : carrinhoSalvo.reduce((soma, id) => {
+    : idsTotalTopo.reduce((soma, id) => {
         const produto = produtos.find((prod) => prod.id === id);
         if (!produto) return soma;
         return (
@@ -627,8 +630,9 @@ export default function App() {
               </span>
             )}
             {totalCarrinhoTopo > 0 && (
-              <span className="hidden text-sm whitespace-nowrap lg:inline">
-                {reais(totalCarrinhoTopo)}
+              <span className="hidden text-sm whitespace-nowrap md:inline">
+                {quantidadeCarrinhoTopo}{' '}
+                {quantidadeCarrinhoTopo === 1 ? 'item' : 'itens'} • {reais(totalCarrinhoTopo)}
               </span>
             )}
           </button>
@@ -914,6 +918,7 @@ export default function App() {
                 setVersaoLista((v) => v + 1);
               }}
               carrinhoInicial={[]}
+              aoMudarCarrinho={setIdsCarrinhoEquipe}
               aoMudarQuantidadeCarrinho={setQuantidadeCarrinhoCliente}
               aoEntrarSistema={() => setAba('pedidos')}
             />

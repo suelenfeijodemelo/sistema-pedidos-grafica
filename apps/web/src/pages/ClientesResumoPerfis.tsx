@@ -1,9 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Botao, Campo, classeInput } from '../components/ui';
+import { EditorEnderecos, normalizarEnderecos } from '../components/EditorEnderecos';
 import { useToasts } from '../components/Toasts';
 import { configService, ordersService, usersService } from '../services/cardgrafService';
-import type { ClienteCadastrado, Pedido, Perfil, Resumo, StatusPersonalizado } from '../types';
-import { STATUS_ROTULOS, dataBR, linkWhatsApp, reais } from '../utils/format';
+import type {
+  ClienteCadastrado,
+  EnderecoUsuario,
+  Pedido,
+  Perfil,
+  Resumo,
+  StatusPersonalizado,
+} from '../types';
+import { STATUS_ROTULOS, dataBR, linkWhatsApp, maiorDeIdade, reais } from '../utils/format';
 
 /** Abas de clientes, resumo de valores e perfis de login. */
 const ROTULO_TIPO: Record<string, string> = {
@@ -306,9 +314,16 @@ export function AbaPerfis() {
   // Edição de um usuário (nome, e-mail, perfil, permissão e senha).
   const [editandoId, setEditandoId] = useState<number | null>(null);
   const [edNome, setEdNome] = useState('');
+  const [edUsuario, setEdUsuario] = useState('');
   const [edEmail, setEdEmail] = useState('');
   const [edPerfil, setEdPerfil] = useState('atendente');
   const [edPodeExcluir, setEdPodeExcluir] = useState(false);
+  const [edWhatsapp, setEdWhatsapp] = useState('');
+  const [edDocumento, setEdDocumento] = useState('');
+  const [edNascimento, setEdNascimento] = useState('');
+  const [edEstadoCivil, setEdEstadoCivil] = useState('');
+  const [edTipoPessoa, setEdTipoPessoa] = useState('');
+  const [edEnderecos, setEdEnderecos] = useState<EnderecoUsuario[]>([]);
   const [edSenha, setEdSenha] = useState('');
   const [salvandoEdicao, setSalvandoEdicao] = useState(false);
 
@@ -361,9 +376,31 @@ export function AbaPerfis() {
     }
     setEditandoId(p.id);
     setEdNome(p.name);
+    setEdUsuario(p.username);
     setEdEmail(p.email ?? '');
     setEdPerfil(p.role);
     setEdPodeExcluir(p.canDelete);
+    setEdWhatsapp(p.whatsapp ?? '');
+    setEdDocumento(p.document ?? '');
+    setEdNascimento(p.birthDate ?? '');
+    setEdEstadoCivil(p.maritalStatus ?? '');
+    setEdTipoPessoa(p.personType ?? '');
+    setEdEnderecos(
+      p.addresses && p.addresses.length > 0
+        ? normalizarEnderecos(p.addresses)
+        : p.address?.trim()
+          ? [
+              {
+                rotulo: '',
+                endereco: p.address,
+                cep: '',
+                numero: '',
+                referencia: '',
+                principal: true,
+              },
+            ]
+          : [],
+    );
     setEdSenha('');
   }
 
@@ -372,13 +409,38 @@ export function AbaPerfis() {
       toasts.erro(new Error('Informe um e-mail válido.'), 'E-mail inválido');
       return;
     }
+    if (!edUsuario.trim()) {
+      toasts.erro(new Error('Informe o usuário de entrada.'), 'Usuário vazio');
+      return;
+    }
+    if (edNascimento && maiorDeIdade(edNascimento) === false) {
+      toasts.erro(
+        new Error('É preciso ter 18 anos ou mais. Confira a data de nascimento.'),
+        'Menor de 18 anos',
+      );
+      return;
+    }
+    const enderecosSalvar = normalizarEnderecos(
+      edEnderecos.filter(
+        (end) => end.endereco.trim() || end.rotulo.trim() || end.cep.trim() || end.numero.trim(),
+      ),
+    );
+    const principal = enderecosSalvar.find((end) => end.principal) ?? enderecosSalvar[0];
     setSalvandoEdicao(true);
     try {
-      await usersService.atualizar(p.id, {
+      await usersService.atualizarUsuario(p.id, {
         name: edNome,
+        username: edUsuario.trim(),
         email: edEmail.trim() || null,
         role: edPerfil,
         canDelete: edPodeExcluir,
+        whatsapp: edWhatsapp || null,
+        document: edDocumento || null,
+        birthDate: edNascimento || null,
+        maritalStatus: edEstadoCivil || null,
+        personType: edTipoPessoa || null,
+        addresses: enderecosSalvar,
+        address: principal?.endereco || null,
         // Senha vazia = mantém a atual.
         ...(edSenha ? { password: edSenha } : {}),
       });
@@ -387,6 +449,37 @@ export function AbaPerfis() {
       recarregar();
     } catch (err) {
       toasts.erro(err, 'Erro ao salvar o perfil');
+    } finally {
+      setSalvandoEdicao(false);
+    }
+  }
+
+  /**
+   * Confirma o e-mail manualmente (sem código): caminho quando o envio
+   * de e-mail ainda não foi ativado e o código não chega para a pessoa.
+   * Salva junto o e-mail que estiver no campo.
+   */
+  async function confirmarEmailManual(p: Perfil) {
+    if (!edEmail.trim() || !emailValido(edEmail)) {
+      toasts.erro(new Error('Informe um e-mail válido para confirmar.'), 'E-mail inválido');
+      return;
+    }
+    if (
+      !confirm(
+        `Confirmar manualmente o e-mail ${edEmail.trim()} de ${p.name}, sem código de verificação?`,
+      )
+    )
+      return;
+    setSalvandoEdicao(true);
+    try {
+      await usersService.atualizarUsuario(p.id, {
+        email: edEmail.trim(),
+        emailVerified: true,
+      });
+      toasts.sucesso(`E-mail de ${p.name} confirmado manualmente!`);
+      recarregar();
+    } catch (err) {
+      toasts.erro(err, 'Erro ao confirmar o e-mail manualmente');
     } finally {
       setSalvandoEdicao(false);
     }
@@ -491,7 +584,14 @@ export function AbaPerfis() {
                 {p.email
                   ? `E-mail: ${p.email} (${p.emailVerified ? 'verificado ✓' : 'não verificado'})`
                   : 'E-mail: não cadastrado'}
+                {p.pendingEmail ? ` • aguardando confirmação: ${p.pendingEmail}` : ''}
               </p>
+              {p.lastEditedAt && (
+                <p className="cg-descricao break-words">
+                  Última edição{p.lastEditedBy ? ` por ${p.lastEditedBy}` : ''} em{' '}
+                  {dataBR(p.lastEditedAt)}
+                </p>
+              )}
             </div>
             <Botao
               variante="claro"
@@ -529,6 +629,15 @@ export function AbaPerfis() {
                     required
                   />
                 </Campo>
+                <Campo rotulo="Usuário (para entrar)">
+                  <input
+                    className={classeInput}
+                    value={edUsuario}
+                    onChange={(e) => setEdUsuario(e.target.value)}
+                    required
+                    autoComplete="off"
+                  />
+                </Campo>
                 <Campo rotulo="E-mail (administradora pode alterar)">
                   <input
                     type="email"
@@ -538,6 +647,56 @@ export function AbaPerfis() {
                     inputMode="email"
                     placeholder="pessoa@exemplo.com"
                   />
+                </Campo>
+                <Campo rotulo="WhatsApp">
+                  <input
+                    className={classeInput}
+                    value={edWhatsapp}
+                    onChange={(e) => setEdWhatsapp(e.target.value)}
+                    placeholder="(81) 90000-0000"
+                    autoComplete="off"
+                  />
+                </Campo>
+                <Campo rotulo="CPF/CNPJ">
+                  <input
+                    className={classeInput}
+                    value={edDocumento}
+                    onChange={(e) => setEdDocumento(e.target.value)}
+                  />
+                </Campo>
+                <Campo rotulo="Data de nascimento (18+)">
+                  <input
+                    type="date"
+                    className={classeInput}
+                    value={edNascimento}
+                    max={new Date().toISOString().slice(0, 10)}
+                    onChange={(e) => setEdNascimento(e.target.value)}
+                  />
+                </Campo>
+                <Campo rotulo="Estado civil">
+                  <select
+                    className={classeInput}
+                    value={edEstadoCivil}
+                    onChange={(e) => setEdEstadoCivil(e.target.value)}
+                  >
+                    <option value="">Não informado</option>
+                    {['Solteiro(a)', 'Casado(a)', 'Divorciado(a)', 'Viúvo(a)', 'União estável'].map(
+                      (op) => (
+                        <option key={op}>{op}</option>
+                      ),
+                    )}
+                  </select>
+                </Campo>
+                <Campo rotulo="Tipo de pessoa">
+                  <select
+                    className={classeInput}
+                    value={edTipoPessoa}
+                    onChange={(e) => setEdTipoPessoa(e.target.value)}
+                  >
+                    <option value="">Não informado</option>
+                    <option value="fisica">Pessoa física</option>
+                    <option value="juridica">Pessoa jurídica</option>
+                  </select>
                 </Campo>
                 <Campo rotulo="Perfil">
                   <select
@@ -564,9 +723,33 @@ export function AbaPerfis() {
                 {p.email
                   ? p.emailVerified
                     ? 'E-mail atual verificado. Ao trocar o e-mail, a pessoa pode precisar verificar o novo.'
-                    : 'E-mail atual ainda não verificado.'
+                    : 'E-mail atual ainda não verificado. Se o código não chega (envio de e-mail não ativado), confirme manualmente no botão abaixo.'
                   : 'Esta conta ainda não tem e-mail cadastrado.'}
+                {p.pendingEmail
+                  ? ` Há uma troca aguardando confirmação para ${p.pendingEmail}.`
+                  : ''}
+                {p.lastEditedAt
+                  ? ` Última edição${p.lastEditedBy ? ` por ${p.lastEditedBy}` : ''} em ${dataBR(p.lastEditedAt)}.`
+                  : ''}
               </p>
+              {!p.emailVerified && (
+                <div>
+                  <Botao
+                    type="button"
+                    variante="claro"
+                    className="min-h-11"
+                    disabled={salvandoEdicao}
+                    onClick={() => void confirmarEmailManual(p)}
+                  >
+                    Confirmar e-mail manualmente (sem código)
+                  </Botao>
+                </div>
+              )}
+              <EditorEnderecos
+                enderecos={edEnderecos}
+                aoMudar={setEdEnderecos}
+                rotuloDono={p.name}
+              />
               {edPerfil === 'atendente' && (
                 <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
                   <input

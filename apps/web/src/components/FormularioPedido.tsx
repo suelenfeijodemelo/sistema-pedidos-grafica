@@ -20,6 +20,7 @@ import {
   temPixComValor,
   textoImpressaoApos50,
   textoEntrada,
+  textoAPagarSegundaEntrada,
   textoFaltaPagar,
 } from '../utils/format';
 import { configService, ordersService } from '../services/cardgrafService';
@@ -430,7 +431,7 @@ export function FormularioPedido({
         return;
       }
     }
-    // Cliente no valor manual respeita o sinal mínimo de 50%.
+    // Cliente sem valor manual: pago 50%/pago travados, sinal mínimo.
     if (ehCliente && entradas.entry1.amountCents < Math.round(calculo.total / 2)) {
       toasts.erro(
         new Error(
@@ -507,7 +508,7 @@ export function FormularioPedido({
         deliveryType: entregaTipo,
         pickupPointId: entregaTipo === 'retirada' ? pontoId : null,
         artOption: arteOpcao,
-        // Sem prazo manual: a data de entrega nasce na aprovação da arte.
+        // Sem prazo manual: a data nasce na aprovação da arte + confirmação do pagamento.
         dueDate: '',
         notes: obs,
       });
@@ -642,9 +643,9 @@ export function FormularioPedido({
           />
         </Campo>
         <div className="cg-painel min-w-0 rounded-xl px-3 py-2.5 text-sm break-words" role="note">
-          <strong>Prazo de entrega:</strong> começa a contar após a aprovação da arte (
-          {calculo.maiorPrazo} dias úteis). Não há data para escolher agora — ela nasce quando a
-          arte for aprovada.
+          <strong>Prazo de entrega:</strong> o prazo de produção conta após a aprovação da arte e
+          confirmação de pagamento ({calculo.maiorPrazo} dias úteis). Não há data para escolher
+          agora — ela nasce quando a arte for aprovada e o pagamento for confirmado.
         </div>
       </div>
 
@@ -1127,14 +1128,18 @@ export function FormularioPedido({
       </fieldset>
 
       {/* Fluxo que o pedido vai seguir, conforme a arte escolhida,
-          mostrado antes de concluir p/ cliente e equipe. */}
+          mostrado antes de concluir p/ cliente e equipe. Antes do
+          registro ele começa do zero: nenhuma etapa marcada; a etapa
+          atual só aparece depois de registrar o pedido. */}
       <FluxoPedido
-        dados={{ status: statusPrevisto.chave, artOption: arteOpcao }}
+        dados={{ artOption: arteOpcao }}
         titulo="Como seu pedido vai andar"
+        antesDoRegistro
       />
       <p className="cg-descricao -mt-1 break-words">
-        Prazo de entrega: começa a contar após a aprovação da arte ({calculo.maiorPrazo} dias úteis,
-        sábado e domingo não contam).
+        O fluxo começa após registrar o pedido: aí a etapa atual passa a ser marcada conforme
+        pagamento e arte. Prazo de entrega: o prazo de produção conta após a aprovação da arte e
+        confirmação de pagamento ({calculo.maiorPrazo} dias úteis, sábado e domingo não contam).
       </p>
 
       <fieldset className="min-w-0 space-y-3 rounded-2xl border cg-borda p-3 sm:p-4">
@@ -1163,7 +1168,6 @@ export function FormularioPedido({
                 ? [
                     { valor: 'pago_50', rotulo: 'Pago 50% (metade agora, metade depois)' },
                     { valor: 'pago', rotulo: 'Pago (tudo agora)' },
-                    { valor: 'manual', rotulo: 'Valor manual (digitar quanto pagou)' },
                   ]
                 : [
                     { valor: 'manual', rotulo: 'Valor manual (digitar quanto pagou)' },
@@ -1266,14 +1270,19 @@ export function FormularioPedido({
           {!pagamentoUnico && (
             <div className="min-w-0 space-y-2 rounded-xl cg-painel p-3">
               <p className="font-bold">
-                2ª entrada (restante): {reais(entradas.entry2.totalCents)}
+                A pagar na 2ª entrada (restante):{' '}
+                {reais(
+                  valoresBloqueados
+                    ? entradas.remainingCents
+                    : Math.max(entradas.entry2.totalCents, entradas.remainingCents),
+                )}
               </p>
               <Campo
                 rotulo={
                   valoresBloqueados
                     ? travado50
-                      ? 'Valor da 2ª entrada (zerado: restante na retirada/entrega)'
-                      : 'Valor da 2ª entrada (zerado: já está pago)'
+                      ? 'A pagar na 2ª entrada (na retirada ou antes da entrega — ainda não pago)'
+                      : 'A pagar na 2ª entrada (nada: já está pago)'
                     : 'Valor manual da 2ª entrada (R$)'
                 }
               >
@@ -1281,8 +1290,10 @@ export function FormularioPedido({
                   className={classeInput}
                   inputMode="decimal"
                   disabled={valoresBloqueados}
-                  placeholder={paraTexto(entradas.entry2.amountCents)}
-                  value={valoresBloqueados ? paraTexto(entradas.entry2.amountCents) : manual2}
+                  placeholder={paraTexto(
+                    valoresBloqueados ? entradas.remainingCents : entradas.entry2.amountCents,
+                  )}
+                  value={valoresBloqueados ? paraTexto(entradas.remainingCents) : manual2}
                   onFocus={(e) => e.target.select()}
                   onChange={(e) => setManual2(e.target.value)}
                 />
@@ -1339,6 +1350,22 @@ export function FormularioPedido({
             {textoEntrada('2ª entrada (restante)', entradas.entry2)}
           </p>
         )}
+        {!pagamentoUnico &&
+          textoAPagarSegundaEntrada({
+            totalCents: calculo.total,
+            entry1AmountCents: entradas.entry1.amountCents,
+            entry2AmountCents: entradas.entry2.amountCents,
+            remainingCents: entradas.remainingCents,
+          }) && (
+            <p className="text-sm break-words">
+              {textoAPagarSegundaEntrada({
+                totalCents: calculo.total,
+                entry1AmountCents: entradas.entry1.amountCents,
+                entry2AmountCents: entradas.entry2.amountCents,
+                remainingCents: entradas.remainingCents,
+              })}
+            </p>
+          )}
         {faltaPagar && (
           <p className="text-sm break-words">
             <strong className="cg-resumo-destaque">{faltaPagar}</strong>
@@ -1361,8 +1388,8 @@ export function FormularioPedido({
           </p>
         )}
         <p className="mt-1 text-sm break-words">
-          Prazo de entrega: começa a contar após a aprovação da arte ({calculo.maiorPrazo} dias
-          úteis) •{' '}
+          Prazo de entrega: o prazo de produção conta após a aprovação da arte e confirmação de
+          pagamento ({calculo.maiorPrazo} dias úteis) •{' '}
           {entregaTipo === 'retirada' ? 'retirada no ponto escolhido' : 'entrega no endereço'}
         </p>
       </div>

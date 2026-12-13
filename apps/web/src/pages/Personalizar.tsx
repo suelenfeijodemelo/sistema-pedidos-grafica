@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BannerTopo } from '../components/BannerTopo';
+import { EditorRodape } from '../components/EditorRodape';
 import { EditorVitrine } from '../components/EditorVitrine';
 import { Rodape } from '../components/Rodape';
 import { Botao, Campo, classeInput } from '../components/ui';
@@ -18,7 +19,9 @@ import { comprimirImagemDoAparelho } from '../utils/imagem';
  * da página inicial (EditorVitrine: faixa, banners, seções rolantes,
  * categorias redondas e selos — tudo no formulário local, salvo pelo botão
  * "Salvar personalização" e pré-visualizável no "Ver como cliente") e
- * cadastro de pontos de retirada.
+ * cadastro de pontos de retirada. O rodapé inteiro (textos, links,
+ * formas de pagamento e cores) é editado no EditorRodape, no mesmo
+ * formulário local: prévia inerte abaixo + "Ver como cliente".
  */
 export function AbaPersonalizar({
   aparencia,
@@ -81,17 +84,13 @@ export function AbaPersonalizar({
     | 'corFonteDescricao'
     | 'corCard'
     | 'corBanner'
-    | 'corRodape'
     | 'corMenu'
     | 'aviso'
     | 'bannerTitulo'
     | 'bannerTexto'
     | 'bannerImagemUrl'
     | 'bannerAnimacao'
-    | 'logoUrl'
-    | 'rodapeEndereco'
-    | 'rodapeHorario'
-    | 'rodapeTextoEntrega';
+    | 'logoUrl';
   const campo = (chave: ChaveTexto) => ({
     value: form[chave],
     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
@@ -297,43 +296,13 @@ export function AbaPersonalizar({
           {corCampo('Cor dos cards', 'corCard')}
           {corCampo('Cor do banner', 'corBanner')}
           {corCampo('Cor do menu (topo)', 'corMenu')}
-          {corCampo('Cor do rodapé', 'corRodape')}
           {corCampo('Cor de fundo', 'corFundo')}
           {corCampo('Cor principal (botões/destaques)', 'corPrimaria')}
           {corCampo('Cor secundária (destaque do resumo)', 'corSecundaria')}
         </div>
-        <h4 className="cg-titulo">Rodapé</h4>
-        <p className="cg-descricao">
-          Endereço, horário e texto de entrega aparecem nas colunas do rodapé. Deixe vazio o que
-          ainda não quiser mostrar: sem endereço, o rodapé mostra só “Gráfica online • Recife/PE”
-          (nenhum endereço é inventado). O botão “Fale por WhatsApp” do rodapé nunca exibe o número.
-        </p>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          <Campo rotulo="Endereço no rodapé (opcional)">
-            <input
-              className={classeInput}
-              maxLength={200}
-              placeholder="Ex.: Rua …, Pina, Recife/PE"
-              {...campo('rodapeEndereco')}
-            />
-          </Campo>
-          <Campo rotulo="Horário de atendimento no rodapé (opcional)">
-            <input
-              className={classeInput}
-              maxLength={120}
-              placeholder="Ex.: Seg a sex, 9h às 18h"
-              {...campo('rodapeHorario')}
-            />
-          </Campo>
-          <Campo rotulo="Texto de entrega no rodapé (opcional)">
-            <input
-              className={classeInput}
-              maxLength={200}
-              placeholder="Vazio = texto padrão de entrega/retirada"
-              {...campo('rodapeTextoEntrega')}
-            />
-          </Campo>
-        </div>
+        {/* Rodapé configurável: mexe só no formulário (form.rodape);
+            a prévia inerte abaixo e o "Ver como cliente" refletem. */}
+        <EditorRodape form={form} setForm={setForm} />
 
         <Campo rotulo="Aviso para todos (aparece no topo; vazio = sem aviso)">
           <input

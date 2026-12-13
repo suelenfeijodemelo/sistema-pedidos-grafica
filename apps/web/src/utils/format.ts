@@ -1,12 +1,18 @@
 import type { FluxoPedidoInfo, ItemPedido, Pedido, Produto } from '../types';
 
 /** Constantes e formatações compartilhadas pelas telas. */
+
+/** Frase oficial do prazo (pedido, rodapé, termos): arte + pagamento. */
+export const FRASE_PRAZO_OFICIAL =
+  'O prazo de produção conta após a aprovação da arte e confirmação de pagamento.';
 export const STATUS_ROTULOS: Record<string, { rotulo: string; cor: string }> = {
   orcamento_enviado: { rotulo: 'Orçamento enviado', cor: '#2563eb' },
   arte_em_aprovacao: { rotulo: 'Arte em aprovação', cor: '#ea580c' },
   aguardando_pagamento: { rotulo: 'Aguardando pagamento', cor: '#ca8a04' },
   pago_50: { rotulo: 'Pago 50%', cor: '#0891b2' },
+  pagamento_confirmado: { rotulo: 'Pagamento confirmado', cor: '#16a34a' },
   pago: { rotulo: 'Pago', cor: '#16a34a' },
+  pagamento_confirmado_final: { rotulo: 'Pagamento confirmado (final)', cor: '#15803d' },
   pedido_em_verificacao: { rotulo: 'Pedido em verificação', cor: '#b45309' },
   arte_em_criacao: { rotulo: 'Arte em processo de criação', cor: '#9333ea' },
   arte_aprovada: { rotulo: 'Arte aprovada', cor: '#15803d' },
@@ -30,6 +36,31 @@ export const FORMAS_PAGAMENTO = [
 
 export function reais(centavos: number): string {
   return (centavos / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
+
+/**
+ * Idade em anos completos a partir da data de nascimento (aaaa-mm-dd).
+ * null = data vazia/inválida. Usada p/ barrar menor de 18 no cadastro
+ * e no perfil antes de chamar o servidor (que valida de novo).
+ */
+export function idadeAnos(
+  nascimentoISO: string | null | undefined,
+  hoje = new Date(),
+): number | null {
+  if (!nascimentoISO) return null;
+  const [ano, mes, dia] = nascimentoISO.slice(0, 10).split('-').map(Number);
+  if (!ano || !mes || !dia) return null;
+  let idade = hoje.getFullYear() - ano;
+  const aniversarioEsteAno = new Date(hoje.getFullYear(), mes - 1, dia);
+  const hojeSemHora = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
+  if (hojeSemHora < aniversarioEsteAno) idade -= 1;
+  return idade;
+}
+
+/** true = 18+; false = menor de idade; null = sem data válida. */
+export function maiorDeIdade(nascimentoISO: string | null | undefined): boolean | null {
+  const idade = idadeAnos(nascimentoISO);
+  return idade == null ? null : idade >= 18;
 }
 
 export function dataBR(iso: string | null): string {
@@ -68,21 +99,25 @@ export function rotuloPrazoDiasUteis(dias: number | null | undefined): string {
 export const FLUXO_SEM_CRIACAO_ARTE = [
   { status: 'aguardando_pagamento', label: 'Aguardando pagamento' },
   { status: 'pago_50', label: 'Pago 50%' },
+  { status: 'pagamento_confirmado', label: 'Pagamento confirmado' },
   { status: 'pedido_em_verificacao', label: 'Pedido em verificação' },
   { status: 'em_producao', label: 'Em produção' },
   { status: 'pronto', label: 'Pronto' },
   { status: 'pago', label: 'Pago' },
+  { status: 'pagamento_confirmado_final', label: 'Pagamento confirmado' },
   { status: 'entregue', label: 'Entregue' },
 ] as const;
 export const FLUXO_COM_CRIACAO_ARTE = [
   { status: 'aguardando_pagamento', label: 'Aguardando pagamento' },
   { status: 'pago_50', label: 'Pago 50%' },
+  { status: 'pagamento_confirmado', label: 'Pagamento confirmado' },
   { status: 'arte_em_criacao', label: 'Arte em processo de criação' },
   { status: 'arte_em_aprovacao', label: 'Arte em aprovação' },
   { status: 'arte_aprovada', label: 'Arte aprovada' },
   { status: 'em_producao', label: 'Em produção' },
   { status: 'pronto', label: 'Pronto' },
   { status: 'pago', label: 'Pago' },
+  { status: 'pagamento_confirmado_final', label: 'Pagamento confirmado' },
   { status: 'entregue', label: 'Entregue' },
 ] as const;
 
@@ -92,6 +127,9 @@ export interface DadosFluxoPedido {
   artOption?: string | null;
   artFeeCents?: number | null;
   approvedAt?: string | null;
+  paymentConfirmedAt?: string | null;
+  paymentFinalConfirmedAt?: string | null;
+  deadlineState?: string | null;
   flow?: FluxoPedidoInfo | null;
 }
 
@@ -130,12 +168,32 @@ export function derivarFluxoPedido(dados: DadosFluxoPedido): FluxoPedidoInfo {
     case 'pago_50':
       currentStep = indice('pago_50');
       break;
-    case 'pago':
-      // Pago tudo no início: a arte ainda precisa andar. Só é a etapa
-      // "Pago" (perto da entrega) se a arte já foi aprovada.
+    case 'pagamento_confirmado':
+      // Confirmação do sinal: etapa própria, antes da verificação/arte.
+      // Se a arte já foi aprovada, o pedido já passou desta etapa.
       currentStep = dados.approvedAt
-        ? indice('pago')
-        : indice(comCriacaoArte ? 'arte_em_criacao' : 'pedido_em_verificacao');
+        ? indice(comCriacaoArte ? 'arte_aprovada' : 'pedido_em_verificacao')
+        : indice('pagamento_confirmado');
+      break;
+    case 'pago':
+      // Pago tudo no início: a arte ainda precisa andar (fica na
+      // verificação/criação, mesmo com pagamento confirmado). Só é a
+      // etapa "Pago" (perto da entrega) com arte aprovada ou com a
+      // confirmação final registrada.
+      currentStep =
+        dados.approvedAt || dados.paymentFinalConfirmedAt
+          ? indice('pago')
+          : indice(comCriacaoArte ? 'arte_em_criacao' : 'pedido_em_verificacao');
+      break;
+    case 'pagamento_confirmado_final':
+      // Confirmação do pagamento final: etapa perto da entrega.
+      currentStep = indice('pagamento_confirmado_final');
+      break;
+    case 'pedido_em_verificacao':
+      currentStep = indice(comCriacaoArte ? 'arte_em_criacao' : 'pedido_em_verificacao');
+      break;
+    case 'arte_em_criacao':
+      currentStep = indice(comCriacaoArte ? 'arte_em_criacao' : 'pedido_em_verificacao');
       break;
     case 'arte_em_aprovacao':
     case 'arte_aprovada':
@@ -148,7 +206,7 @@ export function derivarFluxoPedido(dados: DadosFluxoPedido): FluxoPedidoInfo {
   return { comCriacaoArte, steps, currentStep };
 }
 
-/** A arte já foi aprovada? (prazo de entrega já está contando) */
+/** A arte já foi aprovada? (metade do que faz o prazo começar) */
 export function arteJaAprovada(pedido: {
   approvedAt?: string | null;
   deadlineState?: string | null;
@@ -159,14 +217,37 @@ export function arteJaAprovada(pedido: {
   return ['arte_aprovada', 'em_producao', 'pronto', 'entregue'].includes(pedido.status ?? '');
 }
 
+/** O pagamento (sinal) já foi confirmado pela equipe? */
+export function pagamentoJaConfirmado(pedido: {
+  paymentConfirmedAt?: string | null;
+  paymentFinalConfirmedAt?: string | null;
+  deadlineState?: string | null;
+  status?: string | null;
+}): boolean {
+  if (pedido.paymentConfirmedAt || pedido.paymentFinalConfirmedAt) return true;
+  if (pedido.deadlineState === 'contando' || pedido.deadlineState === 'entregue') return true;
+  return [
+    'pagamento_confirmado',
+    'arte_em_criacao',
+    'arte_em_aprovacao',
+    'em_producao',
+    'pronto',
+    'pagamento_confirmado_final',
+    'entregue',
+  ].includes(pedido.status ?? '');
+}
+
 /**
  * Texto do prazo de entrega em todo lugar (detalhe, orçamento, prévia):
- * antes da aprovação NÃO mostra data — o prazo nasce na aprovação.
+ * o prazo SÓ conta com arte aprovada E pagamento confirmado — antes
+ * disso não mostra data e diz claramente o que está faltando.
  */
 export function textoPrazoEntrega(pedido: {
   dueDate?: string | null;
   productionDays?: number | null;
   approvedAt?: string | null;
+  paymentConfirmedAt?: string | null;
+  paymentFinalConfirmedAt?: string | null;
   deadlineState?: string | null;
   status?: string | null;
 }): string {
@@ -174,14 +255,50 @@ export function textoPrazoEntrega(pedido: {
   const rotuloDias = dias != null ? `${dias} dias úteis` : 'dias úteis do produto';
   if (pedido.status === 'cancelado' || pedido.deadlineState === 'cancelado')
     return 'Prazo de entrega: pedido cancelado.';
-  if (arteJaAprovada(pedido)) {
+  const contando =
+    pedido.deadlineState === 'contando' ||
+    pedido.deadlineState === 'entregue' ||
+    pedido.status === 'entregue' ||
+    (arteJaAprovada(pedido) && pagamentoJaConfirmado(pedido));
+  if (contando) {
     if (pedido.dueDate)
       return pedido.status === 'entregue'
-        ? `Prazo de entrega: ${dataBR(pedido.dueDate)} (${rotuloDias}, contados da aprovação da arte) • entregue`
-        : `Prazo de entrega: ${dataBR(pedido.dueDate)} (${rotuloDias}, contados da aprovação da arte)`;
-    return `Prazo de entrega: ${rotuloDias} contados da aprovação da arte.`;
+        ? `Prazo de entrega: ${dataBR(pedido.dueDate)} (${rotuloDias}, contados da aprovação da arte e confirmação de pagamento) • entregue`
+        : `Prazo de entrega: ${dataBR(pedido.dueDate)} (${rotuloDias}, contados da aprovação da arte e confirmação de pagamento)`;
+    return `Prazo de entrega: ${rotuloDias} contados da aprovação da arte e confirmação de pagamento.`;
   }
-  return `Prazo de entrega: começa a contar após a aprovação da arte (${rotuloDias})`;
+  if (
+    pedido.deadlineState === 'aguardando_confirmacao_pagamento' ||
+    (arteJaAprovada(pedido) && !pagamentoJaConfirmado(pedido))
+  )
+    return (
+      `Prazo de entrega: aguardando confirmação de pagamento para começar a contar ` +
+      `(${rotuloDias}). ${FRASE_PRAZO_OFICIAL}`
+    );
+  return (
+    `Prazo de entrega: aguardando aprovação da arte para começar a contar ` +
+    `(${rotuloDias}). ${FRASE_PRAZO_OFICIAL}`
+  );
+}
+
+/**
+ * Linha "a pagar na 2ª entrada": o valor devido/restante aparece no
+ * bloco da 2ª entrada (não 0,00), deixando claro que ainda NÃO foi
+ * pago. Vazia quando a 2ª entrada já tem valor próprio digitado ou
+ * quando nada falta.
+ */
+export function textoAPagarSegundaEntrada(op: {
+  totalCents: number;
+  entry1AmountCents: number;
+  entry2AmountCents: number;
+  remainingCents?: number | null;
+}): string {
+  const falta = faltaPagarCents(op);
+  if (falta <= 0 || op.entry2AmountCents > 0) return '';
+  return (
+    `A pagar na 2ª entrada (restante): ${reais(falta)} ` +
+    '(na retirada ou antes da entrega — ainda não pago)'
+  );
 }
 
 /** Quanto ainda falta pagar: remainingCents do servidor (total − 1ª entrada). */
@@ -208,7 +325,8 @@ export function textoFaltaPagar(op: {
 }): string {
   const falta = faltaPagarCents(op);
   if (falta <= 0) return '';
-  const devidoNaSegunda = op.entry2AmountCents > 0 ? Math.min(op.entry2AmountCents, falta) : falta;
+  if (op.entry2AmountCents <= 0) return `Falta pagar: ${reais(falta)}.`; // devido na 2ª: linha própria
+  const devidoNaSegunda = Math.min(op.entry2AmountCents, falta);
   const depoisDaSegunda = falta - devidoNaSegunda;
   const base =
     `Falta pagar: ${reais(falta)} — deverá pagar na 2ª entrada: ${reais(devidoNaSegunda)} ` +
@@ -415,6 +533,8 @@ export function textoOrcamento(pedido: Pedido): string {
   // 2ª entrada zerada não é "paga": quem diz o valor devido é a linha
   // "Falta pagar" logo abaixo.
   if (e2.amountCents > 0) linhas.push(textoEntrada('2ª entrada (restante)', e2));
+  const aPagarSegunda = textoAPagarSegundaEntrada(pedido);
+  if (aPagarSegunda) linhas.push(aPagarSegunda);
   const faltaPagar = textoFaltaPagar(pedido);
   if (faltaPagar) linhas.push(faltaPagar);
   linhas.push(
@@ -571,4 +691,22 @@ export function textoEntrada(rotulo: string, e: EntradaResumo): string {
       ? ` em ${e.installments}× de ${reais(e.installmentValueCents)} (juros de ${reais(e.interestCents)})`
       : '';
   return `${rotulo}: ${reais(e.totalCents)} — ${e.method}${parcelas}`;
+}
+
+/** Máscara de WhatsApp BR enquanto digita: (81) 99999-9999. */
+export function mascaraWhatsappBr(valor: string): string {
+  let d = valor.replace(/\D/g, '');
+  if (d.startsWith('55') && d.length > 11) d = d.slice(2);
+  d = d.slice(0, 11);
+  if (d.length <= 2) return d ? `(${d}` : '';
+  if (d.length <= 6) return `(${d.slice(0, 2)}) ${d.slice(2)}`;
+  if (d.length <= 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+  return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+}
+
+export function whatsappBrValido(valor: string): boolean {
+  const d = valor.replace(/\D/g, '');
+  if (!d) return true;
+  const nacional = d.startsWith('55') && d.length >= 12 ? d.slice(2) : d;
+  return nacional.length === 11 && nacional[2] === '9';
 }

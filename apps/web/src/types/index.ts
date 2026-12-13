@@ -138,10 +138,21 @@ export interface Pedido {
   artOption: string;
   artFeeCents: number;
   productionDays: number | null;
-  /** Nulo até a arte ser aprovada: o prazo só nasce na aprovação. */
+  /** Nulo até arte aprovada E pagamento confirmado: só então o prazo conta. */
   dueDate: string | null;
   deadlineState?:
-    'aguardando_aprovacao_arte' | 'contando' | 'entregue' | 'cancelado' | string | null;
+    | 'aguardando_aprovacao_arte'
+    | 'aguardando_confirmacao_pagamento'
+    | 'contando'
+    | 'entregue'
+    | 'cancelado'
+    | string
+    | null;
+  /** Confirmação do pagamento (sinal): quem confirmou e quando. */
+  paymentConfirmedAt?: string | null;
+  paymentConfirmedBy?: string | null;
+  /** Confirmação do pagamento final (perto da entrega). */
+  paymentFinalConfirmedAt?: string | null;
   flow?: FluxoPedidoInfo | null;
   notes: string;
   attendantName: string;
@@ -150,6 +161,17 @@ export interface Pedido {
   createdAt: string;
   items: ItemPedido[];
   files: ArquivoPedido[];
+}
+
+/** Endereço salvo do perfil (máximo de 2; um pode ser o principal). */
+export interface EnderecoUsuario {
+  id?: number;
+  rotulo: string;
+  endereco: string;
+  cep: string;
+  numero: string;
+  referencia: string;
+  principal: boolean;
 }
 
 export interface Perfil {
@@ -169,6 +191,16 @@ export interface Perfil {
   personType?: string | null;
   lgpdAcceptedAt?: string | null;
   createdAt?: string | null;
+  addresses?: EnderecoUsuario[];
+  /** Nascimento/estado civil/tipo de pessoa travam após o 1º preenchimento. */
+  birthDateLocked?: boolean;
+  maritalStatusLocked?: boolean;
+  personTypeLocked?: boolean;
+  /** Troca de e-mail por conta própria: permitida uma única vez. */
+  emailChangeAvailable?: boolean;
+  pendingEmail?: string | null;
+  lastEditedBy?: string | null;
+  lastEditedAt?: string | null;
 }
 
 export interface Usuario {
@@ -188,6 +220,16 @@ export interface Usuario {
   maritalStatus?: string | null;
   personType?: string | null;
   lgpdAcceptedAt?: string | null;
+  addresses?: EnderecoUsuario[];
+  /** Nascimento/estado civil/tipo de pessoa travam após o 1º preenchimento. */
+  birthDateLocked?: boolean;
+  maritalStatusLocked?: boolean;
+  personTypeLocked?: boolean;
+  /** Troca de e-mail por conta própria: permitida uma única vez. */
+  emailChangeAvailable?: boolean;
+  pendingEmail?: string | null;
+  lastEditedBy?: string | null;
+  lastEditedAt?: string | null;
 }
 export interface ClienteCadastrado {
   id: number;
@@ -268,6 +310,51 @@ export interface VitrineConfig {
   selos: SeloVitrine[];
 }
 
+/** Link configurável do rodapé: destino fixo do sistema, rótulo livre. */
+export interface LinkRodapeInstitucional {
+  destino: 'inicio' | 'fale_conosco' | 'politicas' | 'balcoes';
+  rotulo: string;
+  visivel: boolean;
+}
+export interface LinkRodapeMinhaConta {
+  destino: 'meus_dados' | 'pagamentos' | 'meus_pedidos' | 'carrinho';
+  rotulo: string;
+  visivel: boolean;
+}
+
+/**
+ * Rodapé inteiro configurável pela administradora (Personalizar):
+ * títulos, links (rótulo + visível), textos, formas de pagamento,
+ * Instagram e cores próprias. Defaults em utils/tema.ts (RODAPE_PADRAO).
+ */
+export interface RodapeConfig {
+  tituloInstitucional: string;
+  linksInstitucional: LinkRodapeInstitucional[];
+  tituloMinhaConta: string;
+  linksMinhaConta: LinkRodapeMinhaConta[];
+  tituloFale: string;
+  textoFale: string;
+  endereco: string;
+  horario: string;
+  rotuloWhatsapp: string;
+  instagram: string;
+  mostrarInstagram: boolean;
+  tituloPagamento: string;
+  formasPagamento: string[];
+  tituloEntrega: string;
+  textoEntrega: string;
+  textoPrazoEntrega: string;
+  rotuloBalcoes: string;
+  nomeMarca: string;
+  avisoPrazo: string;
+  avisoImpressao: string;
+  textoDireitos: string;
+  corFundo: string;
+  corTexto: string;
+  corTitulo: string;
+  corLink: string;
+}
+
 export interface Aparencia {
   corPrimaria: string;
   corSecundaria: string;
@@ -301,6 +388,8 @@ export interface Aparencia {
   rodapeTextoEntrega: string;
   /** Vitrine da página de início (faixa, banners, seções, selos). */
   vitrine: VitrineConfig;
+  /** Rodapé configurável (os rodape* legados acima são mantidos). */
+  rodape: RodapeConfig;
 }
 
 export interface ClienteResumo {

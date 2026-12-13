@@ -1,9 +1,15 @@
 import type { CSSProperties } from 'react';
+import { FRASE_PRAZO_OFICIAL } from './format';
+
+export { FRASE_PRAZO_OFICIAL };
 import type {
   AnimacaoVitrine,
   Aparencia,
   BannerVitrine,
   CategoriaVitrine,
+  LinkRodapeInstitucional,
+  LinkRodapeMinhaConta,
+  RodapeConfig,
   SecaoVitrine,
   SeloVitrine,
   VitrineConfig,
@@ -244,6 +250,168 @@ export function normalizarVitrine(vitrine: unknown): VitrineConfig {
   };
 }
 
+/**
+ * Rodapé padrão (visual/textos de hoje): a administradora edita tudo em
+ * Personalizar (EditorRodape) e pode restaurar este padrão com 1 toque.
+ * Endereço/horário nascem vazios — nenhum dado é inventado; sem endereço,
+ * a coluna mostra só o textoFale ("Gráfica online • Recife/PE").
+ */
+export const RODAPE_PADRAO: RodapeConfig = {
+  tituloInstitucional: 'Institucional',
+  linksInstitucional: [
+    { destino: 'inicio', rotulo: 'Início', visivel: true },
+    { destino: 'fale_conosco', rotulo: 'Fale conosco', visivel: true },
+    { destino: 'politicas', rotulo: 'Políticas de uso e privacidade', visivel: true },
+    { destino: 'balcoes', rotulo: 'Balcões / pontos de retirada', visivel: true },
+  ],
+  tituloMinhaConta: 'Minha conta',
+  linksMinhaConta: [
+    { destino: 'meus_dados', rotulo: 'Meus dados', visivel: true },
+    { destino: 'pagamentos', rotulo: 'Pagamentos', visivel: true },
+    { destino: 'meus_pedidos', rotulo: 'Meus pedidos', visivel: true },
+    { destino: 'carrinho', rotulo: 'Carrinho', visivel: true },
+  ],
+  tituloFale: 'Fale com a gente',
+  textoFale: 'Gráfica online • Recife/PE',
+  endereco: '',
+  horario: '',
+  rotuloWhatsapp: 'Fale por WhatsApp',
+  instagram: '@cardgrafsg',
+  mostrarInstagram: true,
+  tituloPagamento: 'Pagamento',
+  formasPagamento: [
+    'Pix',
+    'Dinheiro',
+    'Cartão de crédito',
+    'Cartão de débito',
+    'Transferência',
+    'Boleto',
+  ],
+  tituloEntrega: 'Entrega',
+  textoEntrega:
+    'Entrega no endereço informado no pedido ou retirada em um balcão/ponto de retirada.',
+  textoPrazoEntrega: FRASE_PRAZO_OFICIAL,
+  rotuloBalcoes: 'Ver balcões / pontos de retirada',
+  nomeMarca: 'CARD GRAF SG',
+  avisoPrazo: FRASE_PRAZO_OFICIAL,
+  avisoImpressao:
+    'O pedido só é colocado para impressão após o pagamento de no mínimo 50% do valor total.',
+  textoDireitos: '© {ano} CardGraf SG',
+  corFundo: '#111111',
+  corTexto: '#ffffff',
+  corTitulo: '#ffffff',
+  corLink: '#ffffff',
+};
+
+/** Texto do rodapé com teto; ausente/inválido cai no padrão. */
+const textoRodape = (valor: unknown, padrao: string, teto: number) =>
+  typeof valor === 'string' ? valor.slice(0, teto) : padrao;
+const corRodape = (valor: unknown, padrao: string) =>
+  typeof valor === 'string' && /^#[0-9a-fA-F]{6}$/.test(valor) ? valor : padrao;
+
+/** Links: todos os destinos sempre presentes, na ordem padrão. */
+function normalizarLinksRodape<D extends string>(
+  valor: unknown,
+  padrao: { destino: D; rotulo: string; visivel: boolean }[],
+): { destino: D; rotulo: string; visivel: boolean }[] {
+  const itens = Array.isArray(valor) ? valor : [];
+  return padrao.map((linkPadrao) => {
+    const item = itens.find(
+      (i): i is Record<string, unknown> =>
+        !!i &&
+        typeof i === 'object' &&
+        (i as Record<string, unknown>).destino === linkPadrao.destino,
+    );
+    if (!item) return { ...linkPadrao };
+    const rotulo = typeof item.rotulo === 'string' ? item.rotulo.slice(0, 80) : '';
+    return {
+      destino: linkPadrao.destino,
+      rotulo: rotulo.trim() ? rotulo : linkPadrao.rotulo,
+      visivel: item.visivel !== false,
+    };
+  });
+}
+
+/**
+ * Normaliza o rodapé de forma defensiva (config antiga/parcial nunca
+ * quebra a tela). Sem `rodape` salvo, os campos legados da aparência
+ * (rodapeEndereco/Horario/TextoEntrega) preenchem endereço, horário e
+ * texto de entrega. Texto presente — mesmo vazio — é respeitado (a
+ * administradora pode apagar um texto); só ausente/inválido usa o padrão.
+ */
+export function normalizarRodape(
+  rodape: unknown,
+  legado?: { endereco?: string; horario?: string; textoEntrega?: string; corFundo?: string },
+): RodapeConfig {
+  const r = (rodape && typeof rodape === 'object' ? rodape : null) as Record<
+    string,
+    unknown
+  > | null;
+  const d = RODAPE_PADRAO;
+  if (!r) {
+    return {
+      ...d,
+      linksInstitucional: d.linksInstitucional.map((l) => ({ ...l })),
+      linksMinhaConta: d.linksMinhaConta.map((l) => ({ ...l })),
+      formasPagamento: [...d.formasPagamento],
+      endereco: (legado?.endereco ?? '').slice(0, 200),
+      horario: (legado?.horario ?? '').slice(0, 120),
+      textoEntrega: legado?.textoEntrega?.trim()
+        ? legado.textoEntrega.slice(0, 300)
+        : d.textoEntrega,
+      // Sem rodapé salvo, a cor antiga do rodapé vira o fundo dele.
+      corFundo: corRodape(legado?.corFundo, d.corFundo),
+    };
+  }
+  const formas: string[] = [];
+  if (Array.isArray(r.formasPagamento)) {
+    for (const forma of r.formasPagamento) {
+      const texto = typeof forma === 'string' ? forma.trim().slice(0, 40) : '';
+      if (texto && !formas.some((f) => f.toLowerCase() === texto.toLowerCase())) formas.push(texto);
+      if (formas.length >= 12) break;
+    }
+  }
+  return {
+    tituloInstitucional: textoRodape(r.tituloInstitucional, d.tituloInstitucional, 80),
+    linksInstitucional: normalizarLinksRodape(
+      r.linksInstitucional,
+      d.linksInstitucional,
+    ) as LinkRodapeInstitucional[],
+    tituloMinhaConta: textoRodape(r.tituloMinhaConta, d.tituloMinhaConta, 80),
+    linksMinhaConta: normalizarLinksRodape(
+      r.linksMinhaConta,
+      d.linksMinhaConta,
+    ) as LinkRodapeMinhaConta[],
+    tituloFale: textoRodape(r.tituloFale, d.tituloFale, 80),
+    textoFale: textoRodape(r.textoFale, d.textoFale, 200),
+    endereco: textoRodape(r.endereco, d.endereco, 200),
+    horario: textoRodape(r.horario, d.horario, 120),
+    rotuloWhatsapp: textoRodape(r.rotuloWhatsapp, d.rotuloWhatsapp, 80),
+    instagram: textoRodape(r.instagram, d.instagram, 60),
+    mostrarInstagram: r.mostrarInstagram !== false,
+    tituloPagamento: textoRodape(r.tituloPagamento, d.tituloPagamento, 80),
+    // Lista presente (mesmo vazia) é decisão da administradora.
+    formasPagamento: Array.isArray(r.formasPagamento) ? formas : [...d.formasPagamento],
+    tituloEntrega: textoRodape(r.tituloEntrega, d.tituloEntrega, 80),
+    textoEntrega: textoRodape(r.textoEntrega, d.textoEntrega, 300),
+    textoPrazoEntrega: textoRodape(r.textoPrazoEntrega, d.textoPrazoEntrega, 300),
+    rotuloBalcoes: textoRodape(r.rotuloBalcoes, d.rotuloBalcoes, 80),
+    nomeMarca: textoRodape(r.nomeMarca, d.nomeMarca, 60),
+    avisoPrazo: textoRodape(r.avisoPrazo, d.avisoPrazo, 300),
+    avisoImpressao: textoRodape(r.avisoImpressao, d.avisoImpressao, 300),
+    textoDireitos: textoRodape(r.textoDireitos, d.textoDireitos, 120),
+    corFundo: corRodape(r.corFundo, d.corFundo),
+    corTexto: corRodape(r.corTexto, d.corTexto),
+    corTitulo: corRodape(r.corTitulo, d.corTitulo),
+    corLink: corRodape(r.corLink, d.corLink),
+  };
+}
+
+/** Cópia nova do rodapé padrão (botão "restaurar padrão" do editor). */
+export function rodapePadrao(): RodapeConfig {
+  return normalizarRodape(undefined);
+}
+
 const hexValido = (valor: unknown, padrao: string) =>
   typeof valor === 'string' && /^#[0-9a-fA-F]{6}$/.test(valor) ? valor : padrao;
 
@@ -260,6 +428,12 @@ const tamanhoValido = (valor: unknown, padrao: number, min: number, max: number)
  */
 export function normalizarAparencia(aparencia: Partial<Aparencia> | null | undefined): Aparencia {
   const a = aparencia ?? {};
+  const rodape = normalizarRodape(a.rodape, {
+    endereco: typeof a.rodapeEndereco === 'string' ? a.rodapeEndereco : '',
+    horario: typeof a.rodapeHorario === 'string' ? a.rodapeHorario : '',
+    textoEntrega: typeof a.rodapeTextoEntrega === 'string' ? a.rodapeTextoEntrega : '',
+    corFundo: typeof a.corRodape === 'string' ? a.corRodape : '',
+  });
   return {
     corPrimaria: hexValido(a.corPrimaria, TEMA_PADRAO.corPrimaria),
     corSecundaria: hexValido(a.corSecundaria, TEMA_PADRAO.corSecundaria),
@@ -272,7 +446,8 @@ export function normalizarAparencia(aparencia: Partial<Aparencia> | null | undef
     tamanhoDescricao: tamanhoValido(a.tamanhoDescricao, TEMA_PADRAO.tamanhoDescricao, 11, 24),
     corCard: hexValido(a.corCard, TEMA_PADRAO.corCard),
     corBanner: hexValido(a.corBanner, TEMA_PADRAO.corBanner),
-    corRodape: hexValido(a.corRodape, TEMA_PADRAO.corRodape),
+    // corRodape legado acompanha o fundo configurado no rodapé.
+    corRodape: rodape.corFundo,
     corMenu: hexValido(a.corMenu, TEMA_PADRAO.corMenu),
     aviso: a.aviso ?? '',
     bannerTitulo: a.bannerTitulo ?? '',
@@ -287,10 +462,12 @@ export function normalizarAparencia(aparencia: Partial<Aparencia> | null | undef
         ? Math.min(560, Math.round(a.bannerAlturaPx))
         : 0,
     bannerLarguraPercentual: tamanhoValido(a.bannerLarguraPercentual, 100, 60, 100),
-    rodapeEndereco: typeof a.rodapeEndereco === 'string' ? a.rodapeEndereco : '',
-    rodapeHorario: typeof a.rodapeHorario === 'string' ? a.rodapeHorario : '',
-    rodapeTextoEntrega: typeof a.rodapeTextoEntrega === 'string' ? a.rodapeTextoEntrega : '',
+    // Legados mantidos e sincronizados com o rodapé configurável.
+    rodapeEndereco: rodape.endereco,
+    rodapeHorario: rodape.horario,
+    rodapeTextoEntrega: rodape.textoEntrega,
     vitrine: normalizarVitrine(a.vitrine),
+    rodape,
   };
 }
 
@@ -305,7 +482,7 @@ export function variaveisTema(aparencia: Partial<Aparencia> | null | undefined):
     '--cg-tamanho-descricao': `${a.tamanhoDescricao}px`,
     '--cg-card': a.corCard,
     '--cg-banner': a.corBanner,
-    '--cg-rodape': a.corRodape,
+    '--cg-rodape': a.rodape.corFundo,
     '--cg-menu': a.corMenu,
     '--cg-fundo': a.corFundo,
     '--cg-primaria': a.corPrimaria,

@@ -9,6 +9,7 @@ import {
   textoPrazoEntrega,
   temPixComValor,
   textoEntrada,
+  textoAPagarSegundaEntrada,
   textoFaltaPagar,
   textoImpressaoApos50,
   textoOrcamento,
@@ -173,6 +174,9 @@ export function ModalOrcamento({ pedido, fechar }: { pedido: Pedido; fechar: () 
                     : 0,
               })}
             </p>
+          )}
+          {textoAPagarSegundaEntrada(pedido) && (
+            <p className="break-words">{textoAPagarSegundaEntrada(pedido)}</p>
           )}
           {textoFaltaPagar(pedido) && (
             <p className="font-bold break-words">{textoFaltaPagar(pedido)}</p>

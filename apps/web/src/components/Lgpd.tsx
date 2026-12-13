@@ -26,8 +26,9 @@ export function TextoTermos() {
       </p>
       <p>
         <strong>Prazo e entrega:</strong> o prazo de produção é o informado em cada produto ou
-        variação, contado em dias corridos após a aprovação da arte e do sinal. Você escolhe entrega
-        no endereço ou retirada em um dos pontos cadastrados.
+        variação, contado em dias úteis (sábado e domingo não contam). O prazo de produção conta
+        após a aprovação da arte e confirmação de pagamento. Você escolhe entrega no endereço ou
+        retirada em um dos pontos cadastrados.
       </p>
       <h3 className="cg-titulo">Política de Privacidade (LGPD)</h3>
       <p>

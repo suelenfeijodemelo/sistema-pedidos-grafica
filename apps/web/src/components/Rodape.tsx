@@ -3,28 +3,26 @@ import { TextoTermos } from './Lgpd';
 import { Botao, classeModal, classeModalFundo } from './ui';
 import { configService } from '../services/cardgrafService';
 import type { Aparencia, PontoRetirada } from '../types';
-import { FORMAS_PAGAMENTO, LINK_FALE_CONOSCO } from '../utils/format';
+import { LINK_FALE_CONOSCO } from '../utils/format';
 import { normalizarAparencia } from '../utils/tema';
 import logoCardGraf from '../assets/logo-cardgraf.svg';
 
 /**
  * Rodapé do sistema (todos os perfis, visitante, login e prévia):
  * colunas Institucional / Minha conta / Fale com a gente / Pagamento /
- * Entrega + linha final com logo, aviso de prazo/pagamento e ©.
+ * Entrega + linha final com logo, avisos e direitos.
  *
- * - Cores pelo tema modular: fundo = corRodape da adm; o texto vira
- *   branco ou preto conforme o contraste com essa cor (rodapé claro
- *   escolhido pela adm não fica ilegível).
- * - O botão verde "Fale por WhatsApp" é o ÚNICO CTA de contato da tela
- *   (número nunca exibido, só no wa.me). O link de texto "Fale conosco"
- *   da coluna Institucional é o item de menu pedido no rodapé.
- * - Nenhum link morto: cada item navega de verdade conforme o perfil
- *   (quem decide o destino é o App, via callbacks); políticas e balcões
+ * - TUDO vem da configuração editável pela administradora em
+ *   Personalizar (aparencia.rodape, defaults em utils/tema.ts):
+ *   títulos, links (rótulo + visível), textos, formas de pagamento,
+ *   Instagram e cores (fundo/texto/título/link). Sem configuração
+ *   salva, valem os padrões + campos legados (endereço/horário/entrega).
+ * - O botão verde de WhatsApp (rótulo configurável) é o ÚNICO CTA de
+ *   contato da tela; o número nunca é exibido, só vai no wa.me.
+ * - Nenhum link morto: cada destino navega de verdade conforme o
+ *   perfil (quem decide é o App, via callbacks); políticas e balcões
  *   abrem modal aqui mesmo. Na prévia do Personalizar (`inerte`), os
  *   cliques não navegam — é só a prévia visual do formulário.
- * - Formas de pagamento = as que o sistema aceita de verdade
- *   (FORMAS_PAGAMENTO do formulário de pedido, sem "A combinar", que
- *   não é forma de pagamento), com ícones vetoriais genéricos próprios.
  */
 export interface AcoesRodape {
   aoIrInicio: () => void;
@@ -34,17 +32,16 @@ export interface AcoesRodape {
   aoCarrinho: () => void;
 }
 
-const LINK_INSTAGRAM = 'https://www.instagram.com/cardgrafsg/';
-
-/** Preto ou branco, o que contrastar melhor com a cor do rodapé. */
-function corTextoContraste(hex: string): string {
-  const valor = hex.replace('#', '');
-  const canal = (i: number) => {
-    const c = parseInt(valor.slice(i, i + 2), 16) / 255;
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  };
-  const luminancia = 0.2126 * canal(0) + 0.7152 * canal(2) + 0.0722 * canal(4);
-  return luminancia > 0.35 ? '#111111' : '#ffffff';
+/** "@cardgrafsg" -> link + exibição com @ (aceita colar a URL também). */
+function instagramDaConfig(valor: string): { exibicao: string; url: string } | null {
+  const usuario = valor
+    .trim()
+    .replace(/^https?:\/\/(www\.)?instagram\.com\//i, '')
+    .replace(/^@/, '')
+    .replace(/\/$/, '')
+    .trim();
+  if (!usuario) return null;
+  return { exibicao: `@${usuario}`, url: `https://www.instagram.com/${usuario}/` };
 }
 
 /** Ícones SVG genéricos próprios (sem copiar marca de ninguém). */
@@ -186,12 +183,17 @@ export function Rodape({
     return () => document.removeEventListener('keydown', aoTeclar);
   }, [modal]);
 
-  const texto = corTextoContraste(tema.corRodape);
+  const r = tema.rodape;
+  const instagram = r.mostrarInstagram ? instagramDaConfig(r.instagram) : null;
   const classeLink =
     'flex min-h-11 items-center gap-2 rounded-lg px-1 py-1 text-left font-medium opacity-90 transition hover:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2';
   const classeTitulo = 'mb-1 font-black tracking-wide uppercase';
   // Títulos acompanham o tamanho de descrição do tema (com piso legível).
-  const estiloTitulo = { fontSize: 'clamp(13px, var(--cg-tamanho-descricao), 18px)' };
+  const estiloTitulo = {
+    fontSize: 'clamp(13px, var(--cg-tamanho-descricao), 18px)',
+    color: r.corTitulo,
+  };
+  const estiloLink = { color: r.corLink };
   const estiloSelo = {
     borderColor: 'color-mix(in srgb, currentColor 35%, transparent)',
     background: 'color-mix(in srgb, currentColor 10%, transparent)',
@@ -204,12 +206,29 @@ export function Rodape({
   };
 
   const itemBotao = (rotulo: string, acao: () => void) => (
-    <li>
-      <button type="button" className={classeLink} onClick={clicar(acao)}>
+    <li key={rotulo}>
+      <button type="button" className={classeLink} style={estiloLink} onClick={clicar(acao)}>
         {rotulo}
       </button>
     </li>
   );
+  const tituloColuna = (titulo: string) =>
+    titulo.trim() ? (
+      <h2 className={classeTitulo} style={estiloTitulo}>
+        {titulo}
+      </h2>
+    ) : null;
+  const acaoInstitucional: Record<string, () => void> = {
+    inicio: acoes.aoIrInicio,
+    politicas: () => setModal('politicas'),
+    balcoes: () => setModal('balcoes'),
+  };
+  const acaoMinhaConta: Record<string, () => void> = {
+    meus_dados: acoes.aoMeusDados,
+    pagamentos: acoes.aoPagamentos,
+    meus_pedidos: acoes.aoMeusPedidos,
+    carrinho: acoes.aoCarrinho,
+  };
 
   return (
     <footer
@@ -219,123 +238,143 @@ export function Rodape({
             'cg-rodape rounded-3xl px-4 pt-6 pb-4 text-sm sm:px-5'
           : 'cg-rodape -mx-[clamp(0.75rem,2.5vw,2.5rem)] mt-auto px-[clamp(0.75rem,2.5vw,2.5rem)] pt-8 pb-5 text-sm sm:rounded-t-3xl'
       }
-      style={{ color: texto }}
+      style={{ backgroundColor: r.corFundo, color: r.corTexto }}
     >
       <nav
         aria-label="Links do rodapé"
         className="grid grid-cols-1 gap-x-6 gap-y-6 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.4fr_1.2fr_1fr]"
       >
         <div>
-          <h2 className={classeTitulo} style={estiloTitulo}>
-            Institucional
-          </h2>
+          {tituloColuna(r.tituloInstitucional)}
           <ul>
-            {itemBotao('Início', acoes.aoIrInicio)}
-            <li>
-              <a
-                href={LINK_FALE_CONOSCO}
-                target="_blank"
-                rel="noreferrer"
-                className={classeLink}
-                onClick={impedirSeInerte}
-              >
-                Fale conosco
-              </a>
-            </li>
-            {itemBotao('Políticas de uso e privacidade', () => setModal('politicas'))}
-            {itemBotao('Balcões / pontos de retirada', () => setModal('balcoes'))}
+            {r.linksInstitucional
+              .filter((link) => link.visivel && link.rotulo.trim())
+              .map((link) =>
+                link.destino === 'fale_conosco' ? (
+                  <li key={link.destino}>
+                    <a
+                      href={LINK_FALE_CONOSCO}
+                      target="_blank"
+                      rel="noreferrer"
+                      className={classeLink}
+                      style={estiloLink}
+                      onClick={impedirSeInerte}
+                    >
+                      {link.rotulo}
+                    </a>
+                  </li>
+                ) : (
+                  itemBotao(link.rotulo, acaoInstitucional[link.destino] ?? acoes.aoIrInicio)
+                ),
+              )}
           </ul>
         </div>
 
         <div>
-          <h2 className={classeTitulo} style={estiloTitulo}>
-            Minha conta
-          </h2>
+          {tituloColuna(r.tituloMinhaConta)}
           <ul>
-            {itemBotao('Meus dados', acoes.aoMeusDados)}
-            {itemBotao('Pagamentos', acoes.aoPagamentos)}
-            {itemBotao('Meus pedidos', acoes.aoMeusPedidos)}
-            {itemBotao('Carrinho', acoes.aoCarrinho)}
+            {r.linksMinhaConta
+              .filter((link) => link.visivel && link.rotulo.trim())
+              .map((link) =>
+                itemBotao(link.rotulo, acaoMinhaConta[link.destino] ?? acoes.aoMeusDados),
+              )}
           </ul>
         </div>
 
         <div>
-          <h2 className={classeTitulo} style={estiloTitulo}>
-            Fale com a gente
-          </h2>
-          <p className="flex items-start gap-2 px-1 py-1 font-medium opacity-90">
-            <Icone desenho={iconeLocal} />
-            <span>{tema.rodapeEndereco || 'Gráfica online • Recife/PE'}</span>
-          </p>
-          {tema.rodapeHorario && (
+          {tituloColuna(r.tituloFale)}
+          {r.textoFale.trim() && (
+            <p className="flex items-start gap-2 px-1 py-1 font-medium opacity-90">
+              <Icone desenho={iconeLocal} />
+              <span>{r.textoFale}</span>
+            </p>
+          )}
+          {r.endereco.trim() && (
+            <p className="flex items-start gap-2 px-1 py-1 font-medium opacity-90">
+              <Icone desenho={iconeLocal} />
+              <span>{r.endereco}</span>
+            </p>
+          )}
+          {r.horario.trim() && (
             <p className="flex items-start gap-2 px-1 py-1 font-medium opacity-90">
               <Icone desenho={iconeRelogio} />
-              <span>{tema.rodapeHorario}</span>
+              <span>{r.horario}</span>
             </p>
           )}
           {/* Único CTA de contato da tela; o número nunca é exibido. */}
-          <a
-            href={LINK_FALE_CONOSCO}
-            target="_blank"
-            rel="noreferrer"
-            onClick={impedirSeInerte}
-            aria-label="Fale por WhatsApp (abre em nova aba)"
-            className="mt-2 inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#0e7c3e] px-4 py-2.5 font-bold text-white focus-visible:outline-2 focus-visible:outline-offset-2"
-          >
-            <Icone desenho={iconeConversa} />
-            Fale por WhatsApp
-          </a>
-          <p>
+          {r.rotuloWhatsapp.trim() && (
             <a
-              href={LINK_INSTAGRAM}
+              href={LINK_FALE_CONOSCO}
               target="_blank"
               rel="noreferrer"
               onClick={impedirSeInerte}
-              aria-label="Instagram da CardGraf SG: @cardgrafsg (abre em nova aba)"
-              className={classeLink}
+              aria-label={`${r.rotuloWhatsapp} (abre em nova aba)`}
+              className="mt-2 inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#0e7c3e] px-4 py-2.5 font-bold text-white focus-visible:outline-2 focus-visible:outline-offset-2"
             >
-              <Icone desenho={iconeInstagram} />
-              @cardgrafsg
+              <Icone desenho={iconeConversa} />
+              {r.rotuloWhatsapp}
             </a>
-          </p>
+          )}
+          {instagram && (
+            <p>
+              <a
+                href={instagram.url}
+                target="_blank"
+                rel="noreferrer"
+                onClick={impedirSeInerte}
+                aria-label={`Instagram: ${instagram.exibicao} (abre em nova aba)`}
+                className={classeLink}
+                style={estiloLink}
+              >
+                <Icone desenho={iconeInstagram} />
+                {instagram.exibicao}
+              </a>
+            </p>
+          )}
         </div>
 
         <div>
-          <h2 className={classeTitulo} style={estiloTitulo}>
-            Pagamento
-          </h2>
+          {tituloColuna(r.tituloPagamento)}
           <ul className="flex flex-wrap gap-2 px-1 py-1" aria-label="Formas de pagamento aceitas">
-            {FORMAS_PAGAMENTO.filter((forma) => forma !== 'A combinar').map((forma) => (
-              <li
-                key={forma}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border px-2.5 py-1.5 font-semibold"
-                style={estiloSelo}
-              >
-                <Icone desenho={ICONES_PAGAMENTO[forma]} rotulo={forma} />
-                {forma}
-              </li>
-            ))}
+            {r.formasPagamento
+              .filter((forma) => forma.trim())
+              .map((forma) => (
+                <li
+                  key={forma}
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border px-2.5 py-1.5 font-semibold"
+                  style={estiloSelo}
+                >
+                  <Icone desenho={ICONES_PAGAMENTO[forma] ?? iconeCaixa} rotulo={forma} />
+                  {forma}
+                </li>
+              ))}
           </ul>
         </div>
 
         <div>
-          <h2 className={classeTitulo} style={estiloTitulo}>
-            Entrega
-          </h2>
-          <p className="flex items-start gap-2 px-1 py-1 font-medium opacity-90">
-            <Icone desenho={iconeCaminhao} />
-            <span>
-              {tema.rodapeTextoEntrega ||
-                'Entrega no endereço informado no pedido ou retirada em um balcão/ponto de retirada.'}
-            </span>
-          </p>
-          <p className="flex items-start gap-2 px-1 py-1 font-medium opacity-90">
-            <Icone desenho={iconeCaixa} />
-            <span>O prazo de produção conta após a aprovação da arte.</span>
-          </p>
-          <button type="button" className={classeLink} onClick={clicar(() => setModal('balcoes'))}>
-            Ver balcões / pontos de retirada
-          </button>
+          {tituloColuna(r.tituloEntrega)}
+          {r.textoEntrega.trim() && (
+            <p className="flex items-start gap-2 px-1 py-1 font-medium opacity-90">
+              <Icone desenho={iconeCaminhao} />
+              <span>{r.textoEntrega}</span>
+            </p>
+          )}
+          {r.textoPrazoEntrega.trim() && (
+            <p className="flex items-start gap-2 px-1 py-1 font-medium opacity-90">
+              <Icone desenho={iconeCaixa} />
+              <span>{r.textoPrazoEntrega}</span>
+            </p>
+          )}
+          {r.rotuloBalcoes.trim() && (
+            <button
+              type="button"
+              className={classeLink}
+              style={estiloLink}
+              onClick={clicar(() => setModal('balcoes'))}
+            >
+              {r.rotuloBalcoes}
+            </button>
+          )}
         </div>
       </nav>
 
@@ -349,16 +388,21 @@ export function Rodape({
             alt=""
             className="h-10 w-10 rounded-xl object-cover"
           />
-          <span>
-            CARD <span className="cg-texto-primaria">GRAF</span>{' '}
-            <span style={{ color: 'var(--cg-secundaria)' }}>SG</span>
-          </span>
+          {r.nomeMarca.trim() && <span>{r.nomeMarca}</span>}
         </p>
-        <p className="min-w-0 flex-1 basis-64 font-medium opacity-90">
-          O prazo de produção conta após a aprovação da arte. O pedido só é colocado para impressão
-          após o pagamento de no mínimo 50% do valor total.
-        </p>
-        <p className="font-medium opacity-90">© {new Date().getFullYear()} CardGraf SG</p>
+        {[r.avisoPrazo, r.avisoImpressao].some((aviso) => aviso.trim()) && (
+          <p className="min-w-0 flex-1 basis-64 font-medium opacity-90">
+            {[r.avisoPrazo, r.avisoImpressao]
+              .map((aviso) => aviso.trim())
+              .filter(Boolean)
+              .join(' ')}
+          </p>
+        )}
+        {r.textoDireitos.trim() && (
+          <p className="font-medium opacity-90">
+            {r.textoDireitos.replaceAll('{ano}', String(new Date().getFullYear()))}
+          </p>
+        )}
       </div>
 
       {modal === 'politicas' && (
@@ -404,7 +448,8 @@ export function Rodape({
               {pontos !== null && pontos.length === 0 && (
                 <p className="cg-descricao">
                   Nenhum balcão/ponto de retirada cadastrado ainda: os pontos de retirada são a
-                  combinar pelo WhatsApp (botão “Fale por WhatsApp” no rodapé).
+                  combinar pelo WhatsApp (botão “{r.rotuloWhatsapp || 'Fale por WhatsApp'}” no
+                  rodapé).
                 </p>
               )}
               {pontos?.map((ponto) => (

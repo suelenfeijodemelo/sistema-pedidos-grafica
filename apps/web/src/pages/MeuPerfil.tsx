@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Botao, Campo, classeInput } from '../components/ui';
+import { EditorEnderecos, normalizarEnderecos } from '../components/EditorEnderecos';
 import { useToasts } from '../components/Toasts';
 import { salvarSessao } from '../services/apiClient';
-import { authService } from '../services/cardgrafService';
-import type { Usuario } from '../types';
-import { dataBR } from '../utils/format';
+import { authService, type DadosMeuPerfil } from '../services/cardgrafService';
+import type { EnderecoUsuario, Usuario } from '../types';
+import { dataBR, maiorDeIdade } from '../utils/format';
 
 const ROTULO_PERFIL: Record<string, string> = {
   admin: 'Administradora',
@@ -12,11 +13,36 @@ const ROTULO_PERFIL: Record<string, string> = {
   cliente: 'Cliente',
 };
 
+const emailValido = (valor: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(valor.trim());
+
+/** Endereços do perfil; conta antiga só com texto legado vira o 1º endereço. */
+function enderecosDoUsuario(u: Usuario): EnderecoUsuario[] {
+  if (u.addresses && u.addresses.length > 0) return normalizarEnderecos(u.addresses);
+  if (u.address?.trim())
+    return [
+      {
+        rotulo: '',
+        endereco: u.address,
+        cep: '',
+        numero: '',
+        referencia: '',
+        principal: true,
+      },
+    ];
+  return [];
+}
+
 /**
- * "Meu perfil" para todos os perfis (administradora, atendente e
- * cliente): mostra todos os dados da conta, edita os campos
- * permitidos e troca a senha. O e-mail só a administradora altera —
- * para atendente/cliente o campo fica desabilitado com a explicação.
+ * "Meu perfil" para todos os perfis: mostra todos os dados da conta,
+ * edita os campos permitidos e troca a senha.
+ *
+ * Regras desta rodada:
+ * - E-mail NUNCA vai no PATCH /me (nem para a administradora): a troca
+ *   por conta própria é uma única vez, com código de verificação no
+ *   novo e-mail; depois disso, só a administradora altera em Perfis.
+ * - Nascimento (18+), estado civil e tipo de pessoa travam depois do
+ *   primeiro preenchimento (só a administradora corrige em Perfis).
+ * - Endereços: até 2, editáveis sempre, um principal.
  */
 export function MeuPerfil({
   usuario,
@@ -28,30 +54,42 @@ export function MeuPerfil({
   const toasts = useToasts();
   const [perfil, setPerfil] = useState<Usuario>(usuario);
   const [nome, setNome] = useState(usuario.name ?? '');
-  const [email, setEmail] = useState(usuario.email ?? '');
   const [whatsapp, setWhatsapp] = useState(usuario.whatsapp ?? '');
-  const [endereco, setEndereco] = useState(usuario.address ?? '');
   const [documento, setDocumento] = useState(usuario.document ?? '');
   const [nascimento, setNascimento] = useState(usuario.birthDate ?? '');
   const [estadoCivil, setEstadoCivil] = useState(usuario.maritalStatus ?? '');
   const [tipoPessoa, setTipoPessoa] = useState(usuario.personType ?? '');
+  const [enderecos, setEnderecos] = useState<EnderecoUsuario[]>(() => enderecosDoUsuario(usuario));
   const [salvando, setSalvando] = useState(false);
   const [senhaAtual, setSenhaAtual] = useState('');
   const [novaSenha, setNovaSenha] = useState('');
   const [confirmarSenha, setConfirmarSenha] = useState('');
   const [trocandoSenha, setTrocandoSenha] = useState(false);
+  // Troca única de e-mail com código.
+  const [novoEmail, setNovoEmail] = useState('');
+  const [codigoEmail, setCodigoEmail] = useState('');
+  const [codigoPedido, setCodigoPedido] = useState(false);
+  const [envioEmailConfigurado, setEnvioEmailConfigurado] = useState<boolean | null>(null);
+  const [cooldownEmail, setCooldownEmail] = useState(0);
+  const [trocandoEmail, setTrocandoEmail] = useState(false);
   const ehAdmin = perfil.role === 'admin';
+
+  // Trava após a 1ª vez: usa a flag do servidor; sem flag (conta antiga),
+  // valor já preenchido conta como travado.
+  const nascimentoTravado = perfil.birthDateLocked ?? !!perfil.birthDate;
+  const estadoCivilTravado = perfil.maritalStatusLocked ?? !!perfil.maritalStatus;
+  const tipoPessoaTravado = perfil.personTypeLocked ?? !!perfil.personType;
+  const podeTrocarEmail = perfil.emailChangeAvailable === true;
 
   function preencher(u: Usuario) {
     setPerfil(u);
     setNome(u.name ?? '');
-    setEmail(u.email ?? '');
     setWhatsapp(u.whatsapp ?? '');
-    setEndereco(u.address ?? '');
     setDocumento(u.document ?? '');
     setNascimento(u.birthDate ?? '');
     setEstadoCivil(u.maritalStatus ?? '');
     setTipoPessoa(u.personType ?? '');
+    setEnderecos(enderecosDoUsuario(u));
   }
 
   useEffect(() => {
@@ -61,26 +99,47 @@ export function MeuPerfil({
       .catch((erro) => toasts.erro(erro, 'Não foi possível carregar seu perfil'));
   }, []);
 
+  useEffect(() => {
+    if (cooldownEmail <= 0) return;
+    const timer = setTimeout(() => setCooldownEmail((c) => Math.max(0, c - 1)), 1000);
+    return () => clearTimeout(timer);
+  }, [cooldownEmail]);
+
   async function salvar(e: React.FormEvent) {
     e.preventDefault();
-    if (ehAdmin && email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) {
-      toasts.erro(new Error('Informe um e-mail válido.'), 'E-mail inválido');
+    if (nascimento && maiorDeIdade(nascimento) === false) {
+      toasts.erro(
+        new Error(
+          'É preciso ter 18 anos ou mais para ter conta na CardGraf SG. Confira a data de nascimento informada.',
+        ),
+        'Menor de 18 anos',
+      );
       return;
     }
+    if (nascimento && maiorDeIdade(nascimento) === null) {
+      toasts.erro(new Error('Informe uma data de nascimento válida.'), 'Data inválida');
+      return;
+    }
+    const enderecosSalvar = normalizarEnderecos(
+      enderecos.filter(
+        (end) => end.endereco.trim() || end.rotulo.trim() || end.cep.trim() || end.numero.trim(),
+      ),
+    );
+    const principal = enderecosSalvar.find((end) => end.principal) ?? enderecosSalvar[0];
+    const dados: DadosMeuPerfil = {
+      name: nome,
+      whatsapp: whatsapp || null,
+      document: documento || null,
+      addresses: enderecosSalvar,
+      // Legado em sincronia com o endereço principal.
+      address: principal?.endereco || null,
+    };
+    // Campo travado não vai no pedido (não muda por aqui).
+    if (!nascimentoTravado) dados.birthDate = nascimento || null;
+    if (!estadoCivilTravado) dados.maritalStatus = estadoCivil || null;
+    if (!tipoPessoaTravado) dados.personType = tipoPessoa || null;
     setSalvando(true);
     try {
-      const dados: Record<string, unknown> = {
-        name: nome,
-        whatsapp: whatsapp || null,
-        address: endereco || null,
-        document: documento || null,
-        birthDate: nascimento || null,
-        maritalStatus: estadoCivil || null,
-        personType: tipoPessoa || null,
-      };
-      // E-mail só vai no pedido quando é a administradora (o servidor
-      // bloqueia atendente/cliente; aqui o campo já vem desabilitado).
-      if (ehAdmin) dados.email = email.trim() || null;
       const resposta = await authService.atualizarMeuPerfil(dados);
       preencher(resposta.user);
       aoAtualizarUsuario(resposta.user);
@@ -89,6 +148,60 @@ export function MeuPerfil({
       toasts.erro(err, 'Não foi possível salvar o perfil');
     } finally {
       setSalvando(false);
+    }
+  }
+
+  async function pedirCodigoEmail() {
+    if (!emailValido(novoEmail)) {
+      toasts.erro(new Error('Informe o novo e-mail válido.'), 'E-mail inválido');
+      return;
+    }
+    if (novoEmail.trim().toLowerCase() === (perfil.email ?? '').toLowerCase()) {
+      toasts.erro(new Error('Esse já é o e-mail da sua conta.'), 'Mesmo e-mail');
+      return;
+    }
+    setTrocandoEmail(true);
+    try {
+      const resposta = await authService.trocarEmail(novoEmail.trim());
+      setEnvioEmailConfigurado(resposta.emailDeliveryConfigured);
+      setCodigoPedido(true);
+      setCodigoEmail('');
+      if (resposta.emailDeliveryConfigured && resposta.emailSent) {
+        setCooldownEmail(60);
+        toasts.sucesso(
+          `Enviamos um código de 6 dígitos para ${novoEmail.trim()}. Ele vale por 30 minutos.`,
+        );
+      }
+      if (resposta.pendingEmail)
+        setPerfil((atual) => ({ ...atual, pendingEmail: resposta.pendingEmail }));
+    } catch (err) {
+      toasts.erro(err, 'Não foi possível pedir o código de troca de e-mail');
+    } finally {
+      setTrocandoEmail(false);
+    }
+  }
+
+  async function confirmarCodigoEmail() {
+    if (!/^\d{6}$/.test(codigoEmail.trim())) {
+      toasts.erro(
+        new Error('Digite o código de 6 dígitos enviado ao novo e-mail.'),
+        'Código incompleto',
+      );
+      return;
+    }
+    setTrocandoEmail(true);
+    try {
+      const resposta = await authService.confirmarTrocaEmail(codigoEmail.trim());
+      preencher(resposta.user);
+      aoAtualizarUsuario(resposta.user);
+      setNovoEmail('');
+      setCodigoEmail('');
+      setCodigoPedido(false);
+      toasts.sucesso('E-mail trocado e verificado!');
+    } catch (err) {
+      toasts.erro(err, 'Não foi possível confirmar a troca de e-mail');
+    } finally {
+      setTrocandoEmail(false);
     }
   }
 
@@ -104,7 +217,6 @@ export function MeuPerfil({
         currentPassword: senhaAtual,
         newPassword: novaSenha,
       });
-      // Sessão nova: atualiza o token guardado sem deslogar a pessoa.
       salvarSessao(resposta.token, resposta.user);
       preencher(resposta.user);
       aoAtualizarUsuario(resposta.user, resposta.token);
@@ -128,6 +240,16 @@ export function MeuPerfil({
           : 'Sem permissão para excluir pedidos'
         : 'Não pode excluir pedidos';
 
+  const resumoEnderecos =
+    enderecosDoUsuario(perfil)
+      .map((e) =>
+        [e.rotulo, e.endereco, e.numero && `nº ${e.numero}`, e.cep && `CEP ${e.cep}`]
+          .filter(Boolean)
+          .join(' • '),
+      )
+      .filter(Boolean)
+      .join(' | ') || 'não informado';
+
   const dadosConta: { rotulo: string; valor: string }[] = [
     { rotulo: 'Nome', valor: perfil.name || '—' },
     { rotulo: 'Usuário', valor: perfil.username ? `@${perfil.username}` : '—' },
@@ -137,9 +259,12 @@ export function MeuPerfil({
         ? `${perfil.email} (${perfil.emailVerified ? 'verificado' : 'não verificado'})`
         : 'não cadastrado',
     },
+    ...(perfil.pendingEmail
+      ? [{ rotulo: 'E-mail aguardando confirmação', valor: perfil.pendingEmail }]
+      : []),
     { rotulo: 'Perfil', valor: ROTULO_PERFIL[perfil.role] ?? perfil.role },
     { rotulo: 'WhatsApp', valor: perfil.whatsapp || 'não informado' },
-    { rotulo: 'Endereço', valor: perfil.address || 'não informado' },
+    { rotulo: 'Endereços', valor: resumoEnderecos },
     { rotulo: 'CPF/CNPJ', valor: perfil.document || 'não informado' },
     {
       rotulo: 'Data de nascimento',
@@ -165,8 +290,19 @@ export function MeuPerfil({
       rotulo: 'Conta criada em',
       valor: perfil.createdAt ? dataBR(perfil.createdAt) : 'não informado',
     },
+    ...(perfil.lastEditedAt
+      ? [
+          {
+            rotulo: 'Última edição',
+            valor: `${perfil.lastEditedBy ? `por ${perfil.lastEditedBy} • ` : ''}${dataBR(perfil.lastEditedAt)}`,
+          },
+        ]
+      : []),
     { rotulo: 'Permissão de excluir', valor: permissaoExcluir },
   ];
+
+  const ajudaTravado = (travado: boolean, textoLivre: string) =>
+    travado ? 'Já informado e travado: só a administradora pode corrigir (em Perfis).' : textoLivre;
 
   return (
     <div className="space-y-3">
@@ -197,7 +333,7 @@ export function MeuPerfil({
             role="status"
           >
             Seu e-mail ainda não foi verificado. Saia da conta e entre novamente para receber o
-            código de verificação, ou fale conosco pelo botão “Fale por WhatsApp” no rodapé.
+            código de verificação, ou fale conosco pelo botão de WhatsApp no rodapé.
           </p>
         )}
       </section>
@@ -226,36 +362,6 @@ export function MeuPerfil({
               aria-describedby="ajuda-usuario"
             />
           </Campo>
-          <div className="min-w-0">
-            <Campo rotulo={ehAdmin ? 'E-mail' : 'E-mail (somente leitura)'}>
-              <input
-                type="email"
-                className={classeInput}
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                disabled={!ehAdmin}
-                placeholder="não cadastrado"
-                autoComplete="email"
-                inputMode="email"
-                aria-describedby={ehAdmin ? undefined : 'ajuda-email'}
-              />
-            </Campo>
-            {!ehAdmin && (
-              <p id="ajuda-email" className="cg-descricao mt-1">
-                Só a administradora pode alterar o e-mail. Se precisar trocar, fale conosco pelo
-                botão “Fale por WhatsApp” no rodapé.
-              </p>
-            )}
-            {ehAdmin && (
-              <p className="cg-descricao mt-1">
-                {perfil.email
-                  ? perfil.emailVerified
-                    ? 'E-mail verificado.'
-                    : 'E-mail ainda não verificado.'
-                  : 'Nenhum e-mail cadastrado ainda.'}
-              </p>
-            )}
-          </div>
           <Campo rotulo="WhatsApp">
             <input
               className={classeInput}
@@ -265,14 +371,6 @@ export function MeuPerfil({
               autoComplete="tel"
             />
           </Campo>
-          <Campo rotulo="Endereço">
-            <input
-              className={classeInput}
-              value={endereco}
-              onChange={(e) => setEndereco(e.target.value)}
-              autoComplete="street-address"
-            />
-          </Campo>
           <Campo rotulo="CPF/CNPJ">
             <input
               className={classeInput}
@@ -280,40 +378,74 @@ export function MeuPerfil({
               onChange={(e) => setDocumento(e.target.value)}
             />
           </Campo>
-          <Campo rotulo="Data de nascimento">
-            <input
-              type="date"
-              className={classeInput}
-              value={nascimento}
-              onChange={(e) => setNascimento(e.target.value)}
-            />
-          </Campo>
-          <Campo rotulo="Estado civil">
-            <select
-              className={classeInput}
-              value={estadoCivil}
-              onChange={(e) => setEstadoCivil(e.target.value)}
+          <div className="min-w-0">
+            <Campo
+              rotulo={nascimentoTravado ? 'Data de nascimento (travada)' : 'Data de nascimento'}
             >
-              <option value="">Não informado</option>
-              {['Solteiro(a)', 'Casado(a)', 'Divorciado(a)', 'Viúvo(a)', 'União estável'].map(
-                (op) => (
-                  <option key={op}>{op}</option>
-                ),
+              <input
+                type="date"
+                className={classeInput}
+                value={nascimento}
+                disabled={nascimentoTravado}
+                max={new Date().toISOString().slice(0, 10)}
+                aria-describedby="ajuda-nascimento"
+                onChange={(e) => setNascimento(e.target.value)}
+              />
+            </Campo>
+            <p id="ajuda-nascimento" className="cg-descricao mt-1">
+              {ajudaTravado(
+                nascimentoTravado,
+                'Só para maiores de 18 anos. Depois de salvar a primeira vez, a data trava e só a administradora corrige.',
               )}
-            </select>
-          </Campo>
-          <Campo rotulo="Tipo de pessoa">
-            <select
-              className={classeInput}
-              value={tipoPessoa}
-              onChange={(e) => setTipoPessoa(e.target.value)}
-            >
-              <option value="">Não informado</option>
-              <option value="fisica">Pessoa física</option>
-              <option value="juridica">Pessoa jurídica</option>
-            </select>
-          </Campo>
+            </p>
+          </div>
+          <div className="min-w-0">
+            <Campo rotulo={estadoCivilTravado ? 'Estado civil (travado)' : 'Estado civil'}>
+              <select
+                className={classeInput}
+                value={estadoCivil}
+                disabled={estadoCivilTravado}
+                aria-describedby="ajuda-estado-civil"
+                onChange={(e) => setEstadoCivil(e.target.value)}
+              >
+                <option value="">Não informado</option>
+                {['Solteiro(a)', 'Casado(a)', 'Divorciado(a)', 'Viúvo(a)', 'União estável'].map(
+                  (op) => (
+                    <option key={op}>{op}</option>
+                  ),
+                )}
+              </select>
+            </Campo>
+            <p id="ajuda-estado-civil" className="cg-descricao mt-1">
+              {ajudaTravado(
+                estadoCivilTravado,
+                'Depois de salvar a primeira vez, trava e só a administradora corrige.',
+              )}
+            </p>
+          </div>
+          <div className="min-w-0">
+            <Campo rotulo={tipoPessoaTravado ? 'Tipo de pessoa (travado)' : 'Tipo de pessoa'}>
+              <select
+                className={classeInput}
+                value={tipoPessoa}
+                disabled={tipoPessoaTravado}
+                aria-describedby="ajuda-tipo-pessoa"
+                onChange={(e) => setTipoPessoa(e.target.value)}
+              >
+                <option value="">Não informado</option>
+                <option value="fisica">Pessoa física</option>
+                <option value="juridica">Pessoa jurídica</option>
+              </select>
+            </Campo>
+            <p id="ajuda-tipo-pessoa" className="cg-descricao mt-1">
+              {ajudaTravado(
+                tipoPessoaTravado,
+                'Depois de salvar a primeira vez, trava e só a administradora corrige.',
+              )}
+            </p>
+          </div>
         </div>
+        <EditorEnderecos enderecos={enderecos} aoMudar={setEnderecos} />
         <p id="ajuda-usuario" className="cg-descricao">
           O usuário de entrada não muda; você também pode entrar usando seu e-mail.
         </p>
@@ -321,6 +453,106 @@ export function MeuPerfil({
           {salvando ? 'Salvando...' : 'Salvar meus dados'}
         </Botao>
       </form>
+
+      <section
+        className="cg-card min-w-0 space-y-3 rounded-3xl p-4 shadow sm:p-5 lg:p-6"
+        aria-label="E-mail da conta"
+      >
+        <h3 className="cg-titulo">E-mail da conta</h3>
+        <p className="cg-descricao break-words">
+          E-mail atual:{' '}
+          <strong>
+            {perfil.email
+              ? `${perfil.email} (${perfil.emailVerified ? 'verificado ✓' : 'não verificado'})`
+              : 'não cadastrado'}
+          </strong>
+          {perfil.pendingEmail
+            ? ` • aguardando confirmação do novo e-mail: ${perfil.pendingEmail}`
+            : ''}
+        </p>
+        {podeTrocarEmail ? (
+          <>
+            <p className="cg-descricao">
+              Você ainda não tem e-mail cadastrado: pode adicionar <strong>uma única vez</strong>.
+              Enviamos um código de 6 dígitos para o e-mail (vale por 30 minutos) e ele só vale
+              depois de confirmar o código. Depois disso, você não altera sozinho(a): atendente ou
+              administradora alteram.
+            </p>
+            {codigoPedido && envioEmailConfigurado === false && (
+              <p
+                className="rounded-xl bg-amber-50 px-3 py-2 text-sm font-medium break-words text-amber-950"
+                role="alert"
+              >
+                Atenção: o envio de e-mail ainda não foi ativado pela CardGraf, então o código{' '}
+                <strong>não vai chegar agora</strong> — não adianta esperar nem reenviar. Fale
+                conosco pelo botão de WhatsApp no rodapé para a administradora trocar/confirmar seu
+                e-mail manualmente em Perfis.
+              </p>
+            )}
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Campo rotulo="Seu e-mail">
+                <input
+                  type="email"
+                  className={classeInput}
+                  value={novoEmail}
+                  onChange={(e) => setNovoEmail(e.target.value)}
+                  placeholder="voce@exemplo.com"
+                  autoComplete="email"
+                  inputMode="email"
+                />
+              </Campo>
+              <Campo rotulo="Código de 6 dígitos (do e-mail)">
+                <input
+                  className={`${classeInput} text-center text-xl font-black tracking-[0.3em]`}
+                  value={codigoEmail}
+                  onChange={(e) => setCodigoEmail(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  placeholder="000000"
+                  disabled={!codigoPedido || envioEmailConfigurado === false}
+                  aria-label="Código de confirmação da troca de e-mail"
+                />
+              </Campo>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Botao
+                type="button"
+                variante="claro"
+                className="min-h-11"
+                disabled={
+                  trocandoEmail ||
+                  cooldownEmail > 0 ||
+                  (codigoPedido && envioEmailConfigurado === false)
+                }
+                onClick={() => void pedirCodigoEmail()}
+                aria-live="polite"
+              >
+                {cooldownEmail > 0
+                  ? `Reenviar código em ${cooldownEmail}s`
+                  : codigoPedido
+                    ? 'Reenviar código'
+                    : 'Enviar código para o e-mail'}
+              </Botao>
+              <Botao
+                type="button"
+                className="min-h-11"
+                disabled={trocandoEmail || !codigoPedido || envioEmailConfigurado === false}
+                onClick={() => void confirmarCodigoEmail()}
+              >
+                {trocandoEmail ? 'Confirmando...' : 'Confirmar e-mail'}
+              </Botao>
+            </div>
+          </>
+        ) : (
+          <p className="cg-descricao">
+            {ehAdmin
+              ? 'Como administradora, você altera e-mails (o seu e o das outras contas) no painel de Perfis, incluindo confirmar manualmente um e-mail não verificado.'
+              : perfil.role === 'atendente'
+                ? 'Como atendente, você pode editar e-mail (o seu em Meu perfil e o de clientes/atendentes pelo painel).'
+                : 'O e-mail já foi cadastrado e não pode ser alterado por você. Se precisar trocar, atendente ou administradora alteram — fale conosco pelo botão de WhatsApp no rodapé.'}
+          </p>
+        )}
+      </section>
 
       <form
         onSubmit={trocarSenha}

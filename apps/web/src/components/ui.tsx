@@ -74,13 +74,19 @@ export function SeloStatus({
 }
 
 /**
- * Caixa do prazo de entrega: antes da aprovação da arte não há data
- * (o prazo só começa a contar na aprovação); depois, data + dias úteis
- * com cor conforme a proximidade (verde/amarelo/laranja/vermelho).
+ * Caixa do prazo de entrega: o prazo só conta com arte aprovada E
+ * pagamento confirmado — antes disso não há data e o texto diz o que
+ * falta (aguardando aprovação da arte / confirmação de pagamento);
+ * depois, data + dias úteis com cor conforme a proximidade.
  */
 export function CaixaEntrega({ pedido }: { pedido: Pedido }) {
   if (pedido.status === 'cancelado' || pedido.deadlineState === 'cancelado') return null;
-  if (!arteJaAprovada(pedido) || !pedido.dueDate) {
+  if (
+    !arteJaAprovada(pedido) ||
+    !pedido.dueDate ||
+    pedido.deadlineState === 'aguardando_aprovacao_arte' ||
+    pedido.deadlineState === 'aguardando_confirmacao_pagamento'
+  ) {
     return (
       <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold break-words text-amber-950">
         {textoPrazoEntrega(pedido)}
@@ -91,7 +97,9 @@ export function CaixaEntrega({ pedido }: { pedido: Pedido }) {
   const dias = Math.round((Date.parse(pedido.dueDate) - Date.parse(hoje)) / 86400000);
   const entregue = pedido.status === 'entregue';
   const diasUteis =
-    pedido.productionDays != null ? ` • ${pedido.productionDays} dias úteis da aprovação` : '';
+    pedido.productionDays != null
+      ? ` • ${pedido.productionDays} dias úteis da aprovação da arte e confirmação de pagamento`
+      : '';
   let estilo = 'bg-green-100 text-green-900 border-green-300';
   let texto = `Entrega em ${dataBR(pedido.dueDate)}${diasUteis}`;
   if (entregue) {

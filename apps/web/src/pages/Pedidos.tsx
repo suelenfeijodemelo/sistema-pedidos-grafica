@@ -11,10 +11,12 @@ import {
   descricaoItemPedido,
   faltaPagarCents,
   linkWhatsApp,
+  pagamentoJaConfirmado,
   reais,
   textoPrazoEntrega,
   temPixComValor,
   textoEntrada,
+  textoAPagarSegundaEntrada,
   textoFaltaPagar,
   textoImpressaoApos50,
 } from '../utils/format';
@@ -60,7 +62,7 @@ function DetalhePedido({
     try {
       await ordersService.aprovarArte(pedido.id);
       setAviso(
-        'Arte aprovada! O prazo de entrega começa a contar agora. Quando começar a produzir, mude o status para “Em produção”.',
+        'Arte aprovada! O prazo de produção conta após a aprovação da arte e confirmação de pagamento. Quando começar a produzir, mude o status para “Em produção”.',
       );
       recarregar();
     } catch (err) {
@@ -119,6 +121,20 @@ function DetalhePedido({
               ? `aprovada em ${dataBR(pedido.approvedAt)}${pedido.approvedBy ? ` por ${pedido.approvedBy}` : ''}`
               : 'ainda não aprovada',
           },
+          {
+            rotulo: 'Confirmação de pagamento',
+            valor: pedido.paymentConfirmedAt
+              ? `confirmado em ${dataBR(pedido.paymentConfirmedAt)}${pedido.paymentConfirmedBy ? ` por ${pedido.paymentConfirmedBy}` : ''}`
+              : 'ainda não confirmado',
+          },
+          ...(pedido.paymentFinalConfirmedAt
+            ? [
+                {
+                  rotulo: 'Pagamento final confirmado em',
+                  valor: dataBR(pedido.paymentFinalConfirmedAt),
+                },
+              ]
+            : []),
           { rotulo: 'Atendente', valor: pedido.attendantName || '—' },
         ].map((item) => (
           <div key={item.rotulo} className="min-w-0">
@@ -178,6 +194,9 @@ function DetalhePedido({
                   : 0,
             })}
           </p>
+        )}
+        {textoAPagarSegundaEntrada(pedido) && (
+          <p className="text-sm break-words">{textoAPagarSegundaEntrada(pedido)}</p>
         )}
         {textoFaltaPagar(pedido) && (
           <p className="text-sm font-semibold break-words">{textoFaltaPagar(pedido)}</p>
@@ -289,8 +308,8 @@ function DetalhePedido({
                 <p className="font-bold text-orange-900">Arte em aprovação</p>
                 <p className="text-sm text-orange-900">
                   {temLayout
-                    ? 'Layout anexado. Se a arte estiver ok, aprove abaixo: o pedido vai para “Arte aprovada” e o prazo de entrega começa a contar. Depois, quando começar a produzir, mude o status para “Em produção”.'
-                    : 'Anexe o layout da arte abaixo para poder aprovar. Sem layout anexado, a aprovação fica bloqueada. Ao aprovar, o pedido vai para “Arte aprovada” e o prazo de entrega começa a contar.'}
+                    ? 'Layout anexado. Se a arte estiver ok, aprove abaixo: o pedido vai para “Arte aprovada”. O prazo de produção conta após a aprovação da arte e confirmação de pagamento. Depois, quando começar a produzir, mude o status para “Em produção”.'
+                    : 'Anexe o layout da arte abaixo para poder aprovar. Sem layout anexado, a aprovação fica bloqueada. Ao aprovar, o pedido vai para “Arte aprovada” e o prazo de produção conta após a aprovação da arte e confirmação de pagamento.'}
                 </p>
                 <Botao className="mt-2 min-h-11 w-full" disabled={!temLayout} onClick={aprovarArte}>
                   Aprovar arte
@@ -300,7 +319,11 @@ function DetalhePedido({
 
           {pedido.status === 'arte_aprovada' && (
             <div className="rounded-2xl border-2 border-green-300 bg-green-50 p-3">
-              <p className="font-bold text-green-950">Arte aprovada — prazo contando</p>
+              <p className="font-bold text-green-950">
+                {pagamentoJaConfirmado(pedido)
+                  ? 'Arte aprovada — prazo contando'
+                  : 'Arte aprovada — aguardando confirmação de pagamento'}
+              </p>
               <p className="text-sm break-words text-green-950">{textoPrazoEntrega(pedido)}</p>
               <Botao
                 className="mt-2 min-h-11 w-full"
@@ -558,7 +581,9 @@ export function ListaPedidos({
     { valor: 'arte_em_criacao', rotulo: 'Arte em processo de criação' },
     { valor: 'pagamento_pendente_aprovacao', rotulo: 'Pagamento pendente de aprovação' },
     { valor: 'pago_50', rotulo: 'Pago 50%' },
+    { valor: 'pagamento_confirmado', rotulo: 'Pagamento confirmado' },
     { valor: 'pago', rotulo: 'Pago' },
+    { valor: 'pagamento_confirmado_final', rotulo: 'Pagamento confirmado (final)' },
     { valor: 'aguardando_pagamento', rotulo: 'Aguardando pagamento' },
     { valor: 'arte_em_aprovacao', rotulo: 'Arte em aprovação' },
     { valor: 'arte_aprovada', rotulo: 'Arte aprovada' },

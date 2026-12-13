@@ -7,33 +7,52 @@ import { derivarFluxoPedido, type DadosFluxoPedido } from '../utils/format';
  * destacada e as próximas apagadas. No celular rola de lado sem
  * quebrar o layout; em telas maiores ocupa a largura disponível.
  * Usa pedido.flow da API quando vem; senão deriva do status/arte.
+ *
+ * Na prévia do carrinho/registro (`antesDoRegistro`), o fluxo começa
+ * do zero: NENHUMA etapa concluída nem atual marcada — todas "a
+ * seguir". A etapa só passa a ser marcada depois que o pedido é
+ * registrado, conforme pagamento/arte (detalhe e orçamento do pedido
+ * já registrado mostram a etapa atual normalmente).
  */
 export function FluxoPedido({
   pedido,
   dados,
   titulo = 'Fluxo do pedido',
   compacto = false,
+  antesDoRegistro = false,
 }: {
   pedido?: Pedido | null;
   /** Alternativa ao pedido (ex.: prévia no registro, antes de salvar). */
   dados?: DadosFluxoPedido;
   titulo?: string;
   compacto?: boolean;
+  /** Prévia do carrinho/registro: fluxo do zero, sem etapa marcada. */
+  antesDoRegistro?: boolean;
 }) {
-  const fluxo = derivarFluxoPedido(pedido ?? dados ?? {});
-  const cancelado = pedido?.status === 'cancelado' || dados?.status === 'cancelado';
+  const derivado = derivarFluxoPedido(pedido ?? dados ?? {});
+  const fluxo = antesDoRegistro ? { ...derivado, currentStep: null } : derivado;
+  const cancelado =
+    !antesDoRegistro && (pedido?.status === 'cancelado' || dados?.status === 'cancelado');
   const etapaAtual = fluxo.currentStep != null ? fluxo.steps[fluxo.currentStep] : undefined;
 
   return (
     <section
-      aria-label={`${titulo}${etapaAtual ? `: etapa atual ${etapaAtual.label}` : ''}`}
+      aria-label={`${titulo}${
+        antesDoRegistro
+          ? ': o fluxo começa após registrar o pedido'
+          : etapaAtual
+            ? `: etapa atual ${etapaAtual.label}`
+            : ''
+      }`}
       className={`cg-fluxo ${compacto ? 'cg-fluxo-compacto' : ''}`}
     >
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
         <p className="font-bold">{titulo}</p>
         <p className="cg-descricao">
           {fluxo.comCriacaoArte ? 'Com criação de arte' : 'Sem criação de arte'}
-          {etapaAtual ? (
+          {antesDoRegistro ? (
+            ' • o fluxo começa após registrar o pedido'
+          ) : etapaAtual ? (
             <>
               {' • etapa atual: '}
               <strong className="cg-texto-primaria">{etapaAtual.label}</strong>
