@@ -56,9 +56,17 @@ describe('NotificationsService — geração e leitura', () => {
         criadas.push(...linhas);
       }),
       listarDoUsuario: vi.fn(async () => ({ notificacoes: [], total: 0, naoLidas: 0 })),
-      contarNaoLidas: vi.fn(async () => 0),
+      contarNaoLidas: vi.fn(async () => 1), // a não lida (id 9) continua
       marcarLida: vi.fn(async (userId: number, id: number) => userId === 4 && id === 7),
       marcarTodasLidas: vi.fn(async () => 3),
+      // Banco de mentira p/ limpar: 7 e 8 lidas do cliente 4, 9 não lida
+      // dele, 10 lida de outro usuário (5) — limpar nunca toca 9 nem 10.
+      apagarLidasDoUsuario: vi.fn(async (userId: number) => (userId === 4 ? 2 : 0)),
+      removerLida: vi.fn(async (userId: number, id: number) => {
+        if (userId === 4 && (id === 7 || id === 8)) return 'removida' as const;
+        if (userId === 4 && id === 9) return 'nao_lida' as const;
+        return 'nao_encontrada' as const;
+      }),
       apagarLidasAntigas: vi.fn(async () => undefined),
     } as unknown as NotificationsRepository;
     const users = { listar: vi.fn(async () => usuarios) } as unknown as UsersRepository;
@@ -105,6 +113,38 @@ describe('NotificationsService — geração e leitura', () => {
       codigo: 'NOTIFICACAO_NAO_ENCONTRADA',
     });
     await expect(service.marcarLida(cliente, 7)).resolves.toMatchObject({ ok: true });
+  });
+
+  it('limpar lidas apaga só as lidas do próprio usuário e mantém o contador', async () => {
+    const { service, notifications } = montar();
+    await expect(service.limparLidas(cliente)).resolves.toMatchObject({
+      ok: true,
+      removidas: 2,
+      unreadCount: 1, // não lida continua no sininho
+    });
+    expect(notifications.apagarLidasDoUsuario).toHaveBeenCalledWith(4);
+    // Outro usuário sem lidas: nada sai, sem tocar nas do cliente 4.
+    await expect(service.limparLidas({ ...cliente, sub: 5 })).resolves.toMatchObject({
+      removidas: 0,
+    });
+  });
+
+  it('remover individual: lida sai; não lida recusa; alheia é 404', async () => {
+    const { service } = montar();
+    await expect(service.removerLida(cliente, 7)).resolves.toMatchObject({
+      ok: true,
+      removidas: 1,
+      unreadCount: 1,
+    });
+    await expect(service.removerLida(cliente, 9)).rejects.toMatchObject({
+      codigo: 'NOTIFICACAO_NAO_LIDA',
+    });
+    await expect(service.removerLida(cliente, 10)).rejects.toMatchObject({
+      codigo: 'NOTIFICACAO_NAO_ENCONTRADA',
+    });
+    await expect(service.removerLida({ ...cliente, sub: 5 }, 7)).rejects.toMatchObject({
+      codigo: 'NOTIFICACAO_NAO_ENCONTRADA',
+    });
   });
 
   it('falha ao notificar não derruba a ação principal', async () => {

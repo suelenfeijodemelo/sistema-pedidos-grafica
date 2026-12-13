@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest';
 // e do ícone do carrinho no topo, em todos os perfis.
 import {
   calcularTotaisCarrinho,
+  lerCarrinhoSalvo,
+  limparCarrinhoSalvo,
+  salvarCarrinho,
   totalEstimadoCarrinhoCents,
 } from '../../../web/src/utils/carrinho';
 import type { Produto } from '../../../web/src/types';
@@ -90,5 +93,30 @@ describe('Carrinho — valor total do pedido, não soma de unitários', () => {
     // Id repetido conta de novo (um item por clique); id sumido é ignorado.
     expect(totalEstimadoCarrinhoCents([2, 2, 999], [produtoUnidade, adesivoM2])).toBe(20000);
     expect(totalEstimadoCarrinhoCents([], [produtoUnidade])).toBe(0);
+  });
+
+  it('limpar carrinho apaga os ids guardados (contador/total zeram)', () => {
+    const memoria = new Map<string, string>();
+    const original = globalThis.localStorage;
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (k: string) => memoria.get(k) ?? null,
+        setItem: (k: string, v: string) => void memoria.set(k, v),
+        removeItem: (k: string) => void memoria.delete(k),
+      },
+    });
+    try {
+      salvarCarrinho([1, 2, 2]);
+      expect(lerCarrinhoSalvo()).toEqual([1, 2, 2]);
+      limparCarrinhoSalvo();
+      expect(lerCarrinhoSalvo()).toEqual([]);
+      expect(totalEstimadoCarrinhoCents(lerCarrinhoSalvo(), [produtoUnidade])).toBe(0);
+    } finally {
+      Object.defineProperty(globalThis, 'localStorage', {
+        configurable: true,
+        value: original,
+      });
+    }
   });
 });
