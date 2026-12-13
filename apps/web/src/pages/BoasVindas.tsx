@@ -16,12 +16,17 @@ export function BoasVindas({
   carrinhoInicial,
   aoMudarCarrinho,
   aoPedirLogin,
+  somentePrevia = false,
+  aoAcaoBloqueadaPrevia,
 }: {
   produtos: Produto[];
   aparencia: Aparencia | null;
   carrinhoInicial: number[];
   aoMudarCarrinho: (ids: number[]) => void;
   aoPedirLogin: () => void;
+  /** Pré-visualização da adm: ações de cliente são bloqueadas com aviso. */
+  somentePrevia?: boolean;
+  aoAcaoBloqueadaPrevia?: () => void;
 }) {
   const titulo = aparencia?.bannerTitulo || 'Bem-vindo à CardGraf SG';
   const texto =
@@ -30,7 +35,11 @@ export function BoasVindas({
       'Monte seu carrinho aqui e conclua o pedido entrando na sua conta.';
   return (
     <div className="space-y-4">
-      <section className="cg-banner relative overflow-hidden rounded-3xl shadow">
+      <section
+        className={`cg-banner cg-banner-dimensionado relative overflow-hidden rounded-3xl shadow ${
+          aparencia && aparencia.bannerAlturaPx > 0 ? 'cg-banner-altura' : ''
+        }`}
+      >
         {aparencia?.bannerImagemUrl && (
           <img
             src={aparencia.bannerImagemUrl}
@@ -40,11 +49,18 @@ export function BoasVindas({
           />
         )}
         <div className="relative px-4 py-6 text-center sm:px-6 sm:py-8 lg:px-10 lg:py-10">
-          <img
-            src={aparencia?.logoUrl || logoCardGraf}
-            alt="Logomarca CardGraf SG"
-            className="mx-auto mb-3 h-20 w-20 rounded-3xl object-cover sm:h-24 sm:w-24 lg:h-28 lg:w-28"
-          />
+          <button
+            type="button"
+            aria-label="Ir para o início"
+            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+            className="mx-auto mb-3 block rounded-3xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+          >
+            <img
+              src={aparencia?.logoUrl || logoCardGraf}
+              alt="Logomarca CardGraf SG"
+              className="h-20 w-20 rounded-3xl object-cover sm:h-24 sm:w-24 lg:h-28 lg:w-28"
+            />
+          </button>
           <h1
             className="font-black break-words"
             style={{
@@ -84,6 +100,8 @@ export function BoasVindas({
           aoMudarCarrinho={aoMudarCarrinho}
           aoPedirLogin={aoPedirLogin}
           mostrarCarrossel
+          somentePrevia={somentePrevia}
+          aoAcaoBloqueadaPrevia={aoAcaoBloqueadaPrevia}
         />
       </div>
     </div>

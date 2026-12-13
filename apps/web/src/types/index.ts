@@ -203,6 +203,10 @@ export interface Aparencia {
   bannerImagemUrl: string;
   bannerAnimacao: string;
   logoUrl: string;
+  /** Altura do banner em px; 0 = automática (padrão). Celular reduz via clamp. */
+  bannerAlturaPx: number;
+  /** Largura do banner em % da área (60–100); no celular fica total. */
+  bannerLarguraPercentual: number;
 }
 
 export interface ClienteResumo {

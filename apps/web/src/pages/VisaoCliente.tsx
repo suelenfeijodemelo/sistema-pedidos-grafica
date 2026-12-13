@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CarrosselProdutos } from '../components/CarrosselProdutos';
 import { FormularioPedido } from '../components/FormularioPedido';
 import { Botao, classeInput, classeModal, classeModalFundo } from '../components/ui';
@@ -28,6 +28,11 @@ export function VisaoCliente({
   aoMudarCarrinho,
   aoPedirLogin,
   mostrarCarrossel = false,
+  somentePrevia = false,
+  aoAcaoBloqueadaPrevia,
+  abaControlada,
+  aoMudarAbaControlada,
+  aoMudarQuantidadeCarrinho,
 }: {
   /** null = visitante sem login (só vitrine; finalizar pede login). */
   usuario: Usuario | null;
@@ -41,11 +46,28 @@ export function VisaoCliente({
   aoPedirLogin?: () => void;
   /** Tela de boas-vindas: carrossel de produtos acima do catálogo. */
   mostrarCarrossel?: boolean;
+  /**
+   * Pré-visualização da administradora ("ver como cliente"): mostra a
+   * experiência real, mas nenhuma ação de cliente acontece de verdade
+   * (sem carrinho/pedido/dados internos) — tudo avisa em pop-up.
+   */
+  somentePrevia?: boolean;
+  aoAcaoBloqueadaPrevia?: () => void;
+  /** Aba controlada pela navegação do topo (App): some a fileira interna. */
+  abaControlada?: 'catalogo' | 'pedir' | 'meus';
+  aoMudarAbaControlada?: (aba: 'catalogo' | 'pedir' | 'meus') => void;
+  /** Contador do carrinho p/ o rótulo na navegação do topo. */
+  aoMudarQuantidadeCarrinho?: (quantidade: number) => void;
 }) {
   const visitante = !usuario;
-  const [aba, setAba] = useState<'catalogo' | 'pedir' | 'meus'>(
+  const [abaInterna, setAbaInterna] = useState<'catalogo' | 'pedir' | 'meus'>(
     !visitante && carrinhoInicial.length > 0 ? 'pedir' : 'catalogo',
   );
+  const aba = abaControlada ?? abaInterna;
+  const setAba = (nova: 'catalogo' | 'pedir' | 'meus') => {
+    setAbaInterna(nova);
+    aoMudarAbaControlada?.(nova);
+  };
   const toasts = useToasts();
   // Carrinho: ids adicionados (um por clique), guardados no navegador
   // via aoMudarCarrinho + contador sincronizado com o formulário
@@ -62,6 +84,13 @@ export function VisaoCliente({
   const [formularioMontado, setFormularioMontado] = useState(
     !visitante && carrinhoInicial.length > 0,
   );
+  // Aba "pedir" vinda da navegação do topo também monta o formulário.
+  useEffect(() => {
+    if (aba === 'pedir' && !visitante && !somentePrevia) setFormularioMontado(true);
+  }, [aba, visitante, somentePrevia]);
+  useEffect(() => {
+    aoMudarQuantidadeCarrinho?.(quantidadeCarrinho);
+  }, [quantidadeCarrinho, aoMudarQuantidadeCarrinho]);
 
   function atualizarCarrinho(ids: number[]) {
     carrinhoRef.current = ids;
@@ -70,6 +99,10 @@ export function VisaoCliente({
   }
 
   function adicionarAoCarrinho(produto: Produto, finalizar = false) {
+    if (somentePrevia) {
+      aoAcaoBloqueadaPrevia?.();
+      return;
+    }
     carrinhoAtivoRef.current = true;
     const novos = [...carrinhoRef.current, produto.id];
     atualizarCarrinho(novos);
@@ -119,46 +152,53 @@ export function VisaoCliente({
         </section>
       )}
 
-      <div className="flex flex-wrap gap-2">
-        {visitante ? (
-          <>
-            <button className="cg-primaria rounded-full px-4 py-2 font-bold">Catálogo</button>
+      {!abaControlada && (
+        <div className="flex flex-wrap gap-2">
+          {visitante ? (
             <button
               onClick={() => aoPedirLogin?.()}
-              className="cg-card border cg-borda rounded-full px-4 py-2 font-bold"
+              className="cg-card border cg-borda min-h-11 rounded-full px-4 py-2 font-bold"
             >
               {quantidadeCarrinho > 0
                 ? `Ver carrinho / finalizar (${quantidadeCarrinho})`
                 : 'Entrar para finalizar'}
             </button>
-          </>
-        ) : (
-          [
-            { chave: 'catalogo', rotulo: 'Catálogo' },
-            {
-              chave: 'pedir',
-              rotulo:
-                quantidadeCarrinho > 0
-                  ? `Ver carrinho / finalizar (${quantidadeCarrinho})`
-                  : 'Registrar pedido',
-            },
-            { chave: 'meus', rotulo: 'Meus pedidos' },
-          ].map((item) => (
-            <button
-              key={item.chave}
-              onClick={() => {
-                if (item.chave === 'pedir') setFormularioMontado(true);
-                setAba(item.chave as typeof aba);
-              }}
-              className={`rounded-full px-4 py-2 font-bold ${
-                aba === item.chave ? 'cg-primaria' : 'cg-card border cg-borda'
-              }`}
-            >
-              {item.rotulo}
-            </button>
-          ))
-        )}
-      </div>
+          ) : (
+            [
+              { chave: 'catalogo', rotulo: 'Catálogo' },
+              {
+                chave: 'pedir',
+                rotulo:
+                  quantidadeCarrinho > 0
+                    ? `Ver carrinho / finalizar (${quantidadeCarrinho})`
+                    : 'Registrar pedido',
+              },
+              { chave: 'meus', rotulo: 'Meus pedidos' },
+            ].map((item) => (
+              <button
+                key={item.chave}
+                onClick={() => {
+                  if (item.chave === 'pedir') setFormularioMontado(true);
+                  setAba(item.chave as typeof aba);
+                }}
+                className={`rounded-full px-4 py-2 font-bold ${
+                  aba === item.chave ? 'cg-primaria' : 'cg-card border cg-borda'
+                }`}
+              >
+                {item.rotulo}
+              </button>
+            ))
+          )}
+        </div>
+      )}
+
+      {somentePrevia && aba !== 'catalogo' && (
+        <p className="cg-card rounded-2xl p-5 cg-descricao shadow" role="status">
+          Pré-visualização: aqui o cliente{' '}
+          {aba === 'pedir' ? 'registraria o pedido' : 'veria os pedidos dele'}. Na prévia nada é
+          criado nem mostrado de verdade — volte à visão adm para trabalhar.
+        </p>
+      )}
 
       {aba === 'catalogo' && (
         <div className="flex min-w-0 flex-col gap-3 md:flex-row">
@@ -310,10 +350,10 @@ export function VisaoCliente({
 
       {/* Formulário montado uma vez e oculto no catálogo: voltar para
           escolher mais produtos não perde o carrinho configurado. */}
-      {!visitante && aba === 'pedir' && produtos.length === 0 && (
+      {!visitante && !somentePrevia && aba === 'pedir' && produtos.length === 0 && (
         <p className="cg-card rounded-2xl p-5 cg-descricao shadow">Carregando catálogo...</p>
       )}
-      {usuario && formularioMontado && produtos.length > 0 && (
+      {usuario && !somentePrevia && formularioMontado && produtos.length > 0 && (
         <div className={aba === 'pedir' ? '' : 'hidden'}>
           <FormularioPedido
             produtos={produtos}
@@ -338,7 +378,7 @@ export function VisaoCliente({
         </div>
       )}
 
-      {usuario && aba === 'meus' && (
+      {usuario && !somentePrevia && aba === 'meus' && (
         <ListaPedidos
           usuario={usuario}
           personalizados={personalizados}

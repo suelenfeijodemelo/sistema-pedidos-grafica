@@ -29,7 +29,11 @@ export function BannerTopo({ aparencia }: { aparencia: Aparencia | null }) {
         </p>
       )}
       {temBanner && (
-        <section className="cg-banner relative overflow-hidden rounded-3xl shadow">
+        <section
+          className={`cg-banner cg-banner-dimensionado relative overflow-hidden rounded-3xl shadow ${
+            aparencia.bannerAlturaPx > 0 ? 'cg-banner-altura' : ''
+          }`}
+        >
           {aparencia.bannerImagemUrl && (
             <img
               src={aparencia.bannerImagemUrl}

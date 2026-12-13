@@ -88,11 +88,18 @@ export function TelaLogin({
         </button>
       )}
       <div className="rounded-3xl bg-[#111111] p-6 text-center text-white">
-        <img
-          src={logoUrl || logoCardGraf}
-          alt="Logomarca CardGraf SG"
-          className="mx-auto mb-3 h-24 w-24 rounded-3xl object-cover"
-        />
+        <button
+          type="button"
+          onClick={aoVoltar}
+          aria-label="CardGraf SG — voltar à página inicial"
+          className="mx-auto mb-3 block rounded-3xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+        >
+          <img
+            src={logoUrl || logoCardGraf}
+            alt="Logomarca CardGraf SG"
+            className="h-24 w-24 rounded-3xl object-cover"
+          />
+        </button>
         <div className="text-3xl font-black">
           CARD <span className="cg-texto-primaria">GRAF</span>{' '}
           <span className="text-[#ffc400]">SG</span>

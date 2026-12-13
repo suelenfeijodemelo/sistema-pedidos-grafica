@@ -22,6 +22,8 @@ export const TEMA_PADRAO: Pick<
   | 'corBanner'
   | 'corRodape'
   | 'corMenu'
+  | 'bannerAlturaPx'
+  | 'bannerLarguraPercentual'
 > = {
   corPrimaria: '#ff2e88',
   corSecundaria: '#ffc400',
@@ -36,6 +38,8 @@ export const TEMA_PADRAO: Pick<
   corBanner: '#111111',
   corRodape: '#111111',
   corMenu: '#111111',
+  bannerAlturaPx: 0,
+  bannerLarguraPercentual: 100,
 };
 
 const hexValido = (valor: unknown, padrao: string) =>
@@ -74,6 +78,13 @@ export function normalizarAparencia(aparencia: Partial<Aparencia> | null | undef
     bannerImagemUrl: a.bannerImagemUrl ?? '',
     bannerAnimacao: a.bannerAnimacao ?? 'nenhuma',
     logoUrl: a.logoUrl ?? '',
+    // Tema antigo sem estes campos: altura automática + largura total
+    // (exatamente o visual de antes).
+    bannerAlturaPx:
+      typeof a.bannerAlturaPx === 'number' && a.bannerAlturaPx >= 120
+        ? Math.min(560, Math.round(a.bannerAlturaPx))
+        : 0,
+    bannerLarguraPercentual: tamanhoValido(a.bannerLarguraPercentual, 100, 60, 100),
   };
 }
 
@@ -94,6 +105,8 @@ export function variaveisTema(aparencia: Partial<Aparencia> | null | undefined):
     '--cg-primaria': a.corPrimaria,
     '--cg-secundaria': a.corSecundaria,
     '--cg-topo': a.corTopo,
+    '--cg-banner-altura': a.bannerAlturaPx > 0 ? `${a.bannerAlturaPx}px` : 'auto',
+    '--cg-banner-largura': `${a.bannerLarguraPercentual}%`,
   } as CSSProperties;
 }
 

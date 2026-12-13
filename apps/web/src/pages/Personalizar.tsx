@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { BannerTopo } from '../components/BannerTopo';
 import { Botao, Campo, classeInput } from '../components/ui';
 import { useToasts } from '../components/Toasts';
@@ -7,6 +7,7 @@ import type { Aparencia, PontoRetirada } from '../types';
 import logoCardGraf from '../assets/logo-cardgraf.svg';
 import { TEMA_PADRAO, normalizarAparencia, variaveisTema } from '../utils/tema';
 import { reais } from '../utils/format';
+import { comprimirImagemDoAparelho } from '../utils/imagem';
 
 /**
  * Personalizar (só administradora): tema modular inteiro (cores de fonte,
@@ -17,9 +18,12 @@ import { reais } from '../utils/format';
 export function AbaPersonalizar({
   aparencia,
   aoSalvarAparencia,
+  aoVerComoCliente,
 }: {
   aparencia: Aparencia | null;
   aoSalvarAparencia: (a: Aparencia) => void;
+  /** Pré-visualiza como cliente usando o formulário atual (mesmo sem salvar). */
+  aoVerComoCliente?: (a: Aparencia) => void;
 }) {
   const toasts = useToasts();
   const [form, setForm] = useState<Aparencia | null>(() =>
@@ -28,9 +32,14 @@ export function AbaPersonalizar({
   const [pontos, setPontos] = useState<PontoRetirada[]>([]);
   const [novoPonto, setNovoPonto] = useState({ name: '', address: '', notes: '' });
 
+  const formPreenchidoRef = useRef(form !== null);
   useEffect(() => {
-    if (aparencia) setForm(normalizarAparencia(aparencia));
+    if (aparencia && !formPreenchidoRef.current) {
+      formPreenchidoRef.current = true;
+      setForm(normalizarAparencia(aparencia));
+    }
   }, [aparencia]);
+  const [enviandoImagem, setEnviandoImagem] = useState<'logo' | 'banner' | null>(null);
   const recarregarPontos = useCallback(async () => {
     const r = await configService.pontosRetirada(true);
     setPontos(r.pickupPoints);
@@ -84,6 +93,83 @@ export function AbaPersonalizar({
     </Campo>
   );
 
+  /**
+   * Escolher imagem do aparelho: otimiza aqui mesmo (canvas) e envia;
+   * o servidor guarda e já aponta a aparência para ela (salva na hora,
+   * sem apagar as outras edições ainda não salvas do formulário).
+   */
+  async function escolherImagem(destino: 'logo' | 'banner', arquivo: File | undefined) {
+    if (!arquivo || !form) return;
+    setEnviandoImagem(destino);
+    try {
+      const dataUrl = await comprimirImagemDoAparelho(arquivo, destino === 'logo' ? 512 : 1600);
+      const r = await configService.enviarImagemAparencia(destino, dataUrl);
+      const salva = normalizarAparencia(r.appearance);
+      setForm((atual) =>
+        atual
+          ? {
+              ...atual,
+              [destino === 'logo' ? 'logoUrl' : 'bannerImagemUrl']:
+                salva[destino === 'logo' ? 'logoUrl' : 'bannerImagemUrl'],
+            }
+          : atual,
+      );
+      aoSalvarAparencia(salva);
+      toasts.sucesso(
+        destino === 'logo'
+          ? 'Logomarca do aparelho salva! Já aparece no topo e nas boas-vindas.'
+          : 'Imagem do banner do aparelho salva! Já aparece no banner.',
+      );
+    } catch (erro) {
+      toasts.erro(erro, 'Não foi possível usar essa imagem');
+    } finally {
+      setEnviandoImagem(null);
+    }
+  }
+
+  async function removerImagem(destino: 'logo' | 'banner') {
+    try {
+      const r = await configService.removerImagemAparencia(destino);
+      const salva = normalizarAparencia(r.appearance);
+      setForm((atual) =>
+        atual ? { ...atual, [destino === 'logo' ? 'logoUrl' : 'bannerImagemUrl']: '' } : atual,
+      );
+      aoSalvarAparencia(salva);
+      toasts.sucesso('Imagem enviada removida.');
+    } catch (erro) {
+      toasts.erro(erro, 'Erro ao remover imagem');
+    }
+  }
+
+  /** Botão "escolher do aparelho" + remover (quando a imagem veio do aparelho). */
+  const seletorImagem = (destino: 'logo' | 'banner', rotulo: string) => {
+    const urlAtual = destino === 'logo' ? form.logoUrl : form.bannerImagemUrl;
+    const veioDoAparelho = urlAtual.startsWith(`/api/appearance/images/${destino}`);
+    return (
+      <span className="flex flex-wrap items-center gap-2">
+        <label className="cg-primaria inline-flex min-h-11 cursor-pointer items-center rounded-xl px-4 py-2.5 font-bold focus-within:outline-2 focus-within:outline-offset-2">
+          {enviandoImagem === destino ? 'Otimizando e salvando...' : rotulo}
+          <input
+            type="file"
+            accept="image/*"
+            className="sr-only"
+            disabled={enviandoImagem !== null}
+            aria-label={rotulo}
+            onChange={(e) => {
+              void escolherImagem(destino, e.target.files?.[0]);
+              e.target.value = '';
+            }}
+          />
+        </label>
+        {veioDoAparelho && (
+          <Botao type="button" variante="claro" onClick={() => void removerImagem(destino)}>
+            Remover imagem enviada
+          </Botao>
+        )}
+      </span>
+    );
+  };
+
   async function salvar(e: React.FormEvent) {
     e.preventDefault();
     if (!form) return;
@@ -132,10 +218,20 @@ export function AbaPersonalizar({
       >
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="cg-titulo">Personalizar dashboard</h3>
+          {aoVerComoCliente && (
+            <Botao
+              type="button"
+              variante="preto"
+              className="ml-auto"
+              onClick={() => aoVerComoCliente(normalizarAparencia(form))}
+            >
+              Ver como cliente
+            </Botao>
+          )}
           <Botao
             type="button"
             variante="claro"
-            className="ml-auto"
+            className={aoVerComoCliente ? '' : 'ml-auto'}
             onClick={() => {
               setForm({ ...form, ...TEMA_PADRAO });
               toasts.sucesso('Tema padrão CardGraf restaurado na prévia. Salve para aplicar.');
@@ -197,6 +293,20 @@ export function AbaPersonalizar({
               {...campo('bannerImagemUrl')}
             />
           </Campo>
+          <div className="space-y-2">
+            <p className="cg-descricao font-medium">
+              Ou escolha a imagem do banner do aparelho (galeria/arquivos): ela é otimizada aqui
+              mesmo e salva na hora.
+            </p>
+            {form.bannerImagemUrl && (
+              <img
+                src={form.bannerImagemUrl}
+                alt="Imagem atual do banner"
+                className="h-20 w-full max-w-xs rounded-2xl object-cover"
+              />
+            )}
+            {seletorImagem('banner', 'Escolher imagem do banner do aparelho')}
+          </div>
           <Campo rotulo="Animação pré-definida da imagem/banner">
             <select className={classeInput} {...campo('bannerAnimacao')}>
               <option value="nenhuma">Sem animação</option>
@@ -209,6 +319,56 @@ export function AbaPersonalizar({
           </Campo>
         </div>
 
+        <h4 className="cg-titulo">Tamanho do banner</h4>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Campo
+            rotulo={
+              form.bannerAlturaPx > 0
+                ? `Altura do banner: ${form.bannerAlturaPx}px (no celular encolhe sozinha)`
+                : 'Altura do banner: automática (padrão)'
+            }
+          >
+            <span className="space-y-2">
+              <label className="flex min-h-11 items-center gap-2 font-semibold">
+                <input
+                  type="checkbox"
+                  className="h-5 w-5"
+                  checked={form.bannerAlturaPx === 0}
+                  onChange={(e) => setForm({ ...form, bannerAlturaPx: e.target.checked ? 0 : 220 })}
+                />
+                Altura automática
+              </label>
+              <input
+                type="range"
+                min={120}
+                max={560}
+                step={10}
+                className="w-full"
+                disabled={form.bannerAlturaPx === 0}
+                value={form.bannerAlturaPx || 220}
+                onChange={(e) => setForm({ ...form, bannerAlturaPx: Number(e.target.value) })}
+                aria-label="Altura do banner em pixels"
+              />
+            </span>
+          </Campo>
+          <Campo
+            rotulo={`Largura do banner: ${form.bannerLarguraPercentual}% (no celular fica total)`}
+          >
+            <input
+              type="range"
+              min={60}
+              max={100}
+              step={5}
+              className="w-full"
+              value={form.bannerLarguraPercentual}
+              onChange={(e) =>
+                setForm({ ...form, bannerLarguraPercentual: Number(e.target.value) })
+              }
+              aria-label="Largura do banner em porcentagem"
+            />
+          </Campo>
+        </div>
+
         <h4 className="cg-titulo">Logomarca no letreiro do topo</h4>
         <div className="flex flex-wrap items-center gap-3">
           <img
@@ -216,10 +376,15 @@ export function AbaPersonalizar({
             alt="Logomarca CardGraf SG"
             className="h-16 w-16 rounded-2xl object-cover"
           />
-          <div className="min-w-0 flex-1 basis-56">
+          <div className="min-w-0 flex-1 basis-56 space-y-2">
             <Campo rotulo="URL da logomarca (vazio = logo CardGraf padrão)">
               <input className={classeInput} placeholder="https://..." {...campo('logoUrl')} />
             </Campo>
+            <p className="cg-descricao">
+              Ou escolha a logomarca do aparelho (galeria/arquivos): otimizada aqui mesmo e salva na
+              hora, aparece no topo e nas boas-vindas.
+            </p>
+            {seletorImagem('logo', 'Escolher logomarca do aparelho')}
           </div>
         </div>
 
