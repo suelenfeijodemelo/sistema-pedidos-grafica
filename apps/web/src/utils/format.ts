@@ -233,32 +233,43 @@ export function montarEntradas(op: {
   entry2: EntradaResumo;
   interestCents: number;
   amountDueCents: number;
+  /** O que ainda falta pagar depois das duas entradas (ex.: os outros
+   *  50% do "pago 50%", pagos na retirada ou antes da entrega). */
+  remainingCents: number;
 } {
   const total = Math.max(0, Math.round(op.totalCents));
-  let base1 =
-    op.paidOption === 'pago' ? total : op.paidOption === 'pago_50' ? Math.round(total / 2) : 0;
-  let base2 = total - base1;
-  const m1 =
-    typeof op.entry1AmountCents === 'number'
-      ? Math.min(total, Math.max(0, op.entry1AmountCents))
-      : null;
-  const m2 =
-    typeof op.entry2AmountCents === 'number'
-      ? Math.min(total, Math.max(0, op.entry2AmountCents))
-      : null;
-  if (m1 !== null && m2 !== null) {
-    base1 = m1;
-    base2 = m2;
-  } else if (m1 !== null) {
-    base1 = m1;
-    base2 = total - base1;
-  } else if (m2 !== null) {
-    base2 = m2;
-    base1 = total - base2;
-  }
-  if (op.singlePayment) {
+  let base1 = 0;
+  let base2 = total;
+  // Regras travadas (espelho do servidor): "pago 50%" fixa a 1ª entrada na
+  // metade e zera a 2ª (o restante é pago na retirada/antes da entrega);
+  // "pago" fixa a 1ª em 100% e zera a 2ª; parcela única concentra tudo na
+  // 1ª forma. Nesses casos o valor manual é ignorado.
+  if (op.singlePayment || op.paidOption === 'pago') {
     base1 = total;
     base2 = 0;
+  } else if (op.paidOption === 'pago_50') {
+    base1 = Math.round(total / 2);
+    base2 = 0;
+  } else {
+    // Sem opção travada, a equipe pode ajustar os valores manualmente.
+    const m1 =
+      typeof op.entry1AmountCents === 'number'
+        ? Math.min(total, Math.max(0, op.entry1AmountCents))
+        : null;
+    const m2 =
+      typeof op.entry2AmountCents === 'number'
+        ? Math.min(total, Math.max(0, op.entry2AmountCents))
+        : null;
+    if (m1 !== null && m2 !== null) {
+      base1 = m1;
+      base2 = m2;
+    } else if (m1 !== null) {
+      base1 = m1;
+      base2 = total - base1;
+    } else if (m2 !== null) {
+      base2 = m2;
+      base1 = total - base2;
+    }
   }
   const montar = (base: number, method: string, inst: number): EntradaResumo => {
     const sim =
@@ -281,6 +292,7 @@ export function montarEntradas(op: {
     entry2,
     interestCents: entry1.interestCents + entry2.interestCents,
     amountDueCents: entry1.totalCents + entry2.totalCents,
+    remainingCents: Math.max(0, total - entry1.amountCents - entry2.amountCents),
   };
 }
 

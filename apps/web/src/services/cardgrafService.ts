@@ -2,6 +2,7 @@ import type {
   Aparencia,
   ClienteCadastrado,
   ClienteResumo,
+  EnderecoCep,
   Pedido,
   Perfil,
   PontoRetirada,
@@ -74,6 +75,10 @@ export interface NovoPedido {
   customerId?: number | null;
   whatsapp: string;
   address: string;
+  /** CEP/número/referência (o endereço composto continua em address). */
+  cep?: string;
+  addressNumber?: string;
+  addressReference?: string;
   document: string;
   paymentMethod: string;
   items: {
@@ -83,6 +88,9 @@ export interface NovoPedido {
     quantity: number;
     variationId?: string;
     variationLabel?: string;
+    widthMeters?: number | null;
+    heightMeters?: number | null;
+    cutOption?: string;
   }[];
   depositPercent: number;
   paidOption: string;
@@ -121,9 +129,13 @@ export const ordersService = {
   resumo: () => api<Resumo>('/api/summary'),
   contratarArte: (id: number) => api<{ order: Pedido }>(`/api/orders/${id}/art-service`, json({})),
   statusArmazenamento: () => api<{ disponivel: boolean }>('/api/storage/status'),
+  /** Busca o endereço pelo CEP (8 dígitos); erro vem com código/mensagem. */
+  // O envelope { data } já é aberto pelo apiClient: volta o endereço direto.
+  buscarCep: (cep: string) => api<EnderecoCep>(`/api/cep/${cep.replace(/\D/g, '')}`),
 };
 
 export const configService = {
+  buscarCep: ordersService.buscarCep,
   aparencia: () => api<{ appearance: Aparencia }>('/api/appearance'),
   salvarAparencia: (dados: Partial<Aparencia>) =>
     api<{ appearance: Aparencia }>('/api/appearance', {

@@ -27,6 +27,9 @@ import { useToasts } from './Toasts';
  * perfil; duas entradas com forma própria e valor manual; cartão parcelado
  * com juros; entrega ou retirada; arte enviada ou contratada (R$ 40);
  * prazo vem do produto/variação (cliente não escolhe).
+ * Carrinho: cada clique em "Adicionar ao carrinho" no catálogo acrescenta
+ * UM item aqui (prop adicaoCarrinho), sem desmontar o formulário — voltar
+ * ao catálogo e adicionar mais não perde o que já foi configurado.
  */
 interface LinhaItem {
   productId: number;
@@ -66,15 +69,32 @@ const paraCentavos = (texto: string) => {
 };
 const paraTexto = (centavos: number) => (centavos / 100).toFixed(2).replace('.', ',');
 
+/** Máscara do CEP: 58000-000 (só dígitos, no máximo 8). */
+const mascararCep = (texto: string) => {
+  const digitos = texto.replace(/\D/g, '').slice(0, 8);
+  return digitos.length > 5 ? `${digitos.slice(0, 5)}-${digitos.slice(5)}` : digitos;
+};
+
 export function FormularioPedido({
   produtos,
   usuario,
   produtoInicial,
+  produtosIniciais,
+  adicaoCarrinho,
+  aoContinuarEscolhendo,
+  aoMudarItens,
   aoSalvar,
 }: {
   produtos: Produto[];
   usuario: Usuario;
   produtoInicial?: number;
+  /** Itens já no carrinho ao montar (um por clique no catálogo). */
+  produtosIniciais?: number[];
+  /** Novo item vindo do catálogo, sem desmontar o formulário. */
+  adicaoCarrinho?: { produtoId: number; nonce: number } | null;
+  /** Cliente: volta ao catálogo mantendo o carrinho (form segue montado). */
+  aoContinuarEscolhendo?: () => void;
+  aoMudarItens?: (quantidade: number) => void;
   aoSalvar: (pedido: Pedido) => void;
 }) {
   const ehCliente = usuario.role === 'cliente';
@@ -84,6 +104,12 @@ export function FormularioPedido({
   const [cliente, setCliente] = useState(usuario.name ?? '');
   const [whatsapp, setWhatsapp] = useState(usuario.whatsapp ?? '');
   const [endereco, setEndereco] = useState(usuario.address ?? '');
+  const [cep, setCep] = useState('');
+  const [numeroEndereco, setNumeroEndereco] = useState('');
+  const [referenciaEndereco, setReferenciaEndereco] = useState('');
+  const [buscandoCep, setBuscandoCep] = useState(false);
+  const [cepMensagem, setCepMensagem] = useState('');
+  const ultimoCepBuscado = useRef('');
   const [documento, setDocumento] = useState(usuario.document ?? '');
   const [prazoManual, setPrazoManual] = useState('');
   const [jaPagou, setJaPagou] = useState(ehCliente ? 'pago_50' : '');
@@ -107,8 +133,26 @@ export function FormularioPedido({
   const [obs, setObs] = useState('');
   const [salvando, setSalvando] = useState(false);
   const toasts = useToasts();
-  const primeiro = produtos.find((p) => p.id === produtoInicial) ?? produtos[0];
-  const [itens, setItens] = useState<LinhaItem[]>([linhaPadrao(primeiro)]);
+  const [itens, setItens] = useState<LinhaItem[]>(() => {
+    const iniciais = (produtosIniciais ?? [])
+      .map((id) => produtos.find((p) => p.id === id))
+      .filter((p): p is Produto => Boolean(p));
+    if (iniciais.length) return iniciais.map((p) => linhaPadrao(p));
+    const primeiro = produtos.find((p) => p.id === produtoInicial) ?? produtos[0];
+    return [linhaPadrao(primeiro)];
+  });
+  // Carrinho: item novo do catálogo entra sem perder os já configurados.
+  const ultimaAdicao = useRef(adicaoCarrinho?.nonce ?? 0);
+  useEffect(() => {
+    if (!adicaoCarrinho || adicaoCarrinho.nonce === ultimaAdicao.current) return;
+    ultimaAdicao.current = adicaoCarrinho.nonce;
+    const produto = produtos.find((p) => p.id === adicaoCarrinho.produtoId);
+    if (produto) setItens((atuais) => [...atuais, linhaPadrao(produto)]);
+    // produtos é a lista estável do catálogo; reagir só à nova adição.
+  }, [adicaoCarrinho]);
+  useEffect(() => {
+    aoMudarItens?.(itens.length);
+  }, [itens.length]);
 
   useEffect(() => {
     configService
@@ -137,7 +181,40 @@ export function FormularioPedido({
       setCliente(encontrado.name);
       setWhatsapp(encontrado.whatsapp);
       setEndereco(encontrado.address);
+      setCep('');
+      setNumeroEndereco('');
+      setReferenciaEndereco('');
+      setCepMensagem('');
+      ultimoCepBuscado.current = '';
       setDocumento(encontrado.document);
+    }
+  }
+
+  /** CEP completo (8 dígitos): busca e preenche o endereço (editável). */
+  async function aoDigitarCep(texto: string) {
+    const mascarado = mascararCep(texto);
+    setCep(mascarado);
+    const digitos = mascarado.replace(/\D/g, '');
+    if (digitos.length !== 8 || digitos === ultimoCepBuscado.current) return;
+    ultimoCepBuscado.current = digitos;
+    setBuscandoCep(true);
+    setCepMensagem('');
+    try {
+      const achado = await ordersService.buscarCep(digitos);
+      const cidadeUf = [achado.cidade, achado.uf].filter(Boolean).join('/');
+      setEndereco(
+        [achado.logradouro, achado.complemento, achado.bairro, cidadeUf].filter(Boolean).join(', '),
+      );
+      setCepMensagem(
+        'Endereço encontrado pelo CEP. Confira, complete o número e ajuste se precisar.',
+      );
+    } catch (erro) {
+      ultimoCepBuscado.current = ''; // permite tentar o mesmo CEP de novo
+      // Reserva: preenchimento manual continua liberado.
+      setCepMensagem('Não encontramos esse CEP. Preencha o endereço manualmente abaixo.');
+      toasts.erro(erro, 'Não foi possível buscar o CEP');
+    } finally {
+      setBuscandoCep(false);
     }
   }
 
@@ -184,8 +261,9 @@ export function FormularioPedido({
       montarEntradas({
         totalCents: calculo.total,
         paidOption: jaPagou,
-        entry1AmountCents: manual1 ? paraCentavos(manual1) : null,
-        entry2AmountCents: manual2 ? paraCentavos(manual2) : null,
+        // Valor manual só vale sem opção travada (pago 50%/pago/única).
+        entry1AmountCents: !jaPagou && !pagamentoUnico && manual1 ? paraCentavos(manual1) : null,
+        entry2AmountCents: !jaPagou && !pagamentoUnico && manual2 ? paraCentavos(manual2) : null,
         entry1Method: forma1,
         entry2Method: forma2,
         entry1Installments: parcelas1,
@@ -213,6 +291,13 @@ export function FormularioPedido({
 
   async function enviar(e: React.FormEvent) {
     e.preventDefault();
+    if (itens.length === 0) {
+      toasts.erro(
+        new Error('Adicione pelo menos um produto ao carrinho para registrar o pedido.'),
+        'Carrinho vazio',
+      );
+      return;
+    }
     // Banner/adesivo por m² precisa de largura e altura válidas.
     for (const item of itens) {
       const produto = produtos.find((p) => p.id === item.productId);
@@ -247,7 +332,21 @@ export function FormularioPedido({
         clientName: cliente,
         customerId,
         whatsapp,
-        address: endereco,
+        // Endereço composto continua em address; CEP/número/referência
+        // também vão nos campos próprios do pedido.
+        address: [
+          endereco.trim(),
+          entregaTipo === 'entrega' && numeroEndereco.trim() ? `nº ${numeroEndereco.trim()}` : '',
+          entregaTipo === 'entrega' && referenciaEndereco.trim()
+            ? `Ref.: ${referenciaEndereco.trim()}`
+            : '',
+          entregaTipo === 'entrega' && cep ? `CEP ${cep}` : '',
+        ]
+          .filter(Boolean)
+          .join(', '),
+        cep: entregaTipo === 'entrega' ? cep.replace(/\D/g, '') : '',
+        addressNumber: entregaTipo === 'entrega' ? numeroEndereco.trim() : '',
+        addressReference: entregaTipo === 'entrega' ? referenciaEndereco.trim() : '',
         document: documento,
         paymentMethod: forma1,
         items: itens.map((i) => {
@@ -270,8 +369,8 @@ export function FormularioPedido({
         }),
         depositPercent: 50,
         paidOption: jaPagou,
-        entry1AmountCents: manual1 ? paraCentavos(manual1) : null,
-        entry2AmountCents: manual2 ? paraCentavos(manual2) : null,
+        entry1AmountCents: !jaPagou && !pagamentoUnico && manual1 ? paraCentavos(manual1) : null,
+        entry2AmountCents: !jaPagou && !pagamentoUnico && manual2 ? paraCentavos(manual2) : null,
         entry1Method: forma1,
         entry2Method: forma2,
         entry1Installments: parcelas1,
@@ -353,9 +452,17 @@ export function FormularioPedido({
     </div>
   );
 
+  // Pagamento travado: pago 50% / pago / parcela única bloqueiam o manual.
+  const travado50 = jaPagou === 'pago_50' && !pagamentoUnico;
+  const travadoTotal = jaPagou === 'pago' || pagamentoUnico;
+  const valoresBloqueados = travado50 || travadoTotal;
+
   return (
-    <form onSubmit={enviar} className="space-y-4 rounded-3xl bg-white p-5 shadow">
-      <h2 className="text-lg font-bold">Registrar pedido</h2>
+    <form
+      onSubmit={enviar}
+      className="cg-card min-w-0 space-y-4 rounded-3xl p-4 shadow sm:p-5 lg:p-6"
+    >
+      <h2 className="cg-titulo">Registrar pedido</h2>
 
       {!ehCliente && (
         <Campo rotulo="Cliente já cadastrado (opcional)">
@@ -374,13 +481,13 @@ export function FormularioPedido({
         </Campo>
       )}
       {ehCliente && (
-        <p className="rounded-2xl bg-neutral-50 px-4 py-3 text-sm text-neutral-700">
+        <p className="rounded-2xl cg-painel px-4 py-3 cg-descricao">
           Pedido em nome de <strong>{usuario.name}</strong> (dados do seu perfil — sem precisar
           recadastrar). Confira WhatsApp e endereço abaixo.
         </p>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Campo rotulo="Nome do cliente">
           <input
             className={classeInput}
@@ -417,7 +524,7 @@ export function FormularioPedido({
         )}
       </div>
 
-      <fieldset className="space-y-2 rounded-2xl border border-neutral-200 p-3">
+      <fieldset className="space-y-2 rounded-2xl border cg-borda p-3">
         <legend className="px-1 font-bold">Entrega ou retirada</legend>
         <div className="flex flex-wrap gap-2">
           {(
@@ -431,9 +538,7 @@ export function FormularioPedido({
               type="button"
               onClick={() => setEntregaTipo(op.valor)}
               className={`rounded-full px-4 py-2 font-bold ${
-                entregaTipo === op.valor
-                  ? 'bg-[#ff2e88] text-white'
-                  : 'border border-neutral-300 bg-white'
+                entregaTipo === op.valor ? 'cg-primaria' : 'cg-card border cg-borda'
               }`}
             >
               {op.rotulo}
@@ -441,20 +546,57 @@ export function FormularioPedido({
           ))}
         </div>
         {entregaTipo === 'entrega' ? (
-          <Campo rotulo="Endereço de entrega">
-            <input
-              className={classeInput}
-              value={endereco}
-              onChange={(e) => setEndereco(e.target.value)}
-            />
-          </Campo>
+          <div className="space-y-3">
+            <div className="grid gap-3 min-[420px]:grid-cols-2 lg:grid-cols-3">
+              <Campo rotulo="CEP (busca o endereço automaticamente)">
+                <input
+                  className={classeInput}
+                  inputMode="numeric"
+                  autoComplete="postal-code"
+                  placeholder="58000-000"
+                  value={cep}
+                  onChange={(e) => aoDigitarCep(e.target.value)}
+                />
+              </Campo>
+              <Campo rotulo="Número">
+                <input
+                  className={classeInput}
+                  value={numeroEndereco}
+                  onChange={(e) => setNumeroEndereco(e.target.value)}
+                  placeholder="Ex.: 123"
+                />
+              </Campo>
+              <Campo rotulo="Referência (opcional)">
+                <input
+                  className={classeInput}
+                  value={referenciaEndereco}
+                  onChange={(e) => setReferenciaEndereco(e.target.value)}
+                  placeholder="Ex.: perto da praça"
+                />
+              </Campo>
+            </div>
+            {(buscandoCep || cepMensagem) && (
+              <p className="cg-descricao" role="status">
+                {buscandoCep ? 'Buscando endereço pelo CEP...' : cepMensagem}
+              </p>
+            )}
+            <Campo rotulo="Endereço de entrega (rua, bairro, cidade/UF — pode ajustar)">
+              <input
+                className={classeInput}
+                autoComplete="street-address"
+                value={endereco}
+                onChange={(e) => setEndereco(e.target.value)}
+                placeholder="Digite o CEP acima ou preencha manualmente"
+              />
+            </Campo>
+          </div>
         ) : pontos.length ? (
           <div className="space-y-2">
             {pontos.map((ponto) => (
               <label
                 key={ponto.id}
                 className={`flex cursor-pointer gap-2 rounded-xl border p-3 ${
-                  pontoId === ponto.id ? 'border-[#ff2e88] bg-pink-50' : 'border-neutral-200'
+                  pontoId === ponto.id ? 'cg-borda-primaria cg-painel' : 'cg-borda'
                 }`}
               >
                 <input
@@ -466,15 +608,13 @@ export function FormularioPedido({
                 <span>
                   <strong>{ponto.name}</strong>
                   {ponto.address && <span className="block text-sm">{ponto.address}</span>}
-                  {ponto.notes && (
-                    <span className="block text-xs text-neutral-500">{ponto.notes}</span>
-                  )}
+                  {ponto.notes && <span className="block cg-descricao">{ponto.notes}</span>}
                 </span>
               </label>
             ))}
           </div>
         ) : (
-          <p className="text-sm text-neutral-600">
+          <p className="cg-descricao">
             Nenhum ponto de retirada cadastrado ainda — escolha entrega ou fale conosco no WhatsApp
             (81) 99658-7414.
           </p>
@@ -482,6 +622,30 @@ export function FormularioPedido({
       </fieldset>
 
       <div className="space-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="cg-titulo">
+            {ehCliente ? 'Seu carrinho' : 'Itens do pedido'} ({itens.length}{' '}
+            {itens.length === 1 ? 'item' : 'itens'})
+          </h3>
+          {ehCliente && aoContinuarEscolhendo && (
+            <Botao
+              type="button"
+              variante="claro"
+              className="ml-auto"
+              onClick={aoContinuarEscolhendo}
+            >
+              Continuar escolhendo
+            </Botao>
+          )}
+        </div>
+        {itens.length === 0 && (
+          <p className="cg-painel rounded-2xl px-4 py-3 cg-descricao">
+            Carrinho vazio.{' '}
+            {ehCliente
+              ? 'Volte ao catálogo em "Continuar escolhendo" e adicione um produto.'
+              : 'Adicione um produto abaixo.'}
+          </p>
+        )}
         {itens.map((item, indice) => {
           const produto = produtos.find((p) => p.id === item.productId);
           const variacao = produto?.variations.find((v) => v.id === item.variationId);
@@ -504,8 +668,8 @@ export function FormularioPedido({
             : 0;
           const foto = variacao?.photoUrl ?? produto?.photoUrl;
           return (
-            <div key={indice} className="rounded-2xl border border-neutral-200 p-3">
-              <div className="flex gap-3">
+            <div key={indice} className="rounded-2xl border cg-borda p-3">
+              <div className="flex flex-col gap-3 min-[420px]:flex-row">
                 {foto ? (
                   <img
                     loading="lazy"
@@ -515,7 +679,7 @@ export function FormularioPedido({
                     className="h-20 w-20 rounded-xl object-cover"
                   />
                 ) : (
-                  <div className="flex h-20 w-20 items-center justify-center rounded-xl bg-neutral-100 text-2xl">
+                  <div className="flex h-20 w-20 items-center justify-center rounded-xl cg-painel text-2xl">
                     📦
                   </div>
                 )}
@@ -534,13 +698,13 @@ export function FormularioPedido({
                     </select>
                   </Campo>
                   {(variacao?.description || produto?.description) && (
-                    <p className="mt-1 text-xs text-neutral-500">
+                    <p className="mt-1 cg-descricao">
                       {variacao?.description || produto?.description}
                     </p>
                   )}
                 </div>
               </div>
-              <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <div className="mt-3 grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 lg:grid-cols-4">
                 {produto && produto.variations.length > 0 && (
                   <Campo rotulo="Variação (cor/modelo)">
                     <select
@@ -668,31 +832,36 @@ export function FormularioPedido({
                   {' • '}prazo de produção:{' '}
                   <strong>{variacao?.productionDays ?? produto?.productionDays ?? 7} dia(s)</strong>
                 </span>
-                {itens.length > 1 && (
-                  <button
-                    type="button"
-                    className="font-semibold text-red-600"
-                    onClick={() => setItens(itens.filter((_, i) => i !== indice))}
-                  >
-                    Remover item
-                  </button>
-                )}
+                <button
+                  type="button"
+                  className="shrink-0 font-semibold text-red-600"
+                  onClick={() => setItens(itens.filter((_, i) => i !== indice))}
+                >
+                  Remover item
+                </button>
               </div>
             </div>
           );
         })}
-        <Botao
-          type="button"
-          variante="claro"
-          onClick={() => setItens([...itens, linhaPadrao(produtos[0])])}
-        >
-          + Adicionar outro produto
-        </Botao>
+        {!ehCliente && (
+          <Botao
+            type="button"
+            variante="claro"
+            onClick={() => setItens([...itens, linhaPadrao(produtos[0])])}
+          >
+            + Adicionar outro produto
+          </Botao>
+        )}
+        {ehCliente && aoContinuarEscolhendo && (
+          <Botao type="button" variante="claro" onClick={aoContinuarEscolhendo}>
+            + Continuar escolhendo (voltar ao catálogo)
+          </Botao>
+        )}
       </div>
 
-      <fieldset className="space-y-2 rounded-2xl border border-neutral-200 p-3">
+      <fieldset className="space-y-2 rounded-2xl border cg-borda p-3">
         <legend className="px-1 font-bold">Arte do pedido</legend>
-        <label className="flex cursor-pointer gap-2 rounded-xl border border-neutral-200 p-3">
+        <label className="flex cursor-pointer gap-2 rounded-xl border cg-borda p-3">
           <input
             type="radio"
             name="arte"
@@ -701,7 +870,7 @@ export function FormularioPedido({
           />
           <span>
             <strong>Vou enviar o arquivo da minha arte</strong>
-            <span className="block text-sm text-neutral-600">
+            <span className="block cg-descricao">
               {armazenamentoOk === false
                 ? 'O envio de arquivos ainda não está ativado: você pode concluir o pedido e enviar a arte pelo WhatsApp (81) 99658-7414.'
                 : 'JPG, PNG, PDF, CDR e outros formatos.'}
@@ -709,14 +878,14 @@ export function FormularioPedido({
             {arteOpcao === 'enviar' && (
               <input
                 type="file"
-                className="mt-2 block text-sm"
+                className="mt-2 block max-w-full text-sm"
                 accept=".jpg,.jpeg,.png,.webp,.pdf,.cdr,.ai,.eps,.psd"
                 onChange={(e) => setArteArquivo(e.target.files?.[0] ?? null)}
               />
             )}
           </span>
         </label>
-        <label className="flex cursor-pointer gap-2 rounded-xl border border-neutral-200 p-3">
+        <label className="flex cursor-pointer gap-2 rounded-xl border cg-borda p-3">
           <input
             type="radio"
             name="arte"
@@ -725,7 +894,7 @@ export function FormularioPedido({
           />
           <span>
             <strong>Contratar criação de arte — {reais(VALOR_CRIACAO_ARTE_CENTAVOS)}</strong>
-            <span className="block text-sm text-neutral-600">
+            <span className="block cg-descricao">
               Nossa equipe cria a arte e soma {reais(VALOR_CRIACAO_ARTE_CENTAVOS)} ao total do
               pedido.
             </span>
@@ -733,9 +902,9 @@ export function FormularioPedido({
         </label>
       </fieldset>
 
-      <fieldset className="space-y-3 rounded-2xl border border-neutral-200 p-3">
-        <legend className="px-1 font-bold">Pagamento em duas entradas</legend>
-        <div className="grid gap-3 sm:grid-cols-2">
+      <fieldset className="space-y-3 rounded-2xl border cg-borda p-3 sm:p-4">
+        <legend className="px-1 font-bold">Pagamento</legend>
+        <div className="grid gap-3 lg:grid-cols-2">
           <Campo
             rotulo={ehCliente ? 'Sinal (cliente paga 50% para finalizar)' : 'O cliente já pagou?'}
           >
@@ -748,35 +917,68 @@ export function FormularioPedido({
                 setManual2('');
               }}
             >
-              {!ehCliente && <option value="">Ainda não pagou (1ª entrada zerada)</option>}
-              <option value="pago_50">Pago 50% (metade na 1ª entrada)</option>
-              <option value="pago">Pago 100% (restante zerado)</option>
+              {!ehCliente && <option value="">Ainda não pagou</option>}
+              <option value="pago_50">Pago 50% (metade agora, metade depois)</option>
+              <option value="pago">Pago 100% (tudo agora)</option>
             </select>
           </Campo>
-          <label className="flex items-end gap-2 pb-2 text-sm font-medium">
+          <label className="flex items-center gap-2 self-end pb-2 font-medium">
             <input
               type="checkbox"
+              className="h-5 w-5 shrink-0"
               checked={pagamentoUnico}
-              onChange={(e) => setPagamentoUnico(e.target.checked)}
+              onChange={(e) => {
+                setPagamentoUnico(e.target.checked);
+                setManual1('');
+                setManual2('');
+              }}
             />
-            Parcela única (uma forma de pagamento só)
+            <span>Marque se o pagamento for de uma vez só, em uma única forma de pagamento</span>
           </label>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-2 rounded-xl bg-neutral-50 p-3">
-            <p className="font-bold">1ª entrada (sinal): {reais(entradas.entry1.totalCents)}</p>
-            <Campo rotulo="Valor manual da 1ª entrada (R$, opcional)">
+
+        {travado50 && (
+          <p className="cg-painel rounded-xl px-3 py-2.5 font-medium" role="status">
+            Você paga <strong>50% agora: {reais(entradas.entry1.amountCents)}</strong>. O restante
+            de <strong>{reais(entradas.remainingCents)}</strong> será pago na retirada ou antes da
+            entrega do material.
+          </p>
+        )}
+        {travadoTotal && (
+          <p className="cg-painel rounded-xl px-3 py-2.5 font-medium" role="status">
+            Pagamento de <strong>100% agora: {reais(entradas.entry1.amountCents)}</strong>
+            {pagamentoUnico ? ', em uma única forma de pagamento' : ''}. Nada fica para pagar
+            depois.
+          </p>
+        )}
+
+        <div className={`grid gap-4 ${pagamentoUnico ? '' : 'lg:grid-cols-2'}`}>
+          <div className="min-w-0 space-y-2 rounded-xl cg-painel p-3">
+            <p className="font-bold">
+              {pagamentoUnico ? 'Pagamento único' : '1ª entrada (sinal)'}:{' '}
+              {reais(entradas.entry1.totalCents)}
+            </p>
+            <Campo
+              rotulo={
+                valoresBloqueados
+                  ? travado50
+                    ? 'Valor da 1ª entrada (fixo: 50% do total)'
+                    : 'Valor do pagamento (fixo: 100% do total)'
+                  : 'Valor manual da 1ª entrada (R$, opcional)'
+              }
+            >
               <input
                 className={classeInput}
                 inputMode="decimal"
+                disabled={valoresBloqueados}
                 placeholder={paraTexto(entradas.entry1.amountCents)}
-                value={manual1}
+                value={valoresBloqueados ? paraTexto(entradas.entry1.amountCents) : manual1}
                 onChange={(e) => setManual1(e.target.value)}
               />
             </Campo>
-            {entradas.entry1.amountCents > 0 &&
+            {(entradas.entry1.amountCents > 0 || pagamentoUnico) &&
               seletorForma(
-                'Forma da 1ª entrada',
+                pagamentoUnico ? 'Forma de pagamento' : 'Forma da 1ª entrada',
                 forma1,
                 setForma1,
                 parcelas1,
@@ -784,32 +986,53 @@ export function FormularioPedido({
                 entradas.entry1,
               )}
           </div>
-          <div className="space-y-2 rounded-xl bg-neutral-50 p-3">
-            <p className="font-bold">2ª entrada (restante): {reais(entradas.entry2.totalCents)}</p>
-            <Campo rotulo="Valor manual da 2ª entrada (R$, opcional)">
-              <input
-                className={classeInput}
-                inputMode="decimal"
-                placeholder={paraTexto(entradas.entry2.amountCents)}
-                value={manual2}
-                onChange={(e) => setManual2(e.target.value)}
-              />
-            </Campo>
-            {entradas.entry2.amountCents > 0 &&
-              seletorForma(
-                'Forma da 2ª entrada',
-                forma2,
-                setForma2,
-                parcelas2,
-                setParcelas2,
-                entradas.entry2,
+
+          {/* Parcela única: a 2ª entrada/forma some — fica uma forma só. */}
+          {!pagamentoUnico && (
+            <div className="min-w-0 space-y-2 rounded-xl cg-painel p-3">
+              <p className="font-bold">
+                2ª entrada (restante): {reais(entradas.entry2.totalCents)}
+              </p>
+              <Campo
+                rotulo={
+                  valoresBloqueados
+                    ? travado50
+                      ? 'Valor da 2ª entrada (zerado: restante na retirada/entrega)'
+                      : 'Valor da 2ª entrada (zerado: já pago 100%)'
+                    : 'Valor manual da 2ª entrada (R$, opcional)'
+                }
+              >
+                <input
+                  className={classeInput}
+                  inputMode="decimal"
+                  disabled={valoresBloqueados}
+                  placeholder={paraTexto(entradas.entry2.amountCents)}
+                  value={valoresBloqueados ? paraTexto(entradas.entry2.amountCents) : manual2}
+                  onChange={(e) => setManual2(e.target.value)}
+                />
+              </Campo>
+              {entradas.entry2.amountCents > 0 &&
+                seletorForma(
+                  'Forma da 2ª entrada',
+                  forma2,
+                  setForma2,
+                  parcelas2,
+                  setParcelas2,
+                  entradas.entry2,
+                )}
+              {travado50 && (
+                <p className="cg-descricao">
+                  Restante de {reais(entradas.remainingCents)} pago na retirada ou antes da entrega
+                  do material.
+                </p>
               )}
-          </div>
+            </div>
+          )}
         </div>
-        {ehCliente && entradas.entry1.amountCents < Math.ceil(calculo.total / 2) && (
+        {ehCliente && entradas.entry1.amountCents < Math.round(calculo.total / 2) && (
           <p className="rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700">
             Para finalizar, a 1ª entrada precisa ser de pelo menos 50% do total (
-            {reais(Math.ceil(calculo.total / 2))}).
+            {reais(Math.round(calculo.total / 2))}).
           </p>
         )}
       </fieldset>
@@ -818,38 +1041,46 @@ export function FormularioPedido({
         <input className={classeInput} value={obs} onChange={(e) => setObs(e.target.value)} />
       </Campo>
 
-      <div className="rounded-2xl bg-[#111111] p-4 text-white">
-        <div className="flex justify-between">
+      {/* Resumo escuro: fontes brancas + amarelo de destaque, só 2 cores. */}
+      <div className="cg-resumo rounded-2xl p-4 sm:p-5">
+        <div className="flex flex-wrap justify-between gap-x-4">
           <span>Subtotal</span>
           <span>{reais(calculo.subtotal)}</span>
         </div>
         {calculo.desconto > 0 && (
-          <div className="flex justify-between text-green-400">
+          <div className="flex flex-wrap justify-between gap-x-4">
             <span>Desconto por quantidade</span>
             <span>-{reais(calculo.desconto)}</span>
           </div>
         )}
         {calculo.arte > 0 && (
-          <div className="flex justify-between">
+          <div className="flex flex-wrap justify-between gap-x-4">
             <span>Criação de arte</span>
             <span>{reais(calculo.arte)}</span>
           </div>
         )}
-        <div className="mt-1 flex justify-between text-xl font-black">
+        <div className="mt-1 flex flex-wrap justify-between gap-x-4 text-xl font-black">
           <span>Total</span>
-          <span className="text-[#ffc400]">{reais(calculo.total)}</span>
+          <span className="cg-resumo-destaque">{reais(calculo.total)}</span>
         </div>
-        <p className="text-sm opacity-90">{textoEntrada('1ª entrada (sinal)', entradas.entry1)}</p>
-        <p className="text-sm opacity-90">
-          {textoEntrada('2ª entrada (restante)', entradas.entry2)}
-        </p>
+        <p className="text-sm">{textoEntrada('1ª entrada (sinal)', entradas.entry1)}</p>
+        {!pagamentoUnico && (
+          <p className="text-sm">{textoEntrada('2ª entrada (restante)', entradas.entry2)}</p>
+        )}
+        {entradas.remainingCents > 0 && (
+          <p className="text-sm">
+            Restante de{' '}
+            <strong className="cg-resumo-destaque">{reais(entradas.remainingCents)}</strong> pago na
+            retirada ou antes da entrega do material.
+          </p>
+        )}
         {entradas.interestCents > 0 && (
-          <p className="text-sm opacity-90">
+          <p className="text-sm">
             Juros do cartão: {reais(entradas.interestCents)} • total com juros:{' '}
             {reais(entradas.amountDueCents)}
           </p>
         )}
-        <p className="mt-1 text-sm opacity-90">
+        <p className="mt-1 text-sm">
           Prazo de produção: {calculo.maiorPrazo} dia(s) • previsão de{' '}
           {entregaTipo === 'retirada' ? 'retirada' : 'entrega'}: {previsao}
         </p>
@@ -858,7 +1089,7 @@ export function FormularioPedido({
       <Botao type="submit" className="w-full py-3 text-base" disabled={salvando}>
         {salvando ? 'Salvando...' : 'Salvar pedido e gerar orçamento'}
       </Botao>
-      <p className="text-center text-xs text-neutral-500">
+      <p className="text-center cg-descricao">
         O pedido nasce em “Arte em aprovação”. Anexos e aprovação ficam dentro do pedido, ao clicar
         nele na lista.
       </p>
@@ -868,9 +1099,9 @@ export function FormularioPedido({
           className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4"
           role="alertdialog"
         >
-          <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-xl">
-            <h3 className="text-lg font-black">Envio de arte ainda não ativado</h3>
-            <p className="mt-2 text-sm text-neutral-700">
+          <div className="w-full max-w-md cg-card rounded-3xl p-6 shadow-xl">
+            <h3 className="cg-titulo">Envio de arte ainda não ativado</h3>
+            <p className="mt-2 cg-descricao">
               O armazenamento de arquivos ainda não foi ativado, então não conseguimos receber o
               arquivo da arte por aqui agora. Você não fica travado: escolha uma saída abaixo.
             </p>
