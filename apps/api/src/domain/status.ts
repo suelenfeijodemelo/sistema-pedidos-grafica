@@ -53,9 +53,11 @@ export function rotuloStatusFixo(status: string): string {
  *   confirmado -> pedido em verificação -> em produção -> pronto ->
  *   pago -> pagamento confirmado -> entregue;
  * - com criação de arte: aguardando pagamento -> pago 50% -> pagamento
- *   confirmado -> arte em processo de criação -> arte em aprovação ->
- *   arte aprovada -> em produção -> pronto -> pago -> pagamento
- *   confirmado -> entregue.
+ *   confirmado -> pedido em verificação -> arte em processo de criação ->
+ *   arte em aprovação -> arte aprovada -> em produção -> pronto -> pago ->
+ *   pagamento confirmado -> entregue. Com arte contratada, o pedido
+ *   NASCE em "pedido em verificação" (etapa 4, logo depois da etapa 3
+ *   "pagamento confirmado"), independente do valor pago.
  * O prazo de produção só conta após a aprovação da arte E a
  * confirmação do pagamento (mínimo de 50%).
  */
@@ -74,6 +76,7 @@ export const FLUXO_COM_CRIACAO_ARTE = [
   'aguardando_pagamento',
   'pago_50',
   'pagamento_confirmado',
+  'pedido_em_verificacao',
   'arte_em_criacao',
   'arte_em_aprovacao',
   'arte_aprovada',
@@ -106,7 +109,6 @@ export function etapasFluxo(artOption?: string | null): EtapaFluxo[] {
  * desconhecido). Status legados/fora do fluxo escolhido apontam para a
  * etapa equivalente mais próxima já alcançada:
  * - pagamento_pendente_aprovacao/orcamento_enviado -> aguardando pagamento;
- * - pedido_em_verificacao no fluxo com arte -> pagamento confirmado;
  * - arte em criação/aprovação/aprovada no fluxo sem arte -> verificação
  *   (última etapa antes da produção);
  * - 'pago' antes da arte aprovada (pagou tudo no início) -> etapa de
@@ -123,14 +125,15 @@ export function etapaFluxo(
   const comArte = artOption === 'contratar';
   const fluxo: readonly string[] = comArte ? FLUXO_COM_CRIACAO_ARTE : FLUXO_SEM_CRIACAO_ARTE;
   if (status === 'pago' && !aprovado) {
-    return fluxo.indexOf(comArte ? 'arte_em_criacao' : 'pedido_em_verificacao');
+    // Pago tudo no início: com arte contratada o pedido fica na
+    // verificação (etapa 4); sem arte, idem.
+    return fluxo.indexOf('pedido_em_verificacao');
   }
   const direto = fluxo.indexOf(status);
   if (direto >= 0) return direto;
   const equivalente: Record<string, string> = {
     pagamento_pendente_aprovacao: 'aguardando_pagamento',
     orcamento_enviado: 'aguardando_pagamento',
-    pedido_em_verificacao: 'pagamento_confirmado',
     arte_em_criacao: 'pedido_em_verificacao',
     arte_em_aprovacao: 'pedido_em_verificacao',
     arte_aprovada: 'pedido_em_verificacao',
@@ -245,10 +248,11 @@ export interface OpcoesStatusInicial {
 /**
  * Status com que o pedido NASCE (fluxo da dona, começando em
  * "Aguardando pagamento") — precedência:
- * 1. contratou a criação da arte E já pagou o sinal (>= 50% ou pago) =>
- *    'arte_em_criacao' (o designer começa; vence até o 'pago', porque a
- *    arte ainda precisa ser criada/aprovada antes da produção);
- *    arte contratada sem sinal => 'aguardando_pagamento';
+ * 1. contratou a criação da arte => 'pedido_em_verificacao' SEMPRE,
+ *    independente do valor pago (50%, pago total ou valor manual/zerado):
+ *    é a etapa 4 do fluxo com arte, logo depois da etapa 3 "pagamento
+ *    confirmado" e antes de "arte em processo de criação". Vale para
+ *    todos os perfis (cliente, atendente, designer e administradora);
  * 2. pago / parcela única / 1ª entrada cobre o total => 'pago';
  * 3. sinal travado de 50% => 'pago_50';
  * 4. 1ª entrada menor que 50% do total (inclui zerada) =>
@@ -268,7 +272,7 @@ export function statusInicialPedido(op: OpcoesStatusInicial): StatusFixo {
     op.paidOption === 'pago_50' ||
     (op.totalCents > 0 && op.entry1AmountCents * 2 >= op.totalCents);
   if (op.artOption === 'contratar') {
-    return sinalMinimo ? 'arte_em_criacao' : 'aguardando_pagamento';
+    return 'pedido_em_verificacao';
   }
   if (pagoTotal) return 'pago';
   if (op.paidOption === 'pago_50') return 'pago_50';

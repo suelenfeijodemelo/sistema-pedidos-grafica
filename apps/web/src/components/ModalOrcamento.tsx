@@ -193,7 +193,7 @@ export function ModalOrcamento({ pedido, fechar }: { pedido: Pedido; fechar: () 
           ]) && <p className="break-words">{AVISO_COMPROVANTE_PIX}</p>}
           {pedido.artOption === 'contratar' && (
             <p className="break-words">
-              Arte em processo de criação: envio para aprovação em até 4 dias úteis (sábado e
+              Criação de arte contratada: envio para aprovação em até 4 dias úteis (sábado e
               domingo não contam)
               {pedido.artApprovalDueDate ? ` — previsão: ${dataBR(pedido.artApprovalDueDate)}` : ''}
               . O designer entra em contato no WhatsApp em até 1 dia útil para receber os dados da

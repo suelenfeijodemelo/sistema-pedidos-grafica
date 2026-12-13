@@ -238,7 +238,7 @@ function DetalhePedido({
         </p>
         {pedido.artOption === 'contratar' && (
           <div className="mt-2 min-w-0 rounded-xl border border-purple-300 bg-purple-50 p-3 text-sm break-words text-purple-950">
-            <p className="font-bold">Arte em processo de criação</p>
+            <p className="font-bold">Criação de arte contratada</p>
             <p>
               Nossa equipe cria a arte e envia para aprovação em até 4 dias úteis (sábado e domingo
               não contam)

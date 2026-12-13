@@ -111,6 +111,7 @@ export const FLUXO_COM_CRIACAO_ARTE = [
   { status: 'aguardando_pagamento', label: 'Aguardando pagamento' },
   { status: 'pago_50', label: 'Pago 50%' },
   { status: 'pagamento_confirmado', label: 'Pagamento confirmado' },
+  { status: 'pedido_em_verificacao', label: 'Pedido em verificação' },
   { status: 'arte_em_criacao', label: 'Arte em processo de criação' },
   { status: 'arte_em_aprovacao', label: 'Arte em aprovação' },
   { status: 'arte_aprovada', label: 'Arte aprovada' },
@@ -183,14 +184,16 @@ export function derivarFluxoPedido(dados: DadosFluxoPedido): FluxoPedidoInfo {
       currentStep =
         dados.approvedAt || dados.paymentFinalConfirmedAt
           ? indice('pago')
-          : indice(comCriacaoArte ? 'arte_em_criacao' : 'pedido_em_verificacao');
+          : indice('pedido_em_verificacao');
       break;
     case 'pagamento_confirmado_final':
       // Confirmação do pagamento final: etapa perto da entrega.
       currentStep = indice('pagamento_confirmado_final');
       break;
     case 'pedido_em_verificacao':
-      currentStep = indice(comCriacaoArte ? 'arte_em_criacao' : 'pedido_em_verificacao');
+      // Etapa 4 nos dois fluxos (com arte, logo após o pagamento
+      // confirmado e antes da criação da arte).
+      currentStep = indice('pedido_em_verificacao');
       break;
     case 'arte_em_criacao':
       currentStep = indice(comCriacaoArte ? 'arte_em_criacao' : 'pedido_em_verificacao');
@@ -368,9 +371,10 @@ export function temPixComValor(entradas: { amountCents: number; method: string }
 
 /**
  * Status com que o pedido nasce ao concluir (espelho do servidor):
- * contratar a arte → Arte em processo de criação; Pago 50% → Pago 50%;
- * Pago → Pago; valor manual zerado → Pagamento pendente de aprovação;
- * valor manual parcial → Pedido em verificação.
+ * contratar a arte → Pedido em verificação (sempre, independente do
+ * valor pago); Pago 50% → Pago 50%; Pago → Pago; valor manual zerado →
+ * Pagamento pendente de aprovação; valor manual parcial → Pedido em
+ * verificação.
  */
 export function statusAoConcluir(op: {
   artOption: string;
@@ -380,16 +384,18 @@ export function statusAoConcluir(op: {
   singlePayment?: boolean;
 }): { chave: string; rotulo: string } {
   let chave: string;
-  // Sem nenhum pagamento o pedido nasce aguardando pagamento (1ª etapa
-  // do fluxo), mesmo com criação de arte contratada.
-  if (
+  // Criação de arte contratada: nasce em Pedido em verificação,
+  // independente do valor pago (etapa 4 do fluxo com arte).
+  if (op.artOption === 'contratar') chave = 'pedido_em_verificacao';
+  // Sem nenhum pagamento (e sem arte contratada) nasce aguardando
+  // pagamento, 1ª etapa do fluxo.
+  else if (
     op.entry1AmountCents <= 0 &&
     op.paidOption !== 'pago' &&
     op.paidOption !== 'pago_50' &&
     !op.singlePayment
   )
     chave = 'aguardando_pagamento';
-  else if (op.artOption === 'contratar') chave = 'arte_em_criacao';
   else if (op.singlePayment || op.paidOption === 'pago') chave = 'pago';
   else if (op.paidOption === 'pago_50') chave = 'pago_50';
   else if (op.totalCents > 0 && op.entry1AmountCents >= op.totalCents) chave = 'pago';
@@ -546,7 +552,7 @@ export function textoOrcamento(pedido: Pedido): string {
   if (temPixComValor([e1, e2])) linhas.push(AVISO_COMPROVANTE_PIX);
   if (pedido.artOption === 'contratar') {
     linhas.push(
-      'Arte em processo de criação: nossa equipe cria a arte e envia para aprovação ' +
+      'Criação de arte contratada: nossa equipe cria a arte e envia para aprovação ' +
         'em até 4 dias úteis (sábado e domingo não contam).',
     );
     if (pedido.designerContactDueDate)

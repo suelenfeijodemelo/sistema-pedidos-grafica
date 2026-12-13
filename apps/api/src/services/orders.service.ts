@@ -329,8 +329,9 @@ export class OrdersService {
       pickupPointName = ponto.name;
     }
 
-    // Status inicial pelo fluxo da dona (aguardando pagamento > pago 50%
-    // > verificação/arte em criação > pago) — ver domain/status.ts.
+    // Status inicial pelo fluxo da dona — ver domain/status.ts. Com
+    // criação de arte contratada nasce SEMPRE em "Pedido em verificação"
+    // (etapa 4, após "Pagamento confirmado"), independente do valor pago.
     // criadoEm único: os prazos da arte contratada (DTO) derivam do
     // createdAt gravado.
     const statusInicial = statusInicialPedido({
@@ -417,12 +418,12 @@ export class OrdersService {
       mensagem: `${clientName} registrou um pedido de ${formatarReais(totalCents)} — ${rotuloStatus(statusInicial)}.`,
       dedupe: `novo_pedido:${pedido.id}`,
     });
-    if (statusInicial === 'arte_em_criacao') {
+    if (dto.artOption === 'contratar') {
       await this.notifications?.notificarPedido(usuario, criado, {
-        tipo: 'arte_em_criacao',
-        titulo: `Arte em processo de criação: ${codigo}`,
-        mensagem: `Criação de arte contratada: o designer entra em contato até ${dataPrevistaEntrega(1, new Date(criadoEm))} (1 dia útil) e a arte fica para aprovação até ${dataPrevistaEntrega(4, new Date(criadoEm))} (4 dias úteis).`,
-        dedupe: `arte_em_criacao:${pedido.id}`,
+        tipo: 'pedido_em_verificacao',
+        titulo: `Pedido em verificação: ${codigo}`,
+        mensagem: `Criação de arte contratada: o pedido entra em verificação (independente do valor pago); o designer entra em contato até ${dataPrevistaEntrega(1, new Date(criadoEm))} (1 dia útil) e a arte fica para aprovação até ${dataPrevistaEntrega(4, new Date(criadoEm))} (4 dias úteis).`,
+        dedupe: `pedido_em_verificacao:${pedido.id}`,
       });
     } else if (statusInicial === 'aguardando_pagamento') {
       await this.notifications?.notificarPedido(usuario, criado, {
@@ -864,18 +865,10 @@ export class OrdersService {
       entry1Installments: pedido.entry1Installments,
       entry2Installments: pedido.entry2Installments,
     });
-    // Arte contratada só entra em criação com sinal de 50% (ou pago);
-    // sem sinal, o pedido aguarda pagamento primeiro. Pedido já com arte
-    // aprovada não volta de etapa.
-    const sinalMinimo =
-      pedido.paidOption === 'pago' ||
-      pedido.paidOption === 'pago_50' ||
-      entradas.entry1.amountCents * 2 >= totalCents;
-    const novoStatus = pedido.approvedAt
-      ? pedido.status
-      : sinalMinimo
-        ? 'arte_em_criacao'
-        : 'aguardando_pagamento';
+    // Contratar a criação (também em pedido já criado) leva o pedido a
+    // "Pedido em verificação" — etapa 4 do fluxo com arte, independente
+    // do valor pago. Pedido já com arte aprovada não volta de etapa.
+    const novoStatus = pedido.approvedAt ? pedido.status : 'pedido_em_verificacao';
     const atualizado = await this.orders.atualizar(id, {
       totalCents,
       status: novoStatus,
@@ -895,20 +888,12 @@ export class OrdersService {
     });
     const criadoEmBruto = new Date(pedido.createdAt);
     const criadoEm = Number.isNaN(criadoEmBruto.getTime()) ? new Date() : criadoEmBruto;
-    if (novoStatus === 'arte_em_criacao') {
+    if (novoStatus === 'pedido_em_verificacao') {
       await this.notifications?.notificarPedido(usuario, atualizado!, {
-        tipo: 'arte_em_criacao',
-        titulo: `Arte em processo de criação: ${atualizado!.code}`,
-        mensagem: `Criação de arte contratada: o designer entra em contato até ${dataPrevistaEntrega(1, criadoEm)} (1 dia útil) e a arte fica para aprovação até ${dataPrevistaEntrega(4, criadoEm)} (4 dias úteis).`,
-        dedupe: `arte_em_criacao:${id}`,
-      });
-    } else if (novoStatus === 'aguardando_pagamento') {
-      await this.notifications?.notificarPedido(usuario, atualizado!, {
-        tipo: 'aguardando_pagamento',
-        titulo: `Aguardando pagamento: ${atualizado!.code}`,
-        mensagem:
-          'Criação de arte contratada; ela entra em criação após o pagamento do sinal (mínimo de 50%).',
-        dedupe: `aguardando_pagamento:${id}:arte`,
+        tipo: 'pedido_em_verificacao',
+        titulo: `Pedido em verificação: ${atualizado!.code}`,
+        mensagem: `Criação de arte contratada: o pedido entra em verificação (independente do valor pago); o designer entra em contato até ${dataPrevistaEntrega(1, criadoEm)} (1 dia útil) e a arte fica para aprovação até ${dataPrevistaEntrega(4, criadoEm)} (4 dias úteis).`,
+        dedupe: `pedido_em_verificacao:${id}:arte`,
       });
     }
     return this.montarUm(atualizado!);
