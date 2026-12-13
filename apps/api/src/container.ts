@@ -5,6 +5,8 @@ import { DrizzleProductsRepository } from './repositories/products.repository';
 import { DrizzleStatusesRepository } from './repositories/statuses.repository';
 import { R2Storage } from './repositories/storage';
 import { DrizzleUsersRepository } from './repositories/users.repository';
+import { DrizzleConfigRepository } from './repositories/config.repository';
+import { ConfigService } from './services/config.service';
 import { AuthService } from './services/auth.service';
 import { OrdersService } from './services/orders.service';
 import { ProductsService } from './services/products.service';
@@ -23,15 +25,27 @@ export function criarServicos(env: Bindings) {
   const productsRepo = new DrizzleProductsRepository(db);
   const statusesRepo = new DrizzleStatusesRepository(db);
   const ordersRepo = new DrizzleOrdersRepository(db);
+  const configRepo = new DrizzleConfigRepository(db);
 
   const products = new ProductsService(productsRepo, storage);
   return {
-    auth: new AuthService(usersRepo, env.JWT_SECRET, () => products.semearCatalogoSeVazio()),
+    auth: new AuthService(
+      usersRepo,
+      env.JWT_SECRET,
+      () => products.semearCatalogoSeVazio(),
+      configRepo,
+    ),
     users: new UsersService(usersRepo),
     products,
     statuses: new StatusesService(statusesRepo, ordersRepo),
-    orders: new OrdersService(ordersRepo, productsRepo, storage, () =>
-      products.semearCatalogoSeVazio(),
+    config: new ConfigService(configRepo, ordersRepo),
+    armazenamentoDisponivel: Boolean(env.FILES),
+    orders: new OrdersService(
+      ordersRepo,
+      productsRepo,
+      storage,
+      () => products.semearCatalogoSeVazio(),
+      { config: configRepo, users: usersRepo },
     ),
   };
 }

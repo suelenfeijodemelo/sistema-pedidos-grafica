@@ -25,7 +25,14 @@
     "db:migrate": "npm run db:migrate:local",
     "db:migrate:status": "cd apps/api && npx wrangler d1 migrations list cardgraf-db --local",
     "db:migrate:status:remote": "cd apps/api && npx wrangler d1 migrations list cardgraf-db --remote",
-    "db:migration:nova": "node scripts/nova-migration.mjs"
+    "db:migration:nova": "node scripts/nova-migration.mjs",
+    "dev:local": "node --env-file-if-exists=.env --import tsx apps/api/src/local/server.ts",
+    "dev:local:sqlite": "node --env-file-if-exists=.env --import tsx apps/api/src/local/server.ts",
+    "db:postgres:up": "docker compose up -d db",
+    "db:postgres:down": "docker compose stop db",
+    "db:migrate:postgres": "node --env-file-if-exists=.env --import tsx scripts/migrar-local.ts",
+    "db:migrate:sqlite": "node --env-file-if-exists=.env --import tsx scripts/migrar-local.ts",
+    "db:seed:local": "node --env-file-if-exists=.env --import tsx scripts/migrar-local.ts"
   },
   "version": "1.0.0",
   "workspaces": [
@@ -34,10 +41,13 @@
   ],
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
     "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^10.17.0",
     "globals": "^17.15.0",
     "prettier": "^3.10.2",
+    "tsx": "^4.23.16",
     "typescript-eslint": "^8.75.0",
     "vitest": "^5.1.2"
   },

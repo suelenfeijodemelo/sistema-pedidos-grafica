@@ -238,6 +238,40 @@ Correção depois: altere o código e rode `npm run deploy` de novo — o link
 continua o mesmo. Se a mudança tiver migration, rode
 `npm run db:migrate:remote` antes do deploy.
 
+## 9.1 Fase 2 — o que mudou e como usar
+
+- **Editar produto:** aba Produtos/Tabela → “Alterar / editar produto” (só
+  admin). Dá para mudar nome, categoria, descrição, preço, tamanhos, cores,
+  prazo de produção e **variações** (cor/tamanho/modelo) com foto, descrição
+  e prazo próprios. Salve antes de enviar a foto de uma variação nova. O
+  cálculo **unitário × quantidade** aparece no cadastro e no pedido.
+- **Duas entradas:** no novo pedido, escolha “ainda não pagou” (1ª entrada
+  zerada), “pago 50%” (metade em cada) ou “pago” (100% na 1ª, restante
+  zerado). Cada entrada tem forma de pagamento própria e valor manual
+  editável. “Parcela única” deixa uma forma só.
+- **Cartão parcelado:** ao escolher cartão de crédito, informe as parcelas;
+  o sistema simula juros de **2,99% ao mês** (1x sem juros) e mostra
+  quantidade/valor das parcelas e o total com juros. Para trocar a taxa,
+  edite `TAXA_JUROS_CARTAO_MENSAL` em `apps/api/src/domain/pagamento.ts` e o
+  espelho em `apps/web/src/utils/format.ts`.
+- **Cliente:** usa os dados do perfil (sem recadastrar), paga **50% de sinal**
+  para finalizar, não tem “a combinar”, escolhe **entrega ou retirada** e
+  **envia a arte ou contrata a criação por R$ 40,00**. Se o envio de arquivos
+  (R2) estiver indisponível, aparece um pop-up com as saídas (contratar a arte
+  ou enviar pelo WhatsApp) e o pedido continua.
+- **Clientes:** no novo pedido a equipe seleciona cliente já cadastrado; na
+  aba Clientes, clicar mostra dados, nº de pedidos e campos extras
+  (nascimento/estado civil, nulos por padrão). Física/jurídica vem do
+  CPF/CNPJ.
+- **Personalizar (admin):** cores do dashboard, aviso, banner do topo com
+  animações pré-definidas, logomarca do letreiro e **pontos de retirada**.
+- **LGPD:** quem cria conta (e quem ainda não aceitou) vê o pop-up de Termos
+  e Privacidade; o aceite fica registrado com data e versão.
+- **Migration da Fase 2:** `V3__fase2_clientes_pagamento_personalizacao.sql`
+  (nunca edite V1/V2). Local: `npm run db:migrate:local`; produção:
+  `npm run db:migrate:remote` antes do deploy. Ela só adiciona colunas/tabelas
+  e preenche clientes/entradas a partir dos dados existentes — não apaga nada.
+
 ## 10. Erros comuns e como resolver
 
 | Sintoma                                     | Causa provável                                    | Solução                                                                                                                                                                           |
@@ -266,3 +300,350 @@ git push -u origin main
 
 O `.gitignore` já protege `node_modules`, builds, `.dev.vars`, `.env` e
 `coverage/`. Nunca suba segredo nem dado real de cliente.
+
+## 12. Windows e Linux Mint — instalação e comandos equivalentes
+
+A Suelen usa **Linux Mint**; esta seção deixa o passo a passo dos dois
+sistemas lado a lado. Os comandos do projeto (`npm ...`, `git ...`,
+`npx wrangler ...`) são **os mesmos** nos dois — o que muda é como instalar
+as ferramentas, o terminal e os caminhos.
+
+### 12.1 Instalar as ferramentas
+
+| Ferramenta            | Linux Mint (terminal)                                                                                                                                                               | Windows                                                                                                |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Node.js 20+ (com npm) | Baixe o instalador LTS em https://nodejs.org **ou** use o NodeSource: `curl -fsSL https://deb.nodesource.com/setup_22.x \| sudo -E bash -` e depois `sudo apt install -y nodejs`    | Baixe o instalador LTS (`.msi`) em https://nodejs.org e avance clicando em Next (marque "Add to PATH") |
+| Git                   | `sudo apt update && sudo apt install -y git`                                                                                                                                        | Instalador em https://git-scm.com (aceite os padrões; ele traz o Git Bash)                             |
+| Docker                | Docker Engine + Compose: siga https://docs.docker.com/engine/install/ubuntu/ (o Mint é baseado no Ubuntu) e depois `sudo usermod -aG docker $USER` (saia e entre de novo na sessão) | Docker Desktop em https://www.docker.com/products/docker-desktop/ (exige WSL2; o instalador orienta)   |
+| Wrangler              | Não instala separado: vem no projeto (`npx wrangler`)                                                                                                                               | Igual: `npx wrangler`                                                                                  |
+| Postman               | Baixe o `.deb`/tarball em https://www.postman.com/downloads/ ou `flatpak install flathub com.getpostman.Postman`                                                                    | Instalador em https://www.postman.com/downloads/                                                       |
+| Editor (VS Code)      | `sudo apt install -y code` (ou baixe o `.deb` em https://code.visualstudio.com)                                                                                                     | Instalador em https://code.visualstudio.com                                                            |
+
+Confira as versões (igual nos dois):
+
+```bash
+node -v && npm -v && git --version && docker --version
+```
+
+### 12.2 Terminal e caminhos — diferenças
+
+- **Linux Mint:** terminal com `Ctrl+Alt+T`. Caminhos com `/`, pasta pessoal
+  em `/home/seu-usuario`, atalho `~`. Exemplo:
+  `cd ~/projetos/cardgraf-sistema-node`.
+- **Windows:** use o **PowerShell** (menu Iniciar → PowerShell) ou o
+  **Git Bash**. Caminhos com `\` e letra de unidade, ex.:
+  `cd C:\Users\SeuNome\projetos\cardgraf-sistema-node`. No PowerShell,
+  `~` também aponta para a pasta pessoal. Evite pastas com espaços/acentos
+  no caminho do projeto (pode quebrar ferramentas).
+- Copiar arquivo: Mint `cp apps/api/.dev.vars.example apps/api/.dev.vars`;
+  Windows PowerShell `Copy-Item apps\api\.dev.vars.example apps\api\.dev.vars`
+  (no Git Bash, o `cp` funciona igual ao Mint).
+- Gerar segredo: Mint `openssl rand -hex 32`; Windows (PowerShell)
+  `-join ((1..32) | ForEach-Object { '{0:x2}' -f (Get-Random -Maximum 256) })`
+  ou use o Git Bash com o mesmo `openssl rand -hex 32`.
+- Variável de ambiente na sessão: Mint `export JWT_SECRET=...`;
+  PowerShell `$env:JWT_SECRET="..."`.
+- Apagar pasta: Mint `rm -rf apps/api/.wrangler/state`; PowerShell
+  `Remove-Item -Recurse -Force apps\api\.wrangler\state`.
+
+### 12.3 Rodar o projeto (igual nos dois, depois de instalar)
+
+```bash
+cd cardgraf-sistema-node        # ajuste o caminho (ver 12.2)
+npm install
+npm run db:migrate:local
+npm run dev:api                 # terminal 1 — http://localhost:8787
+npm run dev                     # terminal 2 — http://localhost:5173
+npm run check                   # typecheck + lint + testes + build
+```
+
+Com Docker (igual nos dois, com o Docker aberto/rodando):
+
+```bash
+docker compose up --build       # tela 5173, API 8787
+docker compose down             # parar mantendo os dados
+```
+
+Publicar (igual nos dois): `npx wrangler login`, `npm run db:migrate:remote`
+e `npm run deploy` (seção 9).
+
+### 12.4 Erros comuns por sistema
+
+**Linux Mint**
+
+- `EACCES: permission denied` ao instalar pacote global do npm: não use
+  `sudo npm install -g`; instale o Node pelo NodeSource (12.1) ou use `npx`.
+- Docker: `permission denied while trying to connect to the Docker daemon`:
+  faltou `sudo usermod -aG docker $USER` e sair/entrar na sessão.
+- Porta ocupada: veja quem usa com `ss -ltnp | grep 5173` e encerre com
+  `kill <PID>` (ou suba em outra porta).
+
+**Windows**
+
+- `'node' não é reconhecido como comando`: feche e reabra o terminal depois
+  de instalar; se persistir, reinstale marcando "Add to PATH".
+- PowerShell bloqueia script (`npm.ps1 não pode ser carregado`): rode
+  `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` uma vez, ou use o
+  Git Bash/`cmd`.
+- Docker Desktop não sobe: ative a virtualização/WSL2 conforme o instalador
+  pede e reinicie; o Docker precisa estar **aberto** antes do
+  `docker compose up`.
+- Caminhos longos/com espaços quebram build: mova o projeto para algo como
+  `C:\projetos\cardgraf-sistema-node`.
+- Quebra de linha CRLF gerando diff estranho no Git: configure
+  `git config --global core.autocrlf true` (no Mint, `input`).
+
+## 13. Erros reais que já aconteceram neste projeto (e como resolver)
+
+Registro dos problemas reais do desenvolvimento/publicação, para não repetir.
+Formato: **sintoma → causa → solução**.
+
+### 13.1 Prévia/Espaço bloqueia WhatsApp: `ERR_BLOCKED_BY_CSP`
+
+- **Sintoma:** na prévia do arquivo/Espaço dentro da conversa, clicar nos
+  botões de WhatsApp (`wa.me/...`) não abre nada; o console mostra
+  `ERR_BLOCKED_BY_CSP` (ou o link externo simplesmente não responde).
+- **Causa:** a prévia roda numa moldura (iframe) com política de segurança
+  (CSP) que bloqueia navegação para sites externos.
+- **Solução:** abrir a página **fora da prévia**: no navegador do celular/PC
+  ou por link publicado (ex.: o sistema em
+  https://cardgraf-sistema.cardgraf-sg.workers.dev). Não é erro do código dos
+  botões — testando no navegador normal, os links funcionam.
+
+### 13.2 Botões de WhatsApp/baixar/compartilhar orçamento "sem funcionar" na prévia
+
+- **Sintoma:** orçamento gerado, mas "Enviar no WhatsApp", "Baixar
+  PDF/imagem" e "Compartilhar" parecem mortos dentro da prévia/Espaço.
+- **Causa:** a mesma moldura da prévia bloqueia links externos, downloads e
+  a API de compartilhamento do navegador.
+- **Solução:** 1) usar **"Copiar texto"** do orçamento e colar onde quiser; 2) usar o **menu de compartilhar** do próprio aparelho quando disponível; 3) **hospedar fora da prévia** (link publicado na Cloudflare) e abrir no
+  navegador do celular — lá WhatsApp, PDF (imprimir), imagem e compartilhar
+  funcionam normalmente. Vale no Windows e no Linux Mint: teste sempre no
+  navegador, não só na prévia.
+
+### 13.3 Pop-up do orçamento tudo preto, confundindo os pedidos
+
+- **Sintoma:** ao salvar, abria um pop-up escuro que parecia erro e confundia
+  qual pedido era qual.
+- **Causa:** o modal do orçamento usava fundo/preto demais sem destacar o
+  código do pedido e o cliente.
+- **Solução:** o orçamento abre em cartão claro com a **logo CardGraf**, o
+  código (`CG-0001`), o cliente, itens com unitário × quantidade e as duas
+  entradas. Se voltar a confundir, confira primeiro o código no topo do
+  orçamento antes de enviar.
+
+### 13.4 Caixas de texto quebrando / layout não responsivo no celular
+
+- **Sintoma:** campos estourando a tela, texto cortado e botões fora do lugar
+  em telas estreitas.
+- **Causa:** grades fixas sem quebra para celular e inputs sem largura
+  máxima.
+- **Solução:** layout em grade que vira uma coluna no celular
+  (`grid-cols-1 sm:grid-cols-2`), inputs com `w-full` e textos com quebra
+  (`truncate`/`min-w-0`). Ao mexer numa tela, teste em largura de celular
+  (DevTools do navegador: `Ctrl+Shift+M` no Chrome/Edge, Windows e Mint).
+
+### 13.5 Botão "adicionar foto" não abre o seletor de arquivos
+
+- **Sintoma:** clicar em "Foto do produto"/"Adicionar" e nada acontecer.
+- **Causa:** o `<input type="file">` escondido dentro de um `<label>` só abre
+  se o clique cair no label; botão dentro de formulário também pode submeter
+  o form em vez de abrir o seletor. Na prévia, o seletor pode ser bloqueado.
+- **Solução:** usar `<label>` clicável envolvendo o input escondido (como
+  está hoje) e `type="button"` nos botões que não salvam. Se não abrir na
+  prévia, abra o link publicado no navegador. E lembre: sem R2 ativado, a
+  foto é recusada com pop-up (13.6) — isso é diferente de o seletor não abrir.
+
+### 13.6 R2 não ativado: erro 10042 e pop-up `ARMAZENAMENTO_INDISPONIVEL`
+
+- **Sintoma:** anexar foto/gabarito/arte responde erro; no painel, criar o
+  bucket R2 falha com **erro 10042** ("Please enable R2 through the Cloudflare
+  Dashboard").
+- **Causa:** o R2 precisa ser **ativado na conta** pelo painel da Cloudflare
+  (pode pedir forma de pagamento mesmo no plano gratuito de 10 GB).
+- **Solução:** 1) painel da Cloudflare → R2 → ativar; 2) criar o bucket
+  `cardgraf-arquivos`; 3) recolocar o binding `[[r2_buckets]]` no deploy e
+  republicar no mesmo link. Enquanto isso, o sistema mostra o pop-up
+  `ARMAZENAMENTO_INDISPONIVEL` explicando, e o restante (login, catálogo,
+  pedidos, cálculo, orçamento, status) funciona. Para a arte do cliente, há
+  saída: contratar a criação por R$ 40 ou enviar pelo WhatsApp.
+
+### 13.7 GitHub App sem permissão para criar repositório (403)
+
+- **Sintoma:** ao tentar criar o repositório pelo assistente/integração:
+  `403 Resource not accessible by integration`.
+- **Causa:** o GitHub App conectado não tem permissão de **criar**
+  repositórios na conta, só de acessar os selecionados.
+- **Solução:** 1) criar o repositório **manualmente** em github.com (New
+  repository, sem README se for enviar o snapshot); 2) nas configurações do
+  GitHub App (Settings → Applications → Configure), **selecionar esse
+  repositório** na lista de acesso; 3) só então enviar os arquivos. Commits
+  separados por tema, mensagens em pt-BR (ver convenção no README/AGENTS.md).
+
+### 13.8 Confirmação recusada para comando local do Wrangler
+
+- **Sintoma:** um comando local (ex.: `wrangler dev`, migration local) não
+  roda porque a confirmação de segurança foi recusada/expirou.
+- **Causa:** comandos que mexem na máquina/conta pedem aprovação no cartão de
+  permissão; sem o toque, nada executa (não é erro do Wrangler).
+- **Solução:** rodar de novo e **aprovar no cartão**; conferir se o comando é
+  o esperado (local × remoto: `--local` não toca produção; `--remote` toca).
+  Aprovação antiga não vale para sempre — cada ação sensível pede a sua.
+
+### 13.9 Docker não testado na máquina do assistente
+
+- **Sintoma:** o `docker compose up` não foi validado de ponta a ponta no
+  ambiente do assistente.
+- **Causa:** aquela máquina não tinha Docker instalado.
+- **Solução:** validar no **Linux Mint da Suelen** (seção 12.1/12.3):
+  `docker compose up --build`, abrir http://localhost:5173 e
+  http://localhost:8787/api/health. Produção continua na Cloudflare; Docker
+  é só desenvolvimento local/portabilidade.
+
+### 13.10 Status e etiqueta confundidos
+
+- **Sintoma:** pedido com etiqueta/cor de um status, mas filtro/resumo
+  contando em outro; ou "atrasado" parecendo status gravado.
+- **Causa:** existem três coisas: status fixo, status personalizado
+  (`custom:<id>`) e o **status efetivo** calculado ("atrasado" quando passa
+  do prazo, sem apagar o status real).
+- **Solução:** a etiqueta mostra o status efetivo; ao excluir um status
+  personalizado (só admin), os pedidos voltam para "Orçamento enviado".
+  Para conferir, abra o pedido: o seletor mostra o status real gravado.
+
+### 13.11 Aprovação de arte sem layout anexado
+
+- **Sintoma:** tentar aprovar a arte/ir para produção e o sistema recusar com
+  `ARTE_SEM_LAYOUT` (ou `ARTE_NAO_APROVADA` ao mudar direto para produção).
+- **Causa:** regra da Suelen: a arte **só aprova com o layout de aprovação
+  anexado** ao pedido, registrando quem aprovou.
+- **Solução:** abrir o pedido na lista → anexar o arquivo em "Layout da arte
+  para aprovação" → "Aprovar arte e enviar para produção". Se o R2 estiver
+  indisponível (13.6), o anexo falha com pop-up: ative o R2 ou combine o
+  envio pelo WhatsApp até ativar — a trava continua valendo de propósito.
+
+## 14. Instalação local completa (PostgreSQL ou SQLite, sem Cloudflare)
+
+Além da produção na Cloudflare (Workers + D1 + R2), o sistema roda **100%
+local**: API Node + tela + banco local + arquivos em pasta. A camada de
+repositórios é a mesma; o que muda é o adaptador de banco em
+`apps/api/src/local/d1-adapters.ts` (interface do D1 sobre SQLite ou
+Postgres). **Produção não muda.**
+
+| Modo             | Banco                                           | Precisa Docker? | Quando usar                                 |
+| ---------------- | ----------------------------------------------- | --------------- | ------------------------------------------- |
+| Local SQLite     | arquivo `apps/api/dados-locais/cardgraf.sqlite` | Não             | Testar/estudar rápido, um computador só     |
+| Local PostgreSQL | Postgres (Docker ou instalado)                  | Recomendado     | Uso local mais "de verdade", vários acessos |
+| Produção         | Cloudflare D1 + R2                              | Não             | Sistema no ar para clientes                 |
+
+### 14.1 Com Docker + PostgreSQL (Windows e Linux Mint)
+
+Pré-requisitos: Docker instalado e **aberto** (seção 12.1), Node 20+ e Git.
+
+```bash
+# Linux Mint
+cp .env.example .env
+# Windows (PowerShell)
+Copy-Item .env.example .env
+# Edite o .env: troque JWT_SECRET e POSTGRES_PASSWORD
+
+docker compose up --build
+```
+
+- Tela: http://localhost:5173 · API: http://localhost:8787/api/health
+- O serviço `db` é o PostgreSQL 16 (volume `pg-data`, healthcheck
+  `pg_isready`); a API só sobe quando o banco está saudável, aplica as
+  migrations de `apps/api/migrations-postgres/` (V1/V2/V3, estilo Flyway) e
+  o seed de status; a **tabela de preços** é semeada ao criar o administrador
+  no primeiro acesso. Arquivos (fotos/artes) ficam no volume `api-arquivos`.
+- Parar mantendo dados: `docker compose down`. Apagar tudo (banco+arquivos):
+  `docker compose down -v` — **sem volta**, faça backup antes (14.4).
+- Só o banco (para rodar a API fora do Docker):
+  `npm run db:postgres:up` e depois `npm run dev:local` com `DATABASE_URL`
+  descomentada no `.env`.
+
+### 14.2 Sem Docker — SQLite local (mais simples)
+
+```bash
+npm install
+cp .env.example .env        # Windows: Copy-Item .env.example .env
+# No .env: troque JWT_SECRET e deixe DATABASE_URL comentada/vazia
+npm run build               # compila a tela (apps/web/dist)
+npm run dev:local           # API + tela em http://localhost:8787
+```
+
+Ou, para desenvolver com recarga da tela: `npm run dev:local` num terminal
+(API 8787) e `npm run dev` em outro (tela 5173 com proxy). As migrations de
+`apps/api/migrations/` são aplicadas sozinhas na subida; para aplicar/seed
+sem subir o servidor: `npm run db:migrate:sqlite` (ou `db:seed:local`).
+Arquivos ficam em `apps/api/arquivos-locais/` (ou `LOCAL_FILES_DIR`).
+
+### 14.3 Sem Docker — PostgreSQL instalado na máquina
+
+1. Instale o PostgreSQL: Linux Mint `sudo apt install -y postgresql`;
+   Windows pelo instalador em https://www.postgresql.org/download/windows/
+   (anote a senha do usuário `postgres`).
+2. Crie banco e usuário:
+   ```bash
+   # Linux Mint
+   sudo -u postgres psql -c "CREATE USER cardgraf WITH PASSWORD 'sua-senha';"
+   sudo -u postgres psql -c "CREATE DATABASE cardgraf OWNER cardgraf;"
+   ```
+   No Windows, use o **pgAdmin** ou o `psql` do menu Iniciar com os mesmos
+   comandos SQL.
+3. No `.env`, descomente e ajuste:
+   `DATABASE_URL=postgres://cardgraf:sua-senha@localhost:5432/cardgraf`
+4. `npm run db:migrate:postgres` (migrations + seed de status) e
+   `npm run dev:local`.
+
+### 14.4 Trocar de banco, backup e restauração
+
+- **Trocar de banco:** é só a variável `DATABASE_URL` no `.env` — com ela,
+  Postgres; sem ela, SQLite. Os dados **não** migram sozinhos entre bancos:
+  cada banco começa com suas migrations/seed e o primeiro acesso cria o
+  administrador de novo.
+- **Backup PostgreSQL (Docker):**
+  `docker compose exec db pg_dump -U cardgraf cardgraf > backup-cardgraf.sql`
+  (Windows PowerShell: mesmo comando; se o arquivo sair com codificação
+  estranha, use `docker compose exec -T db pg_dump -U cardgraf cardgraf | Out-File -Encoding utf8 backup-cardgraf.sql`).
+  Restaurar: `docker compose exec -T db psql -U cardgraf cardgraf < backup-cardgraf.sql`
+  (Mint/Git Bash; no PowerShell, `Get-Content backup-cardgraf.sql | docker compose exec -T db psql -U cardgraf cardgraf`).
+- **Backup SQLite:** pare a API e copie o arquivo
+  `apps/api/dados-locais/cardgraf.sqlite` (e a pasta `arquivos-locais/`).
+  Restaurar = colocar os arquivos de volta no mesmo lugar.
+- **Arquivos:** nos dois modos, faça backup também da pasta/volume de
+  arquivos (`arquivos-locais/` ou volume `api-arquivos`).
+
+### 14.5 Erros comuns do modo local
+
+- **`porta 5432 ocupada` / `bind: address already in use`:** já há um
+  Postgres rodando na máquina. Pare o serviço local ou mude a porta no
+  `docker-compose.yml` (`"5433:5432"`) e ajuste a `DATABASE_URL` para 5433.
+- **`password authentication failed for user "cardgraf"`:** senha do `.env`
+  (`POSTGRES_PASSWORD`/`DATABASE_URL`) diferente da que criou o volume.
+  Trocar a senha no `.env` **não** troca a do banco já criado: ou volte à
+  senha antiga, ou apague o volume (`docker compose down -v`, perde os
+  dados) e suba de novo.
+- **`connect ECONNREFUSED 127.0.0.1:5432` (conexão recusada):** o Postgres
+  não está de pé. Com Docker: `npm run db:postgres:up` e confira
+  `docker compose ps` (db precisa estar `healthy`). Sem Docker: inicie o
+  serviço do PostgreSQL (Mint: `sudo systemctl start postgresql`; Windows:
+  Serviços → postgresql → Iniciar).
+- **Volume "sumiu" com os dados:** `docker compose down -v` apaga volumes.
+  Para só parar, use `docker compose down` ou `docker compose stop`.
+- **`JWT_SECRET` não definido:** copie o `.env.example` para `.env` e troque
+  o segredo (seção 5). Sem ele a API local nem sobe, de propósito.
+- **Tela abre mas API não responde:** confira http://localhost:8787/api/health
+  e o terminal da API; em dev com Vite (5173), a API local precisa estar de
+  pé na 8787.
+
+### 14.6 O que foi testado (honestidade)
+
+- **SQLite local: testado de verdade** neste ambiente (subiu API+tela,
+  aplicou V1–V3, criou admin, seed de 16 produtos, cliente e pedido).
+- **PostgreSQL: não testado de verdade neste ambiente** (sem Docker aqui).
+  A camada tem testes unitários da tradução de SQL
+  (`apps/api/src/__tests__/local-adapters.test.ts`) e migrations equivalentes
+  versionadas, mas a primeira subida com Postgres deve ser validada na
+  máquina da Suelen (Mint): `docker compose up --build` e conferir
+  `/api/health`, primeiro acesso e um pedido de teste.

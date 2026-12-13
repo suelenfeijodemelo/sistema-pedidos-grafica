@@ -42,6 +42,23 @@ export const CODIGOS_ERRO = {
     mensagem:
       'O armazenamento de arquivos ainda não foi ativado. Ative o R2 no painel da Cloudflare para anexar fotos e arquivos.',
   },
+  CLIENTE_SINAL_50: {
+    http: 422,
+    mensagem: 'Para finalizar, pague 50% do total na primeira entrada (sinal).',
+  },
+  ARTE_OPCAO_OBRIGATORIA: {
+    http: 422,
+    mensagem: 'Envie o arquivo da arte ou contrate a criação de arte por R$ 40,00.',
+  },
+  LGPD_NAO_ACEITA: {
+    http: 422,
+    mensagem: 'Aceite os Termos de Uso e a Política de Privacidade (LGPD) para continuar.',
+  },
+  CLIENTE_NAO_ENCONTRADO: { http: 404, mensagem: 'Cliente não encontrado.' },
+  PONTO_RETIRADA_INVALIDO: {
+    http: 422,
+    mensagem: 'Escolha um ponto de retirada válido ou selecione entrega.',
+  },
   ERRO_INTERNO: { http: 500, mensagem: 'Algo deu errado. Tente novamente.' },
 } as const;
 
@@ -116,6 +133,7 @@ export function notFound(recurso = 'Recurso'): NotFoundError {
     Arquivo: 'ARQUIVO_NAO_ENCONTRADO',
     Foto: 'ARQUIVO_NAO_ENCONTRADO',
     Gabarito: 'ARQUIVO_NAO_ENCONTRADO',
+    Cliente: 'CLIENTE_NAO_ENCONTRADO',
   };
   return new NotFoundError(mapa[recurso] ?? 'NAO_ENCONTRADO', `${recurso} não encontrado.`);
 }

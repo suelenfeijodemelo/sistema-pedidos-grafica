@@ -216,12 +216,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Maria Cliente\",\n  \"username\": \"maria\",\n  \"password\": \"123456\",\n  \"whatsapp\": \"81999990000\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
+              "raw": "{\n  \"name\": \"Maria\",\n  \"username\": \"maria\",\n  \"password\": \"senha-123\",\n  \"whatsapp\": \"(81) 99999-0000\",\n  \"lgpdAccepted\": true\n}"
             },
             "auth": {
               "type": "noauth"
@@ -729,12 +724,7 @@
             "description": "Nasce em arte_em_aprovacao. Valores em centavos na resposta.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"clientName\": \"Maria\",\n  \"whatsapp\": \"81999990000\",\n  \"address\": \"Rua Exemplo, 100 - Recife/PE\",\n  \"document\": \"\",\n  \"paymentMethod\": \"Pix\",\n  \"items\": [\n    {\n      \"productId\": 1,\n      \"size\": \"M\",\n      \"colors\": 2,\n      \"quantity\": 100\n    }\n  ],\n  \"depositPercent\": 50,\n  \"paidOption\": \"\",\n  \"dueDate\": \"2026-12-20\",\n  \"notes\": \"\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
+              "raw": "{\n  \"customerId\": 1,\n  \"clientName\": \"Maria\",\n  \"whatsapp\": \"(81) 99999-0000\",\n  \"document\": \"123.456.789-00\",\n  \"items\": [\n    {\n      \"productId\": 1,\n      \"size\": \"P\",\n      \"colors\": 1,\n      \"quantity\": 100,\n      \"variationId\": \"azul\"\n    }\n  ],\n  \"paidOption\": \"pago_50\",\n  \"entry1Method\": \"Pix\",\n  \"entry2Method\": \"Cartão de crédito\",\n  \"entry2Installments\": 3,\n  \"deliveryType\": \"retirada\",\n  \"pickupPointId\": 1,\n  \"artOption\": \"contratar\",\n  \"notes\": \"\"\n}"
             }
           }
         },
@@ -959,6 +949,325 @@
               ]
             },
             "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "Fase 2 — personalização, retirada, clientes e LGPD",
+      "item": [
+        {
+          "name": "Aparência pública (cores/banner/logo)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/appearance",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "appearance"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Salvar aparência (admin)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/appearance",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "appearance"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"corPrimaria\": \"#ff2e88\",\n  \"aviso\": \"Promoção!\",\n  \"bannerTitulo\": \"Sacolas personalizadas\",\n  \"bannerAnimacao\": \"pulso\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Listar pontos de retirada",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/pickup-points",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "pickup-points"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Cadastrar ponto de retirada (admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/pickup-points",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "pickup-points"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Retirada no Pina\",\n  \"address\": \"Rua Exemplo, 123\",\n  \"notes\": \"seg a sex, 9h às 17h\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Clientes cadastrados com nº de pedidos (equipe)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/customers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "customers"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Detalhe do cliente (equipe)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/customers/1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "customers",
+                "1"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Editar dados extras do cliente",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/customers/1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "customers",
+                "1"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"birthDate\": \"1990-05-10\",\n  \"maritalStatus\": \"Casado(a)\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Meu perfil (dados do logado)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "me"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Aceitar Termos/LGPD",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/me/lgpd-accept",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "me",
+                "lgpd-accept"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Status do armazenamento de arquivos (R2)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/storage/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "storage",
+                "status"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Contratar criação de arte R$ 40 no pedido",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/1/art-service",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "1",
+                "art-service"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Foto de variação do produto (admin, form-data)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/products/1/variations/azul/photo",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "products",
+                "1",
+                "variations",
+                "azul",
+                "photo"
+              ]
+            }
           }
         }
       ]

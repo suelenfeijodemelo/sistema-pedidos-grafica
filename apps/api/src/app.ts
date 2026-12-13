@@ -8,6 +8,7 @@ import { rotasOrders } from './routes/orders.routes';
 import { rotasProducts } from './routes/products.routes';
 import { rotasStatuses } from './routes/statuses.routes';
 import { rotasUsers } from './routes/users.routes';
+import { rotasConfig } from './routes/config.routes';
 
 /**
  * Monta a aplicação: API REST em /api/* + frontend compilado no restante.
@@ -33,6 +34,7 @@ app.route('/api', rotasUsers());
 app.route('/api', rotasProducts());
 app.route('/api', rotasStatuses());
 app.route('/api', rotasOrders());
+app.route('/api', rotasConfig());
 
 app.all('/api/*', (c) =>
   c.json({ codigo: 'NAO_ENCONTRADO', mensagem: 'Rota não encontrada.' }, 404),

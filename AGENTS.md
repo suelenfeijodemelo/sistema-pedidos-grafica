@@ -44,6 +44,10 @@ http/          exceções, catálogo de códigos de erro, envelope, paginação
 middleware/    autenticação JWT
 db/schema.ts   tabelas Drizzle (espelha as migrations)
 container.ts   injeção de dependências (repositories -> services)
+local/         instalação local sem Cloudflare: adaptadores D1 sobre
+               SQLite/Postgres + servidor Node + arquivos em pasta.
+               NÃO entra no bundle do Worker; produção segue D1+R2.
+               Migrations Postgres em apps/api/migrations-postgres/
 ```
 
 Frontend (`apps/web/src`): `pages/` (telas), `components/` (reutilizáveis,
@@ -89,7 +93,24 @@ Abas pesadas são carregadas com `React.lazy` (code splitting).
    tags **sem cordinha/ilhós, cantos arredondados**; sacolas de papel
    PP/P/M/G; **nenhuma tela menciona quantidade mínima**.
 9. Contatos nos orçamentos: WhatsApps (81) 99658-7414 e (81) 99624-3106,
-   Instagram @cardgrafsg.
+   Instagram @cardgrafsg. "Fale conosco" = wa.me/5581996587414.
+10. Fase 2 — pagamento em **duas entradas** (1ª = sinal: não pago zerada,
+    50% metade, pago 100%/restante zerado), forma própria e valor manual em
+    cada uma; parcela única = uma forma só. Cartão parcelado: juros simulado
+    de **2,99% a.m.** (1x sem juros), constante em `domain/pagamento.ts` e
+    espelhada no frontend — mudar nos dois lugares.
+11. Cliente só finaliza pagando **50% na 1ª entrada**, sem "a combinar",
+    enviando a arte **ou** contratando criação por **R$ 40,00** (somado ao
+    total). Com R2 indisponível, pop-up claro + saída (contratar/WhatsApp);
+    nunca travar o cliente. Cliente usa dados do perfil logado e **não**
+    escolhe prazo: prazo vem do produto/variação.
+12. Variações têm foto/descrição/prazo próprios; produto tem prazo de
+    produção. Sem tarja "simulado". Logo nos orçamentos (SVG em
+    `apps/web/src/assets/`). LGPD: aceite registrado (data+versão) é
+    obrigatório para cliente novo e exibido a quem ainda não aceitou.
+13. Só admin personaliza dashboard/banners/logo e cadastra pontos de
+    retirada. Catálogo do cliente tem busca + menu de categorias; "Meus
+    pedidos" só com os filtros combinados (ver `FILTROS_CLIENTE`).
 
 ## Nunca faça
 
@@ -102,6 +123,28 @@ Abas pesadas são carregadas com `React.lazy` (code splitting).
 - Trocar a hospedagem de produção sem combinar: é Cloudflare gratuita.
 - Remover/renomear rota, campo de DTO ou código de erro sem atualizar
   frontend, testes, coleção do Postman (`docs/postman/`) e manual.
+
+## Convenção de commits no GitHub (pedido da Suelen)
+
+Cada parte pedida vira **um commit separado por tema**, com mensagem clara em
+pt-BR no estilo convencional — nada de commit gigante genérico:
+
+```
+feat: parcelas e duas entradas de pagamento
+feat: catálogo do cliente com busca e categorias
+fix: editar produto não zera mais o preço
+docs: manual Windows e Linux Mint
+test: regras de sinal de 50% e arte de R$ 40
+chore: migration V3 da Fase 2
+```
+
+- Prefixos: `feat` (novidade), `fix` (correção), `docs` (documentação),
+  `test` (testes), `chore` (manutenção/migration/configuração).
+- A descrição diz **o que mudou**; quando ajudar, uma segunda linha explica
+  **por quê**. Ex.: `feat: cliente só finaliza pagando 50% de sinal`.
+- Vale para esta rodada e para as próximas: ao entregar uma alteração,
+  separe os commits por tema (pagamento, catálogo, clientes, personalização,
+  LGPD, docs, testes...) na ordem em que foram feitos.
 
 ## Checklist de revisão (para o assistente e para a Suelen)
 

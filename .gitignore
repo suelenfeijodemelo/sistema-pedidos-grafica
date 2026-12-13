@@ -10,3 +10,10 @@ coverage/
 dist/
 node_modules/
 *.tsbuildinfo
+
+# Banco/arquivos locais (não versionar)
+apps/api/dados-locais/
+apps/api/arquivos-locais/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm

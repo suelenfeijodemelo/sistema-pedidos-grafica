@@ -17,6 +17,43 @@ PDF/imagem ou compartilhar.
 
 ---
 
+## Fase 2 (dez/2026)
+
+- **Produtos editáveis** (botão “Alterar / editar produto”): nome, categoria,
+  descrição, preço, tamanhos/cores com descrição, **prazo de produção por
+  produto** e **variações (cor/tamanho/modelo) com foto e descrição próprias**
+  e prazo próprio. Cálculo **valor unitário × quantidade** no cadastro e no
+  pedido. Tarja “simulado” retirada.
+- **Duas entradas de pagamento**: 1ª = sinal (não pago = zerada; 50% = metade;
+  pago = 100% e restante zerado), cada uma com **forma própria** e **valor
+  manual editável**; parcela única = uma forma só. **Cartão de crédito
+  parcelado** com juros simulado de **2,99% ao mês** (1x sem juros; constante
+  em `apps/api/src/domain/pagamento.ts`) e resumo valor/quantidade de parcelas.
+- **Cliente**: pedido nasce em **arte em aprovação**, usa os **dados do perfil
+  logado** (sem recadastrar), **só finaliza pagando 50%** na 1ª entrada, sem
+  opção “a combinar”, **envia a arte ou contrata a criação por R$ 40,00**
+  (somado ao total). Com o R2 indisponível, o envio mostra pop-up claro com a
+  saída de contratar a arte ou enviar pelo WhatsApp — o pedido não trava.
+- **Clientes cadastrados**: equipe seleciona cliente já cadastrado no novo
+  pedido; clicar num cliente mostra dados e nº de pedidos. Campos extras
+  (nascimento, estado civil) nascem nulos; tipo física/jurídica vem do
+  CPF/CNPJ do pedido.
+- **Prazo**: cliente não escolhe prazo de entrega; vem do produto/variação.
+- **Entrega ou retirada**: cliente vê os pontos de retirada; administradora
+  cadastra os pontos (aba Personalizar).
+- **Personalização (admin)**: cores do dashboard, avisos, banners com
+  animações pré-definidas (deslizar/pulso/zoom/letreiro/brilho) nas imagens do
+  topo e área de logomarca no letreiro. **Logo CardGraf nos orçamentos**
+  (SVG em `apps/web/src/assets/logo-cardgraf.svg`, equivalente à arte JPG —
+  binário não entra no snapshot do GitHub).
+- **Catálogo do cliente**: busca por nome/categoria, menu lateral expansível
+  de categorias, card com animação leve de expansão da imagem ao clicar.
+  **Meus pedidos**: só filtros todos/cancelado/entregue/pronto/em
+  produção/aguardando pagamento/arte em aprovação.
+- **Fale conosco** → WhatsApp (81) 99658-7414 (`wa.me/5581996587414`).
+- **LGPD**: pop-up de aceite dos Termos e da Política de Privacidade (pt-BR),
+  com aceite registrado (data + versão) no perfil e em `lgpd_acceptances`.
+
 ## O que o sistema faz
 
 - **Login com perfis**: administrador (criado no primeiro acesso), atendente
@@ -105,6 +142,16 @@ docker compose up --build
 No primeiro acesso, crie o **perfil administrador**; a tabela de preços
 simulada é criada junto.
 
+## Instalação local (PostgreSQL ou SQLite, sem Cloudflare)
+
+Roda tudo local: API Node + tela + banco local + arquivos em pasta, sem
+quebrar a produção Cloudflare D1. Com Docker + PostgreSQL:
+`cp .env.example .env` e `docker compose up --build` (tela 5173, API 8787).
+Sem Docker, SQLite em arquivo: `npm run build && npm run dev:local`.
+Scripts: `dev:local`, `db:postgres:up`, `db:migrate:postgres`,
+`db:migrate:sqlite`, `db:seed:local`. Passo a passo Windows/Linux Mint,
+troca de banco, backup e erros no [manual](docs/MANUAL.md) (seção 14).
+
 ## Testes e qualidade
 
 ```bash
@@ -119,7 +166,7 @@ npm run format         # Prettier
 ## Migrations (estilo Flyway)
 
 Arquivos numerados e imutáveis em `apps/api/migrations/`
-(`V1__inicial.sql`, `V2__indices_performance.sql`, ...), aplicados em ordem
+(`V1__inicial.sql`, `V2__indices_performance.sql`, `V3__fase2_...sql`, ...), aplicados em ordem
 com registro do que já foi aplicado — igual no local, no Docker e no D1.
 
 ```bash
@@ -177,3 +224,25 @@ cardgraf-sistema-node/
 - Cloudflare gratuita: 100 mil requisições/dia no backend, D1 com 5 GB,
   R2 com 10 GB/mês — folga grande para o volume atual, uso comercial
   permitido e sem cobrança surpresa ao passar do limite.
+
+## Convenção de commits no GitHub (pedido da Suelen)
+
+Cada parte pedida vira **um commit separado por tema**, com mensagem clara em
+pt-BR no estilo convencional — nada de commit gigante genérico:
+
+```
+feat: parcelas e duas entradas de pagamento
+feat: catálogo do cliente com busca e categorias
+fix: editar produto não zera mais o preço
+docs: manual Windows e Linux Mint
+test: regras de sinal de 50% e arte de R$ 40
+chore: migration V3 da Fase 2
+```
+
+- Prefixos: `feat` (novidade), `fix` (correção), `docs` (documentação),
+  `test` (testes), `chore` (manutenção/migration/configuração).
+- A descrição diz **o que mudou**; quando ajudar, uma segunda linha explica
+  **por quê**. Ex.: `feat: cliente só finaliza pagando 50% de sinal`.
+- Vale para esta rodada e para as próximas: ao entregar uma alteração,
+  separe os commits por tema (pagamento, catálogo, clientes, personalização,
+  LGPD, docs, testes...) na ordem em que foram feitos.
