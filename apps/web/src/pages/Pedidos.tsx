@@ -3,7 +3,14 @@ import { Botao, CaixaEntrega, Campo, SeloStatus, classeInput } from '../componen
 import { useToasts } from '../components/Toasts';
 import { ordersService } from '../services/cardgrafService';
 import type { Pedido, StatusPersonalizado, Usuario } from '../types';
-import { STATUS_ROTULOS, dataBR, linkWhatsApp, reais, textoEntrada } from '../utils/format';
+import {
+  STATUS_ROTULOS,
+  dataBR,
+  descricaoItemPedido,
+  linkWhatsApp,
+  reais,
+  textoEntrada,
+} from '../utils/format';
 
 /** Lista de pedidos compacta + detalhe ao clicar (anexos e aprovação). */
 const ROTULOS_ARQUIVO: Record<string, string> = {
@@ -85,12 +92,7 @@ function DetalhePedido({
         <p className="font-bold">Descrição do pedido</p>
         {pedido.items.map((i) => (
           <div key={i.id} className="flex justify-between gap-2 text-sm">
-            <span>
-              {i.productName}
-              {i.variationLabel ? ` — ${i.variationLabel}` : ''}
-              {i.size ? ` (${i.size} · ${i.colors} cor${i.colors > 1 ? 'es' : ''})` : ''}:{' '}
-              {reais(i.unitPriceCents)} × {i.quantity}
-            </span>
+            <span>{descricaoItemPedido(i)}</span>
             <strong>{reais(i.totalCents)}</strong>
           </div>
         ))}

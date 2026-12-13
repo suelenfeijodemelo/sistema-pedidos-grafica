@@ -1,6 +1,13 @@
 import { useState } from 'react';
 import type { Pedido } from '../types';
-import { dataBR, linkWhatsApp, reais, textoEntrada, textoOrcamento } from '../utils/format';
+import {
+  dataBR,
+  descricaoItemPedido,
+  linkWhatsApp,
+  reais,
+  textoEntrada,
+  textoOrcamento,
+} from '../utils/format';
 import logoCardGraf from '../assets/logo-cardgraf.svg';
 import { Botao } from './ui';
 import { useToasts } from './Toasts';
@@ -92,12 +99,7 @@ export function ModalOrcamento({ pedido, fechar }: { pedido: Pedido; fechar: () 
           <div className="mt-3 space-y-1">
             {pedido.items.map((i) => (
               <div key={i.id} className="flex justify-between gap-2">
-                <span>
-                  {i.productName}
-                  {i.variationLabel ? ` — ${i.variationLabel}` : ''}
-                  {i.size ? ` (${i.size} · ${i.colors} cor${i.colors > 1 ? 'es' : ''})` : ''}:{' '}
-                  {reais(i.unitPriceCents)} × {i.quantity}
-                </span>
+                <span>{descricaoItemPedido(i)}</span>
                 <strong>{reais(i.totalCents)}</strong>
               </div>
             ))}

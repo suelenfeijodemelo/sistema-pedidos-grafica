@@ -30,6 +30,12 @@ export interface Produto {
   colorOptions: ColorOption[];
   productionDays: number;
   variations: VariacaoProduto[];
+  /** 'unidade' ou 'm2' (banner/adesivo: largura × altura × preço do m²). */
+  pricingMode: 'unidade' | 'm2';
+  pricePerM2Cents: number;
+  /** Adesivo: oferece com/sem recorte (adicional por m²). */
+  supportsCut: boolean;
+  cutExtraPerM2Cents: number;
   photoUrl: string | null;
   hasTemplate: boolean;
   templateName: string | null;
@@ -53,6 +59,16 @@ export interface ItemPedido {
   totalCents: number;
   variationLabel: string;
   productionDays: number | null;
+  /** Snapshot do item por m² (banner/adesivo); nulo em item por unidade. */
+  widthMm: number | null;
+  heightMm: number | null;
+  areaM2X10000: number | null;
+  pricePerM2Cents: number | null;
+  cutExtraPerM2Cents: number | null;
+  cutOption: string; // '' | 'com_recorte' | 'sem_recorte'
+  widthMeters: number | null;
+  heightMeters: number | null;
+  areaM2: number | null;
 }
 
 export interface ArquivoPedido {

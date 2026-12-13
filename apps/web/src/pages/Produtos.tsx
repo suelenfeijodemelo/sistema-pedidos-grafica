@@ -3,7 +3,7 @@ import { Botao, Campo, classeInput } from '../components/ui';
 import { useToasts } from '../components/Toasts';
 import { productsService } from '../services/cardgrafService';
 import type { Produto, Usuario, VariacaoProduto } from '../types';
-import { precoUnitario, reais } from '../utils/format';
+import { ehPorM2, formatarAreaM2, precoM2Aplicado, precoUnitario, reais } from '../utils/format';
 
 /**
  * Produtos / tabela de preços (admin edita tudo).
@@ -30,6 +30,12 @@ function EditorProduto({
   const [descricao, setDescricao] = useState(produto.description);
   const [preco, setPreco] = useState(paraTexto(produto.basePriceCents));
   const [prazo, setPrazo] = useState(produto.productionDays);
+  // Cobrança por unidade ou por m² (banner/adesivo), preço do m² e
+  // adicional do recorte por m² — tudo editável pela administradora.
+  const [pricingMode, setPricingMode] = useState<'unidade' | 'm2'>(produto.pricingMode);
+  const [precoM2, setPrecoM2] = useState(paraTexto(produto.pricePerM2Cents));
+  const [supportsCut, setSupportsCut] = useState(produto.supportsCut);
+  const [recorteExtra, setRecorteExtra] = useState(paraTexto(produto.cutExtraPerM2Cents));
   const [tamanhos, setTamanhos] = useState(
     produto.sizes.map((s) => ({ ...s, description: s.description ?? '' })),
   );
@@ -45,17 +51,32 @@ function EditorProduto({
       (tamanhos[1]?.factor ?? tamanhos[0]?.factor ?? 1) *
       (cores[0]?.factor ?? 1),
   );
+  // Exemplo por m²: peça de 1,20 × 0,80 m = 0,96 m².
+  const precoM2Centavos = paraCentavos(precoM2);
+  const precoM2ComRecorte = precoM2Centavos + paraCentavos(recorteExtra);
+  const exemploM2Cents = Math.round(0.96 * (supportsCut ? precoM2ComRecorte : precoM2Centavos));
 
   async function salvar(e: React.FormEvent) {
     e.preventDefault();
+    if (pricingMode === 'm2' && paraCentavos(precoM2) <= 0) {
+      toasts.erro(
+        new Error('Informe o preço por m² (ex.: banner R$ 60,00/m²) para salvar o produto.'),
+        'Preço por m²',
+      );
+      return;
+    }
     setSalvando(true);
     try {
       await productsService.atualizar(produto.id, {
         name: nome,
         category: categoria,
         description: descricao,
-        basePriceCents: paraCentavos(preco),
+        basePriceCents: pricingMode === 'm2' ? paraCentavos(precoM2) : paraCentavos(preco),
         productionDays: prazo,
+        pricingMode,
+        pricePerM2Cents: paraCentavos(precoM2),
+        supportsCut,
+        cutExtraPerM2Cents: paraCentavos(recorteExtra),
         sizes: tamanhos,
         colorOptions: cores,
         variations: variacoes.map((v) => ({
@@ -115,14 +136,57 @@ function EditorProduto({
             onChange={(e) => setDescricao(e.target.value)}
           />
         </Campo>
-        <Campo rotulo="Preço-base unitário (R$)">
-          <input
+        <Campo rotulo="Forma de cobrança">
+          <select
             className={classeInput}
-            inputMode="decimal"
-            value={preco}
-            onChange={(e) => setPreco(e.target.value)}
-          />
+            value={pricingMode}
+            onChange={(e) => setPricingMode(e.target.value as 'unidade' | 'm2')}
+          >
+            <option value="unidade">Por unidade (unitário × quantidade)</option>
+            <option value="m2">Por m² — largura × altura (banner/adesivo)</option>
+          </select>
         </Campo>
+        {pricingMode === 'unidade' ? (
+          <Campo rotulo="Preço-base unitário (R$)">
+            <input
+              className={classeInput}
+              inputMode="decimal"
+              value={preco}
+              onChange={(e) => setPreco(e.target.value)}
+            />
+          </Campo>
+        ) : (
+          <>
+            <Campo rotulo="Preço por m² (R$/m²)">
+              <input
+                className={classeInput}
+                inputMode="decimal"
+                placeholder="60,00"
+                value={precoM2}
+                onChange={(e) => setPrecoM2(e.target.value)}
+              />
+            </Campo>
+            <label className="flex items-end gap-2 pb-2 text-sm font-medium">
+              <input
+                type="checkbox"
+                checked={supportsCut}
+                onChange={(e) => setSupportsCut(e.target.checked)}
+              />
+              Oferece com/sem recorte (adesivo)
+            </label>
+            {supportsCut && (
+              <Campo rotulo="Adicional do recorte (R$ por m²)">
+                <input
+                  className={classeInput}
+                  inputMode="decimal"
+                  placeholder="20,00"
+                  value={recorteExtra}
+                  onChange={(e) => setRecorteExtra(e.target.value)}
+                />
+              </Campo>
+            )}
+          </>
+        )}
         <Campo rotulo="Prazo de produção do produto (dias)">
           <input
             type="number"
@@ -133,7 +197,9 @@ function EditorProduto({
             onChange={(e) => setPrazo(Number(e.target.value))}
           />
         </Campo>
-        <Campo rotulo="Simular cálculo: quantidade">
+        <Campo
+          rotulo={pricingMode === 'm2' ? 'Simular cálculo: peças' : 'Simular cálculo: quantidade'}
+        >
           <input
             type="number"
             min={1}
@@ -143,10 +209,23 @@ function EditorProduto({
           />
         </Campo>
       </div>
-      <p className="rounded-xl bg-neutral-50 px-3 py-2 text-sm">
-        Cálculo: <strong>{reais(unitarioSimulacao)}</strong> (unitário) ×{' '}
-        <strong>{qtdSimulacao}</strong> = <strong>{reais(unitarioSimulacao * qtdSimulacao)}</strong>
-      </p>
+      {pricingMode === 'm2' ? (
+        <p className="rounded-xl bg-neutral-50 px-3 py-2 text-sm">
+          Cálculo por m²: {reais(precoM2Centavos)}/m²
+          {supportsCut &&
+            ` sem recorte • ${reais(precoM2ComRecorte)}/m² com recorte (+${reais(paraCentavos(recorteExtra))}/m²)`}
+          . Exemplo: 1,20 m × 0,80 m = {formatarAreaM2(0.96)} ={' '}
+          <strong>{reais(exemploM2Cents)}</strong> por peça
+          {supportsCut ? ' (com recorte)' : ''} × <strong>{qtdSimulacao}</strong> ={' '}
+          <strong>{reais(exemploM2Cents * qtdSimulacao)}</strong>
+        </p>
+      ) : (
+        <p className="rounded-xl bg-neutral-50 px-3 py-2 text-sm">
+          Cálculo: <strong>{reais(unitarioSimulacao)}</strong> (unitário) ×{' '}
+          <strong>{qtdSimulacao}</strong> ={' '}
+          <strong>{reais(unitarioSimulacao * qtdSimulacao)}</strong>
+        </p>
+      )}
 
       <div>
         <p className="font-bold">Tamanhos (fator de preço e descrição)</p>
@@ -365,6 +444,10 @@ export function AbaProdutos({
   const [novoPreco, setNovoPreco] = useState('');
   const [novoPrazo, setNovoPrazo] = useState(7);
   const [novaQtd, setNovaQtd] = useState(100);
+  const [novoPricingMode, setNovoPricingMode] = useState<'unidade' | 'm2'>('unidade');
+  const [novoPrecoM2, setNovoPrecoM2] = useState('');
+  const [novoSupportsCut, setNovoSupportsCut] = useState(false);
+  const [novoRecorteExtra, setNovoRecorteExtra] = useState('20,00');
   const toasts = useToasts();
 
   async function enviarArquivo(produto: Produto, tipo: 'photo' | 'template', arquivo: File | null) {
@@ -382,25 +465,41 @@ export function AbaProdutos({
 
   async function criarProduto(e: React.FormEvent) {
     e.preventDefault();
+    if (novoPricingMode === 'm2' && paraCentavos(novoPrecoM2) <= 0) {
+      toasts.erro(
+        new Error('Informe o preço por m² (ex.: R$ 60,00/m²) para criar o produto.'),
+        'Preço por m²',
+      );
+      return;
+    }
     try {
+      const porM2 = novoPricingMode === 'm2';
       await productsService.criar({
         name: novoNome,
         category: novaCategoria,
         description: novaDescricao,
-        basePriceCents: paraCentavos(novoPreco),
+        basePriceCents: porM2 ? paraCentavos(novoPrecoM2) : paraCentavos(novoPreco),
         productionDays: novoPrazo,
-        sizes: [
-          { label: 'PP', factor: 0.85 },
-          { label: 'P', factor: 1 },
-          { label: 'M', factor: 1.25 },
-          { label: 'G', factor: 1.55 },
-        ],
-        colorOptions: [
-          { colors: 1, factor: 1 },
-          { colors: 2, factor: 1.25 },
-          { colors: 3, factor: 1.5 },
-          { colors: 4, factor: 1.8 },
-        ],
+        pricingMode: novoPricingMode,
+        pricePerM2Cents: paraCentavos(novoPrecoM2),
+        supportsCut: novoSupportsCut,
+        cutExtraPerM2Cents: paraCentavos(novoRecorteExtra),
+        sizes: porM2
+          ? []
+          : [
+              { label: 'PP', factor: 0.85 },
+              { label: 'P', factor: 1 },
+              { label: 'M', factor: 1.25 },
+              { label: 'G', factor: 1.55 },
+            ],
+        colorOptions: porM2
+          ? [{ colors: 1, factor: 1 }]
+          : [
+              { colors: 1, factor: 1 },
+              { colors: 2, factor: 1.25 },
+              { colors: 3, factor: 1.5 },
+              { colors: 4, factor: 1.8 },
+            ],
         variations: [],
       });
       setNovoNome('');
@@ -417,7 +516,8 @@ export function AbaProdutos({
     <div className="space-y-3">
       <p className="rounded-2xl bg-white px-4 py-3 text-sm text-neutral-700 shadow">
         Tabela de preços da CardGraf SG. O cálculo por tamanho, cores, variação e quantidade é
-        automático no pedido.
+        automático no pedido; banner e adesivo são calculados por m² (largura × altura), com o preço
+        do m² editável aqui.
         {!admin && ' Somente o administrador cadastra e edita produtos.'}
       </p>
 
@@ -441,18 +541,49 @@ export function AbaProdutos({
               <p className="font-bold">{produto.name}</p>
               <p className="text-xs text-neutral-500">{produto.category}</p>
               <p className="text-sm text-neutral-600">{produto.description}</p>
-              <p className="mt-1 text-sm">
-                Preço-base: <strong>{reais(produto.basePriceCents)}</strong> • prazo de produção:{' '}
-                <strong>{produto.productionDays} dia(s)</strong>
-                {produto.sizes.length > 0 &&
-                  ` • tamanhos ${produto.sizes.map((s) => s.label).join('/')}`}
-                {produto.colorOptions.length > 1 &&
-                  ` • ${produto.colorOptions.map((c) => c.colors).join(', ')} cores`}
-              </p>
-              <p className="text-sm text-neutral-600">
-                Exemplo: {reais(precoUnitario(produto, produto.sizes[1]?.label ?? '', 1))} × 100 ={' '}
-                {reais(precoUnitario(produto, produto.sizes[1]?.label ?? '', 1) * 100)}
-              </p>
+              {ehPorM2(produto) ? (
+                <>
+                  <p className="mt-1 text-sm">
+                    Preço: <strong>{reais(produto.pricePerM2Cents)}/m²</strong>
+                    {produto.supportsCut &&
+                      ` • com recorte ${reais(precoM2Aplicado(produto, true))}/m² (+${reais(produto.cutExtraPerM2Cents)}/m²)`}{' '}
+                    • prazo de produção: <strong>{produto.productionDays} dia(s)</strong>
+                  </p>
+                  <p className="text-sm text-neutral-600">
+                    Exemplo: 1,20 m × 0,80 m = {formatarAreaM2(0.96)} ×{' '}
+                    {reais(
+                      produto.supportsCut
+                        ? precoM2Aplicado(produto, true)
+                        : produto.pricePerM2Cents,
+                    )}
+                    /m²{produto.supportsCut ? ' (com recorte)' : ''} ={' '}
+                    {reais(
+                      Math.round(
+                        0.96 *
+                          (produto.supportsCut
+                            ? precoM2Aplicado(produto, true)
+                            : produto.pricePerM2Cents),
+                      ),
+                    )}{' '}
+                    por peça
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="mt-1 text-sm">
+                    Preço-base: <strong>{reais(produto.basePriceCents)}</strong> • prazo de
+                    produção: <strong>{produto.productionDays} dia(s)</strong>
+                    {produto.sizes.length > 0 &&
+                      ` • tamanhos ${produto.sizes.map((s) => s.label).join('/')}`}
+                    {produto.colorOptions.length > 1 &&
+                      ` • ${produto.colorOptions.map((c) => c.colors).join(', ')} cores`}
+                  </p>
+                  <p className="text-sm text-neutral-600">
+                    Exemplo: {reais(precoUnitario(produto, produto.sizes[1]?.label ?? '', 1))} × 100
+                    = {reais(precoUnitario(produto, produto.sizes[1]?.label ?? '', 1) * 100)}
+                  </p>
+                </>
+              )}
               {produto.variations.length > 0 && (
                 <div className="mt-2 flex flex-wrap gap-2">
                   {produto.variations.map((v) => (
@@ -566,15 +697,58 @@ export function AbaProdutos({
                 onChange={(e) => setNovaDescricao(e.target.value)}
               />
             </Campo>
-            <Campo rotulo="Preço-base unitário (R$)">
-              <input
+            <Campo rotulo="Forma de cobrança">
+              <select
                 className={classeInput}
-                value={novoPreco}
-                onChange={(e) => setNovoPreco(e.target.value)}
-                placeholder="1,80"
-                inputMode="decimal"
-              />
+                value={novoPricingMode}
+                onChange={(e) => setNovoPricingMode(e.target.value as 'unidade' | 'm2')}
+              >
+                <option value="unidade">Por unidade (unitário × quantidade)</option>
+                <option value="m2">Por m² — largura × altura (banner/adesivo)</option>
+              </select>
             </Campo>
+            {novoPricingMode === 'unidade' ? (
+              <Campo rotulo="Preço-base unitário (R$)">
+                <input
+                  className={classeInput}
+                  value={novoPreco}
+                  onChange={(e) => setNovoPreco(e.target.value)}
+                  placeholder="1,80"
+                  inputMode="decimal"
+                />
+              </Campo>
+            ) : (
+              <>
+                <Campo rotulo="Preço por m² (R$/m²)">
+                  <input
+                    className={classeInput}
+                    value={novoPrecoM2}
+                    onChange={(e) => setNovoPrecoM2(e.target.value)}
+                    placeholder="60,00"
+                    inputMode="decimal"
+                  />
+                </Campo>
+                <label className="flex items-end gap-2 pb-2 text-sm font-medium">
+                  <input
+                    type="checkbox"
+                    checked={novoSupportsCut}
+                    onChange={(e) => setNovoSupportsCut(e.target.checked)}
+                  />
+                  Oferece com/sem recorte (adesivo)
+                </label>
+                {novoSupportsCut && (
+                  <Campo rotulo="Adicional do recorte (R$ por m²)">
+                    <input
+                      className={classeInput}
+                      value={novoRecorteExtra}
+                      onChange={(e) => setNovoRecorteExtra(e.target.value)}
+                      placeholder="20,00"
+                      inputMode="decimal"
+                    />
+                  </Campo>
+                )}
+              </>
+            )}
             <Campo rotulo="Prazo de produção (dias)">
               <input
                 type="number"
@@ -595,13 +769,24 @@ export function AbaProdutos({
               />
             </Campo>
           </div>
-          <p className="text-sm">
-            Cálculo: <strong>{reais(paraCentavos(novoPreco))}</strong> × <strong>{novaQtd}</strong>{' '}
-            = <strong>{reais(paraCentavos(novoPreco) * novaQtd)}</strong>
-          </p>
+          {novoPricingMode === 'm2' ? (
+            <p className="text-sm">
+              Cálculo por m²: <strong>{reais(paraCentavos(novoPrecoM2))}/m²</strong>
+              {novoSupportsCut &&
+                ` sem recorte • ${reais(paraCentavos(novoPrecoM2) + paraCentavos(novoRecorteExtra))}/m² com recorte (+${reais(paraCentavos(novoRecorteExtra))}/m²)`}
+              . No pedido, largura × altura dão a área em m².
+            </p>
+          ) : (
+            <p className="text-sm">
+              Cálculo: <strong>{reais(paraCentavos(novoPreco))}</strong> ×{' '}
+              <strong>{novaQtd}</strong> ={' '}
+              <strong>{reais(paraCentavos(novoPreco) * novaQtd)}</strong>
+            </p>
+          )}
           <p className="text-xs text-neutral-500">
-            O produto novo nasce com tamanhos PP/P/M/G e impressão em 1–4 cores. Depois de criar,
-            use “Alterar / editar produto” para variações com foto/descrição e gabarito.
+            Produto por unidade nasce com tamanhos PP/P/M/G e impressão em 1–4 cores; produto por m²
+            pede largura × altura no pedido. Depois de criar, use “Alterar / editar produto” para
+            variações com foto/descrição e gabarito.
           </p>
           <Botao type="submit">Adicionar produto</Botao>
         </form>

@@ -3,11 +3,17 @@ import type { ClienteCadastrado, Pedido, PontoRetirada, Produto, Usuario } from 
 import {
   FORMAS_PAGAMENTO,
   VALOR_CRIACAO_ARTE_CENTAVOS,
+  calcularItemPorM2,
   descontoPorQuantidade,
   ehCartaoCredito,
+  ehPorM2,
+  formatarAreaM2,
+  formatarNumero,
   montarEntradas,
+  precoM2Aplicado,
   precoUnitario,
   reais,
+  rotuloPrecoProduto,
   textoEntrada,
 } from '../utils/format';
 import { configService, ordersService } from '../services/cardgrafService';
@@ -28,6 +34,30 @@ interface LinhaItem {
   colors: number;
   quantity: number;
   variationId: string;
+  /** Produto por m² (banner/adesivo): medidas em metros, como texto
+   *  p/ aceitar vírgula decimal ("1,20"). */
+  largura: string;
+  altura: string;
+  /** Adesivo: com recorte soma o adicional por m² do produto. */
+  comRecorte: boolean;
+}
+
+/** "1,20" / "1.20" -> 1.2 (metros). NaN se não for número. */
+const paraMetros = (texto: string) => parseFloat(texto.replace(',', '.'));
+
+/** Linha nova já com os padrões do produto (m² começa com 1 peça, 1,00 × 1,00 m). */
+function linhaPadrao(produto: Produto | undefined, quantidadeAtual?: number): LinhaItem {
+  const porM2 = produto ? ehPorM2(produto) : false;
+  return {
+    productId: produto?.id ?? 0,
+    size: produto?.sizes[1]?.label ?? produto?.sizes[0]?.label ?? '',
+    colors: produto?.colorOptions[0]?.colors ?? 1,
+    quantity: porM2 ? 1 : quantidadeAtual && quantidadeAtual > 1 ? quantidadeAtual : 100,
+    variationId: produto?.variations[0]?.id ?? '',
+    largura: '1,00',
+    altura: '1,00',
+    comRecorte: produto?.supportsCut ?? false,
+  };
 }
 
 const paraCentavos = (texto: string) => {
@@ -78,15 +108,7 @@ export function FormularioPedido({
   const [salvando, setSalvando] = useState(false);
   const toasts = useToasts();
   const primeiro = produtos.find((p) => p.id === produtoInicial) ?? produtos[0];
-  const [itens, setItens] = useState<LinhaItem[]>([
-    {
-      productId: primeiro?.id ?? 0,
-      size: primeiro?.sizes[1]?.label ?? primeiro?.sizes[0]?.label ?? '',
-      colors: primeiro?.colorOptions[0]?.colors ?? 1,
-      quantity: 100,
-      variationId: primeiro?.variations[0]?.id ?? '',
-    },
-  ]);
+  const [itens, setItens] = useState<LinhaItem[]>([linhaPadrao(primeiro)]);
 
   useEffect(() => {
     configService
@@ -122,18 +144,12 @@ export function FormularioPedido({
   function trocarProduto(indice: number, productId: number) {
     const produto = produtos.find((p) => p.id === productId);
     setItens((atuais) =>
-      atuais.map((item, i) =>
-        i === indice
-          ? {
-              ...item,
-              productId,
-              size: produto?.sizes[1]?.label ?? produto?.sizes[0]?.label ?? '',
-              colors: produto?.colorOptions[0]?.colors ?? 1,
-              variationId: produto?.variations[0]?.id ?? '',
-            }
-          : item,
-      ),
+      atuais.map((item, i) => (i === indice ? linhaPadrao(produto, item.quantity) : item)),
     );
+  }
+
+  function alterarItem(indice: number, mudanca: Partial<LinhaItem>) {
+    setItens((atuais) => atuais.map((it, i) => (i === indice ? { ...it, ...mudanca } : it)));
   }
 
   const calculo = useMemo(() => {
@@ -144,9 +160,16 @@ export function FormularioPedido({
       const produto = produtos.find((p) => p.id === item.productId);
       if (!produto) continue;
       const variacao = produto.variations.find((v) => v.id === item.variationId);
-      const unitario = Math.round(
-        precoUnitario(produto, item.size, item.colors) * (variacao?.factor ?? 1),
-      );
+      const unitario = ehPorM2(produto)
+        ? Math.round(
+            calcularItemPorM2(
+              produto,
+              paraMetros(item.largura) || 0,
+              paraMetros(item.altura) || 0,
+              item.comRecorte,
+            ).unitarioCents * (variacao?.factor ?? 1),
+          )
+        : Math.round(precoUnitario(produto, item.size, item.colors) * (variacao?.factor ?? 1));
       subtotal += unitario * item.quantity;
       quantidadeTotal += item.quantity;
       maiorPrazo = Math.max(maiorPrazo, variacao?.productionDays ?? produto.productionDays ?? 7);
@@ -190,6 +213,23 @@ export function FormularioPedido({
 
   async function enviar(e: React.FormEvent) {
     e.preventDefault();
+    // Banner/adesivo por m² precisa de largura e altura válidas.
+    for (const item of itens) {
+      const produto = produtos.find((p) => p.id === item.productId);
+      if (
+        produto &&
+        ehPorM2(produto) &&
+        !(paraMetros(item.largura) > 0 && paraMetros(item.altura) > 0)
+      ) {
+        toasts.erro(
+          new Error(
+            `Informe a largura e a altura (em metros) de "${produto.name}", maiores que zero, para calcular a área em m².`,
+          ),
+          'Medidas do item por m²',
+        );
+        return;
+      }
+    }
     // Cliente que vai enviar a arte com R2 indisponível: pop-up claro com
     // saída (contratar a criação ou seguir e enviar pelo WhatsApp).
     if (
@@ -213,7 +253,20 @@ export function FormularioPedido({
         items: itens.map((i) => {
           const produto = produtos.find((p) => p.id === i.productId);
           const variacao = produto?.variations.find((v) => v.id === i.variationId);
-          return { ...i, variationLabel: variacao?.label ?? '' };
+          const porM2 = produto ? ehPorM2(produto) : false;
+          return {
+            productId: i.productId,
+            size: i.size,
+            colors: i.colors,
+            quantity: i.quantity,
+            variationId: i.variationId,
+            variationLabel: variacao?.label ?? '',
+            // Por m²: medidas em metros + recorte; o servidor recalcula tudo.
+            widthMeters: porM2 ? paraMetros(i.largura) : null,
+            heightMeters: porM2 ? paraMetros(i.altura) : null,
+            cutOption:
+              porM2 && produto?.supportsCut ? (i.comRecorte ? 'com_recorte' : 'sem_recorte') : '',
+          };
         }),
         depositPercent: 50,
         paidOption: jaPagou,
@@ -432,8 +485,22 @@ export function FormularioPedido({
         {itens.map((item, indice) => {
           const produto = produtos.find((p) => p.id === item.productId);
           const variacao = produto?.variations.find((v) => v.id === item.variationId);
+          const porM2 = produto ? ehPorM2(produto) : false;
+          const calculoM2 =
+            produto && porM2
+              ? calcularItemPorM2(
+                  produto,
+                  paraMetros(item.largura) || 0,
+                  paraMetros(item.altura) || 0,
+                  item.comRecorte,
+                )
+              : null;
           const unitario = produto
-            ? Math.round(precoUnitario(produto, item.size, item.colors) * (variacao?.factor ?? 1))
+            ? Math.round(
+                (calculoM2
+                  ? calculoM2.unitarioCents
+                  : precoUnitario(produto, item.size, item.colors)) * (variacao?.factor ?? 1),
+              )
             : 0;
           const foto = variacao?.photoUrl ?? produto?.photoUrl;
           return (
@@ -461,8 +528,7 @@ export function FormularioPedido({
                     >
                       {produtos.map((p) => (
                         <option key={p.id} value={p.id}>
-                          {p.name} — a partir de {reais(p.basePriceCents)} • prazo{' '}
-                          {p.productionDays} dia(s)
+                          {p.name} — {rotuloPrecoProduto(p)} • prazo {p.productionDays} dia(s)
                         </option>
                       ))}
                     </select>
@@ -480,13 +546,7 @@ export function FormularioPedido({
                     <select
                       className={classeInput}
                       value={item.variationId}
-                      onChange={(e) =>
-                        setItens(
-                          itens.map((it, i) =>
-                            i === indice ? { ...it, variationId: e.target.value } : it,
-                          ),
-                        )
-                      }
+                      onChange={(e) => alterarItem(indice, { variationId: e.target.value })}
                     >
                       {produto.variations.map((v) => (
                         <option key={v.id} value={v.id}>
@@ -496,66 +556,115 @@ export function FormularioPedido({
                     </select>
                   </Campo>
                 )}
-                <Campo rotulo="Tamanho">
-                  <select
-                    className={classeInput}
-                    value={item.size}
-                    disabled={!produto?.sizes.length}
-                    onChange={(e) =>
-                      setItens(
-                        itens.map((it, i) => (i === indice ? { ...it, size: e.target.value } : it)),
-                      )
-                    }
-                  >
-                    {produto?.sizes.length ? (
-                      produto.sizes.map((s) => <option key={s.label}>{s.label}</option>)
-                    ) : (
-                      <option value="">Único</option>
+                {porM2 && produto ? (
+                  <>
+                    {/* Banner/adesivo por m²: largura × altura em metros. */}
+                    <Campo rotulo="Largura (m)">
+                      <input
+                        className={classeInput}
+                        inputMode="decimal"
+                        placeholder="1,20"
+                        value={item.largura}
+                        onChange={(e) => alterarItem(indice, { largura: e.target.value })}
+                      />
+                    </Campo>
+                    <Campo rotulo="Altura (m)">
+                      <input
+                        className={classeInput}
+                        inputMode="decimal"
+                        placeholder="0,80"
+                        value={item.altura}
+                        onChange={(e) => alterarItem(indice, { altura: e.target.value })}
+                      />
+                    </Campo>
+                    {produto.supportsCut && (
+                      <Campo rotulo="Recorte">
+                        <select
+                          className={classeInput}
+                          value={item.comRecorte ? 'com_recorte' : 'sem_recorte'}
+                          onChange={(e) =>
+                            alterarItem(indice, { comRecorte: e.target.value === 'com_recorte' })
+                          }
+                        >
+                          <option value="sem_recorte">
+                            Sem recorte — {reais(precoM2Aplicado(produto, false))}/m²
+                          </option>
+                          <option value="com_recorte">
+                            Com recorte — {reais(precoM2Aplicado(produto, true))}/m² (+
+                            {reais(produto.cutExtraPerM2Cents)}/m²)
+                          </option>
+                        </select>
+                      </Campo>
                     )}
-                  </select>
-                </Campo>
-                <Campo rotulo="Cores">
-                  <select
-                    className={classeInput}
-                    value={item.colors}
-                    onChange={(e) =>
-                      setItens(
-                        itens.map((it, i) =>
-                          i === indice ? { ...it, colors: Number(e.target.value) } : it,
-                        ),
-                      )
-                    }
-                  >
-                    {(produto?.colorOptions ?? [{ colors: 1, factor: 1 }]).map((c) => (
-                      <option key={c.colors} value={c.colors}>
-                        {c.colors} cor{c.colors > 1 ? 'es' : ''}
-                      </option>
-                    ))}
-                  </select>
-                </Campo>
-                <Campo rotulo="Quantidade">
+                  </>
+                ) : (
+                  <>
+                    <Campo rotulo="Tamanho">
+                      <select
+                        className={classeInput}
+                        value={item.size}
+                        disabled={!produto?.sizes.length}
+                        onChange={(e) => alterarItem(indice, { size: e.target.value })}
+                      >
+                        {produto?.sizes.length ? (
+                          produto.sizes.map((s) => <option key={s.label}>{s.label}</option>)
+                        ) : (
+                          <option value="">Único</option>
+                        )}
+                      </select>
+                    </Campo>
+                    <Campo rotulo="Cores">
+                      <select
+                        className={classeInput}
+                        value={item.colors}
+                        onChange={(e) => alterarItem(indice, { colors: Number(e.target.value) })}
+                      >
+                        {(produto?.colorOptions ?? [{ colors: 1, factor: 1 }]).map((c) => (
+                          <option key={c.colors} value={c.colors}>
+                            {c.colors} cor{c.colors > 1 ? 'es' : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </Campo>
+                  </>
+                )}
+                <Campo rotulo={porM2 ? 'Quantidade (peças)' : 'Quantidade'}>
                   <input
                     type="number"
                     min={1}
                     className={classeInput}
                     value={item.quantity}
                     onChange={(e) =>
-                      setItens(
-                        itens.map((it, i) =>
-                          i === indice
-                            ? { ...it, quantity: Math.max(1, Number(e.target.value) || 1) }
-                            : it,
-                        ),
-                      )
+                      alterarItem(indice, {
+                        quantity: Math.max(1, Number(e.target.value) || 1),
+                      })
                     }
                   />
                 </Campo>
               </div>
               <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-sm">
                 <span>
-                  Cálculo: <strong>{reais(unitario)}</strong> (unitário) ×{' '}
-                  <strong>{item.quantity}</strong> ={' '}
-                  <strong>{reais(unitario * item.quantity)}</strong>
+                  {porM2 && produto && calculoM2 ? (
+                    <>
+                      Cálculo por m²: {formatarNumero(paraMetros(item.largura) || 0)} m ×{' '}
+                      {formatarNumero(paraMetros(item.altura) || 0)} m ={' '}
+                      <strong>{formatarAreaM2(calculoM2.areaM2)}</strong> ×{' '}
+                      <strong>{reais(calculoM2.precoM2Cents)}/m²</strong>
+                      {produto.supportsCut &&
+                        (item.comRecorte
+                          ? ` (com recorte: ${reais(produto.pricePerM2Cents)} + ${reais(produto.cutExtraPerM2Cents)} do recorte, por m²)`
+                          : ' (sem recorte)')}{' '}
+                      = <strong>{reais(unitario)}</strong> por peça ×{' '}
+                      <strong>{item.quantity}</strong> ={' '}
+                      <strong>{reais(unitario * item.quantity)}</strong>
+                    </>
+                  ) : (
+                    <>
+                      Cálculo: <strong>{reais(unitario)}</strong> (unitário) ×{' '}
+                      <strong>{item.quantity}</strong> ={' '}
+                      <strong>{reais(unitario * item.quantity)}</strong>
+                    </>
+                  )}
                   {' • '}prazo de produção:{' '}
                   <strong>{variacao?.productionDays ?? produto?.productionDays ?? 7} dia(s)</strong>
                 </span>
@@ -575,18 +684,7 @@ export function FormularioPedido({
         <Botao
           type="button"
           variante="claro"
-          onClick={() =>
-            setItens([
-              ...itens,
-              {
-                productId: produtos[0]?.id ?? 0,
-                size: produtos[0]?.sizes[0]?.label ?? '',
-                colors: 1,
-                quantity: 100,
-                variationId: produtos[0]?.variations[0]?.id ?? '',
-              },
-            ])
-          }
+          onClick={() => setItens([...itens, linhaPadrao(produtos[0])])}
         >
           + Adicionar outro produto
         </Botao>

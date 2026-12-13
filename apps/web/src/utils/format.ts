@@ -1,4 +1,4 @@
-import type { Pedido, Produto } from '../types';
+import type { ItemPedido, Pedido, Produto } from '../types';
 
 /** Constantes e formatações compartilhadas pelas telas. */
 export const STATUS_ROTULOS: Record<string, { rotulo: string; cor: string }> = {
@@ -40,6 +40,80 @@ export function precoUnitario(produto: Produto, tamanho: string, cores: number):
   return Math.round(produto.basePriceCents * fatorTamanho * fatorCores);
 }
 
+/**
+ * Banner/adesivo por m² — espelho do servidor (domain/pricing.ts).
+ * O recorte soma o adicional do produto POR M² (padrão +R$ 20,00/m²),
+ * não por peça. O cálculo oficial é sempre o do servidor; aqui é só a
+ * prévia na tela.
+ */
+export const ehPorM2 = (produto: Produto) => produto.pricingMode === 'm2';
+
+/** Preço do m² aplicado (com o adicional do recorte, quando houver). */
+export function precoM2Aplicado(produto: Produto, comRecorte: boolean): number {
+  return produto.pricePerM2Cents + (comRecorte ? produto.cutExtraPerM2Cents : 0);
+}
+
+/** Área (m²) e valor de UMA peça: largura × altura × preço do m². */
+export function calcularItemPorM2(
+  produto: Produto,
+  larguraMetros: number,
+  alturaMetros: number,
+  comRecorte: boolean,
+): { areaM2: number; precoM2Cents: number; unitarioCents: number } {
+  const areaM2 = Math.max(0, larguraMetros) * Math.max(0, alturaMetros);
+  const precoM2Cents = precoM2Aplicado(produto, comRecorte);
+  return { areaM2, precoM2Cents, unitarioCents: Math.round(areaM2 * precoM2Cents) };
+}
+
+/** Número em pt-BR com 2 a 4 casas, sem zeros desnecessários (0,96 / 1,20). */
+export function formatarNumero(valor: number): string {
+  return valor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+}
+export const formatarAreaM2 = (areaM2: number) => `${formatarNumero(areaM2)} m²`;
+
+/** Rótulo de preço do produto (catálogo/tabela): unidade ou por m². */
+export function rotuloPrecoProduto(produto: Produto): string {
+  if (!ehPorM2(produto)) return `a partir de ${reais(produto.basePriceCents)}`;
+  const recorte = produto.supportsCut
+    ? ` • com recorte ${reais(precoM2Aplicado(produto, true))}/m²`
+    : '';
+  return `${reais(produto.pricePerM2Cents)}/m²${recorte}`;
+}
+
+/**
+ * Descrição completa de um item do pedido (orçamento, lista, WhatsApp).
+ * Item por m² mostra medidas, área, preço do m² e o recorte explícito:
+ * "Adesivo (com recorte): 1,00 m × 0,50 m = 0,50 m² × R$ 100,00/m²
+ *  (R$ 80,00 + R$ 20,00 do recorte) = R$ 50,00 por peça × 2"
+ */
+export function descricaoItemPedido(i: ItemPedido): string {
+  const variacao = i.variationLabel ? ` — ${i.variationLabel}` : '';
+  if (i.areaM2 != null && i.widthMeters != null && i.heightMeters != null) {
+    const comRecorte = i.cutOption === 'com_recorte';
+    const rotuloRecorte =
+      i.cutOption === 'com_recorte'
+        ? ' (com recorte)'
+        : i.cutOption === 'sem_recorte'
+          ? ' (sem recorte)'
+          : '';
+    const precoBase = i.pricePerM2Cents ?? 0;
+    const extra = i.cutExtraPerM2Cents ?? 0;
+    const detalheRecorte =
+      comRecorte && extra > 0 ? ` (${reais(precoBase)} + ${reais(extra)} do recorte)` : '';
+    return (
+      `${i.productName}${variacao}${rotuloRecorte}: ` +
+      `${formatarNumero(i.widthMeters)} m × ${formatarNumero(i.heightMeters)} m = ` +
+      `${formatarAreaM2(i.areaM2)} × ${reais(precoBase + extra)}/m²${detalheRecorte} = ` +
+      `${reais(i.unitPriceCents)} por peça × ${i.quantity}`
+    );
+  }
+  return (
+    `${i.productName}${variacao}` +
+    `${i.size ? ` (${i.size} · ${i.colors} cor${i.colors > 1 ? 'es' : ''})` : ''}: ` +
+    `${reais(i.unitPriceCents)} × ${i.quantity}`
+  );
+}
+
 export function descontoPorQuantidade(qtd: number): number {
   if (qtd >= 1000) return 0.15;
   if (qtd >= 500) return 0.1;
@@ -55,10 +129,7 @@ export function textoOrcamento(pedido: Pedido): string {
     `Orçamento ${pedido.code}`,
     `Cliente: ${pedido.clientName}`,
     '',
-    ...pedido.items.map(
-      (i) =>
-        `• ${i.productName}${i.variationLabel ? ` — ${i.variationLabel}` : ''}${i.size ? ` (${i.size} · ${i.colors} cor${i.colors > 1 ? 'es' : ''})` : ''}: ${reais(i.unitPriceCents)} × ${i.quantity} = ${reais(i.totalCents)}`,
-    ),
+    ...pedido.items.map((i) => `• ${descricaoItemPedido(i)} = ${reais(i.totalCents)}`),
     '',
     `Subtotal: ${reais(pedido.subtotalCents)}`,
   ];

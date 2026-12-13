@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { FormularioPedido } from '../components/FormularioPedido';
 import { Botao, classeInput } from '../components/ui';
 import type { Pedido, Produto, StatusPersonalizado, Usuario } from '../types';
-import { LINK_FALE_CONOSCO, reais } from '../utils/format';
+import { LINK_FALE_CONOSCO, rotuloPrecoProduto } from '../utils/format';
 import { ListaPedidos } from './Pedidos';
 
 /**
@@ -209,8 +209,7 @@ export function VisaoCliente({
                       </div>
                     )}
                     <p className="mt-1">
-                      a partir de{' '}
-                      <strong className="text-[#ff2e88]">{reais(produto.basePriceCents)}</strong>
+                      <strong className="text-[#ff2e88]">{rotuloPrecoProduto(produto)}</strong>
                       <span className="text-sm text-neutral-500">
                         {' '}
                         • prazo {produto.productionDays} dia(s)
@@ -285,9 +284,8 @@ export function VisaoCliente({
                 </p>
               ))}
               <p className="mt-2">
-                a partir de{' '}
-                <strong className="text-[#ff2e88]">{reais(imagemExpandida.basePriceCents)}</strong>{' '}
-                • prazo de produção {imagemExpandida.productionDays} dia(s)
+                <strong className="text-[#ff2e88]">{rotuloPrecoProduto(imagemExpandida)}</strong> •
+                prazo de produção {imagemExpandida.productionDays} dia(s)
               </p>
               <Botao
                 className="mt-3 w-full"
