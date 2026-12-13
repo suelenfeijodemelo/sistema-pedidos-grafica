@@ -80,6 +80,8 @@ export const products = sqliteTable(
   },
   (t) => [
     index('idx_products_active_category').on(t.active, t.category),
+    // V8: vitrine/seletor de produtos por categoria ordenado por nome.
+    index('idx_products_active_category_name').on(t.active, t.category, t.name),
     index('idx_products_name').on(t.name),
   ],
 );
