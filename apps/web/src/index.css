@@ -618,3 +618,248 @@ video {
     scroll-behavior: auto;
   }
 }
+
+/*
+ * Vitrine da página de início + topo estilo loja (faixa, banners, selos,
+ * categorias redondas, seções e linha de categorias). Tudo nas cores do
+ * tema (--cg-*), sem rolagem horizontal da página: quem rola de lado são
+ * só os trilhos internos (.cg-vitrine-rolagem).
+ */
+/* Foco visível em qualquer controle (teclado/leitor de tela). */
+:focus-visible {
+  outline: 2px solid var(--cg-primaria);
+  outline-offset: 2px;
+}
+
+/* Faixa fina escura do topo: mensagens em loop contínuo. NÃO para no
+   hover/toque/clique/foco — só prefers-reduced-motion para (abaixo). */
+.cg-faixa-topo {
+  overflow: hidden;
+  background: var(--cg-topo);
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.cg-faixa-trilha {
+  display: flex;
+  width: max-content;
+  animation-name: cg-rolagem-lateral;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+.cg-faixa-topo:hover .cg-faixa-trilha,
+.cg-faixa-topo:active .cg-faixa-trilha,
+.cg-faixa-topo:focus-within .cg-faixa-trilha {
+  animation-play-state: running;
+}
+.cg-faixa-mensagem {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.25rem;
+  padding: 0.45rem 0 0.45rem 1.25rem;
+  white-space: nowrap;
+}
+.cg-faixa-separador {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 999px;
+  background: var(--cg-secundaria);
+  flex-shrink: 0;
+}
+
+/* Carrossel de banners: trilha desliza entre os banners; arrastar com o
+   dedo na horizontal sem travar a rolagem vertical da página. */
+.cg-banner-vitrine {
+  touch-action: pan-y;
+}
+.cg-banner-trilha {
+  display: flex;
+  transition: transform 0.55s ease;
+}
+.cg-banner-slide {
+  width: 100%;
+  min-width: 0;
+}
+
+/* Setas laterais (banners, categorias e seções): alvo de 44px. */
+.cg-vitrine-seta {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.45);
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.25);
+}
+.cg-vitrine-seta:hover {
+  background: rgb(0 0 0 / 0.65);
+}
+.cg-vitrine-seta-clara {
+  background: var(--cg-card);
+  color: var(--cg-fonte-geral);
+  border: 1px solid color-mix(in srgb, var(--cg-fonte-geral) 18%, transparent);
+}
+.cg-vitrine-seta-clara:hover {
+  background: color-mix(in srgb, var(--cg-card) 88%, var(--cg-primaria) 12%);
+}
+
+/* Animações leves da vitrine (banner/seção), sem exagero. */
+.cg-vitrine-anim-rolagem {
+  animation: cg-vitrine-rolagem 9s ease-in-out infinite alternate;
+}
+@keyframes cg-vitrine-rolagem {
+  from {
+    transform: translateX(-1.5%) scale(1.04);
+  }
+  to {
+    transform: translateX(1.5%) scale(1.04);
+  }
+}
+.cg-vitrine-anim-deslizar {
+  animation: cg-deslizar 0.8s ease-out both;
+}
+.cg-vitrine-anim-pulso {
+  animation: cg-pulso 2.4s ease-in-out infinite;
+}
+.cg-vitrine-anim-zoom {
+  animation: cg-zoom 6s ease-in-out infinite alternate;
+}
+.cg-vitrine-anim-brilho {
+  animation: cg-brilho 2.8s ease-in-out infinite;
+}
+
+/* Selos de confiança: ícone em círculo nas cores do tema. */
+.cg-selo-icone {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  min-width: 2.75rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--cg-primaria) 14%, var(--cg-card));
+  color: var(--cg-primaria);
+}
+
+/* Rolagem lateral interna (categorias/seções): sem barra visível, com
+   encaixe suave; a página em si nunca rola de lado. */
+.cg-vitrine-rolagem {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  min-width: 0;
+  max-width: 100%;
+}
+.cg-vitrine-rolagem::-webkit-scrollbar {
+  display: none;
+}
+/* Bordas suavizadas onde os produtos entram/saem da seção. */
+.cg-carrossel-mascara {
+  mask-image: linear-gradient(to right, transparent, black 3%, black 97%, transparent);
+}
+
+/* Categoria redonda: círculo com foto ou inicial. */
+.cg-categoria-circulo {
+  display: grid;
+  place-items: center;
+  width: 4.5rem;
+  height: 4.5rem;
+  border-radius: 999px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--cg-primaria) 14%, var(--cg-card));
+  color: var(--cg-primaria);
+  border: 3px solid transparent;
+  box-shadow: 0 3px 10px rgb(0 0 0 / 0.12);
+  transition: transform 0.2s ease;
+}
+@media (min-width: 640px) {
+  .cg-categoria-circulo {
+    width: 5.5rem;
+    height: 5.5rem;
+  }
+}
+.cg-categoria-circulo:hover {
+  transform: scale(1.05);
+}
+.cg-categoria-selecionada {
+  border-color: var(--cg-primaria);
+}
+
+/* Busca do topo: campo claro sobre a barra escura do menu. */
+.cg-busca-topo {
+  background: #ffffff;
+  color: #1c1c1c;
+  border: 2px solid transparent;
+}
+.cg-busca-topo:focus {
+  border-color: var(--cg-secundaria);
+  outline: 2px solid color-mix(in srgb, var(--cg-secundaria) 45%, transparent);
+  outline-offset: 0;
+}
+.cg-busca-topo::placeholder {
+  color: #6b7280;
+}
+
+/* Linha de categorias sob a barra principal: rola de lado no celular
+   (fina, sem confundir com o hambúrguer) e distribui no desktop. */
+.cg-linha-categorias {
+  display: flex;
+  gap: 0.25rem;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  min-width: 0;
+  max-width: 100%;
+}
+.cg-linha-categorias::-webkit-scrollbar {
+  display: none;
+}
+.cg-linha-categorias button {
+  white-space: nowrap;
+}
+/* Painel de produtos da categoria (hover no desktop, seta no celular):
+   fica dentro do topo, sem ser cortado pela rolagem da linha. */
+.cg-dropdown-categoria {
+  background: var(--cg-card);
+  color: var(--cg-fonte-geral);
+  border: 1px solid color-mix(in srgb, var(--cg-fonte-geral) 16%, transparent);
+  animation: cg-deslizar 0.25s ease-out both;
+}
+
+/* Movimento reduzido: faixa parada (rolável na mão), sem animações da
+   vitrine nem transição do carrossel de banners. A rolagem automática
+   das seções também não roda (controlada no componente). */
+@media (prefers-reduced-motion: reduce) {
+  .cg-faixa-topo {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .cg-faixa-trilha,
+  .cg-vitrine-anim-rolagem,
+  .cg-vitrine-anim-deslizar,
+  .cg-vitrine-anim-pulso,
+  .cg-vitrine-anim-zoom,
+  .cg-vitrine-anim-brilho,
+  .cg-dropdown-categoria {
+    animation: none;
+  }
+  .cg-banner-trilha,
+  .cg-categoria-circulo {
+    transition: none;
+  }
+  .cg-carrossel-mascara {
+    mask-image: none;
+  }
+}
+/* No topo, a navegação principal vem depois da linha de categorias. */
+.cg-nav-principal {
+  order: 30;
+}

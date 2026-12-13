@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CarrosselProdutos } from '../components/CarrosselProdutos';
 import { FormularioPedido } from '../components/FormularioPedido';
 import { Botao, classeInput, classeModal, classeModalFundo } from '../components/ui';
 import { useToasts } from '../components/Toasts';
@@ -10,7 +9,7 @@ import { MeuPerfil } from './MeuPerfil';
 
 /**
  * Visão do cliente e vitrine do visitante (mesmo catálogo):
- * - visitante (usuario null): boas-vindas com carrossel + catálogo com
+ * - visitante (usuario null): boas-vindas (vitrine em BoasVindas) + catálogo com
  *   busca/categorias e carrinho guardado no navegador; ao finalizar, vai
  *   para login/cadastro SEM perder o carrinho (concluir exige login).
  * - cliente logado: catálogo, carrinho (um item por clique, sem sair do
@@ -28,7 +27,11 @@ export function VisaoCliente({
   carrinhoInicial = [],
   aoMudarCarrinho,
   aoPedirLogin,
-  mostrarCarrossel = false,
+  buscaControlada,
+  aoMudarBuscaControlada,
+  categoriaControlada,
+  aoMudarCategoriaControlada,
+  adicaoExterna,
   somentePrevia = false,
   aoAcaoBloqueadaPrevia,
   abaControlada,
@@ -48,8 +51,14 @@ export function VisaoCliente({
   aoMudarCarrinho?: (ids: number[]) => void;
   /** Visitante clicou em finalizar: App mostra login/cadastro. */
   aoPedirLogin?: () => void;
-  /** Tela de boas-vindas: carrossel de produtos acima do catálogo. */
-  mostrarCarrossel?: boolean;
+  /** Busca controlada pelo topo (App → BoasVindas → aqui); sem ela, interna. */
+  buscaControlada?: string;
+  aoMudarBuscaControlada?: (busca: string) => void;
+  /** Categoria controlada pelo topo/categorias redondas; sem ela, interna. */
+  categoriaControlada?: string;
+  aoMudarCategoriaControlada?: (categoria: string) => void;
+  /** Produto tocado numa seção da vitrine: adiciona ao carrinho daqui. */
+  adicaoExterna?: { produto: Produto; nonce: number } | null;
   /**
    * Pré-visualização da administradora ("ver como cliente"): mostra a
    * experiência real, mas nenhuma ação de cliente acontece de verdade
@@ -130,8 +139,28 @@ export function VisaoCliente({
       toasts.sucesso(`"${produto.name}" adicionado ao carrinho. Continue escolhendo!`);
     }
   }
-  const [busca, setBusca] = useState('');
-  const [categoria, setCategoria] = useState('');
+  const [buscaInterna, setBuscaInterna] = useState('');
+  const [categoriaInterna, setCategoriaInterna] = useState('');
+  const busca = buscaControlada ?? buscaInterna;
+  const categoria = categoriaControlada ?? categoriaInterna;
+  const setBusca = (nova: string) => {
+    setBuscaInterna(nova);
+    aoMudarBuscaControlada?.(nova);
+  };
+  const setCategoria = (nova: string) => {
+    setCategoriaInterna(nova);
+    aoMudarCategoriaControlada?.(nova);
+  };
+  // Toque numa seção da vitrine (acima do catálogo) adiciona aqui, com
+  // as mesmas regras: prévia bloqueia e visitante só conclui logado.
+  const ultimaAdicaoExterna = useRef(0);
+  useEffect(() => {
+    if (adicaoExterna && adicaoExterna.nonce !== ultimaAdicaoExterna.current) {
+      ultimaAdicaoExterna.current = adicaoExterna.nonce;
+      adicionarAoCarrinho(adicaoExterna.produto);
+    }
+    // adicionarAoCarrinho é recriada a cada render; o nonce é a trava.
+  }, [adicaoExterna]);
   const [menuAberto, setMenuAberto] = useState(true);
   const [categoriasAbertas, setCategoriasAbertas] = useState<Record<string, boolean>>({});
   const [imagemExpandida, setImagemExpandida] = useState<Produto | null>(null);
@@ -153,20 +182,6 @@ export function VisaoCliente({
 
   return (
     <div className="space-y-3">
-      {mostrarCarrossel && aba === 'catalogo' && produtos.length > 0 && (
-        <section aria-label="Produtos em destaque">
-          <h2 className="cg-titulo">Nossos produtos</h2>
-          <p className="cg-descricao mb-2">
-            {visitante
-              ? 'Toque em um produto para adicionar ao carrinho. Para concluir o pedido, você entra na sua conta ou cria uma — o carrinho fica guardado.'
-              : equipe
-                ? 'Toque nos produtos para adicionar vários itens ao carrinho e finalize o pedido como equipe.'
-                : 'Toque em um produto para adicionar ao carrinho e continue escolhendo quantos itens quiser.'}
-          </p>
-          <CarrosselProdutos produtos={produtos} aoEscolher={(p) => adicionarAoCarrinho(p)} />
-        </section>
-      )}
-
       {!abaControlada && (
         <div className="flex flex-wrap gap-2">
           {visitante ? (

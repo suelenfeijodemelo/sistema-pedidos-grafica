@@ -1,17 +1,27 @@
+import { useState } from 'react';
 import { VisaoCliente } from './VisaoCliente';
+import {
+  BannersVitrine,
+  CategoriasRedondas,
+  SecoesVitrine,
+  SelosConfianca,
+} from '../components/Vitrine';
 import type { Aparencia, Pedido, Produto, StatusPersonalizado, Usuario } from '../types';
-import logoCardGraf from '../assets/logo-cardgraf.svg';
 
 /**
  * Boas-vindas / página de início (visitante, cliente, equipe e prévia):
- * apresentação da gráfica com a personalização da administradora
- * (logo, banner, cores/tema), carrossel e catálogo logo abaixo.
+ * vitrine da gráfica com a personalização da administradora — carrossel
+ * de banners, selos de confiança, categorias redondas e seções de
+ * produtos — e o catálogo logo abaixo.
  * - visitante: monta o carrinho sem conta; concluir pede login sem
- *   perder os itens. O botão "Entrar" fica aqui no hero (não no menu).
- * - logado (adm/atendente/cliente): hero mostra "Entrar no sistema"
+ *   perder os itens. O "Entrar / cadastre-se" fica no topo (App), sem
+ *   duplicar no banner.
+ * - logado (adm/atendente/cliente): banner mostra "Entrar no sistema"
  *   levando à área do perfil; a equipe monta carrinho com vários itens
  *   e finaliza como equipe, sem gravar no carrinho do cliente.
  * - prévia da adm: ações bloqueadas com pop-up.
+ * Busca/categoria podem vir controladas do topo (App); sem elas, esta
+ * tela guarda o estado e desce para o catálogo (VisaoCliente).
  * Sem botão de contato aqui: o único da tela fica no rodapé (App).
  */
 export function BoasVindas({
@@ -32,6 +42,10 @@ export function BoasVindas({
   abrirPedidoId,
   abrirPedidoNonce = 0,
   aoAtualizarUsuario,
+  buscaControlada,
+  aoMudarBuscaControlada,
+  categoriaControlada,
+  aoMudarCategoriaControlada,
 }: {
   produtos: Produto[];
   aparencia: Aparencia | null;
@@ -53,97 +67,76 @@ export function BoasVindas({
   abrirPedidoId?: number | null;
   abrirPedidoNonce?: number;
   aoAtualizarUsuario?: (u: Usuario, token?: string) => void;
+  /** Busca do topo (App); sem ela, estado interno desta tela. */
+  buscaControlada?: string;
+  aoMudarBuscaControlada?: (busca: string) => void;
+  /** Categoria do topo (App); sem ela, estado interno desta tela. */
+  categoriaControlada?: string;
+  aoMudarCategoriaControlada?: (categoria: string) => void;
 }) {
-  const titulo = aparencia?.bannerTitulo || 'Bem-vindo à CardGraf SG';
-  const texto =
-    aparencia?.bannerTexto ||
-    'Gráfica online em Recife: cartões, sacolas, banners, adesivos e brindes personalizados. ' +
-      'Monte seu carrinho aqui e conclua o pedido entrando na sua conta.';
-  // Hero só na vitrine/catálogo: no finalizar/meus pedidos ele sai da
-  // frente do formulário e da lista.
-  const mostrarHero = !abaControlada || abaControlada === 'catalogo';
+  const [buscaInterna, setBuscaInterna] = useState('');
+  const [categoriaInterna, setCategoriaInterna] = useState('');
+  const busca = buscaControlada ?? buscaInterna;
+  const categoria = categoriaControlada ?? categoriaInterna;
+  const setBusca = (nova: string) => {
+    setBuscaInterna(nova);
+    aoMudarBuscaControlada?.(nova);
+  };
+  const setCategoria = (nova: string) => {
+    setCategoriaInterna(nova);
+    aoMudarCategoriaControlada?.(nova);
+  };
+  // Produto tocado numa seção da vitrine: a VisaoCliente adiciona ao
+  // carrinho com as regras dela (prévia bloqueia; concluir só logado).
+  const [adicaoExterna, setAdicaoExterna] = useState<{
+    produto: Produto;
+    nonce: number;
+  } | null>(null);
+
+  // Vitrine só na página de início/catálogo: no finalizar/meus pedidos
+  // ela sai da frente do formulário e da lista.
+  const mostrarVitrine = !abaControlada || abaControlada === 'catalogo';
+  const rolarParaCatalogo = () =>
+    document.getElementById('catalogo')?.scrollIntoView({ behavior: 'smooth' });
+
   return (
     <div className="space-y-4">
-      {mostrarHero && (
-        <section
-          className={`cg-banner cg-banner-dimensionado relative overflow-hidden rounded-3xl shadow ${
-            aparencia && aparencia.bannerAlturaPx > 0 ? 'cg-banner-altura' : ''
-          }`}
-        >
-          {aparencia?.bannerImagemUrl && (
-            <img
-              src={aparencia.bannerImagemUrl}
-              alt=""
-              loading="lazy"
-              className="absolute inset-0 h-full w-full object-cover opacity-50"
-            />
-          )}
-          <div className="relative px-4 py-6 text-center sm:px-6 sm:py-8 lg:px-10 lg:py-10">
-            <button
-              type="button"
-              aria-label="Ir para o início"
-              onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-              className="mx-auto mb-3 block rounded-3xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
-            >
-              <img
-                src={aparencia?.logoUrl || logoCardGraf}
-                alt="Logomarca CardGraf SG"
-                className="h-20 w-20 rounded-3xl object-cover sm:h-24 sm:w-24 lg:h-28 lg:w-28"
-              />
-            </button>
-            <h1
-              className="font-black break-words"
-              style={{
-                fontSize: 'clamp(22px, calc(var(--cg-tamanho-titulo) + 10px), 48px)',
-                lineHeight: 1.15,
-              }}
-            >
-              {titulo}
-            </h1>
-            <p
-              className="mx-auto mt-2 max-w-2xl break-words opacity-95"
-              style={{ fontSize: 'var(--cg-tamanho-descricao)' }}
-            >
-              {texto}
-            </p>
-            {aparencia?.aviso && (
-              <p className="cg-primaria mx-auto mt-3 w-fit max-w-full rounded-2xl px-4 py-2 text-sm font-bold break-words shadow">
-                {aparencia.aviso}
-              </p>
-            )}
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-              <a
-                href="#catalogo"
-                className="cg-primaria inline-block min-h-11 rounded-full px-5 py-2.5 font-bold shadow"
-              >
-                Ver catálogo e montar meu pedido
-              </a>
-              {/* Entrar visível no hero para todos, sem duplicar no menu:
-                  visitante vai ao login; logado entra na área do perfil;
-                  na prévia, bloqueia com pop-up. */}
-              {!usuario && !somentePrevia ? (
-                <button
-                  type="button"
-                  onClick={() => aoPedirLogin?.()}
-                  className="inline-block min-h-11 rounded-full bg-white px-5 py-2.5 font-bold text-black shadow"
-                >
-                  Entrar
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => (somentePrevia ? aoAcaoBloqueadaPrevia?.() : aoEntrarSistema?.())}
-                  className="inline-block min-h-11 rounded-full bg-white px-5 py-2.5 font-bold text-black shadow"
-                >
-                  Entrar no sistema
-                </button>
-              )}
-            </div>
-          </div>
-        </section>
+      {mostrarVitrine && (
+        <>
+          <BannersVitrine
+            aparencia={aparencia}
+            logoUrl={aparencia?.logoUrl}
+            somentePrevia={somentePrevia}
+            aoAcaoBloqueadaPrevia={aoAcaoBloqueadaPrevia}
+            aoVerCatalogo={rolarParaCatalogo}
+            aoIrInicio={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+            // Visitante entra pelo topo (sem duplicar); logado e prévia
+            // de cliente veem "Entrar no sistema" no banner.
+            rotuloEntrar={usuario ? 'Entrar no sistema' : undefined}
+            aoEntrar={aoEntrarSistema}
+          />
+          <SelosConfianca aparencia={aparencia} />
+          <CategoriasRedondas
+            produtos={produtos}
+            aparencia={aparencia}
+            categoriaSelecionada={categoria}
+            aoEscolherCategoria={(escolhida) => {
+              setCategoria(escolhida);
+              setBusca('');
+              rolarParaCatalogo();
+            }}
+          />
+          <SecoesVitrine
+            produtos={produtos}
+            aparencia={aparencia}
+            aoEscolherProduto={(produto) =>
+              setAdicaoExterna({ produto, nonce: Date.now() + Math.random() })
+            }
+          />
+        </>
       )}
 
-      <div id="catalogo" className="scroll-mt-24">
+      <div id="catalogo" className="scroll-mt-36">
         <VisaoCliente
           usuario={usuario}
           produtos={produtos}
@@ -152,7 +145,11 @@ export function BoasVindas({
           carrinhoInicial={carrinhoInicial}
           aoMudarCarrinho={aoMudarCarrinho}
           aoPedirLogin={aoPedirLogin}
-          mostrarCarrossel
+          buscaControlada={busca}
+          aoMudarBuscaControlada={setBusca}
+          categoriaControlada={categoria}
+          aoMudarCategoriaControlada={setCategoria}
+          adicaoExterna={adicaoExterna}
           somentePrevia={somentePrevia}
           aoAcaoBloqueadaPrevia={aoAcaoBloqueadaPrevia}
           abaControlada={abaControlada}

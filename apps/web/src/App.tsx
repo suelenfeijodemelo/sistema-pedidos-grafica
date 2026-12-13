@@ -14,6 +14,8 @@ import { ModalLgpd } from './components/Lgpd';
 import { configService, authService } from './services/cardgrafService';
 import { salvarSessao, lerSessao as lerSessaoAtual } from './services/apiClient';
 import { Rodape, type AcoesRodape } from './components/Rodape';
+import { FaixaTopo } from './components/Vitrine';
+import { reais, rotuloPrecoProduto } from './utils/format';
 import { lerCarrinhoSalvo, salvarCarrinho } from './utils/carrinho';
 import { aplicarTema, normalizarAparencia, variaveisTema } from './utils/tema';
 import logoCardGraf from './assets/logo-cardgraf.svg';
@@ -92,6 +94,11 @@ export default function App() {
   // Clientes fica montada (oculta) depois da 1ª visita p/ preservar
   // cliente aberto/pedidos ao ir ao detalhe e voltar.
   const [clientesVisitada, setClientesVisitada] = useState(false);
+  // Busca/categoria do topo, compartilhadas com o catálogo
+  // (App → BoasVindas → VisaoCliente, props controladas).
+  const [buscaCatalogo, setBuscaCatalogo] = useState('');
+  const [categoriaCatalogo, setCategoriaCatalogo] = useState('');
+  const [categoriaDropdown, setCategoriaDropdown] = useState<string | null>(null);
   const aoMudarCarrinho = (ids: number[]) => {
     setCarrinhoSalvo(ids);
     salvarCarrinho(ids);
@@ -162,6 +169,9 @@ export default function App() {
     };
     return (
       <div className="cg-container flex min-h-screen flex-col" style={variaveisTema(aparencia)}>
+        <div className="-mx-[clamp(0.75rem,2.5vw,2.5rem)]">
+          <FaixaTopo aparencia={aparencia} />
+        </div>
         <div className="flex flex-1 flex-col justify-center">
           <TelaLogin
             aoEntrar={(u) => {
@@ -202,6 +212,85 @@ export default function App() {
   const rolarParaCatalogo = () =>
     document.getElementById('catalogo')?.scrollIntoView({ behavior: 'smooth' });
 
+  // ---- Topo estilo loja: busca, categorias e carrinho ----
+  const categoriasTopo = [...new Set(produtos.map((prod) => prod.category).filter(Boolean))].sort();
+  /** Leva ao catálogo/início conforme o perfil (prévia fica na prévia). */
+  const irParaCatalogoTopo = (rolar = true) => {
+    if (previa) setAbaPreviaCliente('catalogo');
+    else if (!usuario) setTelaVisitante('boas-vindas');
+    else if (!equipe) setAbaCliente('catalogo');
+    else setAba('inicio');
+    if (rolar) setTimeout(rolarParaCatalogo, 80);
+  };
+  const escolherCategoriaTopo = (categoria: string) => {
+    setCategoriaCatalogo(categoria);
+    setBuscaCatalogo('');
+    setCategoriaDropdown(null);
+    irParaCatalogoTopo();
+  };
+  const escolherProdutoTopo = (produto: (typeof produtos)[number]) => {
+    // Clique no dropdown filtra a categoria e busca o produto no
+    // catálogo (adicionar continua sendo um toque no card, sem surpresa).
+    setCategoriaCatalogo(produto.category);
+    setBuscaCatalogo(produto.name);
+    setCategoriaDropdown(null);
+    irParaCatalogoTopo();
+  };
+  const aoMudarBuscaTopo = (texto: string) => {
+    setBuscaCatalogo(texto);
+    // Digitar já leva ao catálogo do perfil, sem rolar a cada tecla.
+    if (previa) {
+      if (abaPreviaCliente !== 'catalogo') setAbaPreviaCliente('catalogo');
+    } else if (!usuario) {
+      setTelaVisitante('boas-vindas');
+    } else if (!equipe) {
+      if (abaCliente !== 'catalogo') setAbaCliente('catalogo');
+    } else if (aba !== 'inicio') {
+      setAba('inicio');
+    }
+  };
+  const abrirDropdownHover = (categoria: string) => {
+    // Hover só onde há mouse de verdade; no celular quem abre é a seta.
+    if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+      setCategoriaDropdown(categoria);
+    }
+  };
+  // Carrinho do topo: visitante/cliente pelos ids salvos (× produtos =
+  // total estimado); equipe só contador (itens vivem no início dela);
+  // prévia nunca mostra carrinho real.
+  const quantidadeCarrinhoTopo = previa
+    ? 0
+    : !usuario
+      ? carrinhoSalvo.length
+      : quantidadeCarrinhoCliente;
+  const totalCarrinhoTopo = previa
+    ? 0
+    : carrinhoSalvo.reduce((soma, id) => {
+        const produto = produtos.find((prod) => prod.id === id);
+        if (!produto) return soma;
+        return (
+          soma + (produto.pricingMode === 'm2' ? produto.pricePerM2Cents : produto.basePriceCents)
+        );
+      }, 0);
+  const aoClicarCarrinhoTopo = () => {
+    if (previa) return bloquearAcaoPrevia();
+    if (!usuario) return irParaCatalogoTopo();
+    if (!equipe && quantidadeCarrinhoTopo > 0) {
+      setAbaCliente('pedir');
+      return rolarParaTopo();
+    }
+    irParaCatalogoTopo();
+  };
+  const aoClicarPerfilTopo = () => {
+    if (previa) return bloquearAcaoPrevia();
+    if (!equipe) setAbaCliente('perfil');
+    else {
+      setQuantidadeCarrinhoCliente(0);
+      setAba('perfil');
+    }
+    rolarParaTopo();
+  };
+
   /**
    * Clique na logomarca = página inicial de cada perfil, sem perder a
    * sessão: visitante volta às boas-vindas, cliente ao catálogo e a
@@ -209,6 +298,9 @@ export default function App() {
    * da prévia (continua "como cliente").
    */
   const irParaInicio = () => {
+    setBuscaCatalogo('');
+    setCategoriaCatalogo('');
+    setCategoriaDropdown(null);
     if (previa) {
       setAbaPreviaCliente('catalogo');
     } else if (!usuario) {
@@ -241,6 +333,9 @@ export default function App() {
   const sairDaConta = () => {
     sair();
     setUsuario(null);
+    setQuantidadeCarrinhoCliente(0);
+    setBuscaCatalogo('');
+    setCategoriaCatalogo('');
     setPrevia(null);
     setTelaVisitante('boas-vindas');
   };
@@ -268,7 +363,7 @@ export default function App() {
       ? [
           { chave: 'inicio', rotulo: 'Início', aoEscolher: irParaInicio },
           { chave: 'catalogo', rotulo: 'Catálogo', aoEscolher: rolarParaCatalogo },
-          // "Entrar" fica só no hero das boas-vindas, sem duplicar no menu.
+          // "Entrar / cadastre-se" fica só no topo, sem duplicar no menu/banner.
         ]
       : !equipe
         ? [
@@ -307,6 +402,9 @@ export default function App() {
               rotulo: item.rotulo,
               ativo: aba === item.chave,
               aoEscolher: () => {
+                // Carrinho da equipe vive no início: sair dele zera o
+                // contador do topo (a tela desmonta e perde os itens).
+                if (item.chave !== 'inicio') setQuantidadeCarrinhoCliente(0);
                 if (item.chave === 'clientes') setClientesVisitada(true);
                 if (item.chave !== 'pedidos') setOrigemPedido(null);
                 setAba(item.chave);
@@ -397,8 +495,11 @@ export default function App() {
       className="cg-container flex min-h-screen flex-col"
       style={variaveisTema(aparenciaEfetiva)}
     >
-      <header className="cg-menu relative sticky top-0 z-40 -mx-[clamp(0.75rem,2.5vw,2.5rem)] px-[clamp(0.75rem,2.5vw,2.5rem)] py-3 shadow sm:rounded-b-3xl">
-        <div className="flex flex-wrap items-center gap-3">
+      <div className="-mx-[clamp(0.75rem,2.5vw,2.5rem)]">
+        <FaixaTopo aparencia={aparenciaEfetiva} />
+      </div>
+      <header className="cg-menu relative sticky top-0 z-40 -mx-[clamp(0.75rem,2.5vw,2.5rem)] px-[clamp(0.75rem,2.5vw,2.5rem)] py-2.5 shadow sm:rounded-b-3xl">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           {/* Logomarca clicável: volta à página inicial do perfil. */}
           <button
             type="button"
@@ -412,30 +513,128 @@ export default function App() {
               className="h-11 w-11 rounded-2xl object-cover sm:h-14 sm:w-14"
             />
           </button>
-          <div className="min-w-0 flex-1">
+          <div className="hidden min-w-0 shrink-0 min-[480px]:block">
             <p className="truncate text-base font-black sm:text-lg lg:text-xl">
               CARD <span className="cg-texto-primaria">GRAF</span>{' '}
               <span style={{ color: 'var(--cg-secundaria)' }}>SG</span>
-              <span className="ml-2 hidden text-sm font-medium opacity-80 md:inline">
-                Pedidos e orçamentos
-              </span>
             </p>
-            <p className="text-xs opacity-70">
+            <p className="hidden text-xs opacity-70 lg:block">
               {previa
                 ? 'Pré-visualização como cliente'
                 : usuario
-                  ? `${usuario.name} • ${
-                      usuario.role === 'admin'
-                        ? 'Administrador'
-                        : usuario.role === 'atendente'
-                          ? 'Atendente'
-                          : 'Cliente'
-                    }`
+                  ? 'Pedidos e orçamentos'
                   : 'Gráfica Online • Recife/PE'}
             </p>
           </div>
-          {/* Sem botão de contato no topo: o único CTA "Fale por
-              WhatsApp" da tela fica no rodapé (components/Rodape). */}
+
+          {/* Busca do catálogo: controla a busca da VisaoCliente. */}
+          <form
+            role="search"
+            className="order-10 min-w-0 basis-full sm:order-none sm:flex-1 sm:basis-auto"
+            onSubmit={(e) => {
+              e.preventDefault();
+              irParaCatalogoTopo();
+            }}
+          >
+            <label className="sr-only" htmlFor="busca-topo">
+              O que você procura?
+            </label>
+            <div className="relative">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                className="pointer-events-none absolute top-1/2 left-3.5 h-5 w-5 -translate-y-1/2 text-gray-500"
+                aria-hidden="true"
+              >
+                <circle cx="11" cy="11" r="7" />
+                <path d="m20 20-3.5-3.5" />
+              </svg>
+              <input
+                id="busca-topo"
+                type="search"
+                value={buscaCatalogo}
+                onChange={(e) => aoMudarBuscaTopo(e.target.value)}
+                placeholder="O que você procura?"
+                className="cg-busca-topo min-h-11 w-full rounded-full pr-4 pl-11 font-semibold"
+              />
+            </div>
+          </form>
+
+          {/* Entrar/cadastre-se do visitante (único, sem duplicar no
+              banner/menu) ou nome/perfil clicável de quem está logado. */}
+          {!usuario || previa?.modo === 'visitante' ? (
+            <button
+              type="button"
+              onClick={() => (previa ? bloquearAcaoPrevia() : pedirLogin())}
+              className="min-h-11 shrink-0 rounded-full bg-white px-3.5 py-2 text-sm font-bold whitespace-nowrap text-black shadow focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:px-4"
+            >
+              Entrar<span className="hidden md:inline"> / cadastre-se</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={aoClicarPerfilTopo}
+              aria-label={`Meu perfil: ${previa ? 'Cliente (pré-visualização)' : usuario.name}`}
+              className="min-h-11 max-w-[7.5rem] shrink-0 rounded-full bg-white/10 px-3.5 py-1.5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:max-w-[12rem]"
+            >
+              <span className="block truncate text-sm leading-tight font-bold">
+                {previa ? 'Cliente' : usuario.name}
+              </span>
+              <span className="block text-[0.68rem] leading-tight opacity-75">
+                {previa
+                  ? 'Pré-visualização'
+                  : usuario.role === 'admin'
+                    ? 'Administrador'
+                    : usuario.role === 'atendente'
+                      ? 'Atendente'
+                      : 'Cliente'}{' '}
+                • meu perfil
+              </span>
+            </button>
+          )}
+
+          {/* Carrinho com itens e total estimado (equipe: só contador). */}
+          <button
+            type="button"
+            onClick={aoClicarCarrinhoTopo}
+            aria-label={
+              quantidadeCarrinhoTopo > 0
+                ? `Carrinho com ${quantidadeCarrinhoTopo} ${quantidadeCarrinhoTopo === 1 ? 'item' : 'itens'}${totalCarrinhoTopo > 0 ? `, total estimado de ${reais(totalCarrinhoTopo)}` : ''}`
+                : 'Carrinho vazio — ver catálogo'
+            }
+            className="relative flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-white/10 px-3 py-2 font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="h-6 w-6"
+              aria-hidden="true"
+            >
+              <path d="M3 4h2l2.4 12.2a1.5 1.5 0 0 0 1.5 1.2h8.9a1.5 1.5 0 0 0 1.5-1.2L21 8H6" />
+              <circle cx="10" cy="21" r="1.2" />
+              <circle cx="18" cy="21" r="1.2" />
+            </svg>
+            {quantidadeCarrinhoTopo > 0 && (
+              <span className="cg-primaria absolute -top-1 -right-1 grid h-5 min-w-5 place-items-center rounded-full px-1 text-[0.68rem] font-black">
+                {quantidadeCarrinhoTopo}
+              </span>
+            )}
+            {totalCarrinhoTopo > 0 && (
+              <span className="hidden text-sm whitespace-nowrap lg:inline">
+                {reais(totalCarrinhoTopo)}
+              </span>
+            )}
+          </button>
+
+          {/* Sem botão de contato no topo: o único CTA de WhatsApp da
+              tela fica no rodapé (components/Rodape), sem duplicar. */}
           {/* Sino no canto direito do topo (só logado; fora da prévia,
               pois as notificações da adm são dados internos). */}
           {usuario && !previa && (
@@ -449,10 +648,132 @@ export default function App() {
           )}
           <MenuNavegacao itens={itensNavegacao} />
 
+          {/* Linha de categorias sob a barra: clique filtra o catálogo;
+              hover (desktop) ou seta (celular) abre os produtos dela.
+              Sem "Fale conosco" aqui p/ não duplicar o do rodapé. */}
+          <div
+            className="order-20 min-w-0 basis-full"
+            onMouseLeave={() => setCategoriaDropdown(null)}
+          >
+            <nav aria-label="Categorias do catálogo" className="cg-linha-categorias">
+              <button
+                type="button"
+                aria-pressed={!categoriaCatalogo}
+                onClick={() => escolherCategoriaTopo('')}
+                className={`min-h-10 shrink-0 rounded-full px-3.5 py-1.5 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
+                  !categoriaCatalogo ? 'cg-primaria' : 'bg-white/10 text-white'
+                }`}
+              >
+                Todas as categorias
+              </button>
+              {categoriasTopo.map((categoria) => (
+                <span
+                  key={categoria}
+                  className="flex shrink-0 items-center"
+                  onMouseEnter={() => abrirDropdownHover(categoria)}
+                >
+                  <button
+                    type="button"
+                    aria-pressed={categoriaCatalogo === categoria}
+                    onClick={() => escolherCategoriaTopo(categoria)}
+                    className={`min-h-10 rounded-l-full py-1.5 pr-1 pl-3.5 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
+                      categoriaCatalogo === categoria ? 'cg-primaria' : 'bg-white/10 text-white'
+                    }`}
+                  >
+                    {categoria}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Ver produtos de ${categoria}`}
+                    aria-expanded={categoriaDropdown === categoria}
+                    onClick={() =>
+                      setCategoriaDropdown(categoriaDropdown === categoria ? null : categoria)
+                    }
+                    className={`grid min-h-10 w-8 place-items-center rounded-r-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
+                      categoriaCatalogo === categoria ? 'cg-primaria' : 'bg-white/10 text-white'
+                    }`}
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.6"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className={`h-4 w-4 transition-transform ${categoriaDropdown === categoria ? 'rotate-180' : ''}`}
+                      aria-hidden="true"
+                    >
+                      <path d="m6 9 6 6 6-6" />
+                    </svg>
+                  </button>
+                </span>
+              ))}
+            </nav>
+            {categoriaDropdown && (
+              <div className="cg-dropdown-categoria mt-1.5 rounded-3xl p-3 shadow-xl">
+                <div className="mb-2 flex flex-wrap items-center gap-2">
+                  <strong className="min-w-0 flex-1 truncate">{categoriaDropdown}</strong>
+                  <button
+                    type="button"
+                    onClick={() => escolherCategoriaTopo(categoriaDropdown)}
+                    className="cg-texto-primaria min-h-10 shrink-0 rounded-full px-3 py-1.5 text-sm font-bold underline underline-offset-2"
+                  >
+                    Ver todos da categoria
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Fechar produtos da categoria"
+                    onClick={() => setCategoriaDropdown(null)}
+                    className="grid h-10 w-10 shrink-0 place-items-center rounded-full cg-painel font-black"
+                  >
+                    ✕
+                  </button>
+                </div>
+                <ul className="grid max-h-[55dvh] grid-cols-1 gap-1.5 overflow-y-auto min-[480px]:grid-cols-2 lg:grid-cols-3">
+                  {produtos
+                    .filter((prod) => prod.category === categoriaDropdown)
+                    .slice(0, 9)
+                    .map((produto) => (
+                      <li key={produto.id} className="min-w-0">
+                        <button
+                          type="button"
+                          onClick={() => escolherProdutoTopo(produto)}
+                          className="flex min-h-11 w-full min-w-0 items-center gap-2.5 rounded-2xl p-1.5 text-left cg-hover"
+                        >
+                          {produto.photoUrl ? (
+                            <img
+                              src={produto.photoUrl}
+                              alt=""
+                              loading="lazy"
+                              decoding="async"
+                              className="h-11 w-11 shrink-0 rounded-xl object-cover"
+                            />
+                          ) : (
+                            <span
+                              className="grid h-11 w-11 shrink-0 place-items-center rounded-xl cg-painel"
+                              aria-hidden="true"
+                            >
+                              📦
+                            </span>
+                          )}
+                          <span className="min-w-0">
+                            <span className="block truncate font-bold">{produto.name}</span>
+                            <span className="cg-texto-primaria block text-sm font-bold">
+                              {rotuloPrecoProduto(produto)}
+                            </span>
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                </ul>
+              </div>
+            )}
+          </div>
+
           {previa && (
             <div
               role="status"
-              className="flex basis-full flex-wrap items-center gap-2 rounded-2xl px-3 py-2 text-sm font-bold text-black"
+              className="order-40 flex basis-full flex-wrap items-center gap-2 rounded-2xl px-3 py-2 text-sm font-bold text-black"
               style={{ background: 'var(--cg-secundaria)' }}
             >
               <span className="min-w-0 flex-1">
@@ -509,6 +830,10 @@ export default function App() {
             <BoasVindas
               produtos={produtos}
               aparencia={previa.aparencia}
+              buscaControlada={buscaCatalogo}
+              aoMudarBuscaControlada={setBuscaCatalogo}
+              categoriaControlada={categoriaCatalogo}
+              aoMudarCategoriaControlada={setCategoriaCatalogo}
               carrinhoInicial={[]}
               aoPedirLogin={bloquearAcaoPrevia}
               somentePrevia
@@ -520,6 +845,10 @@ export default function App() {
               usuario={clientePrevia}
               produtos={produtos}
               aparencia={previa.aparencia}
+              buscaControlada={buscaCatalogo}
+              aoMudarBuscaControlada={setBuscaCatalogo}
+              categoriaControlada={categoriaCatalogo}
+              aoMudarCategoriaControlada={setCategoriaCatalogo}
               personalizados={[]}
               carrinhoInicial={[]}
               somentePrevia
@@ -533,6 +862,10 @@ export default function App() {
             <BoasVindas
               produtos={produtos}
               aparencia={aparencia}
+              buscaControlada={buscaCatalogo}
+              aoMudarBuscaControlada={setBuscaCatalogo}
+              categoriaControlada={categoriaCatalogo}
+              aoMudarCategoriaControlada={setCategoriaCatalogo}
               carrinhoInicial={carrinhoSalvo}
               aoMudarCarrinho={aoMudarCarrinho}
               aoPedirLogin={pedirLogin}
@@ -544,6 +877,10 @@ export default function App() {
               usuario={usuario}
               produtos={produtos}
               aparencia={aparencia}
+              buscaControlada={buscaCatalogo}
+              aoMudarBuscaControlada={setBuscaCatalogo}
+              categoriaControlada={categoriaCatalogo}
+              aoMudarCategoriaControlada={setCategoriaCatalogo}
               personalizados={personalizados}
               abrirOrcamento={setOrcamento}
               carrinhoInicial={carrinhoSalvo}
@@ -567,12 +904,17 @@ export default function App() {
               usuario={usuario}
               produtos={produtos}
               aparencia={aparencia}
+              buscaControlada={buscaCatalogo}
+              aoMudarBuscaControlada={setBuscaCatalogo}
+              categoriaControlada={categoriaCatalogo}
+              aoMudarCategoriaControlada={setCategoriaCatalogo}
               personalizados={personalizados}
               abrirOrcamento={(pedido) => {
                 setOrcamento(pedido);
                 setVersaoLista((v) => v + 1);
               }}
               carrinhoInicial={[]}
+              aoMudarQuantidadeCarrinho={setQuantidadeCarrinhoCliente}
               aoEntrarSistema={() => setAba('pedidos')}
             />
           )}

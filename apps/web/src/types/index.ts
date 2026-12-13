@@ -216,6 +216,58 @@ export interface PontoRetirada {
   notes: string;
   active: boolean;
 }
+/** Animações leves da vitrine (banners e seções de produtos). */
+export type AnimacaoVitrine = 'rolagem' | 'deslizar' | 'pulso' | 'zoom' | 'brilho' | 'nenhuma';
+
+/** Banner do carrossel principal da página de início. */
+export interface BannerVitrine {
+  id: string;
+  titulo: string;
+  texto: string;
+  imagemUrl: string;
+  animacao: AnimacaoVitrine;
+  ativa: boolean;
+}
+
+/** Seção de produtos da vitrine, na ordem e direção escolhidas. */
+export interface SecaoVitrine {
+  id: string;
+  titulo: string;
+  produtoIds: number[];
+  direcao: 'esquerda' | 'direita';
+  animacao: AnimacaoVitrine;
+  quantidade: number;
+  ativa: boolean;
+}
+
+/** Categoria redonda (círculo) da vitrine; imagem vazia usa a do produto. */
+export interface CategoriaVitrine {
+  categoria: string;
+  imagemUrl: string;
+  ativa: boolean;
+}
+
+/** Selo de confiança exibido sob o banner principal. */
+export interface SeloVitrine {
+  id: string;
+  titulo: string;
+  texto: string;
+  icone: 'entrega' | 'preco' | 'seguranca' | 'qualidade';
+  ativa: boolean;
+}
+
+/** Configuração completa da vitrine (faixa, banners, seções e selos). */
+export interface VitrineConfig {
+  faixaAtiva: boolean;
+  faixaMensagens: string[];
+  banners: BannerVitrine[];
+  secoes: SecaoVitrine[];
+  categoriasRedondasAtiva: boolean;
+  categorias: CategoriaVitrine[];
+  selosAtivos: boolean;
+  selos: SeloVitrine[];
+}
+
 export interface Aparencia {
   corPrimaria: string;
   corSecundaria: string;
@@ -247,6 +299,8 @@ export interface Aparencia {
   rodapeEndereco: string;
   rodapeHorario: string;
   rodapeTextoEntrega: string;
+  /** Vitrine da página de início (faixa, banners, seções, selos). */
+  vitrine: VitrineConfig;
 }
 
 export interface ClienteResumo {

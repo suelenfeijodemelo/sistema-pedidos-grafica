@@ -195,14 +195,20 @@ export const configService = {
       method: 'PUT',
       body: JSON.stringify(dados),
     }),
-  /** Imagem do aparelho já otimizada (data URL); salva na hora no servidor. */
-  enviarImagemAparencia: (destino: 'logo' | 'banner', dataUrl: string) =>
-    api<{ appearance: Aparencia }>(`/api/appearance/images/${destino}`, {
+  /**
+   * Imagem do aparelho já otimizada (data URL); salva na hora no servidor.
+   * O destino é genérico: 'logo', 'banner' ou os destinos da vitrine
+   * (ex.: banner/categoria específicos) definidos pelo servidor.
+   */
+  enviarImagemAparencia: (destino: string, dataUrl: string) =>
+    api<{ appearance: Aparencia; imageUrl: string }>(`/api/appearance/images/${destino}`, {
       method: 'PUT',
       body: JSON.stringify({ dataUrl }),
     }),
-  removerImagemAparencia: (destino: 'logo' | 'banner') =>
-    api<{ appearance: Aparencia }>(`/api/appearance/images/${destino}`, { method: 'DELETE' }),
+  removerImagemAparencia: (destino: string) =>
+    api<{ appearance: Aparencia; imageUrl: string }>(`/api/appearance/images/${destino}`, {
+      method: 'DELETE',
+    }),
   pontosRetirada: (todos = false) =>
     api<{ pickupPoints: PontoRetirada[] }>(`/api/pickup-points${todos ? '?todos=1' : ''}`),
   criarPontoRetirada: (dados: unknown) => api('/api/pickup-points', json(dados)),
