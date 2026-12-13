@@ -65,7 +65,11 @@ describe('cálculo de orçamento', () => {
   });
 
   it('valor pago conforme opção já pagou/sinal', () => {
-    expect(valorPagoCentavos({ totalCents: 10000, depositPercent: 50, paidOption: '' })).toBe(5000);
+    // Fase 2: não pagou = 1ª entrada zerada.
+    expect(valorPagoCentavos({ totalCents: 10000, depositPercent: 50, paidOption: '' })).toBe(0);
+    expect(
+      valorPagoCentavos({ totalCents: 10000, depositPercent: 50, paidOption: 'pago_50' }),
+    ).toBe(5000);
     expect(valorPagoCentavos({ totalCents: 10000, depositPercent: 50, paidOption: 'pago' })).toBe(
       10000,
     );

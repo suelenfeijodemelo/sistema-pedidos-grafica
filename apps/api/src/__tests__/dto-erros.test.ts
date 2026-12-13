@@ -48,15 +48,17 @@ describe('DTOs e validações (Zod)', () => {
       templateName: 'gab.cdr',
       active: 1,
       simulated: 1,
+      productionDays: 7,
+      variations: '[]',
       createdAt: '2026-12-13',
     });
     expect(produto).not.toHaveProperty('photoKey');
     expect(produto).not.toHaveProperty('templateKey');
     expect(produto.photoUrl).toBe('/api/products/1/photo');
-    expect(produto.simulated).toBe(true);
+    expect(produto.simulated).toBe(false); // tarja retirada na Fase 2
 
     const usuario = usuarioDto({ id: 1, name: 'Suelen', role: 'admin', canDelete: 1 });
-    expect(usuario).toEqual({ id: 1, name: 'Suelen', role: 'admin', canDelete: true });
+    expect(usuario).toMatchObject({ id: 1, name: 'Suelen', role: 'admin', canDelete: true });
     expect(usuario).not.toHaveProperty('passwordHash');
   });
 
@@ -80,6 +82,23 @@ describe('DTOs e validações (Zod)', () => {
         paidOption: '',
         dueDate: '2000-01-01',
         notes: '',
+        customerId: null,
+        entry1AmountCents: 0,
+        entry1Method: '',
+        entry1Installments: 1,
+        entry1InterestCents: 0,
+        entry2AmountCents: 100,
+        entry2Method: 'Pix',
+        entry2Installments: 1,
+        entry2InterestCents: 0,
+        interestCents: 0,
+        amountDueCents: 100,
+        deliveryType: 'entrega',
+        pickupPointId: null,
+        pickupPointName: '',
+        artOption: '',
+        artFeeCents: 0,
+        productionDays: 7,
         attendantId: null,
         attendantName: '',
         approvedBy: null,

@@ -119,6 +119,13 @@ describe('UsersService/AuthService — perfis', () => {
     role: 'atendente',
     canDelete: 0,
     whatsapp: null,
+    document: null,
+    address: null,
+    birthDate: null,
+    maritalStatus: null,
+    personType: null,
+    lgpdAcceptedAt: null,
+    lgpdVersion: null,
     createdAt: 'x',
     ...extra,
   });
