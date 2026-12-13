@@ -120,6 +120,19 @@ Abas pesadas são carregadas com `React.lazy` (code splitting).
     `MEDIDAS_OBRIGATORIAS`. Cálculo em `domain/pricing.ts`
     (`calcularPrecoPorM2`) espelhado em `apps/web/src/utils/format.ts`.
 
+15. **Notificações** (migration V5): geração no servidor, uma linha por
+    destinatário, visibilidade por perfil em `domain/notifications.ts`
+    (admin tudo; atendente pedidos que atende/sem atendente; cliente só
+    os próprios). `dedupe_key` único por usuário — polling/retry nunca
+    duplica. Falha ao notificar **não** derruba a ação principal.
+    Polling da tela: 30s, pausado com aba escondida, backoff em erro.
+16. **Concorrência**: listagem sempre paginada (teto 100) e filtrada no
+    SQL; resumo/clientes agregados no banco; nada de `listarTodos`.
+    Rate limit em `middleware/rate-limit.ts` (login por IP+usuário —
+    nunca só por IP, senão 100 pessoas da mesma rede se bloqueiam).
+    Retry no cliente só em GET; escrita nunca repete sozinha.
+    `npm run test:carga` valida 10/20/50/100 usuários locais.
+
 ## Nunca faça
 
 - Colocar segredo no código (`JWT_SECRET`, senhas, tokens). Segredos ficam

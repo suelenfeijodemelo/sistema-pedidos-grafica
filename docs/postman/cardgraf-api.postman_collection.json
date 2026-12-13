@@ -1374,6 +1374,108 @@
           }
         }
       ]
+    },
+    {
+      "name": "Notificações (sininho)",
+      "description": "Central interna: visibilidade por perfil decidida no servidor. Admin vê tudo; atendente vê pedidos que atende/sem atendente; cliente só os próprios.",
+      "item": [
+        {
+          "name": "Listar notificações",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/notifications?page=1&limit=50",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "notifications?page=1&limit=50"
+              ]
+            },
+            "description": "Paginada. naoLidas=1 filtra só não lidas."
+          }
+        },
+        {
+          "name": "Contar não lidas (polling do sininho)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/notifications/unread-count",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "notifications",
+                "unread-count"
+              ]
+            },
+            "description": "Leve; a tela chama a cada 30s com aba visível."
+          }
+        },
+        {
+          "name": "Marcar uma como lida",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/notifications/1/read",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "notifications",
+                "1",
+                "read"
+              ]
+            },
+            "description": "Troque 1 pelo id. De outro usuário: 404 NOTIFICACAO_NAO_ENCONTRADA."
+          }
+        },
+        {
+          "name": "Marcar todas como lidas",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/notifications/read-all",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "notifications",
+                "read-all"
+              ]
+            },
+            "description": "Marca todas as do usuário logado."
+          }
+        }
+      ]
     }
   ]
 }

@@ -172,6 +172,13 @@ O sistema organiza esse fluxo de ponta a ponta:
   pedidos e valores; resumo de vendas e a receber para a equipe.
 - **Personalização (admin)**: cores do dashboard, avisos, banner do topo
   com animações pré-definidas, logomarca e pontos de retirada.
+- **Central de notificações interna** (sininho com não lidas): novo
+  pedido, arte em aprovação/aprovada, pagamento, status, orçamento,
+  atrasado, cliente novo, entrega/retirada e arquivo enviado — com
+  **visibilidade por perfil** decidida no servidor (admin vê tudo;
+  atendente vê os pedidos que atende ou sem atendente; cliente só os
+  próprios). Polling leve de 30s, pausado com a aba escondida, e chave
+  anti-duplicação no banco (retry/polling nunca duplica aviso).
 - **LGPD**: aceite de Termos/Privacidade registrado com data e versão.
 - **Fale conosco** direto para o WhatsApp da gráfica.
 
@@ -424,19 +431,52 @@ npm run db:migrate:remote         # aplicar no D1 de produção
   permissões, gabarito não é baixado por cliente.
 - Aceite LGPD registrado (data + versão) para clientes.
 
-## Performance
+## Performance e concorrência (10–100 usuários simultâneos)
 
-Sem benchmark publicado (não vou inventar número): as escolhas foram
-estruturais — listagens **paginadas**, itens/arquivos de vários pedidos em
-**consultas em lote (sem N+1)**, **índices** nas colunas de filtro,
-**cache curto** do catálogo e longo das fotos, **code splitting** das abas
-pesadas, imagens `loading="lazy"` e um Worker único servindo tela + API
-(sem CORS nem servidor separado para manter).
+Meta explícita: **não cair com 10, 20, 50 ou 100 pessoas logadas ao
+mesmo tempo**, dentro do plano gratuito da Cloudflare.
+
+- Filtro por status efetivo resolvido **no SQL com índices** e paginação
+  (teto de 100/página) — antes buscava até 1000 pedidos e filtrava em
+  memória.
+- **Resumo e clientes agregados no banco** (`GROUP BY`), sem carregar
+  todos os pedidos para somar na aplicação.
+- Itens/arquivos em **consultas em lote (sem N+1)**; cache curto de
+  catálogo/aparência; seed do catálogo confirmado uma vez por isolate;
+  code splitting das abas; imagens `loading="lazy"`.
+- **Rate limiting** por janela: 600 req/min por usuário, 30/min por
+  IP+usuário no login (força bruta barrada sem bloquear 100 pessoas da
+  mesma rede), 120/min no sininho — excesso vira `429
+  MUITAS_REQUISICOES` com pop-up, não queda.
+- **Cliente resiliente**: timeout de 15s, retry com backoff só em
+  leitura (GET); escrita nunca repete sozinha (não duplica pedido).
+- Código temporário do pedido com **UUID** (sem colisão sob
+  concorrência) e falha de notificação **não derruba** a ação principal.
+
+Teste de carga versionado (`npm run test:carga`, `scripts/carga.mjs`):
+cada usuário faz login (usuários distintos), catálogo, lista de
+pedidos, sininho e cria 1 pedido, todos ao mesmo tempo. Medido
+localmente (Node + SQLite; na Cloudflare os tetos são outros — ver
+manual §15.4):
+
+```text
+ 10 usuários:  50 requisições, 0 erros, p95 186ms
+ 20 usuários: 100 requisições, 0 erros, p95 341ms
+ 50 usuários: 250 requisições, 0 erros, p95 1016ms
+100 usuários: 500 requisições, 0 erros, p95 1983ms
+```
+
+Limite honesto do gratuito: 100 mil requisições/dia no Worker e
+100 mil linhas escritas/dia no D1. Uso real de gráfica com até ~100
+pessoas cabe; 100 pessoas clicando sem parar por 8h encostaria no teto
+diário — nesse ponto o sistema pausa até virar o dia (sem cobrança
+surpresa) e o passo seguinte é o plano pago de US$ 5/mês.
 
 ## Testes e qualidade
 
 ```bash
-npm test               # testes unitários (Vitest)
+npm test               # testes unitários (Vitest) — 72 testes
+npm run test:carga     # carga local: 10/20/50/100 usuários simultâneos
 npm run test:coverage  # cobertura (domínio perto de 100%)
 npm run check          # typecheck + lint + testes + build — antes de entregar
 npm run format         # Prettier
@@ -445,7 +485,8 @@ npm run format         # Prettier
 Os testes ficam em `apps/api/src/__tests__/` e cobrem as regras que não
 podem quebrar: cálculo/desconto, **área/preço por m²/recorte**, sinal de
 50% e arte de R$ 40, duas entradas e juros, permissões de exclusão,
-aprovação de arte, atrasado, status, DTOs/erros e a tradução de SQL do
+aprovação de arte, atrasado, status, **visibilidade/geração de
+notificações por perfil, rate limit**, DTOs/erros e a tradução de SQL do
 modo local — usando mocks de repositório para testar services sem banco.
 Limitação honesta: ainda **não há testes end-to-end** de navegador nem de
 integração com o D1/R2 reais; a validação de ponta a ponta é manual no
@@ -514,7 +555,9 @@ Passo a passo completo na seção 9 do [manual](docs/MANUAL.md). Resumo:
 | **Snapshot de preço no item**                  | Recalcular a partir do produto        | Orçamento antigo não muda com reajuste de tabela; ocupa mais colunas e duplica dado de propósito.                                                                                       |
 | **Cálculo espelhado no frontend**              | Só o servidor calcula                 | Prévia instantânea na tela; o servidor continua sendo a fonte oficial e recalcula tudo ao salvar. Constantes espelhadas (juros, recorte) precisam mudar nos dois lugares — documentado. |
 | **JWT próprio + PBKDF2 (Web Crypto)**          | Biblioteca de auth / provedor externo | Sem dependência nem custo e funciona no Worker; a contrapartida é não ter recuperação de senha por e-mail nem refresh token (limitação conhecida).                                      |
-| **Status “atrasado” calculado**                | Job gravando o status                 | Sempre correto na leitura, sem tarefa agendada; filtro por status efetivo é feito na aplicação sobre uma janela de pedidos.                                                             |
+| **Status “atrasado” calculado**                | Job gravando o status                 | Sempre correto na leitura, sem tarefa agendada; filtro por status efetivo resolvido no SQL com índices. A notificação de atraso é gerada na leitura da central, com chave anti-duplicação. |
+| **Notificações por polling (30s)**             | WebSocket / Durable Objects           | Polling pausado com aba escondida e backoff cabe no gratuito e é simples de depurar; perde-se o "instantâneo" (até 30s de atraso no sininho). |
+| **Rate limit em memória do isolate**          | Rate Limiting da Cloudflare / KV      | Zero custo/configuração e protege contra loop/força bruta; o contador é aproximado por isolate, não global — suficiente neste tamanho. |
 | **Monorepo com npm workspaces**                | Repositórios separados                | Um `npm run check` valida os dois lados e o deploy é um comando; para times grandes, repos separados poderiam fazer mais sentido.                                                       |
 
 ## Limitações conhecidas

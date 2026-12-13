@@ -697,3 +697,131 @@ Arquivos ficam em `apps/api/arquivos-locais/` (ou `LOCAL_FILES_DIR`).
   versionadas, mas a primeira subida com Postgres deve ser validada na
   máquina da Suelen (Mint): `docker compose up --build` e conferir
   `/api/health`, primeiro acesso e um pedido de teste.
+
+## 15. Notificações internas e muita gente ao mesmo tempo (10–100 usuários)
+
+### 15.1 Central de notificações (sininho 🔔)
+
+O sistema tem notificações **dentro dele mesmo**, sem depender de e-mail
+ou WhatsApp. O sininho no topo mostra quantas estão **não lidas**;
+tocando nele abre a central, dá para marcar uma como lida (tocando nela)
+ou **todas** de uma vez. Tocar numa notificação de pedido leva para a
+lista de pedidos (equipe).
+
+Eventos que geram notificação: novo pedido, arte em aprovação, arte
+aprovada, pagamento/entrada, mudança de status, orçamento enviado,
+pedido **atrasado**, cliente novo, entrega/retirada e arquivo enviado
+(layout/comprovante).
+
+**Quem vê o quê (visibilidade por perfil, decidida no servidor):**
+
+| Perfil | Recebe |
+|---|---|
+| Administrador | Tudo |
+| Atendente | Pedidos que ele atende + pedidos sem atendente (ex.: criado pelo cliente) + avisos da equipe (cliente novo) |
+| Cliente | Só os próprios pedidos |
+
+Quem fez a ação não se autonotifica. A mesma notificação nunca duplica:
+cada evento tem uma chave anti-duplicação no banco
+(`user_id + dedupe_key` único), então polling e retry são seguros.
+
+**Como a tela busca:** polling leve da contagem a cada **30 segundos**,
+pausado com a aba escondida e com recuo automático se der erro
+(30s → 60s → 120s → 240s). A lista completa só carrega ao abrir o
+sininho. Sem WebSocket: para este tamanho, polling é mais simples e
+cabe folgado no plano gratuito.
+
+Rotas (também na coleção do Postman):
+
+```text
+GET   /api/notifications?page=1&limit=50&naoLidas=1
+GET   /api/notifications/unread-count
+PATCH /api/notifications/:id/read
+POST  /api/notifications/read-all
+```
+
+### 15.2 O que foi feito para não cair com 10, 20, 50 ou 100 pessoas
+
+- **Filtro de status no banco** (índices), paginado (máx. 100 por página).
+  Antes o sistema buscava até 1000 pedidos e filtrava em memória.
+- **Resumo e clientes agregados no banco** (uma consulta `GROUP BY`),
+  sem carregar todos os pedidos para somar na aplicação.
+- **Sem N+1**: itens/arquivos de vários pedidos numa consulta só.
+- **Cache curto** de catálogo (30s) e aparência (60s) no navegador;
+  foto de produto com cache longo.
+- **Seed do catálogo** confirmado uma vez por isolate, sem consultar o
+  banco a cada pedido.
+- **Código temporário do pedido com UUID**: com muita gente criando
+  pedido no mesmo milissegundo, o código antigo (`TMP-<timestamp>`)
+  colidia. Agora não colide.
+- **Rate limiting** (janela de 1 minuto): 600 requisições/min por
+  usuário logado; 30/min por IP+usuário no login (força bruta numa
+  conta é barrada, mas 100 pessoas da mesma rede logando juntas não se
+  bloqueiam); 120/min no sininho. Excesso responde **429
+  `MUITAS_REQUISICOES`** com pop-up amigável, em vez de derrubar.
+- **Limite de corpo**: JSON até 1 MB (`413 CORPO_MUITO_GRANDE`),
+  arquivo até 25 MB.
+- **Cliente HTTP resiliente**: timeout de 15s; leitura (GET) tenta até
+  3 vezes com espera crescente em erro de rede/429/503; escrita
+  (criar pedido, pagar) **nunca** repete sozinha, para não duplicar —
+  quem decide tentar de novo é a pessoa, vendo o pop-up com o motivo.
+- **Falha ao notificar não derruba a ação**: se a notificação falhar,
+  o pedido continua criado; o erro vai para o log do servidor.
+
+### 15.3 Teste de carga (rodar você mesma, Windows e Linux Mint)
+
+```bash
+# 1. Suba o sistema local com banco vazio de teste (seção 14)
+#    Linux Mint:
+JWT_SECRET=teste-local npm run dev:local
+#    Windows (PowerShell):
+$env:JWT_SECRET="teste-local"; npm run dev:local
+
+# 2. Em outro terminal, na pasta do projeto:
+npm run test:carga            # níveis 10,20,50,100
+node scripts/carga.mjs 10,50  # só alguns níveis
+```
+
+Cada usuário simulado faz login (usuários distintos), abre o catálogo,
+lista pedidos, consulta o sininho e cria 1 pedido, todos ao mesmo
+tempo. Resultado medido nesta rodada (Node + SQLite local, máquina do
+assistente — o seu número varia):
+
+```text
+ 10 usuários simultâneos:  50 requisições, 0 erros, p50 64ms,  p95 186ms
+ 20 usuários simultâneos: 100 requisições, 0 erros, p50 103ms, p95 341ms
+ 50 usuários simultâneos: 250 requisições, 0 erros, p50 109ms, p95 1016ms
+100 usuários simultâneos: 500 requisições, 0 erros, p50 206ms, p95 1983ms
+```
+
+> Erro real encontrado por este teste: na primeira versão, o limite de
+> login era **por IP** e 50/100 usuários do mesmo IP tomaram 429. A
+> correção foi limitar por **IP+usuário**. Se você vir `429
+> MUITAS_REQUISICOES` em uso normal, é esse limite — aguarde 1 minuto;
+> se persistir, confira se alguma tela ficou em loop de requisições.
+
+### 15.4 Limites honestos do plano gratuito (Cloudflare)
+
+Capacidade estimada para o uso da CardGraf: **10–100 pessoas logadas
+usando normalmente cabem** no plano gratuito, com folga. O teto não é
+"pessoas ao mesmo tempo" e sim volume por dia:
+
+- **Worker:** 100 mil requisições/dia. Conta de guardanapo: 100 pessoas
+  × 8h × ~1 ação a cada 30s ≈ 96 mil — ou seja, 100 pessoas o dia
+  inteiro clicando sem parar encosta no teto; uso real de gráfica
+  (abrir, registrar, conferir) fica bem abaixo. O polling do sininho
+  soma ~2/min por pessoa com a aba visível.
+- **D1:** 5 milhões de linhas lidas e 100 mil escritas por dia, 5 GB.
+  Pedido criado escreve poucas linhas; leitura é paginada e indexada.
+- **CPU por requisição:** 10 ms no plano gratuito (espera de banco não
+  conta). Consultas pesadas foram tiradas do caminho quente justamente
+  por isso.
+- Se passar do teto num dia, o sistema **pausa até virar o dia**
+  (meia-noite UTC) em vez de gerar cobrança surpresa. Degradação
+  graciosa: pop-ups com o motivo, sem perder pedido já salvo.
+
+**Se crescer além disso**, nesta ordem: (1) plano Workers Paid
+(US$ 5/mês, limites muito maiores); (2) cache do catálogo/aparência na
+borda; (3) fila para notificações/relatórios; (4) separar leitura
+pesada (relatórios) do fluxo de pedidos. Nada disso exige reescrever o
+sistema: as camadas já isolam onde mexer.
