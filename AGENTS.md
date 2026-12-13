@@ -233,6 +233,25 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     O Worker corrige o tipo pela extensão em `http/static-assets.ts` e o
     `wrangler.toml` usa `run_worker_first = true`; não remova nenhum dos
     dois. Depois de deploy, confira `curl -I` em `/`, num JS e num CSS.
+22. **Vitrine da página inicial** (manual §22): configuração é JSON dentro
+    da aparência (`Aparencia.vitrine`: `faixaAtiva/faixaMensagens`,
+    `banners`, `secoes`, `categoriasRedondasAtiva/categorias`,
+    `selosAtivos/selos`; defaults `VITRINE_PADRAO` + normalização
+    defensiva em `utils/tema.ts`, tetos validados na borda — faixa 8,
+    banners 6, seções 10, quantidade 1–60, selos 6 — sem tabela/migration
+    nova). Só admin edita, em Personalizar (`components/EditorVitrine.tsx`),
+    mexendo só no formulário local: grava no "Salvar personalização" e o
+    "Ver como cliente" pré-visualiza sem salvar. Banners vazios ⇒ vale o
+    banner principal legado; seções vazias ⇒ padrão "Nossos produtos" com
+    todos. Categorias redondas são as categorias reais dos produtos
+    (imagem URL ou aparelho via `vitrine-cat-<slug>`, banner via
+    `vitrine-banner-<id>`; teto de 180 KiB/R2 pendente da regra 19) e
+    tocar numa filtra o catálogo, igual ao dropdown/menu de categorias —
+    não crie filtro paralelo. **Loop de rolagem não para ao tocar/arrastar**
+    (vitrine, não carrossel); a única pausa é `prefers-reduced-motion`,
+    que toda animação da vitrine (`rolagem/deslizar/pulso/zoom/brilho`)
+    respeita. Vitrine não cria CTA novo: **um único botão de contato por
+    tela**, sem exibir número (regra 9).
 
 ## Rodada fluxo/e-mail/perfil (não quebrar)
 

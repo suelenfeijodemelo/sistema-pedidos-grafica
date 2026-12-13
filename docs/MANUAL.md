@@ -1258,3 +1258,212 @@ onde precisa); políticas abrem os termos existentes e balcões mostram os
 pontos de retirada cadastrados (leitura pública só dos pontos ativos).
 Endereço/horário começam vazios — preencha em Personalizar; nenhum dado de
 outra gráfica foi copiado da foto de referência, só o estilo.
+
+## 22. Vitrine da página inicial: faixa, banners, seções, categorias e selos
+
+A página inicial (boas-vindas do visitante e início do cliente) tem uma
+**vitrine editável pela administradora**, sem mexer em código: faixa de
+mensagens no topo, banners, seções rolantes de produtos, categorias
+redondas e selos de confiança. Tudo fica guardado junto da aparência
+(mesmo JSON de configurações do tema, seção 16.1) — **sem tabela nova e
+sem migration**. Visitante e cliente só veem o resultado; atendente não
+edita.
+
+### 22.1 Onde fica, prévia e o botão Salvar (leia primeiro)
+
+1. Entre como administradora e abra **Personalizar**.
+2. Role até **“Vitrine da página inicial”** (fica antes da prévia ao vivo
+   de menu/banner/card/resumo).
+3. Edite à vontade: **tudo mexe só no formulário desta tela**. Nada muda
+   para o cliente enquanto você não salvar.
+4. Para conferir antes, toque em **“Ver como cliente”** (topo da tela de
+   Personalizar): a prévia usa as alterações **ainda não salvas**, do
+   jeito que o visitante/cliente veria (seção 18.1). Volte à visão adm
+   para continuar editando — as alterações continuam no formulário.
+5. Gostou? Toque em **“Salvar personalização”**, no fim do formulário.
+   Só aí a vitrine nova vale para todo mundo. Se der erro, aparece
+   pop-up/toast com a mensagem (e o código, quando houver) e nada é
+   gravado pela metade: corrija e salve de novo.
+
+Única exceção parcial: a **imagem escolhida do aparelho** (banner ou
+categoria) é otimizada e enviada na hora, para gerar o endereço dela —
+mas esse endereço só entra na página depois do **Salvar
+personalização**, igual ao resto. Se você sair da tela sem salvar, a
+página continua como estava.
+
+### 22.2 Faixa de mensagens do topo
+
+Mensagens curtinhas que passam no topo da página (ex.: “Atendimento pelo
+WhatsApp”, “Pague 50% de sinal e o resto na retirada”).
+
+1. Marque/desmarque **“Mostrar a faixa de mensagens”** para ligar/desligar
+   a faixa inteira (desligada, as mensagens ficam guardadas para depois).
+2. Edite o texto de cada mensagem direto no campo.
+3. **“+ Adicionar mensagem”** cria uma nova (e já liga a faixa).
+4. **↑ Subir / ↓ Descer** mudam a ordem em que elas passam; **Remover**
+   apaga a mensagem.
+5. Limite: **8 mensagens** (o botão desliga ao atingir). Apague mensagens
+   vazias antes de salvar — mensagem vazia não aparece para o cliente.
+
+### 22.3 Banners da página inicial
+
+- **Sem nenhum banner editável**, vale o **banner principal** configurado
+  mais acima em Personalizar (título, texto, imagem, animação e tamanho —
+  seções 16.1 e 18.3). Nada muda para quem já usava assim.
+- Para ter **vários banners** (ou reordenar), toque em **“Transformar o
+  banner principal em banner editável”**: título, texto, imagem e animação
+  do banner principal são copiados para a lista e você edita tudo ali.
+  (A animação antiga “letreiro” vira “rolagem contínua”.)
+- **“+ Adicionar banner”** cria um banner novo em branco. Limite: **6
+  banners**.
+- Em cada banner: **título**, **texto**, **imagem** (URL pública ou do
+  aparelho — seção 22.7), **animação** (seção 22.6) e **“Mostrar este
+  banner”** (desmarcado = banner guardado, mas escondido do cliente).
+- **↑ Subir / ↓ Descer** definem a ordem; **Remover** apaga o banner.
+  Removendo todos, a página volta a usar o banner principal de cima.
+
+### 22.4 Seções rolantes de produtos (o botão “+” grande)
+
+Fileiras de produtos que andam sozinhas na página inicial (ex.: “Mais
+pedidos”, “Sacolas em destaque”).
+
+- **Sem nenhuma seção**, a página mostra o padrão **“Nossos produtos”**,
+  com todos os produtos do catálogo. Criar a primeira seção troca esse
+  padrão pelas suas seções.
+- Toque no botão grande **“+ Adicionar seção”** (limite: **10 seções**).
+  Cada seção nova já nasce ligada, rolando para a esquerda.
+- **Título da seção**: o nome da fileira (vazio vira “Nossos produtos”).
+- **Direção da rolagem**: para a **esquerda** ou para a **direita**.
+  Alternar a direção entre seções vizinhas deixa a página mais viva.
+- **Animação**: ver seção 22.6. Para fileira de produtos, o normal é
+  **“Rolagem contínua”**.
+- **Quantidade de produtos** (1 a 60): quantos produtos da sua seleção a
+  vitrine mostra, começando pelos primeiros marcados.
+- **“Mostrar esta seção”**: desmarcado esconde a seção sem apagar a
+  configuração.
+- **Produtos da seção**: marque as caixinhas **na ordem que você quer
+  mostrar** — o número ao lado do produto marcado (1º, 2º, 3º…) é a
+  posição dele na fileira. Desmarcar e marcar de novo joga o produto para
+  o fim da fila.
+  - O **contador** (“X selecionados de Y”) mostra quantos estão marcados.
+  - A **busca** filtra a lista por nome ou categoria para achar rápido;
+    produto marcado fora da busca continua marcado.
+  - **“Selecionar todos”** marca todos os produtos (os que faltavam entram
+    no fim, na ordem do catálogo); **“Limpar seleção”** desmarca tudo.
+  - Seção **sem nenhum produto marcado** não tem o que mostrar: o painel
+    avisa em vermelho. Marque pelo menos um ou desligue a seção.
+  - Produto excluído do catálogo depois de marcado simplesmente não
+    aparece; o painel avisa quantos marcados saíram do catálogo.
+- **↑ Subir / ↓ Descer** mudam a ordem das seções na página; **Remover**
+  apaga a seção (os produtos continuam no catálogo, claro).
+
+A rolagem **não para quando o cliente toca ou arrasta** a fileira — ela
+continua andando (é vitrine, não carrossel de arrastar). A única pausa é
+para quem pediu **“reduzir movimento”** nas acessibilidade do aparelho:
+para essa pessoa, a vitrine fica parada e legível (seção 22.6).
+
+### 22.5 Categorias redondas
+
+Bolinhas com as categorias dos produtos; tocar numa categoria filtra o
+catálogo naquela categoria (o mesmo filtro do menu/dropdown de categorias
+do catálogo).
+
+1. Marque/desmarque **“Mostrar as categorias redondas”** para ligar ou
+   desligar o bloco inteiro.
+2. A lista vem das **categorias reais dos produtos cadastrados** — não dá
+   para inventar categoria aqui. Categoria nova nasce ao cadastrar/editar
+   um produto com essa categoria; categoria sem produto some da lista.
+3. Em cada categoria: **“Mostrar a categoria …”** liga/desliga só ela,
+   **↑ Subir / ↓ Descer** definem a ordem das bolinhas e a **imagem** pode
+   ser URL pública ou do aparelho (seção 22.7). Sem imagem escolhida, a
+   bolinha usa a foto de um produto da categoria, se houver.
+4. Se um produto novo trouxer uma **categoria nova** e já existir uma
+   ordem guardada, o painel avisa e oferece o botão **“Incluir
+   categoria(s) nova(s) no fim da ordem”** — inclua e salve para ela
+   aparecer na página (editar qualquer categoria também inclui).
+
+### 22.6 Selos de confiança e animações
+
+**Selos**: cartõezinhos curtos sob o banner (ex.: “Sinal de 50% — o resto
+na retirada ou antes da entrega”).
+
+1. **“Mostrar os selos de confiança”** liga/desliga o bloco inteiro.
+2. Cada selo tem **título**, **texto**, **ícone** (entrega, preço/
+   pagamento, segurança ou qualidade) e **“Mostrar este selo”**.
+3. **“+ Adicionar selo”** (limite: **6 selos**), **↑/↓** para ordenar e
+   **Remover** para apagar. Os selos padrão já vêm preenchidos; edite os
+   textos para a realidade da gráfica em vez de prometer o que não faz.
+
+**Animações** (banners e seções): **rolagem contínua** (anda sem parar),
+**deslizar ao abrir**, **pulso leve**, **zoom lento na imagem**, **brilho
+pulsante** ou **sem animação**. Todas são leves e **respeitam o
+“reduzir movimento”** (`prefers-reduced-motion`) do aparelho do cliente:
+quem ativou essa opção vê a vitrine parada, sem precisar fazer nada.
+Use com moderação: tudo se mexendo ao mesmo tempo cansa e esconde o
+produto.
+
+### 22.7 Imagem por URL ou do aparelho (teto de 180 KiB e R2 pendente)
+
+Em banner e categoria redonda, a imagem pode vir de dois jeitos:
+
+- **URL pública**: cole o endereço de uma imagem já publicada na internet
+  (começando com `https://`). Se o endereço estiver errado ou a imagem
+  sair do ar, a vitrine mostra o espaço sem foto — confira na prévia
+  (“Ver como cliente”) antes de salvar.
+- **Do aparelho**: toque em **“Escolher imagem … do aparelho”** e escolha
+  da galeria/arquivos. A imagem é **otimizada no próprio aparelho**
+  (banner até 1600px, categoria até 600px) e enviada para gerar o
+  endereço; a prévia aparece na hora no formulário. **“Tirar imagem”**
+  limpa o campo (volta a valer URL vazia/foto do produto, conforme o
+  item).
+
+Enquanto o **R2 não é ativado** na Cloudflare (pendência conhecida,
+seção 18.2), cada imagem do aparelho fica guardada no banco com teto
+rígido de **180 KiB por imagem**, conferido pelo servidor pelo conteúdo
+real do arquivo (só JPEG/PNG/WebP). Na prática: foto comum de celular
+cabe depois da otimização automática; imagem muito detalhada pode não
+caber e aí aparece pop-up explicando (`IMAGEM_MUITO_GRANDE`,
+`IMAGEM_TIPO_INVALIDO` ou `IMAGEM_INVALIDA`) **sem alterar nada** — use
+uma imagem menor/mais simples ou uma URL pública. Foto **HEIC** de iPhone
+às vezes não abre no navegador: o pop-up orienta usar JPG/PNG ou URL.
+Quando o R2 for ativado, os endereços continuam valendo.
+
+Lembrete: enviar a imagem do aparelho **não publica sozinho** — ela entra
+no formulário e só aparece na página depois de **Salvar
+personalização** (seção 22.1).
+
+### 22.8 Limites, erros e conferência rápida
+
+| O quê                | Limite                            |
+| -------------------- | --------------------------------- |
+| Mensagens da faixa   | 8 (texto curto; apague as vazias) |
+| Banners editáveis    | 6                                 |
+| Seções rolantes      | 10                                |
+| Quantidade por seção | 1 a 60 produtos mostrados         |
+| Selos de confiança   | 6                                 |
+| Imagem do aparelho   | 180 KiB por imagem (R2 pendente)  |
+
+Erros e situações reais:
+
+- **Botão de adicionar desligado**: limite da tabela acima atingido.
+  Remova um item para adicionar outro.
+- **“Nenhum produto carregado ainda”** nas seções/categorias: a lista de
+  produtos ainda está carregando (aguarde um instante) ou a busca de
+  produtos falhou — nesse caso aparece toast de erro ao abrir a tela e o
+  resto da personalização continua funcionando. Suas seções já salvas
+  **não** são apagadas por isso; feche e abra Personalizar para tentar de
+  novo.
+- **Seção desligada / banner desligado / selo desligado**: continuam
+  guardados no painel, só não aparecem para o cliente. Confira as
+  caixinhas “Mostrar …” se algo “sumiu” da página.
+- **Salvei e não mudou**: confira se salvou mesmo (toast “Dashboard
+  personalizado salvo!”) e recarregue a página inicial; a prévia “Ver como
+  cliente” mostra o formulário, a página real mostra o que foi salvo.
+- **Um único botão de contato**: a vitrine não cria botão de WhatsApp
+  novo — o contato continua sendo o “Fale conosco”/rodapé de sempre, sem
+  exibir o número e sem duplicar (regra da seção 17.2).
+
+Conferência rápida depois de salvar: abra a página inicial como visitante
+(ou “Ver como cliente”), veja faixa, banners, bolinhas, selos e seções na
+ordem certa, toque numa categoria para filtrar e confira no celular e no
+computador — a vitrine se adapta sem rolagem horizontal.

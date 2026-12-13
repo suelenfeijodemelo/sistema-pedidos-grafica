@@ -1827,6 +1827,124 @@
             }
           },
           "description": "bannerAlturaPx 0=automatica ou 120-560; largura 60-100."
+        },
+        {
+          "name": "Salvar vitrine da pagina inicial (admin)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/appearance",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "appearance"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"vitrine\": {\n    \"faixaAtiva\": true,\n    \"faixaMensagens\": [\n      \"Atendimento pelo WhatsApp\",\n      \"Compra 100% segura\"\n    ],\n    \"banners\": [\n      {\n        \"id\": \"banner-1\",\n        \"titulo\": \"Sacolas personalizadas\",\n        \"texto\": \"Personalize a sua\",\n        \"imagemUrl\": \"/api/appearance/images/vitrine-banner-1\",\n        \"animacao\": \"deslizar\",\n        \"ativa\": true\n      }\n    ],\n    \"secoes\": [\n      {\n        \"id\": \"mais-vendidos\",\n        \"titulo\": \"Mais vendidos\",\n        \"produtoIds\": [\n          1,\n          2,\n          3\n        ],\n        \"direcao\": \"esquerda\",\n        \"animacao\": \"rolagem\",\n        \"quantidade\": 12,\n        \"ativa\": true\n      }\n    ],\n    \"categoriasRedondasAtiva\": true,\n    \"categorias\": [\n      {\n        \"categoria\": \"Sacolas\",\n        \"imagemUrl\": \"\",\n        \"ativa\": true\n      }\n    ],\n    \"selosAtivos\": true,\n    \"selos\": [\n      {\n        \"id\": \"entrega\",\n        \"titulo\": \"Entrega garantida\",\n        \"texto\": \"Receba onde você estiver\",\n        \"icone\": \"entrega\",\n        \"ativa\": true\n      }\n    ]\n  }\n}"
+            }
+          },
+          "description": "PUT parcial: sem 'vitrine' preserva a salva; com 'vitrine' precisa vir completa (tetos: 8 mensagens/80 chars, 6 banners, 10 secoes x 60 produtos, 30 categorias, 6 selos). GET /api/appearance devolve appearance.vitrine sempre completa (padroes na leitura)."
+        },
+        {
+          "name": "Enviar imagem da vitrine do aparelho (admin)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/appearance/images/vitrine-banner-1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "appearance",
+                "images",
+                "vitrine-banner-1"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"dataUrl\":\"data:image/webp;base64,<imagem otimizada, ate 180 KiB>\"}"
+            }
+          },
+          "description": "Destino vitrine-<slug> (minusculas/numeros/hifen, 1-40). Resposta {appearance, imageUrl}: grave imageUrl no banner/categoria da vitrine. Nao mexe em logoUrl/bannerImagemUrl."
+        },
+        {
+          "name": "Ver imagem da vitrine (publico)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/appearance/images/vitrine-banner-1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "appearance",
+                "images",
+                "vitrine-banner-1"
+              ]
+            }
+          },
+          "description": "Leitura publica com cache/ETag; 404 IMAGEM_NAO_ENCONTRADA se nao houver."
+        },
+        {
+          "name": "Remover imagem da vitrine (admin)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/appearance/images/vitrine-banner-1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "appearance",
+                "images",
+                "vitrine-banner-1"
+              ]
+            }
+          },
+          "description": "Resposta {appearance, imageUrl: ''}."
         }
       ]
     },

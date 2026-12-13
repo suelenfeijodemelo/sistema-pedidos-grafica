@@ -74,6 +74,12 @@ olhar no código:
 - Formulário de pedido com **cálculo ao vivo** (inclusive largura × altura
   → m² → valor), duas entradas de pagamento, entrega/retirada e arte
   enviada ou contratada; catálogo do cliente com busca e categorias.
+- **Vitrine da página inicial editável pela administradora** (faixa de
+  mensagens, banners, seções rolantes de produtos com direção/animação/
+  quantidade, categorias redondas e selos de confiança) num painel próprio
+  (`components/EditorVitrine.tsx`), com prévia “Ver como cliente” usando as
+  alterações ainda não salvas e animações que respeitam
+  `prefers-reduced-motion`.
 - Erros nunca silenciosos: toast/modal com a mensagem e o código vindos da
   API. Layout responsivo pensado para celular, `React.lazy` (code
   splitting) nas abas pesadas e imagens com `loading="lazy"`.
@@ -236,6 +242,14 @@ O sistema organiza esse fluxo de ponta a ponta:
   branco, tags com cantos arredondados sem cordinha/ilhós, cartão, adesivo,
   banner, panfleto, pulseira, copo, caneca, camisa e ímã.
 - Visão do cliente com **busca, menu de categorias** e card expansível.
+- **Vitrine da página inicial** (visitante e cliente): faixa de mensagens
+  no topo, banners, **seções rolantes de produtos** (título, direção
+  esquerda/direita, animação, quantidade e produtos marcados na ordem
+  escolhida; sem seção criada, vale o padrão “Nossos produtos” com todos),
+  **categorias redondas** que filtram o catálogo e **selos de confiança**.
+  A rolagem não para ao tocar/arrastar; só fica parada para quem pediu
+  “reduzir movimento” no aparelho. Um único CTA de contato por tela, sem
+  exibir número.
 
 ### Status, produção e clientes
 
@@ -262,6 +276,17 @@ O sistema organiza esse fluxo de ponta a ponta:
   aparência (`GET/PUT /api/appearance`, defaults na leitura). Layout
   **responsivo** de celular a TV (container fluido até 1600px, grades
   adaptativas, sem rolagem horizontal).
+- **Personalização da vitrine** (admin, `components/EditorVitrine.tsx`
+  dentro de Personalizar): faixa (até 8 mensagens), banners (até 6; vazio
+  = vale o banner principal legado, com botão para transformá-lo em
+  banner editável), seções rolantes (até 10, botão “+ Adicionar seção”,
+  produtos marcados com busca/contador na ordem de seleção), categorias
+  redondas (categorias reais dos produtos, imagem por URL ou do aparelho,
+  ordem) e selos (até 6). Tudo mexe só no formulário local e grava no
+  mesmo JSON da aparência (`Aparencia.vitrine`) pelo botão “Salvar
+  personalização”; imagem do aparelho é otimizada no cliente e enviada
+  para gerar a URL (teto de 180 KiB enquanto o R2 não ativa), mas só entra
+  na página ao salvar. Passo a passo no manual, seção 22.
 - **Central de notificações interna** (sininho com não lidas): novo
   pedido, arte em aprovação/aprovada, pagamento, status, orçamento,
   atrasado, cliente novo, entrega/retirada e arquivo enviado — com
@@ -358,11 +383,13 @@ regras com mocks de repositório, sem subir servidor nem banco.
 
 ```
 pages/       telas (Pedidos, Produtos, Clientes/Resumo/Perfis, Visão do cliente…)
-components/  reutilizáveis (formulário de pedido, modal do orçamento, toasts, UI)
+components/  reutilizáveis (formulário de pedido, modal do orçamento, toasts, UI,
+             vitrine da página inicial e seu editor — EditorVitrine)
 hooks/       estado compartilhado (produtos/status)
 services/    chamadas tipadas à API — telas nunca montam URL/JSON na mão
-types/       tipos que espelham os DTOs da API
-utils/       formatação (R$, datas), prévia de cálculo e texto do orçamento
+types/       tipos que espelham os DTOs da API (inclui VitrineConfig)
+utils/       formatação (R$, datas), prévia de cálculo, texto do orçamento,
+             tema/vitrine padrão + normalização (tema.ts) e imagem do aparelho
 ```
 
 ---
@@ -663,20 +690,21 @@ Passo a passo completo na seção 9 do [manual](docs/MANUAL.md). Resumo:
 
 ## Decisões técnicas e trade-offs
 
-| Decisão                                        | Alternativa considerada               | Por quê / custo aceito                                                                                                                                                                     |
-| ---------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Hono** na API                                | Express / NestJS                      | Hono roda nativo no Worker e é leve de ler; perde-se o ecossistema/middleware do Express e a estrutura opinativa do Nest — compensado pelas camadas próprias.                              |
-| **D1 (SQLite) em produção**                    | PostgreSQL gerenciado                 | Custo zero e operação simples na Cloudflare; SQLite limita concorrência de escrita — aceitável no volume de uma gráfica. O modo local com Postgres mantém a porta aberta.                  |
-| **Camadas + interfaces de repositório**        | Rotas chamando o banco direto         | Mais arquivos, mas regras testáveis com mock e troca de banco (D1/SQLite/Postgres) sem tocar nos services.                                                                                 |
-| **JSON em colunas** (tamanhos/cores/variações) | Tabelas filhas normalizadas           | Listas pequenas sempre lidas com o produto; perde-se consulta relacional sobre elas (não é necessária hoje).                                                                               |
-| **Centavos / milímetros inteiros**             | `float`/`decimal`                     | Elimina erro de arredondamento em dinheiro e área; exige converter na borda (DTO/tela).                                                                                                    |
-| **Snapshot de preço no item**                  | Recalcular a partir do produto        | Orçamento antigo não muda com reajuste de tabela; ocupa mais colunas e duplica dado de propósito.                                                                                          |
-| **Cálculo espelhado no frontend**              | Só o servidor calcula                 | Prévia instantânea na tela; o servidor continua sendo a fonte oficial e recalcula tudo ao salvar. Constantes espelhadas (juros, recorte) precisam mudar nos dois lugares — documentado.    |
-| **JWT próprio + PBKDF2 (Web Crypto)**          | Biblioteca de auth / provedor externo | Sem dependência nem custo e funciona no Worker; a contrapartida é não ter recuperação de senha por e-mail nem refresh token (limitação conhecida).                                         |
-| **Status “atrasado” calculado**                | Job gravando o status                 | Sempre correto na leitura, sem tarefa agendada; filtro por status efetivo resolvido no SQL com índices. A notificação de atraso é gerada na leitura da central, com chave anti-duplicação. |
-| **Notificações por polling (30s)**             | WebSocket / Durable Objects           | Polling pausado com aba escondida e backoff cabe no gratuito e é simples de depurar; perde-se o "instantâneo" (até 30s de atraso no sininho).                                              |
-| **Rate limit em memória do isolate**           | Rate Limiting da Cloudflare / KV      | Zero custo/configuração e protege contra loop/força bruta; o contador é aproximado por isolate, não global — suficiente neste tamanho.                                                     |
-| **Monorepo com npm workspaces**                | Repositórios separados                | Um `npm run check` valida os dois lados e o deploy é um comando; para times grandes, repos separados poderiam fazer mais sentido.                                                          |
+| Decisão                                                | Alternativa considerada                  | Por quê / custo aceito                                                                                                                                                                                                                                                                                                                                                           |
+| ------------------------------------------------------ | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Hono** na API                                        | Express / NestJS                         | Hono roda nativo no Worker e é leve de ler; perde-se o ecossistema/middleware do Express e a estrutura opinativa do Nest — compensado pelas camadas próprias.                                                                                                                                                                                                                    |
+| **D1 (SQLite) em produção**                            | PostgreSQL gerenciado                    | Custo zero e operação simples na Cloudflare; SQLite limita concorrência de escrita — aceitável no volume de uma gráfica. O modo local com Postgres mantém a porta aberta.                                                                                                                                                                                                        |
+| **Camadas + interfaces de repositório**                | Rotas chamando o banco direto            | Mais arquivos, mas regras testáveis com mock e troca de banco (D1/SQLite/Postgres) sem tocar nos services.                                                                                                                                                                                                                                                                       |
+| **JSON em colunas** (tamanhos/cores/variações)         | Tabelas filhas normalizadas              | Listas pequenas sempre lidas com o produto; perde-se consulta relacional sobre elas (não é necessária hoje).                                                                                                                                                                                                                                                                     |
+| **Vitrine no JSON da aparência** (`Aparencia.vitrine`) | Tabelas próprias p/ banners/seções/selos | A vitrine é configuração da loja, lida sempre junto do tema e editada só pela admin: defaults/normalização na leitura (`VITRINE_PADRAO`), tetos validados na borda e nenhuma migration nova. Custo: não dá para consultar “quais seções têm o produto X” em SQL — não é necessário hoje. Banner/seção vazios caem no legado/padrão, então aparência antiga continua funcionando. |
+| **Centavos / milímetros inteiros**                     | `float`/`decimal`                        | Elimina erro de arredondamento em dinheiro e área; exige converter na borda (DTO/tela).                                                                                                                                                                                                                                                                                          |
+| **Snapshot de preço no item**                          | Recalcular a partir do produto           | Orçamento antigo não muda com reajuste de tabela; ocupa mais colunas e duplica dado de propósito.                                                                                                                                                                                                                                                                                |
+| **Cálculo espelhado no frontend**                      | Só o servidor calcula                    | Prévia instantânea na tela; o servidor continua sendo a fonte oficial e recalcula tudo ao salvar. Constantes espelhadas (juros, recorte) precisam mudar nos dois lugares — documentado.                                                                                                                                                                                          |
+| **JWT próprio + PBKDF2 (Web Crypto)**                  | Biblioteca de auth / provedor externo    | Sem dependência nem custo e funciona no Worker; a contrapartida é não ter recuperação de senha por e-mail nem refresh token (limitação conhecida).                                                                                                                                                                                                                               |
+| **Status “atrasado” calculado**                        | Job gravando o status                    | Sempre correto na leitura, sem tarefa agendada; filtro por status efetivo resolvido no SQL com índices. A notificação de atraso é gerada na leitura da central, com chave anti-duplicação.                                                                                                                                                                                       |
+| **Notificações por polling (30s)**                     | WebSocket / Durable Objects              | Polling pausado com aba escondida e backoff cabe no gratuito e é simples de depurar; perde-se o "instantâneo" (até 30s de atraso no sininho).                                                                                                                                                                                                                                    |
+| **Rate limit em memória do isolate**                   | Rate Limiting da Cloudflare / KV         | Zero custo/configuração e protege contra loop/força bruta; o contador é aproximado por isolate, não global — suficiente neste tamanho.                                                                                                                                                                                                                                           |
+| **Monorepo com npm workspaces**                        | Repositórios separados                   | Um `npm run check` valida os dois lados e o deploy é um comando; para times grandes, repos separados poderiam fazer mais sentido.                                                                                                                                                                                                                                                |
 
 ## Limitações conhecidas
 
