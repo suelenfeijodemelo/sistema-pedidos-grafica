@@ -213,7 +213,12 @@ export const ordersService = {
   listar: (
     busca: string,
     status: string,
-    filtros?: { customerId?: number | null; clientUserId?: number | null; limit?: number },
+    filtros?: {
+      customerId?: number | null;
+      clientUserId?: number | null;
+      limit?: number;
+      ordenar?: string;
+    },
   ) => {
     const params = new URLSearchParams({
       page: '1',
@@ -223,12 +228,23 @@ export const ordersService = {
     if (status) params.set('status', status);
     if (filtros?.customerId != null) params.set('customerId', String(filtros.customerId));
     if (filtros?.clientUserId != null) params.set('clientUserId', String(filtros.clientUserId));
+    if (filtros?.ordenar) params.set('ordenar', filtros.ordenar);
     return api<{ orders: Pedido[] }>(`/api/orders?${params.toString()}`);
   },
   criar: (dados: NovoPedido) => api<{ order: Pedido }>('/api/orders', json(dados)),
   atualizarStatus: (id: number, status: string) => api(`/api/orders/${id}`, jsonPatch({ status })),
   aprovarArte: (id: number) => api(`/api/orders/${id}/approve`, json({})),
   excluir: (id: number) => api(`/api/orders/${id}`, { method: 'DELETE' }),
+  /** Exclusão em massa da seleção; servidor pula quem não tem permissão e conta. */
+  excluirEmLote: (ids: number[]) =>
+    api<{
+      resultado: {
+        excluidos: number;
+        naoExcluidos: number;
+        idsExcluidos: number[];
+        detalhesNaoExcluidos: { id: number; codigo: string | null; motivo: string }[];
+      };
+    }>('/api/orders/bulk-delete', json({ ids })),
   anexarArquivo: (id: number, formulario: FormData) =>
     apiUpload(`/api/orders/${id}/files`, formulario),
   baixarArquivo: (pedidoId: number, fileId: number, nome: string) =>

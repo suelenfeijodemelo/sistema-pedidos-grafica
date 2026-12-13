@@ -518,6 +518,14 @@ export function ListaPedidos({
   const [pedidos, setPedidos] = useState<Pedido[]>([]);
   const [busca, setBusca] = useState('');
   const [filtro, setFiltro] = useState('');
+  const [ordenar, setOrdenar] = useState('data_desc');
+  // Seleção em massa (excluir vários de uma vez): só equipe que pode
+  // excluir algum pedido vê as caixinhas; permissão final é do servidor.
+  const [selecionados, setSelecionados] = useState<Set<number>>(new Set());
+  const [excluindoLote, setExcluindoLote] = useState(false);
+  const podeSelecionar =
+    usuario.role === 'admin' ||
+    ((usuario.role === 'atendente' || usuario.role === 'designer') && usuario.canDelete);
   const [abertoId, setAbertoId] = useState<number | null>(null);
   const [carregando, setCarregando] = useState(true);
   const toasts = useToasts();
@@ -526,10 +534,15 @@ export function ListaPedidos({
   // disparar uma segunda listagem concorrendo com a da abertura.
   const suprimirRecargaRef = useRef(false);
   const recarregar = useCallback(async () => {
-    const resposta = await ordersService.listar(busca, filtro);
+    const resposta = await ordersService.listar(busca, filtro, { ordenar });
     setPedidos(resposta.orders);
     setCarregando(false);
-  }, [busca, filtro]);
+    // Seleção só vale p/ pedidos ainda na lista (filtro/busca mudou).
+    setSelecionados((atuais) => {
+      const visiveis = new Set(resposta.orders.map((o) => o.id));
+      return new Set([...atuais].filter((id) => visiveis.has(id)));
+    });
+  }, [busca, filtro, ordenar]);
 
   useEffect(() => {
     if (suprimirRecargaRef.current) {
@@ -601,8 +614,55 @@ export function ListaPedidos({
           ...personalizados.map((s) => ({ valor: `custom:${s.id}`, rotulo: s.name })),
         ];
 
+  const todosSelecionados = pedidos.length > 0 && pedidos.every((o) => selecionados.has(o.id));
+  const rotuloFiltro = filtros.find((f) => f.valor === filtro)?.rotulo ?? 'Todos';
+  function alternarSelecao(id: number) {
+    setSelecionados((atuais) => {
+      const novo = new Set(atuais);
+      if (novo.has(id)) novo.delete(id);
+      else novo.add(id);
+      return novo;
+    });
+  }
+  async function excluirSelecionados() {
+    const ids = [...selecionados];
+    if (!ids.length || excluindoLote) return;
+    if (
+      !confirm(
+        `Excluir ${ids.length} pedido(s) selecionado(s)? Essa ação não tem volta.` +
+          (usuario.role === 'admin'
+            ? ''
+            : ' Atenção: você só exclui pedido cancelado — os demais serão pulados.'),
+      )
+    )
+      return;
+    setExcluindoLote(true);
+    try {
+      const { resultado } = await ordersService.excluirEmLote(ids);
+      setSelecionados(new Set());
+      if (resultado.naoExcluidos === 0) {
+        toasts.sucesso(`${resultado.excluidos} pedido(s) excluído(s).`);
+      } else {
+        toasts.erro(
+          new Error(
+            `${resultado.excluidos} pedido(s) excluído(s) e ${resultado.naoExcluidos} não excluído(s) ` +
+              `(sem permissão ou já excluído): ${resultado.detalhesNaoExcluidos
+                .map((d) => d.codigo ?? `#${d.id}`)
+                .join(', ')}.`,
+          ),
+          'Exclusão em massa parcial',
+        );
+      }
+      await recarregar();
+    } catch (erro) {
+      toasts.erro(erro, 'Não foi possível excluir os pedidos selecionados');
+    } finally {
+      setExcluindoLote(false);
+    }
+  }
+
   return (
-    <div className="space-y-3">
+    <div className="space-y-2.5">
       <input
         className={classeInput}
         placeholder="Buscar por cliente ou código do pedido..."
@@ -623,12 +683,64 @@ export function ListaPedidos({
         ))}
       </div>
 
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="flex min-h-11 items-center gap-2 text-sm font-semibold">
+          Ordenar por
+          <select
+            className={`${classeInput} !w-auto py-2`}
+            value={ordenar}
+            onChange={(e) => setOrdenar(e.target.value)}
+            aria-label="Ordenar pedidos"
+          >
+            <option value="data_desc">Data: mais recentes</option>
+            <option value="data_asc">Data: mais antigos</option>
+            <option value="nome_asc">Nome: A a Z</option>
+            <option value="nome_desc">Nome: Z a A</option>
+          </select>
+        </label>
+        {podeSelecionar && pedidos.length > 0 && (
+          <>
+            <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold">
+              <input
+                type="checkbox"
+                className="h-5 w-5 shrink-0"
+                checked={todosSelecionados}
+                onChange={(e) =>
+                  setSelecionados(e.target.checked ? new Set(pedidos.map((o) => o.id)) : new Set())
+                }
+              />
+              Selecionar todos de “{rotuloFiltro}” ({pedidos.length})
+            </label>
+            {selecionados.size > 0 && (
+              <>
+                <span className="text-sm font-bold" role="status">
+                  {selecionados.size} selecionado(s)
+                </span>
+                <button
+                  className="min-h-11 rounded-full px-3 py-1.5 text-sm font-semibold cg-card border cg-borda"
+                  onClick={() => setSelecionados(new Set())}
+                >
+                  Limpar seleção
+                </button>
+                <button
+                  className="min-h-11 rounded-full bg-red-600 px-3 py-1.5 text-sm font-bold text-white disabled:opacity-60"
+                  disabled={excluindoLote}
+                  onClick={() => void excluirSelecionados()}
+                >
+                  {excluindoLote ? 'Excluindo...' : `Excluir selecionados (${selecionados.size})`}
+                </button>
+              </>
+            )}
+          </>
+        )}
+      </div>
+
       {carregando && <p className="cg-descricao">Carregando pedidos...</p>}
       {!carregando && pedidos.length === 0 && (
         <p className="cg-card rounded-2xl p-5 cg-descricao shadow">Nenhum pedido por aqui ainda.</p>
       )}
 
-      <div className="grid min-w-0 gap-3 xl:grid-cols-2">
+      <div className="grid min-w-0 gap-2 md:grid-cols-2 2xl:grid-cols-3">
         {pedidos.map((pedido) => {
           const aberto = abertoId === pedido.id;
           const restante = faltaPagarCents(pedido);
@@ -636,17 +748,31 @@ export function ListaPedidos({
             <article
               key={pedido.id}
               id={`pedido-${pedido.id}`}
-              className={`cg-card min-w-0 scroll-mt-28 rounded-3xl p-4 shadow sm:p-5 ${aberto ? 'cg-anel xl:col-span-2' : ''}`}
+              className={`cg-card min-w-0 scroll-mt-28 rounded-2xl p-3 shadow ${aberto ? 'cg-anel md:col-span-2 2xl:col-span-3' : ''} ${selecionados.has(pedido.id) ? 'outline-2 outline-red-400' : ''}`}
             >
+              <div className="flex items-start gap-2">
+                {podeSelecionar && (
+                  <label
+                    className="flex min-h-11 shrink-0 cursor-pointer items-center"
+                    aria-label={`Selecionar pedido ${pedido.code}`}
+                  >
+                    <input
+                      type="checkbox"
+                      className="h-5 w-5"
+                      checked={selecionados.has(pedido.id)}
+                      onChange={() => alternarSelecao(pedido.id)}
+                    />
+                  </label>
+                )}
               <button
-                className="min-h-11 w-full text-left"
+                className="min-h-11 min-w-0 flex-1 text-left"
                 aria-expanded={aberto}
                 aria-label={`${aberto ? 'Fechar' : 'Abrir'} detalhes do pedido ${pedido.code} de ${pedido.clientName}`}
                 onClick={() => setAbertoId(aberto ? null : pedido.id)}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="truncate font-bold">
+                    <p className="truncate text-sm font-bold">
                       {pedido.code} • {pedido.clientName}
                     </p>
                     <p className="truncate cg-descricao">
@@ -654,18 +780,19 @@ export function ListaPedidos({
                     </p>
                   </div>
                   <div className="shrink-0 text-right">
-                    <p className="font-black">{reais(pedido.totalCents)}</p>
+                    <p className="text-sm font-black">{reais(pedido.totalCents)}</p>
                     <p className="cg-descricao">
                       {restante > 0 ? `falta pagar ${reais(restante)}` : 'pago'}
                     </p>
                   </div>
                 </div>
-                <div className="mt-2 flex flex-wrap items-center gap-2">
+                <div className="mt-1.5 flex flex-wrap items-center gap-2">
                   <SeloStatus pedido={pedido} personalizados={personalizados} />
                   <span className="cg-descricao">{dataBR(pedido.createdAt)}</span>
                   <span className="ml-auto cg-descricao">{aberto ? '▲' : '▼'}</span>
                 </div>
               </button>
+              </div>
               {aberto && (
                 <DetalhePedido
                   pedido={pedido}

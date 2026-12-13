@@ -15,6 +15,7 @@ const ICONES: Record<string, string> = {
   cliente_novo: '👤',
   entrega_retirada: '🚚',
   arquivo: '📎',
+  pedido_excluido: '🗑️',
 };
 
 /**
