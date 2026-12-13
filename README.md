@@ -136,17 +136,24 @@ O sistema organiza esse fluxo de ponta a ponta:
   texto.
 - **Pagamento em duas entradas**: 1ª = sinal. **Pago 50%** trava a 1ª
   entrada em metade do total e **zera a 2ª** — o restante
-  (`remainingCents`) é pago na retirada ou antes da entrega. **Pago**
+  (`remainingCents` = falta pagar) é devido na 2ª entrada, na retirada ou
+  antes da entrega, exibido em palavras simples ("Falta pagar: R$ 171,00 —
+  deverá pagar na 2ª entrada: R$ 171,00"), nunca como já pago. **Pago**
   trava 100% na 1ª e zera a 2ª. **Parcela única** deixa uma forma só
-  visível. Sem opção travada, a equipe edita os valores na mão, cada
-  entrada com **forma própria**. **Cartão de crédito parcelado** com
-  juros simulado de **2,99% a.m.** (1x sem juros) e resumo de parcelas.
-  A regra é imposta no servidor (`domain/pagamento.ts`), não só na tela.
-- **CEP automático**: campo de CEP no pedido consulta
-  `GET /api/cep/:cep` (ViaCEP consultado no servidor, com timeout, rate
-  limit e erros codificados `CEP_INVALIDO`/`CEP_NAO_ENCONTRADO`/
-  `CEP_INDISPONIVEL`) e preenche o endereço; número e referência são
-  campos próprios (migration V6), com preenchimento manual como reserva.
+  visível. **Valor manual** zera as duas entradas para digitar quanto foi
+  pago em cada uma (sem auto-completar), cada entrada com **forma própria**.
+  **Cartão de crédito parcelado** com juros simulado de **2,99% a.m.** (1x
+  sem juros) e resumo de parcelas. Aviso claro em pedido/resumo/orçamento:
+  **só imprime após pagamento de no mínimo 50% do total**; em Pix, instrução
+  de enviar o comprovante pelo WhatsApp ou anexar a imagem. A regra é
+  imposta no servidor (`domain/pagamento.ts`), não só na tela.
+- **CEP automático resiliente**: campo de CEP no pedido (busca ao completar,
+  botão "Buscar CEP", ao sair do campo/colar) consulta `GET /api/cep/:cep`
+  — ViaCEP no servidor com **fallback BrasilAPI**, timeout, rate limit e
+  erros codificados `CEP_INVALIDO`/`CEP_NAO_ENCONTRADO`/`CEP_INDISPONIVEL`;
+  se a API falhar, a tela tenta o ViaCEP direto no navegador. Preenche o
+  endereço e foca o número; número e referência são campos próprios
+  (migration V6), com preenchimento manual como reserva.
 - **Ver como cliente (admin)**: pré-visualização fiel da visão do visitante
   e do cliente logado (inclusive com personalização ainda não salva), sem
   sair da conta, com barra de retorno e ações de pedido bloqueadas com
@@ -181,9 +188,19 @@ O sistema organiza esse fluxo de ponta a ponta:
   quiser; o resumo do pedido é escuro com fontes brancas e um único
   destaque (2 cores).
 - **Arte**: cliente envia o arquivo **ou** contrata a criação por
-  **R$ 40,00** (somado ao total). Se o armazenamento de arquivos estiver
-  indisponível, um pop-up claro oferece a saída (contratar a arte ou enviar
-  pelo WhatsApp) — o cliente nunca fica travado.
+  **R$ 40,00** (somado ao total). Ao contratar, some para o cliente a opção
+  de enviar arquivo e vale o fluxo **Arte em processo de criação**: envio
+  para aprovação em até **4 dias úteis** e designer contatando no WhatsApp
+  em até **1 dia útil** (datas derivadas no DTO). Se o armazenamento de
+  arquivos estiver indisponível, um pop-up claro oferece a saída (contratar
+  a arte ou enviar pelo WhatsApp) — o cliente nunca fica travado.
+- **Cards compactos + início da equipe**: em novo pedido cada produto é um
+  card menor (total, "em até 3x sem juros", preço unitário) com detalhes só
+  ao clicar; a equipe tem **página de início** com apresentação/catálogo
+  para montar carrinho com vários itens. Itens são gravados em lotes
+  (limite de variáveis do D1) — pedido com muitos itens não estoura.
+- **Prazo em dias úteis**: previsão de entrega/retirada pula sábado/domingo,
+  no servidor e na prévia da tela.
 
 ### Produtos e catálogo
 
@@ -202,9 +219,13 @@ O sistema organiza esse fluxo de ponta a ponta:
 
 ### Status, produção e clientes
 
-- Status fixos (orçamento enviado, arte em aprovação, aguardando pagamento,
-  pago 50%, pago, em produção, pronto, entregue, cancelado) + **status
-  personalizados** (nome/cor) no seletor, filtros e resumo.
+- Status fixos (orçamento enviado, **pedido em verificação**, arte em
+  aprovação, **arte em processo de criação**, aguardando pagamento,
+  **pagamento pendente de aprovação**, pago 50%, pago, em produção, pronto,
+  entregue, cancelado) + **status personalizados** (nome/cor) no seletor,
+  filtros e resumo. Ao concluir, o status inicial segue precedência no
+  servidor (`statusInicialPedido`): arte contratada > pago > pago 50% >
+  valor manual zerado (pagamento pendente) > manual parcial (verificação).
 - **Atrasado automático** ao passar do prazo sem entregar, com caixa de
   entrega colorida de alerta (o status real não é apagado).
 - Lista de pedidos compacta; anexos (layout de aprovação, produção,
@@ -522,7 +543,7 @@ surpresa) e o passo seguinte é o plano pago de US$ 5/mês.
 ## Testes e qualidade
 
 ```bash
-npm test               # testes unitários (Vitest) — 116 testes
+npm test               # testes unitários (Vitest) — 128 testes
 npm run test:carga     # carga local: 10/20/50/100 usuários simultâneos
 npm run test:coverage  # cobertura (domínio perto de 100%)
 npm run check          # typecheck + lint + testes + build — antes de entregar

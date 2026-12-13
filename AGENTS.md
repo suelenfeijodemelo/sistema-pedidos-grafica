@@ -79,7 +79,10 @@ Abas pesadas são carregadas com `React.lazy` (code splitting).
    exclui pedido **cancelado**; sem permissão/cliente nunca exclui.
 3. Cliente só vê/cria os próprios pedidos; nome e atendente são forçados
    pelo login quando o cliente registra.
-4. Pedido nasce em `arte_em_aprovacao`; a arte **só aprova com layout de
+4. Pedido nasce com status inicial por precedência (`statusInicialPedido`:
+   arte contratada → `arte_em_criacao`; pago/única → `pago`; `pago_50`;
+   valor manual zerado → `pagamento_pendente_aprovacao`; manual parcial →
+   `pedido_em_verificacao`); a arte **só aprova com layout de
    aprovação anexado**, registrando quem aprovou e quando, e vai para
    `em_producao`. Mudar direto para produção sem aprovação é bloqueado.
 5. Passou do prazo sem entregar/cancelar ⇒ status efetivo `atrasado`
@@ -212,3 +215,15 @@ externa continua válida. Tamanho do banner (`bannerAlturaPx` 0=auto ou
 120–560, `bannerLarguraPercentual` 60–100) sempre com tetos relativos à
 tela. Logo clicável volta ao início do perfil. Navegação é um único
 conjunto de itens: hambúrguer <768px, linha visível ≥768px.
+
+20. **Correções de teste real (manual §19)**: CEP com fallback BrasilAPI no
+    servidor + ViaCEP direto no navegador e botão Buscar; itens gravados em
+    lotes de 4 (limite de variáveis do D1); equipe tem página de início com
+    catálogo/carrinho multi-itens; cards de produto compactos (total, 3x sem
+    juros, unitário; detalhes ao clicar); prazo só em **dias úteis**;
+    contratar arte esconde enviar arquivo p/ cliente (aprovação em 4 dias
+    úteis, designer no WhatsApp em 1 dia útil); **valor manual** zera as duas
+    entradas sem auto-completar; falta pagar = total − 1ª entrada, exibido
+    como devido na 2ª entrada; comprovante Pix por WhatsApp/anexo; aviso
+    "só imprime após mínimo de 50% pago"; botão Entrar na boas-vindas p/
+    todos os perfis, sem duplicar no menu.

@@ -1006,3 +1006,83 @@ e o menu fecha; também fecha tocando fora ou com Esc. No tablet, notebook,
 PC e TV as opções ficam visíveis em linha. É um único conjunto de botões —
 só muda a apresentação, sem duplicados. Sino e "Fale conosco" ficam sempre
 visíveis fora do menu.
+
+## 19. Correções de teste real: CEP, vários itens, status, dias úteis e valor manual
+
+Rodada a partir de testes da administradora no celular/notebook. Erros reais
+relatados e o que foi feito em cada um:
+
+### 19.1 CEP não buscava/preenchia
+
+Sintoma: digitar o CEP não preenchia rua/bairro/cidade. Causa provável: a
+consulta dependia de uma fonte só (ViaCEP consultado pelo servidor); qualquer
+falha de rede/timeout a partir do Worker virava erro e nada preenchia.
+Correção em camadas: (1) servidor tenta ViaCEP e, se falhar, **BrasilAPI**
+(`GET /api/cep/:cep`, mesmos códigos `CEP_INVALIDO`/`CEP_NAO_ENCONTRADO`/
+`CEP_INDISPONIVEL`); (2) a tela tem botão **Buscar CEP**, busca ao sair do
+campo e ao colar, e se a nossa API falhar tenta o ViaCEP direto no navegador;
+(3) mensagem clara de buscando/encontrado/não encontrado, foco vai para o
+**Número** e o preenchimento manual continua sempre liberado.
+
+### 19.2 Pedido com mais de 1 item não salvava/gerava orçamento
+
+Sintoma: com vários itens no carrinho, salvar falhava. Causa: os itens eram
+gravados num insert único; cada item tem 16 colunas e o D1 (banco da
+Cloudflare) limita ~100 variáveis por consulta — a partir de ~7 itens o
+pedido inteiro estourava (no SQLite local não há esse teto, por isso lá
+salvava). Correção: itens gravados em **lotes sequenciais de 4**. Testado com
+8 itens misturando unidade + banner/adesivo por m². A adm também ganhou
+**página de início** (apresentação + catálogo) para adicionar vários itens ao
+carrinho e finalizar como equipe; logo clicável volta ao início.
+
+### 19.3 Cards compactos no novo pedido
+
+Cada produto vira um card menor: foto, nome, **total do item** em destaque,
+"Em até 3x de R$ X sem juros" e "Preço unitário: R$ Y". Os detalhes
+(variação, tamanho, cores, medidas do m², quantidade, cálculo) só aparecem ao
+tocar em **Detalhes/Editar**; item recém-adicionado já abre expandido. Os
+blocos da arte foram corrigidos para não estourar no celular (perfil adm).
+
+### 19.4 Status ao concluir o pedido
+
+Precedência (regra no servidor, `statusInicialPedido`): contratou criação de
+arte → **Arte em processo de criação**; pago/parcela única → **Pago**;
+pago 50% → **Pago 50%**; valor manual zerado (ainda não pagou) →
+**Pagamento pendente de aprovação**; valor manual parcial → **Pedido em
+verificação** (a equipe confere valor/comprovante). Os status novos aparecem
+em filtros (inclusive do cliente), seletor da equipe e notificações.
+
+### 19.5 Prazo só em dias úteis
+
+A previsão de entrega/retirada conta **dias úteis** (sábado e domingo não
+contam): ex. pedido no domingo com prazo de 7 dias úteis prevê a terça da
+semana seguinte. Vale para a data gravada no pedido e para a prévia na tela.
+
+### 19.6 Criação de arte contratada
+
+Ao marcar **Contratar criação de arte**, para o cliente some a opção de enviar
+arquivo (no formulário e no detalhe do pedido) e aparece o informativo:
+status **Arte em processo de criação**, envio para aprovação em **até 4 dias
+úteis** e o designer responsável entra em contato no **WhatsApp em até 1 dia
+útil** para receber os dados da arte. As datas vêm no pedido
+(`artApprovalDueDate`/`designerContactDueDate`). A equipe continua podendo
+anexar o layout para aprovação.
+
+### 19.7 Valor manual, falta pagar, Pix e impressão
+
+- A caixa de sinal tem **Valor manual / Pago 50% / Pago** ("pago 100%" virou
+  só "Pago"). O comportamento de **Pago 50%** e **Pago** é o mesmo no perfil
+  adm e no perfil cliente (mesmo formulário): seta e bloqueia os valores das
+  entradas e usa os mesmos textos claros — no cliente, Pago 50% já vem
+  selecionado, pois ele só finaliza pagando no mínimo metade. **Valor manual zera as duas entradas** para digitar quanto foi
+  pago em cada uma — o sistema não completa sozinho.
+- **Falta pagar** é sempre total − 1ª entrada e aparece em palavras simples:
+  "Falta pagar: R$ 171,00 — deverá pagar na 2ª entrada: R$ 171,00 (na
+  retirada ou antes da entrega)". Nunca consta como já pago o que ainda falta.
+- Pagamento em **Pix**: aviso para enviar o **comprovante Pix pelo WhatsApp**
+  (botão "Fale conosco") ou **anexar a imagem** no pedido (cliente anexa em
+  "Meus pedidos"; enquanto o R2 não ativa, o pop-up orienta o WhatsApp).
+- Aviso em novo pedido/resumo/orçamento/detalhe: **"O pedido só é colocado
+  para impressão após o pagamento de no mínimo 50% do valor total."**
+- Botão **Entrar** visível na página de boas-vindas para todos os perfis
+  (visitante entra/cadastra; logado entra no sistema), sem duplicar no menu.
