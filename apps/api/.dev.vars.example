@@ -1,3 +1,11 @@
 # Copie para .dev.vars (nunca suba o .dev.vars para o GitHub)
 # Gere um segredo forte, por exemplo: openssl rand -hex 32
 JWT_SECRET=troque-por-um-segredo-bem-grande-e-aleatorio
+
+# E-mail de verificação de cadastro/recuperação de senha (opcional).
+# Sem provedor, o sistema não finge enviar: cadastro fica pendente.
+# Em produção a chave entra com: npx wrangler secret put EMAIL_API_KEY
+# EMAIL_PROVIDER=resend
+# EMAIL_API_KEY=cole-a-chave-do-provedor-aqui
+# EMAIL_FROM=contato@seudominio.com.br
+# EMAIL_FROM_NAME=CardGraf SG

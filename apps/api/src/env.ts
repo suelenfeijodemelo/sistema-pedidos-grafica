@@ -7,4 +7,14 @@ export interface Bindings {
   ASSETS: Fetcher;
   JWT_SECRET: string;
   APP_NAME?: string;
+  // Envio de e-mail (verificação de cadastro e recuperação de senha).
+  // Tudo opcional: sem provedor configurado o sistema NÃO finge enviar —
+  // cadastro público fica pendente de verificação e a resposta avisa
+  // (emailDeliveryConfigured=false). EMAIL_API_KEY é segredo: fica em
+  // .dev.vars (local) / `wrangler secret put EMAIL_API_KEY` (produção),
+  // nunca no wrangler.toml nem no código.
+  EMAIL_PROVIDER?: string; // 'resend' | 'brevo'
+  EMAIL_API_KEY?: string;
+  EMAIL_FROM?: string; // remetente verificado no provedor
+  EMAIL_FROM_NAME?: string; // nome exibido do remetente (opcional)
 }

@@ -2,9 +2,14 @@ import { Hono } from 'hono';
 import {
   aceitarLgpdSchema,
   atualizarMeuPerfilSchema,
+  esqueciSenhaSchema,
   loginSchema,
+  redefinirSenhaSchema,
+  reenviarVerificacaoSchema,
   registrarClienteSchema,
   setupSchema,
+  trocarSenhaSchema,
+  verificarEmailSchema,
 } from '../dto/auth.dto';
 import { ok } from '../http/responses';
 import { validarCorpo } from '../http/validate';
@@ -29,6 +34,29 @@ export function rotasAuth() {
       c,
       await servicosDe(c).auth.registrarCliente(await validarCorpo(c, registrarClienteSchema)),
       201,
+    ),
+  );
+  // Verificação de e-mail e recuperação de senha (públicas, com rate
+  // limit baixo por IP+e-mail — ver middleware/rate-limit.ts).
+  app.post('/auth/verify-email', async (c) =>
+    ok(c, await servicosDe(c).auth.verificarEmail(await validarCorpo(c, verificarEmailSchema))),
+  );
+  app.post('/auth/resend-verification', async (c) => {
+    const dto = await validarCorpo(c, reenviarVerificacaoSchema);
+    return ok(c, await servicosDe(c).auth.reenviarVerificacao(dto.email));
+  });
+  app.post('/auth/forgot-password', async (c) => {
+    const dto = await validarCorpo(c, esqueciSenhaSchema);
+    return ok(c, await servicosDe(c).auth.esqueciSenha(dto.email));
+  });
+  app.post('/auth/reset-password', async (c) =>
+    ok(c, await servicosDe(c).auth.redefinirSenha(await validarCorpo(c, redefinirSenhaSchema))),
+  );
+  // Troca de senha logado (exige login; devolve sessão nova).
+  app.post('/auth/change-password', async (c) =>
+    ok(
+      c,
+      await servicosDe(c).auth.trocarSenha(c.get('user'), await validarCorpo(c, trocarSenhaSchema)),
     ),
   );
   app.get('/me', async (c) => ok(c, { user: await servicosDe(c).auth.meuPerfil(c.get('user')) }));

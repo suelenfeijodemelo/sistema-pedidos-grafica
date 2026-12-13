@@ -1,0 +1,176 @@
+import { AppError } from '../http/errors';
+
+/**
+ * email.service.ts — envio de e-mail plugável (Resend ou Brevo).
+ *
+ * Configuração por variáveis de ambiente (nunca no código):
+ * - EMAIL_PROVIDER: 'resend' | 'brevo'
+ * - EMAIL_API_KEY: chave do provedor (SEGREDO: .dev.vars local,
+ *   `wrangler secret put EMAIL_API_KEY` em produção)
+ * - EMAIL_FROM: remetente verificado no provedor
+ * - EMAIL_FROM_NAME: nome exibido do remetente (opcional)
+ *
+ * Sem configuração completa, `configurado` é false e NENHUM envio é
+ * fingido: quem chama avisa a pessoa (emailDeliveryConfigured=false) e a
+ * conta fica pendente até o provedor ser configurado e o código reenviado.
+ * Falha do provedor vira EMAIL_ENVIO_FALHOU, sem vazar a chave nem a
+ * resposta crua do provedor.
+ */
+export interface ConfigEmail {
+  provider?: string;
+  apiKey?: string;
+  from?: string;
+  fromName?: string;
+}
+
+export interface MensagemEmail {
+  para: string;
+  assunto: string;
+  texto: string;
+  html: string;
+}
+
+export interface ResultadoEnvio {
+  configurado: boolean;
+  enviado: boolean;
+}
+
+/** Assinatura do fetch injetável (testes usam um fetch falso, sem rede). */
+export type FetchEmail = (url: string, init: RequestInit) => Promise<Response>;
+
+const escaparHtml = (valor: string) =>
+  valor.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+export class EmailService {
+  private readonly provider: string;
+  private readonly apiKey: string;
+  private readonly from: string;
+  private readonly fromName: string;
+
+  constructor(
+    config: ConfigEmail = {},
+    private readonly buscar: FetchEmail = (url, init) => fetch(url, init),
+  ) {
+    this.provider = (config.provider ?? '').trim().toLowerCase();
+    this.apiKey = (config.apiKey ?? '').trim();
+    this.from = (config.from ?? '').trim();
+    this.fromName = (config.fromName ?? '').trim();
+  }
+
+  /** Só é "configurado" com provedor conhecido + chave + remetente. */
+  get configurado(): boolean {
+    return (
+      (this.provider === 'resend' || this.provider === 'brevo') &&
+      this.apiKey.length > 0 &&
+      this.from.length > 0
+    );
+  }
+
+  /** Envia; sem provedor devolve {configurado:false} sem fingir envio. */
+  async enviar(mensagem: MensagemEmail): Promise<ResultadoEnvio> {
+    if (!this.configurado) return { configurado: false, enviado: false };
+    let resposta: Response;
+    try {
+      resposta =
+        this.provider === 'resend'
+          ? await this.enviarResend(mensagem)
+          : await this.enviarBrevo(mensagem);
+    } catch {
+      // Erro de rede: não expõe detalhe interno nem a chave.
+      throw new AppError('EMAIL_ENVIO_FALHOU');
+    }
+    if (!resposta.ok) {
+      // Não lemos/devolvemos o corpo do provedor (pode conter detalhe da conta).
+      throw new AppError('EMAIL_ENVIO_FALHOU');
+    }
+    return { configurado: true, enviado: true };
+  }
+
+  private enviarResend(mensagem: MensagemEmail): Promise<Response> {
+    return this.buscar('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${this.apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: this.fromName ? `${this.fromName} <${this.from}>` : this.from,
+        to: mensagem.para,
+        subject: mensagem.assunto,
+        text: mensagem.texto,
+        html: mensagem.html,
+      }),
+    });
+  }
+
+  private enviarBrevo(mensagem: MensagemEmail): Promise<Response> {
+    return this.buscar('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        'api-key': this.apiKey,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        sender: { email: this.from, name: this.fromName || 'CardGraf SG' },
+        to: [{ email: mensagem.para }],
+        subject: mensagem.assunto,
+        textContent: mensagem.texto,
+        htmlContent: mensagem.html,
+      }),
+    });
+  }
+
+  /** Código de confirmação de cadastro (vale 15 minutos). */
+  enviarCodigoVerificacao(para: string, nome: string, codigo: string): Promise<ResultadoEnvio> {
+    const primeiroNome = nome.trim().split(/\s+/)[0] || nome;
+    return this.enviar({
+      para,
+      assunto: 'CardGraf SG — confirme seu e-mail',
+      texto:
+        `Olá, ${primeiroNome}!\n\n` +
+        `Seu código de confirmação da CardGraf SG é: ${codigo}\n\n` +
+        'Ele vale por 15 minutos. Digite o código na tela de cadastro para ativar sua conta.\n' +
+        'Se você não fez esse cadastro, ignore este e-mail.',
+      html:
+        `<p>Olá, ${escaparHtml(primeiroNome)}!</p>` +
+        `<p>Seu código de confirmação da CardGraf SG é: <strong style="font-size:24px;letter-spacing:4px">${codigo}</strong></p>` +
+        '<p>Ele vale por 15 minutos. Digite o código na tela de cadastro para ativar sua conta.</p>' +
+        '<p>Se você não fez esse cadastro, ignore este e-mail.</p>',
+    });
+  }
+
+  /** Código de recuperação de senha (vale 15 minutos). */
+  enviarCodigoRecuperacao(para: string, nome: string, codigo: string): Promise<ResultadoEnvio> {
+    const primeiroNome = nome.trim().split(/\s+/)[0] || nome;
+    return this.enviar({
+      para,
+      assunto: 'CardGraf SG — recuperação de senha',
+      texto:
+        `Olá, ${primeiroNome}!\n\n` +
+        `Seu código para criar uma nova senha na CardGraf SG é: ${codigo}\n\n` +
+        'Ele vale por 15 minutos.\n' +
+        'Se você não pediu a recuperação de senha, ignore este e-mail: sua senha continua a mesma.',
+      html:
+        `<p>Olá, ${escaparHtml(primeiroNome)}!</p>` +
+        `<p>Seu código para criar uma nova senha na CardGraf SG é: <strong style="font-size:24px;letter-spacing:4px">${codigo}</strong></p>` +
+        '<p>Ele vale por 15 minutos.</p>' +
+        '<p>Se você não pediu a recuperação de senha, ignore este e-mail: sua senha continua a mesma.</p>',
+    });
+  }
+}
+
+/** Monta o serviço a partir dos bindings/variáveis de ambiente. */
+export function criarEmailService(env: {
+  EMAIL_PROVIDER?: string;
+  EMAIL_API_KEY?: string;
+  EMAIL_FROM?: string;
+  EMAIL_FROM_NAME?: string;
+}): EmailService {
+  return new EmailService({
+    provider: env.EMAIL_PROVIDER,
+    apiKey: env.EMAIL_API_KEY,
+    from: env.EMAIL_FROM,
+    fromName: env.EMAIL_FROM_NAME,
+  });
+}

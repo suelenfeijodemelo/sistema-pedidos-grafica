@@ -1,40 +1,84 @@
-import { AppError, ConflictError, UnauthorizedError } from '../http/errors';
+import { AppError, ConflictError, ForbiddenError, UnauthorizedError } from '../http/errors';
 import { tipoPessoaPorDocumento } from '../domain/pagamento';
 import type { ConfigRepository } from '../repositories/config.repository';
 import type { NotificationsService } from './notifications.service';
-import type { UsersRepository } from '../repositories/users.repository';
-import { conferirSenha, criarToken, hashSenha, type TokenPayload } from '../security/auth';
+import { EmailService } from './email.service';
+import type { UsersRepository, UsuarioRegistro } from '../repositories/users.repository';
+import {
+  conferirCodigo,
+  conferirSenha,
+  criarToken,
+  gerarCodigo6Digitos,
+  hashCodigo,
+  hashSenha,
+  type TokenPayload,
+} from '../security/auth';
 import {
   VERSAO_LGPD,
   usuarioDto,
   type LoginDto,
+  type RedefinirSenhaDto,
   type RegistrarClienteDto,
   type SetupDto,
+  type TrocarSenhaDto,
   type UsuarioDto,
+  type VerificarEmailDto,
 } from '../dto/auth.dto';
 
 const agora = () => new Date().toISOString();
+/** Código de verificação/recuperação: vale 15 minutos, máx. 5 tentativas. */
+const VALIDADE_CODIGO_MS = 15 * 60_000;
+const MAX_TENTATIVAS_CODIGO = 5;
+/** Intervalo mínimo entre envios de código para a mesma conta. */
+const COOLDOWN_ENVIO_MS = 60_000;
 
-/** Regras de autenticação e primeiro acesso. */
+/** Campos de código limpos (após sucesso ou confirmação manual do admin). */
+export const CODIGOS_LIMPOS = {
+  emailVerificationCodeHash: null,
+  emailVerificationExpiresAt: null,
+  emailVerificationAttempts: 0,
+  emailCodeLastSentAt: null,
+  passwordResetCodeHash: null,
+  passwordResetExpiresAt: null,
+  passwordResetAttempts: 0,
+  passwordResetLastSentAt: null,
+} as const;
+
+/**
+ * Regras de autenticação e primeiro acesso.
+ *
+ * E-mail (V7): cadastro público e setup (com provedor configurado) exigem
+ * confirmar o código de 6 dígitos enviado ao e-mail; sem provedor, nada é
+ * fingido — a conta fica pendente e a resposta avisa. Contas antigas sem
+ * e-mail (grandfather da migration) entram normalmente. Perfil criado/
+ * editado pelo administrador vale como confirmação manual (verificado).
+ */
 export class AuthService {
+  private readonly email: EmailService;
+
   constructor(
     private users: UsersRepository,
     private jwtSecret: string,
     private aoCriarAdmin: () => Promise<void>,
     private config?: ConfigRepository,
     private notifications?: NotificationsService,
-  ) {}
+    email?: EmailService,
+  ) {
+    // Sem serviço injetado = provedor não configurado (não finge envio).
+    this.email = email ?? new EmailService();
+  }
 
   async precisaAdmin(): Promise<boolean> {
     return !(await this.users.existeAdmin());
   }
 
-  private async sessao(usuario: Parameters<typeof usuarioDto>[0]) {
+  private async sessao(usuario: UsuarioRegistro) {
     const payload = {
       sub: usuario.id,
       name: usuario.name,
       role: usuario.role as TokenPayload['role'],
       canDelete: usuario.canDelete === 1,
+      sv: usuario.sessionVersion ?? 0,
     };
     return {
       token: await criarToken(payload, this.jwtSecret),
@@ -42,12 +86,98 @@ export class AuthService {
     };
   }
 
+  /**
+   * Confere a sessão no banco (1 busca pela PK por requisição autenticada):
+   * usuário excluído ou `sv` diferente (senha trocada/redefinida) revoga o
+   * token. Token antigo sem `sv` vale 0, igual às contas existentes.
+   */
+  async conferirSessao(payload: TokenPayload): Promise<boolean> {
+    const registro = await this.users.buscarPorId(payload.sub);
+    if (!registro) return false;
+    return (registro.sessionVersion ?? 0) === (payload.sv ?? 0);
+  }
+
+  private async garantirEmailUnico(email: string, excetoId?: number) {
+    const existente = await this.users.buscarPorEmail(email);
+    if (existente && existente.id !== excetoId) {
+      throw new ConflictError('EMAIL_JA_CADASTRADO');
+    }
+  }
+
+  private podeReenviar(ultimoEnvio: string | null): boolean {
+    if (!ultimoEnvio) return true;
+    const quando = new Date(ultimoEnvio).getTime();
+    return Number.isNaN(quando) || Date.now() - quando >= COOLDOWN_ENVIO_MS;
+  }
+
+  /**
+   * Gera um código novo de verificação (invalida o anterior), guarda só o
+   * hash e envia. Devolve se o e-mail saiu; falha do provedor mantém a
+   * conta pendente e libera o reenvio (sem cooldown), sem fingir envio.
+   */
+  private async emitirCodigoVerificacao(usuario: UsuarioRegistro): Promise<boolean> {
+    if (!usuario.email) return false;
+    const codigo = gerarCodigo6Digitos();
+    await this.users.atualizar(usuario.id, {
+      emailVerificationCodeHash: await hashCodigo(codigo, this.jwtSecret, usuario.id, 'verificar'),
+      emailVerificationExpiresAt: new Date(Date.now() + VALIDADE_CODIGO_MS).toISOString(),
+      emailVerificationAttempts: 0,
+      emailCodeLastSentAt: agora(),
+    });
+    try {
+      const resultado = await this.email.enviarCodigoVerificacao(
+        usuario.email,
+        usuario.name,
+        codigo,
+      );
+      return resultado.enviado;
+    } catch {
+      await this.users.atualizar(usuario.id, { emailCodeLastSentAt: null });
+      return false;
+    }
+  }
+
+  /** Igual ao de verificação, mas para recuperação de senha. */
+  private async emitirCodigoRecuperacao(usuario: UsuarioRegistro): Promise<boolean> {
+    if (!usuario.email) return false;
+    const codigo = gerarCodigo6Digitos();
+    await this.users.atualizar(usuario.id, {
+      passwordResetCodeHash: await hashCodigo(codigo, this.jwtSecret, usuario.id, 'reset'),
+      passwordResetExpiresAt: new Date(Date.now() + VALIDADE_CODIGO_MS).toISOString(),
+      passwordResetAttempts: 0,
+      passwordResetLastSentAt: agora(),
+    });
+    try {
+      const resultado = await this.email.enviarCodigoRecuperacao(
+        usuario.email,
+        usuario.name,
+        codigo,
+      );
+      return resultado.enviado;
+    } catch {
+      await this.users.atualizar(usuario.id, { passwordResetLastSentAt: null });
+      return false;
+    }
+  }
+
   async setup(dto: SetupDto) {
     if (dto.lgpdAccepted === false) throw new AppError('LGPD_NAO_ACEITA');
     if (await this.users.existeAdmin()) throw new ConflictError('ADMIN_JA_CRIADO');
+    if (await this.users.buscarPorUsername(dto.username)) {
+      throw new ConflictError('USUARIO_JA_EXISTE');
+    }
+    await this.garantirEmailUnico(dto.email);
+    const configurado = this.email.configurado;
     const admin = await this.users.criar({
       name: dto.name,
       username: dto.username,
+      email: dto.email,
+      // Bootstrap: com provedor de e-mail configurado, o administrador
+      // confirma o código como qualquer cadastro (sem sessão antes disso).
+      // SEM provedor, marca verificado na hora — senão uma instalação nova
+      // ficaria trancada sem ninguém conseguir entrar para configurar o
+      // e-mail. É a única exceção, e só vale para o primeiro administrador.
+      emailVerifiedAt: configurado ? null : agora(),
       passwordHash: await hashSenha(dto.password),
       role: 'admin',
       canDelete: 1,
@@ -57,26 +187,51 @@ export class AuthService {
     });
     if (dto.lgpdAccepted) await this.config?.registrarAceiteLgpd(admin.id, VERSAO_LGPD, agora());
     await this.aoCriarAdmin();
-    return this.sessao(admin);
+    if (!configurado) return this.sessao(admin);
+    const emailSent = await this.emitirCodigoVerificacao(admin);
+    return {
+      needsEmailVerification: true,
+      email: admin.email,
+      emailDeliveryConfigured: true,
+      emailSent,
+    };
   }
 
   async login(dto: LoginDto) {
-    const usuario = await this.users.buscarPorUsername(dto.username);
+    // Usuário OU e-mail: tenta o nome de usuário primeiro (conta antiga
+    // pode ter usuário parecido com e-mail) e depois o e-mail cadastrado.
+    const identificador = dto.username.trim().toLowerCase();
+    const usuario =
+      (await this.users.buscarPorUsername(identificador)) ??
+      (identificador.includes('@') ? await this.users.buscarPorEmail(identificador) : undefined);
     if (!usuario || !(await conferirSenha(dto.password, usuario.passwordHash))) {
       throw new UnauthorizedError('CREDENCIAIS_INVALIDAS');
+    }
+    // Conta nova ainda não verificada não entra. Conta antiga sem e-mail
+    // (email null, grandfather) e conta verificada entram normalmente.
+    if (usuario.email && !usuario.emailVerifiedAt) {
+      throw new AppError('EMAIL_NAO_VERIFICADO');
     }
     return this.sessao(usuario);
   }
 
-  /** Cliente cria a própria conta: perfil forçado, sem permissão de excluir. */
+  /**
+   * Cliente cria a própria conta: perfil forçado, sem permissão de excluir.
+   * Nasce NÃO verificada e sem sessão: só entra depois de confirmar o
+   * código enviado ao e-mail. Sem provedor configurado, fica pendente e a
+   * resposta deixa claro (emailDeliveryConfigured=false, emailSent=false).
+   */
   async registrarCliente(dto: RegistrarClienteDto) {
     if (!dto.lgpdAccepted) throw new AppError('LGPD_NAO_ACEITA');
     if (await this.users.buscarPorUsername(dto.username)) {
       throw new ConflictError('USUARIO_JA_EXISTE');
     }
+    await this.garantirEmailUnico(dto.email);
     const cliente = await this.users.criar({
       name: dto.name,
       username: dto.username,
+      email: dto.email,
+      emailVerifiedAt: null,
       passwordHash: await hashSenha(dto.password),
       role: 'cliente',
       canDelete: 0,
@@ -111,7 +266,154 @@ export class AuthService {
         dedupe: `cliente_novo:usuario:${cliente.id}`,
       },
     );
-    return this.sessao(cliente);
+    const configurado = this.email.configurado;
+    const emailSent = configurado ? await this.emitirCodigoVerificacao(cliente) : false;
+    return {
+      needsEmailVerification: true,
+      email: cliente.email,
+      emailDeliveryConfigured: configurado,
+      emailSent,
+    };
+  }
+
+  /** Confirma o código do e-mail e já devolve a sessão. */
+  async verificarEmail(dto: VerificarEmailDto) {
+    const usuario = await this.users.buscarPorEmail(dto.email.trim().toLowerCase());
+    if (!usuario || !usuario.emailVerificationCodeHash || usuario.emailVerifiedAt) {
+      throw new AppError('EMAIL_CODIGO_INVALIDO');
+    }
+    if (
+      !usuario.emailVerificationExpiresAt ||
+      new Date(usuario.emailVerificationExpiresAt).getTime() < Date.now()
+    ) {
+      throw new AppError('EMAIL_CODIGO_EXPIRADO');
+    }
+    if ((usuario.emailVerificationAttempts ?? 0) >= MAX_TENTATIVAS_CODIGO) {
+      throw new AppError(
+        'EMAIL_CODIGO_INVALIDO',
+        'Muitas tentativas com código errado. Peça um novo código.',
+      );
+    }
+    const confere = await conferirCodigo(
+      dto.code,
+      usuario.emailVerificationCodeHash,
+      this.jwtSecret,
+      usuario.id,
+      'verificar',
+    );
+    if (!confere) {
+      await this.users.atualizar(usuario.id, {
+        emailVerificationAttempts: (usuario.emailVerificationAttempts ?? 0) + 1,
+      });
+      throw new AppError('EMAIL_CODIGO_INVALIDO');
+    }
+    const verificadoEm = agora();
+    await this.users.atualizar(usuario.id, {
+      emailVerifiedAt: verificadoEm,
+      ...CODIGOS_LIMPOS,
+    });
+    return this.sessao({ ...usuario, emailVerifiedAt: verificadoEm, ...CODIGOS_LIMPOS });
+  }
+
+  /**
+   * Reenvia o código de verificação. Resposta sempre genérica (não vaza se
+   * o e-mail existe, se já verificou ou se está no cooldown de 60s); código
+   * novo invalida o anterior.
+   */
+  async reenviarVerificacao(email: string) {
+    const configurado = this.email.configurado;
+    if (configurado) {
+      const usuario = await this.users.buscarPorEmail(email.trim().toLowerCase());
+      if (
+        usuario &&
+        usuario.email &&
+        !usuario.emailVerifiedAt &&
+        this.podeReenviar(usuario.emailCodeLastSentAt)
+      ) {
+        await this.emitirCodigoVerificacao(usuario);
+      }
+    }
+    return { ok: true, emailDeliveryConfigured: configurado };
+  }
+
+  /**
+   * "Esqueci minha senha": resposta sempre genérica (não vaza existência).
+   * Só conta com e-mail verificado recebe código de recuperação.
+   */
+  async esqueciSenha(email: string) {
+    const configurado = this.email.configurado;
+    if (configurado) {
+      const usuario = await this.users.buscarPorEmail(email.trim().toLowerCase());
+      if (
+        usuario &&
+        usuario.email &&
+        usuario.emailVerifiedAt &&
+        this.podeReenviar(usuario.passwordResetLastSentAt)
+      ) {
+        await this.emitirCodigoRecuperacao(usuario);
+      }
+    }
+    return { ok: true, emailDeliveryConfigured: configurado };
+  }
+
+  /**
+   * Redefine a senha com o código do e-mail. Revoga as sessões antigas
+   * (session_version+1) e NÃO devolve sessão: a pessoa faz login de novo.
+   */
+  async redefinirSenha(dto: RedefinirSenhaDto) {
+    const usuario = await this.users.buscarPorEmail(dto.email.trim().toLowerCase());
+    if (!usuario || !usuario.passwordResetCodeHash) {
+      throw new AppError('RESET_CODIGO_INVALIDO');
+    }
+    if (
+      !usuario.passwordResetExpiresAt ||
+      new Date(usuario.passwordResetExpiresAt).getTime() < Date.now()
+    ) {
+      throw new AppError('RESET_CODIGO_EXPIRADO');
+    }
+    if ((usuario.passwordResetAttempts ?? 0) >= MAX_TENTATIVAS_CODIGO) {
+      throw new AppError(
+        'RESET_CODIGO_INVALIDO',
+        'Muitas tentativas com código errado. Peça um novo código.',
+      );
+    }
+    const confere = await conferirCodigo(
+      dto.code,
+      usuario.passwordResetCodeHash,
+      this.jwtSecret,
+      usuario.id,
+      'reset',
+    );
+    if (!confere) {
+      await this.users.atualizar(usuario.id, {
+        passwordResetAttempts: (usuario.passwordResetAttempts ?? 0) + 1,
+      });
+      throw new AppError('RESET_CODIGO_INVALIDO');
+    }
+    await this.users.atualizar(usuario.id, {
+      passwordHash: await hashSenha(dto.password),
+      sessionVersion: (usuario.sessionVersion ?? 0) + 1,
+      ...CODIGOS_LIMPOS,
+    });
+    return { ok: true };
+  }
+
+  /**
+   * Troca de senha logado: valida a atual, revoga as outras sessões
+   * (session_version+1) e devolve uma sessão nova para esta tela.
+   */
+  async trocarSenha(usuario: TokenPayload, dto: TrocarSenhaDto) {
+    const registro = await this.users.buscarPorId(usuario.sub);
+    if (!registro) throw new UnauthorizedError();
+    if (!(await conferirSenha(dto.currentPassword, registro.passwordHash))) {
+      throw new AppError('SENHA_ATUAL_INVALIDA');
+    }
+    const novaVersao = (registro.sessionVersion ?? 0) + 1;
+    await this.users.atualizar(registro.id, {
+      passwordHash: await hashSenha(dto.newPassword),
+      sessionVersion: novaVersao,
+    });
+    return this.sessao({ ...registro, sessionVersion: novaVersao });
   }
 
   /** Dados do usuário logado (perfil cliente usa daqui, sem recadastrar). */
@@ -125,6 +427,7 @@ export class AuthService {
     usuario: TokenPayload,
     dto: {
       name?: string;
+      email?: string;
       whatsapp?: string | null;
       address?: string | null;
       document?: string | null;
@@ -134,9 +437,21 @@ export class AuthService {
   ) {
     const registro = await this.users.buscarPorId(usuario.sub);
     if (!registro) throw new UnauthorizedError();
+    // E-mail: atendente/cliente não altera (só o admin, aqui no próprio
+    // perfil ou em PATCH /api/users/:id). Mesmo e-mail = ignora.
+    const trocaEmail = dto.email !== undefined && dto.email !== registro.email;
+    if (trocaEmail) {
+      if (registro.role !== 'admin') {
+        throw new ForbiddenError(undefined, 'EMAIL_SOMENTE_ADMIN');
+      }
+      await this.garantirEmailUnico(dto.email as string, registro.id);
+    }
     const documento = dto.document ?? registro.document ?? '';
     await this.users.atualizar(usuario.sub, {
       ...(dto.name ? { name: dto.name } : {}),
+      // Admin trocando o próprio e-mail = confirmação manual: marca
+      // verificado, limpa códigos e a sessão atual segue válida (sv igual).
+      ...(trocaEmail ? { email: dto.email, emailVerifiedAt: agora(), ...CODIGOS_LIMPOS } : {}),
       ...(dto.whatsapp !== undefined ? { whatsapp: dto.whatsapp } : {}),
       ...(dto.address !== undefined ? { address: dto.address } : {}),
       ...(dto.document !== undefined ? { document: dto.document } : {}),

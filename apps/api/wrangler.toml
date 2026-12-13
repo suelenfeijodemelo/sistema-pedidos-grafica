@@ -32,3 +32,9 @@ bucket_name = "cardgraf-arquivos"
 # Nome exibido nos orçamentos. Segredos NÃO ficam aqui: use .dev.vars (local)
 # e `wrangler secret put JWT_SECRET` (produção).
 APP_NAME = "CardGraf SG"
+# E-mail de verificação de cadastro/recuperação de senha (opcional):
+# descomente e ajuste o provedor/remetente; a CHAVE é segredo e entra só
+# com `wrangler secret put EMAIL_API_KEY` (nunca neste arquivo).
+# EMAIL_PROVIDER = "resend"  # ou "brevo"
+# EMAIL_FROM = "contato@seudominio.com.br"
+# EMAIL_FROM_NAME = "CardGraf SG"

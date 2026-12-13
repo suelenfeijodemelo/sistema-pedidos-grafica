@@ -20,11 +20,20 @@ const ROTAS_PUBLICAS = new Set([
   'POST /api/setup',
   'POST /api/auth/login',
   'POST /api/auth/register-client',
+  // Confirmação de e-mail e recuperação de senha (sem login, com código):
+  'POST /api/auth/verify-email',
+  'POST /api/auth/resend-verification',
+  'POST /api/auth/forgot-password',
+  'POST /api/auth/reset-password',
   // Vitrine do visitante (somente leitura):
   'GET /api/appearance',
   'GET /api/appearance/images/logo',
   'GET /api/appearance/images/banner',
   'GET /api/products',
+  // Balcões/pontos de retirada ATIVOS são vitrine (rodapé): nome/endereço
+  // feitos para o cliente ver. A lista completa (todos=1, com inativos)
+  // continua só da administradora, conferido na rota.
+  'GET /api/pickup-points',
 ]);
 
 /** Foto do produto/variação é pública p/ o catálogo e o carrossel. */
@@ -42,7 +51,21 @@ export const autenticacao: MiddlewareHandler<AppEnv> = async (c, next) => {
   // Token válido é reconhecido também nas rotas públicas (ex.: catálogo
   // logado devolve o DTO completo); token ausente/expirado numa rota
   // pública trata a pessoa como visitante, sem barrar a vitrine.
-  const usuario = token ? await validarToken(token, c.env.JWT_SECRET) : null;
+  let usuario = token ? await validarToken(token, c.env.JWT_SECRET) : null;
+  if (usuario) {
+    // Conferência no banco (1 busca pela PK): usuário excluído ou senha
+    // trocada/redefinida (session_version mudou, claim `sv` do token)
+    // revoga a sessão. Token antigo sem `sv` vale 0 = contas existentes,
+    // ninguém é deslogado pela migração. Role/canDelete seguem do token.
+    try {
+      const sessaoValida = await c.get('servicos').auth.conferirSessao(usuario);
+      if (!sessaoValida) usuario = null;
+    } catch {
+      // Falha ao conferir = token não reconhecido: rota pública segue
+      // como visitante; rota protegida responde 401 abaixo.
+      usuario = null;
+    }
+  }
   if (usuario) c.set('user', usuario);
   if (ehRotaPublica(c.req.method, caminho)) return next();
   if (!usuario) throw unauthorized();

@@ -20,6 +20,50 @@ export const CODIGOS_ERRO = {
   CONFLITO: { http: 409, mensagem: 'Esse registro já existe.' },
   USUARIO_JA_EXISTE: { http: 409, mensagem: 'Esse usuário já existe. Escolha outro.' },
   ADMIN_JA_CRIADO: { http: 409, mensagem: 'O administrador já foi criado. Faça login.' },
+  EMAIL_JA_CADASTRADO: {
+    http: 409,
+    mensagem: 'Esse e-mail já está cadastrado. Faça login ou use outro e-mail.',
+  },
+  EMAIL_NAO_VERIFICADO: {
+    http: 403,
+    mensagem:
+      'Confirme seu e-mail com o código de 6 dígitos que enviamos para concluir o cadastro e entrar.',
+  },
+  EMAIL_CODIGO_INVALIDO: {
+    http: 400,
+    mensagem: 'Código de verificação inválido. Confira o código ou peça um novo.',
+  },
+  EMAIL_CODIGO_EXPIRADO: {
+    http: 400,
+    mensagem: 'O código de verificação expirou (vale 15 minutos). Peça um novo código.',
+  },
+  EMAIL_SOMENTE_ADMIN: {
+    http: 403,
+    mensagem: 'Só o administrador pode alterar o e-mail de um perfil. Fale com a CardGraf.',
+  },
+  EMAIL_NAO_CONFIGURADO: {
+    http: 503,
+    mensagem:
+      'O envio de e-mail ainda não foi configurado. Fale com a CardGraf para concluir seu cadastro.',
+  },
+  EMAIL_ENVIO_FALHOU: {
+    http: 502,
+    mensagem: 'Não foi possível enviar o e-mail agora. Tente de novo em instantes.',
+  },
+  SENHA_ATUAL_INVALIDA: { http: 400, mensagem: 'A senha atual está incorreta.' },
+  RESET_CODIGO_INVALIDO: {
+    http: 400,
+    mensagem: 'Código de recuperação inválido. Confira o código ou peça um novo.',
+  },
+  RESET_CODIGO_EXPIRADO: {
+    http: 400,
+    mensagem: 'O código de recuperação expirou (vale 15 minutos). Peça um novo código.',
+  },
+  PRAZO_ANTES_ARTE_APROVADA: {
+    http: 422,
+    mensagem:
+      'O prazo de entrega só começa a contar depois que a arte é aprovada; por isso ele ainda não pode ser definido.',
+  },
   ARTE_SEM_LAYOUT: {
     http: 422,
     mensagem: 'Anexe o layout da arte para aprovação antes de aprovar.',

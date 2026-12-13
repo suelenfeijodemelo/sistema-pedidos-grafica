@@ -162,6 +162,12 @@ async function main() {
     ASSETS: assetsLocais,
     JWT_SECRET: segredo,
     APP_NAME: process.env.APP_NAME ?? 'CardGraf SG',
+    // E-mail (verificação/recuperação) a partir do .env local; sem
+    // provedor configurado o sistema não finge enviar (ver .env.example).
+    EMAIL_PROVIDER: process.env.EMAIL_PROVIDER,
+    EMAIL_API_KEY: process.env.EMAIL_API_KEY,
+    EMAIL_FROM: process.env.EMAIL_FROM,
+    EMAIL_FROM_NAME: process.env.EMAIL_FROM_NAME,
   };
 
   const servidor = createServer(async (req, res) => {

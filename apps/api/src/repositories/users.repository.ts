@@ -6,6 +6,8 @@ export type UsuarioRegistro = typeof schema.users.$inferSelect;
 export interface UsersRepository {
   buscarPorId(id: number): Promise<UsuarioRegistro | undefined>;
   buscarPorUsername(username: string): Promise<UsuarioRegistro | undefined>;
+  /** E-mail já normalizado (minúsculas); índice único parcial da V7. */
+  buscarPorEmail(email: string): Promise<UsuarioRegistro | undefined>;
   existeAdmin(): Promise<boolean>;
   listar(): Promise<UsuarioRegistro[]>;
   criar(dados: typeof schema.users.$inferInsert): Promise<UsuarioRegistro>;
@@ -24,6 +26,14 @@ export class DrizzleUsersRepository implements UsersRepository {
       .select()
       .from(schema.users)
       .where(eq(schema.users.username, username))
+      .limit(1);
+    return u;
+  }
+  async buscarPorEmail(email: string) {
+    const [u] = await this.db
+      .select()
+      .from(schema.users)
+      .where(eq(schema.users.email, email))
       .limit(1);
     return u;
   }

@@ -15,6 +15,7 @@ import { StatusesService } from './services/statuses.service';
 import { UsersService } from './services/users.service';
 import { NotificationsService } from './services/notifications.service';
 import { CepService } from './services/cep.service';
+import { criarEmailService } from './services/email.service';
 
 /**
  * Injeção de dependências simples: monta repositories -> services.
@@ -43,6 +44,9 @@ export function criarServicos(env: Bindings) {
       () => products.semearCatalogoSeVazio(),
       configRepo,
       notifications,
+      // E-mail plugável (Resend/Brevo) pelas variáveis EMAIL_*; sem
+      // configuração, o cadastro fica pendente sem fingir envio.
+      criarEmailService(env),
     ),
     users: new UsersService(usersRepo, notifications),
     products,

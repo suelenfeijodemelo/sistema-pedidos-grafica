@@ -11,6 +11,9 @@ import { ehRotaPublica, type AppEnv } from './auth';
  * - geral autenticado: 600 requisições/min por usuário;
  * - login/cadastro: 30/min por IP+usuário (força bruta numa conta),
  *   sem bloquear 100 pessoas da mesma rede logando juntas;
+ * - códigos de e-mail (verificar/reenviar/esqueci/redefinir) e troca de
+ *   senha: 10/min por IP+e-mail (ou IP+usuário logado), além das 5
+ *   tentativas e do cooldown de 60s guardados no banco;
  * - polling de notificações: 120/min por usuário (a tela usa 2/min);
  * - consulta de CEP: 60/min por usuário (protege a cota do ViaCEP);
  * - vitrine pública (catálogo/aparência/fotos, sem login): 600/min por
@@ -49,7 +52,28 @@ export const rateLimit: MiddlewareHandler<AppEnv> = async (c, next) => {
 
   let chave: string;
   let limite: number;
-  if (
+  const ROTAS_CODIGO = new Set([
+    '/api/auth/verify-email',
+    '/api/auth/resend-verification',
+    '/api/auth/forgot-password',
+    '/api/auth/reset-password',
+    '/api/auth/change-password',
+  ]);
+  if (ROTAS_CODIGO.has(caminho)) {
+    // Limite baixo por IP+e-mail: adivinhar código de 6 dígitos ou
+    // disparar e-mails em massa fica barrado sem afetar outras contas
+    // da mesma rede. Na troca de senha (logado, sem e-mail no corpo),
+    // a chave usa o id do usuário.
+    let email: string;
+    try {
+      const corpo = (await c.req.raw.clone().json()) as { email?: string };
+      email = String(corpo.email ?? '').toLowerCase();
+    } catch {
+      email = '';
+    }
+    chave = `codigo:${ip}:${email || usuario?.sub || 'sem-email'}`;
+    limite = 10;
+  } else if (
     caminho === '/api/auth/login' ||
     caminho === '/api/auth/register-client' ||
     caminho === '/api/setup'

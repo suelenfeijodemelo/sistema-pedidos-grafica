@@ -60,6 +60,13 @@ export interface TokenPayload {
   name: string;
   role: 'admin' | 'atendente' | 'cliente';
   canDelete: boolean;
+  /**
+   * Versão da sessão (users.session_version). Trocar/redefinir a senha
+   * incrementa a versão no banco e os tokens antigos param de valer.
+   * Token emitido antes desta regra não tem `sv` e vale 0 — igual às
+   * contas existentes (session_version=0), então ninguém é deslogado.
+   */
+  sv?: number;
   exp: number; // validade (segundos desde 1970)
 }
 
@@ -110,8 +117,59 @@ export async function validarToken(token: string, segredo: string): Promise<Toke
       new TextDecoder().decode(base64UrlParaBytes(partes[1])),
     ) as TokenPayload;
     if (payload.exp < Math.floor(Date.now() / 1000)) return null;
-    return payload;
+    // Token antigo sem `sv` vale 0 (contas existentes têm session_version=0).
+    return { ...payload, sv: typeof payload.sv === 'number' ? payload.sv : 0 };
   } catch {
     return null;
   }
+}
+
+/** Código numérico de 6 dígitos (verificação de e-mail / recuperação). */
+export function gerarCodigo6Digitos(): string {
+  // Rejeição de viés: descarta valores que enviesariam o resto por 1e6.
+  const limite = Math.floor(0x1_0000_0000 / 1_000_000) * 1_000_000;
+  const sorteio = new Uint32Array(1);
+  do {
+    crypto.getRandomValues(sorteio);
+  } while (sorteio[0] >= limite);
+  return String(sorteio[0] % 1_000_000).padStart(6, '0');
+}
+
+/**
+ * Hash do código de 6 dígitos para guardar no banco: HMAC-SHA256 com o
+ * JWT_SECRET como chave, amarrado ao usuário e à finalidade ('verificar'
+ * ou 'reset') — um código de verificação não serve para resetar a senha
+ * nem para outra conta, e vazar o banco não revela o código (sem a chave
+ * não dá para testar os 1 milhão de combinações offline).
+ */
+export async function hashCodigo(
+  codigo: string,
+  segredo: string,
+  usuarioId: number,
+  finalidade: 'verificar' | 'reset',
+): Promise<string> {
+  const assinatura = await crypto.subtle.sign(
+    'HMAC',
+    await chaveAssinatura(segredo),
+    encoder.encode(`codigo:${finalidade}:${usuarioId}:${codigo}`),
+  );
+  return bytesParaBase64Url(new Uint8Array(assinatura));
+}
+
+/** Confere o código digitado contra o hash guardado (comparação em tempo constante). */
+export async function conferirCodigo(
+  codigo: string,
+  guardado: string | null,
+  segredo: string,
+  usuarioId: number,
+  finalidade: 'verificar' | 'reset',
+): Promise<boolean> {
+  if (!guardado) return false;
+  const calculado = await hashCodigo(codigo, segredo, usuarioId, finalidade);
+  if (calculado.length !== guardado.length) return false;
+  let diferenca = 0;
+  for (let i = 0; i < calculado.length; i++) {
+    diferenca |= calculado.charCodeAt(i) ^ guardado.charCodeAt(i);
+  }
+  return diferenca === 0;
 }
