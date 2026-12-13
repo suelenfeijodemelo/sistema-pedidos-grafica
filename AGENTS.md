@@ -111,6 +111,14 @@ Abas pesadas são carregadas com `React.lazy` (code splitting).
 13. Só admin personaliza dashboard/banners/logo e cadastra pontos de
     retirada. Catálogo do cliente tem busca + menu de categorias; "Meus
     pedidos" só com os filtros combinados (ver `FILTROS_CLIENTE`).
+14. **Banner e adesivo por m²** (`pricingMode='m2'`, migration V4): no
+    pedido, largura × altura (metros) dão a área em m²; valor da peça =
+    área × preço do m² do produto (editável na tabela). Adesivo tem
+    com/sem recorte: o adicional é **por m²** (padrão **+R$ 20,00/m²**,
+    `cutExtraPerM2Cents` editável), nunca valor fixo por peça. Medidas,
+    área e preços ficam em snapshot no item; sem medidas ⇒
+    `MEDIDAS_OBRIGATORIAS`. Cálculo em `domain/pricing.ts`
+    (`calcularPrecoPorM2`) espelhado em `apps/web/src/utils/format.ts`.
 
 ## Nunca faça
 

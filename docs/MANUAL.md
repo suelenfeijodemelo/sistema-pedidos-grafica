@@ -132,7 +132,8 @@ As mudanças de estrutura do banco são arquivos **numerados e imutáveis** em
 ```
 V1__inicial.sql                 # criação das tabelas
 V2__indices_performance.sql     # índices de performance
-V3__proxima_mudanca.sql         # (exemplo futuro)
+V3__fase2_clientes_pagamento_personalizacao.sql
+V4__banner_adesivo_por_m2.sql   # banner/adesivo por m² (seção 9.2)
 ```
 
 Como funciona: as migrations são aplicadas **em ordem** e o banco guarda o
@@ -148,7 +149,7 @@ npm run db:migrate:local          # aplicar no banco local (sem Docker)
 npm run db:migrate:status         # ver o que falta aplicar (local)
 npm run db:migrate:remote         # aplicar no D1 de produção (Cloudflare)
 npm run db:migrate:status:remote  # status em produção
-npm run db:migration:nova -- adicionar_coluna_x   # criar a próxima (V3__...)
+npm run db:migration:nova -- adicionar_coluna_x   # criar a próxima (V5__...)
 ```
 
 No Docker, as migrations são aplicadas sozinhas ao subir a API.
@@ -271,6 +272,55 @@ continua o mesmo. Se a mudança tiver migration, rode
   (nunca edite V1/V2). Local: `npm run db:migrate:local`; produção:
   `npm run db:migrate:remote` antes do deploy. Ela só adiciona colunas/tabelas
   e preenche clientes/entradas a partir dos dados existentes — não apaga nada.
+
+## 9.2 Banner e adesivo por m² (largura × altura)
+
+Banner e adesivo não são mais vendidos por unidade: o preço é **por metro
+quadrado (m²)** e o sistema calcula pela área da peça.
+
+**Como funciona no pedido** (equipe e cliente):
+
+1. Ao escolher **Banner** ou **Adesivo**, aparecem os campos **Largura (m)**
+   e **Altura (m)** — digite com vírgula, ex.: `1,20` × `0,80`.
+2. A tela mostra na hora: `1,20 m × 0,80 m = 0,96 m² × R$ 60,00/m² =
+R$ 57,60 por peça`, e a quantidade é em **peças**.
+3. No **adesivo**, escolha **sem recorte** ou **com recorte**. O recorte
+   soma um adicional **por m²** (não é valor fixo por peça): o padrão é
+   **+R$ 20,00/m²**. Ex.: adesivo a R$ 80,00/m² sem recorte; com recorte,
+   R$ 100,00/m². Uma peça de 1,00 × 0,50 m (0,50 m²) sai por R$ 40,00 sem
+   recorte e R$ 50,00 com recorte.
+4. O orçamento (tela, WhatsApp, PDF/imagem) mostra medidas, área em m²,
+   preço do m² e o recorte explícito. Medidas e preços ficam guardados no
+   pedido: mudar a tabela depois **não** altera pedidos já feitos.
+
+**Editar os preços** (só administradora): aba **Produtos/Tabela** →
+“Alterar / editar produto” → **Forma de cobrança: Por m²** → **Preço por
+m² (R$/m²)** e, no adesivo, **Adicional do recorte (R$ por m²)** (padrão
+20,00). Também dá para criar produto novo já por m² e transformar um
+produto existente. Produto por m² sem preço do m² não salva (o sistema
+avisa), para não gerar pedido de graça.
+
+**Valores iniciais da migration V4** (confira e ajuste na tabela):
+
+- **Banner:** o preço-base que já estava cadastrado virou o preço por m²
+  (padrão R$ 60,00/m²).
+- **Adesivo:** nasceu a **R$ 80,00/m² sem recorte** e **+R$ 20,00/m² com
+  recorte** (o preço antigo era por unidade pequena e não servia por m²).
+  O produto “Adesivo com recorte” passou a se chamar só **Adesivo**, porque
+  agora o recorte é uma opção no pedido.
+
+**Erros possíveis:** salvar sem largura/altura mostra o aviso de medidas
+obrigatórias (código `MEDIDAS_OBRIGATORIAS`); preço do m² zerado mostra
+`PRECO_M2_NAO_CONFIGURADO`. Na API/Postman, o item vai com
+`widthMeters`, `heightMeters` (metros) e `cutOption`
+(`com_recorte`/`sem_recorte`) — exemplos no grupo “Banner e adesivo por
+m²” da coleção em `docs/postman/`.
+
+**Migration:** `V4__banner_adesivo_por_m2.sql` (e a equivalente em
+`migrations-postgres/`). Ela só adiciona colunas e configura
+banner/adesivo; não apaga nem altera pedidos existentes. Local:
+`npm run db:migrate:local`; produção: `npm run db:migrate:remote` antes do
+deploy. Nunca edite V1–V4 já aplicadas.
 
 ## 10. Erros comuns e como resolver
 
@@ -553,7 +603,7 @@ docker compose up --build
 - Tela: http://localhost:5173 · API: http://localhost:8787/api/health
 - O serviço `db` é o PostgreSQL 16 (volume `pg-data`, healthcheck
   `pg_isready`); a API só sobe quando o banco está saudável, aplica as
-  migrations de `apps/api/migrations-postgres/` (V1/V2/V3, estilo Flyway) e
+  migrations de `apps/api/migrations-postgres/` (V1–V4, estilo Flyway) e
   o seed de status; a **tabela de preços** é semeada ao criar o administrador
   no primeiro acesso. Arquivos (fotos/artes) ficam no volume `api-arquivos`.
 - Parar mantendo dados: `docker compose down`. Apagar tudo (banco+arquivos):

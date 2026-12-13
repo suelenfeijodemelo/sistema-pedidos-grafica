@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "CardGraf SG — Sistema de Pedidos (API REST)",
-    "description": "Coleção da API do Sistema de Pedidos CardGraf. Use o ambiente Local ou Produção, faça login (o token é salvo automaticamente na variável token) e teste as rotas. Sucesso: { data }. Erro: { codigo, mensagem, detalhes? }.",
+    "description": "Coleção da API do Sistema de Pedidos CardGraf. Use o ambiente Local ou Produção, faça login (o token é salvo automaticamente na variável token) e teste as rotas. Sucesso: { data }. Erro: { codigo, mensagem, detalhes? }. Banner/adesivo por m²: veja o grupo 'Banner e adesivo por m²' (widthMeters/heightMeters em metros; recorte soma o adicional POR m²).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -1267,6 +1267,109 @@
                 "azul",
                 "photo"
               ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Banner e adesivo por m²",
+      "description": "Produto por m² (pricingMode='m2'): no pedido informe widthMeters/heightMeters (metros); o servidor calcula área (m²) × preço do m². Adesivo com recorte (cutOption='com_recorte') soma cutExtraPerM2Cents POR M² (padrão +R$ 20,00/m² = 2000 centavos), editável no produto. Sem medidas: 422 MEDIDAS_OBRIGATORIAS. Troque os IDs pelos do banner/adesivo do catálogo.",
+      "item": [
+        {
+          "name": "Editar preço do m² e adicional do recorte (admin)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/products/{{productId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "products",
+                "{{productId}}"
+              ]
+            },
+            "description": "Exemplo adesivo: R$ 80,00/m² sem recorte; com recorte +R$ 20,00/m² = R$ 100,00/m². Para banner: pricePerM2Cents 6000 (R$ 60,00/m²) e supportsCut false.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pricingMode\": \"m2\",\n  \"pricePerM2Cents\": 8000,\n  \"supportsCut\": true,\n  \"cutExtraPerM2Cents\": 2000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Registrar pedido com banner + adesivo com recorte",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/orders",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders"
+              ]
+            },
+            "description": "Troque productId pelos IDs reais de Banner e Adesivo (GET /api/products). Banner 1,20×0,80 m = 0,96 m² × R$ 60,00/m² = R$ 57,60/peça × 2. Adesivo com recorte 1,00×0,50 m = 0,50 m² × R$ 100,00/m² (80+20) = R$ 50,00. A resposta traz widthMeters/heightMeters/areaM2 e o snapshot de preços no item.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clientName\": \"Maria\",\n  \"whatsapp\": \"(81) 99999-0000\",\n  \"artOption\": \"enviar\",\n  \"paidOption\": \"pago_50\",\n  \"entry1Method\": \"Pix\",\n  \"entry2Method\": \"Pix\",\n  \"items\": [\n    {\n      \"productId\": 10,\n      \"quantity\": 2,\n      \"widthMeters\": 1.2,\n      \"heightMeters\": 0.8\n    },\n    {\n      \"productId\": 9,\n      \"quantity\": 1,\n      \"widthMeters\": 1,\n      \"heightMeters\": 0.5,\n      \"cutOption\": \"com_recorte\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Pedido por m² sem medidas (erro MEDIDAS_OBRIGATORIAS)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/orders",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders"
+              ]
+            },
+            "description": "Esperado: 422 { codigo: 'MEDIDAS_OBRIGATORIAS', mensagem: ... } — produto por m² exige largura e altura.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clientName\": \"Maria\",\n  \"artOption\": \"enviar\",\n  \"items\": [\n    {\n      \"productId\": 10,\n      \"quantity\": 1\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             }
           }
         }

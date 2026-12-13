@@ -1,127 +1,459 @@
 # Sistema de Pedidos CardGraf SG
 
-Sistema de pedidos e orçamentos da gráfica online **CardGraf SG** (Recife/PE),
-em **Node.js + TypeScript**, com API REST, DTOs validados, arquitetura em
-camadas, testes automatizados e Docker para desenvolvimento local.
-Produção: **Cloudflare gratuita** (Workers + D1/SQLite + R2). Código pronto
-para o **GitHub**.
+Sistema web de **pedidos e orçamentos para uma gráfica online** (CardGraf SG,
+Recife/PE), construído em **Node.js + TypeScript** no backend e **React +
+TypeScript** no frontend. É um sistema real, em uso pela gráfica e publicado
+gratuitamente na Cloudflare — e também meu projeto de portfólio para vagas de
+desenvolvimento **backend Node** e **frontend**.
 
-Ao registrar um pedido, o sistema calcula o valor automaticamente e gera o
-orçamento formatado, pronto para enviar no WhatsApp do cliente, baixar em
-PDF/imagem ou compartilhar.
+Ao registrar um pedido, o sistema calcula o valor automaticamente (inclusive
+**banner e adesivo por m²**, a partir de largura × altura), gera o orçamento
+pronto para enviar no WhatsApp do cliente ou baixar em PDF/imagem, controla a
+produção por status, exige layout anexado para aprovar a arte e separa o que
+administrador, atendente e cliente podem fazer.
 
-> 📘 **Começando agora?** Leia o [Manual de inicialização](docs/MANUAL.md):
-> instalações, primeira execução com e sem Docker, migrations, testes,
-> Postman e erros comuns. Para assistente de IA de código (Codex etc.),
-> veja o [AGENTS.md](AGENTS.md).
+![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?logo=node.js&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)
+![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
+![Hono](https://img.shields.io/badge/Hono-API%20REST-E36002)
+![Cloudflare](https://img.shields.io/badge/Cloudflare-Workers%20%2B%20D1%20%2B%20R2-F38020?logo=cloudflare&logoColor=white)
+![Testes](https://img.shields.io/badge/testes-Vitest-6E9F18?logo=vitest&logoColor=white)
+
+|                     |                                                                                                  |
+| ------------------- | ------------------------------------------------------------------------------------------------ |
+| **Demonstração**    | https://cardgraf-sistema.cardgraf-sg.workers.dev (login necessário; catálogo/pedidos do cliente) |
+| **Repositório**     | https://github.com/suelenfeijodemelo/sistema-pedidos-grafica                                     |
+| **Manual completo** | [docs/MANUAL.md](docs/MANUAL.md) — instalar, rodar, migrations, Postman, deploy, erros comuns    |
+| **API no Postman**  | [docs/postman/](docs/postman/) — coleção + ambientes local/produção                              |
+| **Guia p/ IA**      | [AGENTS.md](AGENTS.md) — regras de negócio e checklist para assistente de código (Codex etc.)    |
+| **Screenshots**     | [docs/screenshots/](docs/screenshots/README.md) — prints do sistema (sem dados reais)            |
+
+> 📘 **Começando agora?** Leia o [Manual de inicialização](docs/MANUAL.md).
+> Este README é a visão de portfólio/arquitetura; o manual é o passo a passo
+> operacional (Windows e Linux Mint, com e sem Docker).
 
 ---
 
-## Fase 2 (dez/2026)
+## Resumo para quem está avaliando (entrevistador/recrutador)
 
-- **Produtos editáveis** (botão “Alterar / editar produto”): nome, categoria,
-  descrição, preço, tamanhos/cores com descrição, **prazo de produção por
-  produto** e **variações (cor/tamanho/modelo) com foto e descrição próprias**
-  e prazo próprio. Cálculo **valor unitário × quantidade** no cadastro e no
-  pedido. Tarja “simulado” retirada.
-- **Duas entradas de pagamento**: 1ª = sinal (não pago = zerada; 50% = metade;
-  pago = 100% e restante zerado), cada uma com **forma própria** e **valor
-  manual editável**; parcela única = uma forma só. **Cartão de crédito
-  parcelado** com juros simulado de **2,99% ao mês** (1x sem juros; constante
-  em `apps/api/src/domain/pagamento.ts`) e resumo valor/quantidade de parcelas.
-- **Cliente**: pedido nasce em **arte em aprovação**, usa os **dados do perfil
-  logado** (sem recadastrar), **só finaliza pagando 50%** na 1ª entrada, sem
-  opção “a combinar”, **envia a arte ou contrata a criação por R$ 40,00**
-  (somado ao total). Com o R2 indisponível, o envio mostra pop-up claro com a
-  saída de contratar a arte ou enviar pelo WhatsApp — o pedido não trava.
-- **Clientes cadastrados**: equipe seleciona cliente já cadastrado no novo
-  pedido; clicar num cliente mostra dados e nº de pedidos. Campos extras
-  (nascimento, estado civil) nascem nulos; tipo física/jurídica vem do
-  CPF/CNPJ do pedido.
-- **Prazo**: cliente não escolhe prazo de entrega; vem do produto/variação.
-- **Entrega ou retirada**: cliente vê os pontos de retirada; administradora
-  cadastra os pontos (aba Personalizar).
-- **Personalização (admin)**: cores do dashboard, avisos, banners com
-  animações pré-definidas (deslizar/pulso/zoom/letreiro/brilho) nas imagens do
-  topo e área de logomarca no letreiro. **Logo CardGraf nos orçamentos**
-  (SVG em `apps/web/src/assets/logo-cardgraf.svg`, equivalente à arte JPG —
-  binário não entra no snapshot do GitHub).
-- **Catálogo do cliente**: busca por nome/categoria, menu lateral expansível
-  de categorias, card com animação leve de expansão da imagem ao clicar.
-  **Meus pedidos**: só filtros todos/cancelado/entregue/pronto/em
-  produção/aguardando pagamento/arte em aprovação.
-- **Fale conosco** → WhatsApp (81) 99658-7414 (`wa.me/5581996587414`).
-- **LGPD**: pop-up de aceite dos Termos e da Política de Privacidade (pt-BR),
-  com aceite registrado (data + versão) no perfil e em `lgpd_acceptances`.
+Este projeto foi pensado para demonstrar, num sistema de negócio completo —
+não num CRUD de tutorial — as competências abaixo. Cada item aponta onde
+olhar no código:
 
-## O que o sistema faz
+**Backend Node/TypeScript**
 
-- **Login com perfis**: administrador (criado no primeiro acesso), atendente
-  e cliente (cria a própria conta). O admin cria perfis e define quem pode
-  excluir.
-- **Permissões**: só o admin cadastra/edita/exclui produtos e exclui status;
-  admin exclui pedido em qualquer status; atendente **com** permissão só
-  exclui pedido **cancelado**; sem permissão não exclui; cliente só vê e
-  cria os próprios pedidos.
-- **Produtos / tabela de preços editável** (preços simulados iniciais:
-  sacolas kraft 1–4 cores PP/P/M/G, offset fundo branco/chapado, saco
-  delivery, boca de palhaço, camiseta só fundo branco, tags com cantos
-  arredondados sem cordinha/ilhós, cartão, adesivo, banner, panfleto,
-  pulseira, copo, caneca, camisa, ímã), desconto por quantidade, **foto do
-  produto** (opcional, aparece ao escolher no pedido) e **gabarito CDR/PDF**
-  no cadastro do produto. Nenhuma tela menciona quantidade mínima.
-- **Registrar pedido**: cliente, WhatsApp, endereço, CPF/CNPJ opcional,
-  forma de pagamento, itens, cálculo automático no servidor, sinal, opção
-  "já pagou" (pago 50% / pago) e prazo. Ao salvar, gera o orçamento com os
-  contatos da CardGraf (WhatsApps (81) 99658-7414 e (81) 99624-3106,
-  @cardgrafsg): WhatsApp do cliente, baixar PDF/imagem, compartilhar, copiar.
-- **Status** fixos (orçamento enviado, arte em aprovação, aguardando
-  pagamento, pago 50%, pago, em produção, pronto, entregue, cancelado) +
-  **status personalizados** (nome/cor) no seletor, filtros e resumo.
+- **API REST** com ~40 endpoints, verbos/status HTTP corretos, envelope de
+  sucesso `{ data, meta? }` e de erro `{ codigo, mensagem, detalhes? }`
+  ([`apps/api/src/routes/`](apps/api/src/routes),
+  [`http/errors.ts`](apps/api/src/http/errors.ts)).
+- **Arquitetura em camadas** — rotas (controllers finos) → services (regras)
+  → repositories (dados/arquivos, com interfaces) → domain (regras puras),
+  com injeção de dependências manual em
+  [`container.ts`](apps/api/src/container.ts).
+- **DTOs validados com Zod** na borda e DTOs de saída que nunca expõem
+  campos internos (`passwordHash`, chaves de arquivo)
+  ([`apps/api/src/dto/`](apps/api/src/dto)).
+- **Exceptions com códigos de erro estáveis** (`ARTE_SEM_LAYOUT`,
+  `SEM_PERMISSAO`, `MEDIDAS_OBRIGATORIAS`…) traduzidos para HTTP
+  400/401/403/404/409/422/500, sem vazar stack trace.
+- **Regras de negócio não triviais**: cálculo de preço (tamanho/cores/
+  variação, desconto por quantidade, **área em m² + recorte**), pagamento em
+  duas entradas com juros de cartão simulado, aprovação de arte travada sem
+  layout, status efetivo “atrasado” calculado, permissões por perfil.
+- **Banco relacional + migrations versionadas estilo Flyway** (V1–V4,
+  imutáveis), dinheiro em centavos, medidas em milímetros, snapshot de
+  preço no item do pedido.
+- **Testes unitários** das regras críticas com mocks de repositório
+  (Vitest), mais typecheck, lint e build num comando só (`npm run check`).
+
+**Frontend React/TypeScript**
+
+- SPA por componentes (`pages/`, `components/`, `hooks/`, `services/`,
+  `types/`, `utils/`), telas que nunca montam URL/JSON na mão — chamadas
+  tipadas à API numa camada de serviços.
+- Formulário de pedido com **cálculo ao vivo** (inclusive largura × altura
+  → m² → valor), duas entradas de pagamento, entrega/retirada e arte
+  enviada ou contratada; catálogo do cliente com busca e categorias.
+- Erros nunca silenciosos: toast/modal com a mensagem e o código vindos da
+  API. Layout responsivo pensado para celular, `React.lazy` (code
+  splitting) nas abas pesadas e imagens com `loading="lazy"`.
+
+**DevOps/entrega**
+
+- Deploy em produção gratuita na **Cloudflare** (Workers + D1/SQLite + R2),
+  **Docker** para desenvolvimento local com PostgreSQL, modo local sem
+  Cloudflare (SQLite ou Postgres), migrations aplicadas em ordem em todos
+  os ambientes e convenção de commits por tema em pt-BR.
+
+---
+
+## O problema de negócio
+
+A CardGraf SG vende produtos gráficos personalizados (sacolas, cartões,
+banners, adesivos, tags, brindes) principalmente pelo WhatsApp e Instagram.
+Sem sistema, cada pedido depende de conversa manual: calcular preço por
+tamanho/cores/quantidade (ou por **metro quadrado**, no banner e no
+adesivo), montar o orçamento, cobrar o sinal de 50%, receber a arte,
+aprovar o layout, acompanhar prazo e produção e lembrar quanto falta
+receber de cada cliente.
+
+O sistema organiza esse fluxo de ponta a ponta:
+
+1. **Cliente** vê o catálogo com foto e preço, monta o pedido (com medidas
+   em metros quando o produto é por m²), envia a arte ou contrata a criação
+   e paga 50% de sinal para finalizar.
+2. **Equipe** (administrador/atendente) registra pedidos de balcão/WhatsApp,
+   seleciona cliente já cadastrado, gera o orçamento formatado e envia pelo
+   WhatsApp, PDF ou imagem.
+3. **Produção** avança por status (arte em aprovação → em produção → pronto
+   → entregue), com trava: a arte **só aprova com o layout anexado**,
+   registrando quem aprovou. Passou do prazo, o pedido aparece como
+   **atrasado** automaticamente.
+4. **Financeiro simples**: duas entradas de pagamento com forma própria,
+   parcelas no cartão com juros simulado, resumo de valores a receber e
+   histórico por cliente.
+
+## Funcionalidades
+
+### Pedidos e orçamentos
+
+- Registro com cliente, WhatsApp, endereço, CPF/CNPJ opcional, itens,
+  observações, entrega ou **retirada em ponto cadastrado** e prazo vindo do
+  produto/variação (cliente não escolhe prazo).
+- **Cálculo automático no servidor** (a tela mostra prévia; o valor oficial
+  é sempre recalculado na API): preço-base × fator de tamanho × fator de
+  cores × fator de variação × quantidade, com **desconto por quantidade**.
+- **Banner e adesivo por m²**: campos de **largura × altura (m)**, área em
+  m² e valor calculados na hora — ex.: banner 1,20 × 0,80 m = 0,96 m² ×
+  R$ 60,00/m² = R$ 57,60 por peça. O **preço do m² é editável** na tabela
+  de produtos. O adesivo tem opção **com/sem recorte**: o recorte soma um
+  adicional **por m²** (padrão **+R$ 20,00/m²**, editável) — adesivo a
+  R$ 80,00/m² sem recorte e R$ 100,00/m² com recorte. Medidas, área e
+  preços ficam em **snapshot** no item, então o orçamento mostra o cálculo
+  completo e não muda se a tabela for reajustada depois.
+- Orçamento gerado ao salvar, com logo e contatos da gráfica: enviar no
+  **WhatsApp do cliente**, baixar **PDF/imagem**, compartilhar ou copiar o
+  texto.
+- **Pagamento em duas entradas**: 1ª = sinal (não pago = zerada; 50% =
+  metade; pago = 100% e restante zerado), cada uma com **forma própria** e
+  **valor manual editável**; parcela única = uma forma só. **Cartão de
+  crédito parcelado** com juros simulado de **2,99% a.m.** (1x sem juros) e
+  resumo de parcelas.
+- **Arte**: cliente envia o arquivo **ou** contrata a criação por
+  **R$ 40,00** (somado ao total). Se o armazenamento de arquivos estiver
+  indisponível, um pop-up claro oferece a saída (contratar a arte ou enviar
+  pelo WhatsApp) — o cliente nunca fica travado.
+
+### Produtos e catálogo
+
+- Tabela de preços editável (só administrador): nome, categoria, descrição,
+  **forma de cobrança (por unidade ou por m²)**, preço unitário ou **preço
+  por m²**, adicional do recorte, tamanhos/cores com fator e descrição,
+  **prazo de produção por produto** e **variações** (cor/tamanho/modelo)
+  com foto, descrição e prazo próprios.
+- **Foto do produto** (aparece ao escolher no pedido e no catálogo) e
+  **gabarito CDR/PDF** no cadastro do produto.
+- Catálogo inicial da gráfica: sacolas kraft (1–4 cores, PP/P/M/G), offset
+  fundo branco/chapado, saco delivery, boca de palhaço, camiseta só fundo
+  branco, tags com cantos arredondados sem cordinha/ilhós, cartão, adesivo,
+  banner, panfleto, pulseira, copo, caneca, camisa e ímã.
+- Visão do cliente com **busca, menu de categorias** e card expansível.
+
+### Status, produção e clientes
+
+- Status fixos (orçamento enviado, arte em aprovação, aguardando pagamento,
+  pago 50%, pago, em produção, pronto, entregue, cancelado) + **status
+  personalizados** (nome/cor) no seletor, filtros e resumo.
 - **Atrasado automático** ao passar do prazo sem entregar, com caixa de
-  entrega colorida de alerta.
-- **Aprovação da arte**: pedido nasce em "arte em aprovação"; anexos
-  (layout JPG/PNG/PDF/CDR e outros, produção, comprovante) só ao abrir o
-  pedido; arte **só aprova com layout anexado**, registrando quem aprovou.
-- **Clientes, resumo** de valores a receber e **visão do cliente** com
-  catálogo, registro e acompanhamento dos próprios pedidos.
-- **Erros amigáveis**: toast/modal na tela com o motivo em linguagem simples
-  e o código do erro vindo da API — nada de erro silencioso.
+  entrega colorida de alerta (o status real não é apagado).
+- Lista de pedidos compacta; anexos (layout de aprovação, produção,
+  comprovante) e aprovação só ao abrir o pedido.
+- **Clientes cadastrados** selecionáveis no novo pedido, com dados, nº de
+  pedidos e valores; resumo de vendas e a receber para a equipe.
+- **Personalização (admin)**: cores do dashboard, avisos, banner do topo
+  com animações pré-definidas, logomarca e pontos de retirada.
+- **LGPD**: aceite de Termos/Privacidade registrado com data e versão.
+- **Fale conosco** direto para o WhatsApp da gráfica.
+
+### Perfis e permissões
+
+| Ação                              | Administrador | Atendente                        | Cliente                 |
+| --------------------------------- | ------------- | -------------------------------- | ----------------------- |
+| Cadastrar/editar/excluir produtos | ✅            | ❌                               | ❌                      |
+| Excluir status personalizado      | ✅            | ❌                               | ❌                      |
+| Excluir pedido                    | qualquer      | só cancelado, se tiver permissão | ❌                      |
+| Ver/criar pedidos                 | todos         | todos                            | só os próprios          |
+| Finalizar pedido                  | —             | —                                | só pagando 50% de sinal |
+| Personalizar dashboard/retirada   | ✅            | ❌                               | ❌                      |
+
+O administrador é criado no primeiro acesso; o cliente cria a própria
+conta. Nome e atendente são forçados pelo login quando o cliente registra
+o pedido (não dá para se passar por outro cliente).
+
+---
 
 ## Arquitetura
 
+```mermaid
+flowchart TB
+    subgraph Navegador
+        WEB["React 19 + TypeScript + Tailwind<br/>pages · components · hooks · services"]
+    end
+    subgraph Cloudflare["Cloudflare (produção gratuita)"]
+        WORKER["Worker: serve o frontend compilado<br/>+ API REST Hono em /api/*"]
+        D1[("D1 — SQLite<br/>pedidos, produtos, usuários")]
+        R2[("R2 — arquivos<br/>fotos, gabaritos, artes")]
+    end
+    WEB -->|"HTTPS · JSON · JWT"| WORKER
+    WORKER --> D1
+    WORKER --> R2
 ```
-Navegador (celular/PC)
-        │
-        ▼
-Cloudflare Worker ── serve o frontend React compilado
-        │          └─ API REST (Hono/TypeScript) em /api/*
-        ├── Cloudflare D1 → banco SQLite (pedidos, produtos, usuários...)
-        └── Cloudflare R2 → arquivos (fotos, gabaritos, artes, comprovantes)
+
+O mesmo código roda **localmente sem Cloudflare**: um adaptador traduz a
+interface do D1 para SQLite em arquivo ou PostgreSQL, e os arquivos ficam
+numa pasta — produção não muda (ver “Rodar local” e a seção 14 do manual).
+
+### Backend em camadas (`apps/api/src`)
+
+```
+routes/        controllers finos: validam o DTO, chamam o service, devolvem o envelope
+services/      regras de negócio (permissões, cálculo, aprovação, status, pagamento)
+repositories/  acesso a dados (Drizzle) e arquivos (R2) — interfaces + implementação
+domain/        regras puras e testáveis (pricing/m², pagamento, permissões, status, catálogo)
+dto/           entrada validada com Zod; saída mapeada sem campos internos
+http/          exceções, catálogo de códigos de erro, envelope, paginação
+middleware/    autenticação JWT
+db/schema.ts   tabelas Drizzle (espelha as migrations)
+container.ts   injeção de dependências (repositories → services)
+local/         instalação local: adaptadores SQLite/Postgres + servidor Node
+               (não entra no bundle do Worker)
 ```
 
-**Backend em camadas** (`apps/api/src`): `routes/` (controllers finos) →
-`services/` (regras de negócio) → `repositories/` (Drizzle/D1 e R2, com
-interfaces), `domain/` (regras puras testáveis), `dto/` (entrada validada
-com Zod; saída sem campos internos), `http/` (exceções e catálogo de
-códigos de erro), `middleware/` (JWT), `container.ts` (injeção de
-dependências simples).
+A direção das dependências é respeitada: rota não acessa banco, service não
+conhece HTTP, domínio não conhece framework. É isso que permite testar as
+regras com mocks de repositório, sem subir servidor nem banco.
 
-**Frontend por componentes** (`apps/web/src`): `pages/`, `components/`
-(inclui toasts/modal), `hooks/`, `services/` (chamadas tipadas à API),
-`types/`, `utils/`. Abas pesadas com `React.lazy` (code splitting).
+### Frontend por componentes (`apps/web/src`)
 
-**API REST**: sucesso `{ data, meta? }`; erro
-`{ codigo, mensagem, detalhes? }` com código estável (ex.:
-`ARTE_SEM_LAYOUT`, `SEM_PERMISSAO`, `VALIDACAO`) e HTTP correto
-(400/401/403/404/409/422/500), sem vazar stack nem dado sensível.
-Listagens paginadas (`?page=&limit=`), consultas em lote (sem N+1),
-índices nas colunas de busca/filtro e cache curto do catálogo/fotos —
-tudo para a aplicação ficar rápida. Dinheiro sempre em **centavos**.
+```
+pages/       telas (Pedidos, Produtos, Clientes/Resumo/Perfis, Visão do cliente…)
+components/  reutilizáveis (formulário de pedido, modal do orçamento, toasts, UI)
+hooks/       estado compartilhado (produtos/status)
+services/    chamadas tipadas à API — telas nunca montam URL/JSON na mão
+types/       tipos que espelham os DTOs da API
+utils/       formatação (R$, datas), prévia de cálculo e texto do orçamento
+```
 
-## Rodar local (resumo — detalhes no manual)
+---
 
-Sem Docker:
+## Stack — o que foi usado e por quê
+
+| Tecnologia                       | Onde               | Por que esta escolha                                                                                                   |
+| -------------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| **Node.js 20+ / TypeScript**     | backend e frontend | Uma linguagem só nos dois lados, tipos compartilhados via DTOs; é a stack que domino e a do mercado-alvo (vagas Node). |
+| **Hono**                         | API REST           | Framework web leve, feito para Workers/edge, sem o peso de um framework full-stack; rotas e middleware simples de ler. |
+| **Zod**                          | DTOs de entrada    | Validação declarativa na borda com tipos inferidos — entrada inválida nem chega ao service.                            |
+| **Drizzle ORM**                  | banco              | Consultas tipadas em TypeScript sobre SQLite/D1, sem esconder o SQL nem exigir geração de código.                      |
+| **Cloudflare Workers + D1 + R2** | produção           | Plano gratuito com folga para o volume da gráfica, deploy simples (`wrangler deploy`) e banco/arquivos gerenciados.    |
+| **React 19 + Vite**              | frontend           | Componentização das telas, build rápido e code splitting com `React.lazy`.                                             |
+| **Tailwind CSS 4**               | visual             | Utilitários rápidos e consistentes, responsivo para celular sem CSS manual extenso.                                    |
+| **Vitest**                       | testes             | Rápido, compatível com a sintaxe do Jest e integrado ao ecossistema Vite.                                              |
+| **ESLint + Prettier**            | qualidade          | Regras de código e formatação consistentes nos dois workspaces.                                                        |
+| **Docker + PostgreSQL 16**       | dev local          | Ambiente reproduzível em qualquer máquina (Windows/Linux Mint) e caminho de portabilidade fora da Cloudflare.          |
+| **npm workspaces**               | monorepo           | `apps/api` e `apps/web` no mesmo repositório, scripts únicos na raiz (`npm run check`).                                |
+
+## API REST
+
+- Sucesso: `{ "data": ..., "meta": { "page": 1, "limit": 50, "total": ... } }`
+  (meta só nas listagens paginadas, `?page=&limit=`).
+- Erro: `{ "codigo": "MEDIDAS_OBRIGATORIAS", "mensagem": "Informe a largura
+e a altura…", "detalhes": [...] }` com o HTTP correspondente — o frontend
+  mostra mensagem + código em toast/modal, nunca erro silencioso.
+- Autenticação por **JWT** (`Authorization: Bearer …`); senhas só como hash
+  **PBKDF2** (100 mil iterações, SHA-256, salt por usuário).
+- Dinheiro sempre em **centavos** (inteiro) na API e no banco.
+
+Exemplo — pedido com banner e adesivo com recorte (o servidor recalcula
+tudo; valores abaixo são os de tabela padrão):
+
+```http
+POST /api/orders
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "clientName": "Maria",
+  "whatsapp": "(81) 99999-0000",
+  "artOption": "enviar",
+  "paidOption": "pago_50",
+  "entry1Method": "Pix",
+  "entry2Method": "Pix",
+  "items": [
+    { "productId": 10, "quantity": 2, "widthMeters": 1.2, "heightMeters": 0.8 },
+    { "productId": 9,  "quantity": 1, "widthMeters": 1,   "heightMeters": 0.5,
+      "cutOption": "com_recorte" }
+  ]
+}
+```
+
+```jsonc
+// 201 — itens com snapshot de medidas, área e preços
+{
+  "data": {
+    "code": "CG-0042",
+    "status": "arte_em_aprovacao",
+    "subtotalCents": 16520, // banner 2 × R$ 57,60 + adesivo R$ 50,00
+    "totalCents": 16520,
+    "items": [
+      {
+        "productName": "Banner",
+        "size": "1,20 m × 0,80 m",
+        "widthMeters": 1.2,
+        "heightMeters": 0.8,
+        "areaM2": 0.96,
+        "pricePerM2Cents": 6000,
+        "cutOption": "",
+        "unitPriceCents": 5760,
+        "quantity": 2,
+        "totalCents": 11520,
+      },
+      {
+        "productName": "Adesivo",
+        "size": "1,00 m × 0,50 m",
+        "widthMeters": 1,
+        "heightMeters": 0.5,
+        "areaM2": 0.5,
+        "pricePerM2Cents": 8000,
+        "cutExtraPerM2Cents": 2000,
+        "cutOption": "com_recorte",
+        "unitPriceCents": 5000,
+        "quantity": 1,
+        "totalCents": 5000,
+      },
+    ],
+  },
+}
+```
+
+Códigos de erro (catálogo completo em
+[`apps/api/src/http/errors.ts`](apps/api/src/http/errors.ts)):
+
+| Código                       | HTTP | Quando acontece                                           |
+| ---------------------------- | ---- | --------------------------------------------------------- |
+| `VALIDACAO`                  | 400  | DTO inválido (campo faltando/fora do formato)             |
+| `NAO_AUTENTICADO`            | 401  | Sem token ou token inválido                               |
+| `SEM_PERMISSAO`              | 403  | Perfil sem permissão para a ação                          |
+| `PEDIDO_NAO_ENCONTRADO`      | 404  | Pedido inexistente                                        |
+| `ARTE_SEM_LAYOUT`            | 422  | Aprovar arte sem layout de aprovação anexado              |
+| `CLIENTE_SINAL_50`           | 422  | Cliente tentando finalizar sem 50% de sinal               |
+| `MEDIDAS_OBRIGATORIAS`       | 422  | Banner/adesivo sem largura/altura                         |
+| `PRECO_M2_NAO_CONFIGURADO`   | 422  | Produto por m² sem preço do m² na tabela                  |
+| `RECORTE_NAO_DISPONIVEL`     | 422  | Recorte pedido em produto que não oferece                 |
+| `ARMAZENAMENTO_INDISPONIVEL` | 503  | R2 ainda não ativado (anexos) — resto do sistema funciona |
+
+Para testar: importe a coleção e os ambientes de
+[`docs/postman/`](docs/postman/) (o login salva o token automaticamente).
+Há um grupo **“Banner e adesivo por m²”** com os exemplos acima.
+
+## Banco de dados e migrations
+
+Tabelas principais: `users`, `products`, `orders`, `order_items`,
+`order_files`, `custom_statuses`, `customers`, `pickup_points`,
+`lgpd_acceptances` e `settings`.
+
+Decisões de modelagem que valem destaque:
+
+- **Dinheiro em centavos** e **medidas em milímetros / área × 10.000**
+  (inteiros): nenhum cálculo financeiro depende de ponto flutuante.
+- **Snapshot no item do pedido**: nome, tamanho/medidas, área, preço do m²,
+  adicional do recorte e valores são copiados para `order_items`. Reajustar
+  a tabela não altera orçamentos já emitidos — como num documento comercial.
+- Tamanhos, cores e variações do produto ficam em colunas JSON
+  (`sizes`, `color_options`, `variations`): são listas pequenas, sempre
+  lidas junto do produto e editadas como um todo (trade-off discutido
+  abaixo).
+- Índices nas colunas de filtro/busca (status, cliente, prazo, categoria…).
+
+**Migrations estilo Flyway**: arquivos numerados e **imutáveis** em
+[`apps/api/migrations/`](apps/api/migrations) (D1/SQLite) com equivalentes
+em [`apps/api/migrations-postgres/`](apps/api/migrations-postgres),
+aplicados em ordem e registrados no banco — igual no local, no Docker e em
+produção. Nunca se edita migration aplicada; cria-se a próxima.
+
+| Migration | Conteúdo                                                                  |
+| --------- | ------------------------------------------------------------------------- |
+| `V1`      | Estrutura inicial (usuários, produtos, pedidos, itens, arquivos, status)  |
+| `V2`      | Índices de performance                                                    |
+| `V3`      | Fase 2: clientes, duas entradas/parcelas, arte, retirada, variações, LGPD |
+| `V4`      | Banner/adesivo por m²: forma de cobrança, preço do m², recorte, snapshot  |
+
+```bash
+npm run db:migrate:local          # aplicar no banco local
+npm run db:migrate:status         # o que falta aplicar (local)
+npm run db:migration:nova -- nome # criar a próxima migration
+npm run db:migrate:remote         # aplicar no D1 de produção
+```
+
+## Regras de negócio em destaque
+
+- **Preço por m²**: `valor da peça = (largura × altura) × preço do m²`;
+  adesivo com recorte usa `preço do m² + adicional` (padrão +R$ 20,00/m²).
+  A decisão de o adicional ser **por m², e não por peça**, está documentada
+  no código, na migration V4, no manual e na tela — e é configurável por
+  produto.
+- **Desconto por quantidade** sobre o subtotal (faixas a partir de 100
+  unidades), **criação de arte de R$ 40,00** somada ao total e **juros de
+  cartão de 2,99% a.m.** simulado por entrada (constante única no domínio,
+  espelhada no frontend).
+- **Aprovação de arte travada**: pedido nasce em `arte_em_aprovacao`; só vai
+  para produção com layout anexado e aprovação registrada (quem/quando).
+  Mudar o status direto para produção sem aprovação é bloqueado na API.
+- **Status efetivo calculado**: “atrasado” e status personalizados são
+  derivados na leitura, sem apagar o status real gravado.
+- **Cliente protegido de si mesmo**: só finaliza com 50% de sinal, sem
+  “a combinar”, com dados do perfil logado e prazo do produto.
+
+## Segurança
+
+- Segredos fora do código: `JWT_SECRET` em `.dev.vars` (local), `.env`
+  (Docker) e `wrangler secret` (produção) — todos fora do Git.
+- Senhas com hash PBKDF2 + salt; DTOs de saída sem `passwordHash` nem
+  chaves internas de arquivo; erros sem stack trace nem dado sensível.
+- Autorização conferida **no service** (não só escondendo botão na tela):
+  cliente só acessa os próprios pedidos, exclusões seguem a matriz de
+  permissões, gabarito não é baixado por cliente.
+- Aceite LGPD registrado (data + versão) para clientes.
+
+## Performance
+
+Sem benchmark publicado (não vou inventar número): as escolhas foram
+estruturais — listagens **paginadas**, itens/arquivos de vários pedidos em
+**consultas em lote (sem N+1)**, **índices** nas colunas de filtro,
+**cache curto** do catálogo e longo das fotos, **code splitting** das abas
+pesadas, imagens `loading="lazy"` e um Worker único servindo tela + API
+(sem CORS nem servidor separado para manter).
+
+## Testes e qualidade
+
+```bash
+npm test               # testes unitários (Vitest)
+npm run test:coverage  # cobertura (domínio perto de 100%)
+npm run check          # typecheck + lint + testes + build — antes de entregar
+npm run format         # Prettier
+```
+
+Os testes ficam em `apps/api/src/__tests__/` e cobrem as regras que não
+podem quebrar: cálculo/desconto, **área/preço por m²/recorte**, sinal de
+50% e arte de R$ 40, duas entradas e juros, permissões de exclusão,
+aprovação de arte, atrasado, status, DTOs/erros e a tradução de SQL do
+modo local — usando mocks de repositório para testar services sem banco.
+Limitação honesta: ainda **não há testes end-to-end** de navegador nem de
+integração com o D1/R2 reais; a validação de ponta a ponta é manual no
+link publicado.
+
+## Rodar local (resumo — detalhes no [manual](docs/MANUAL.md))
+
+Sem Docker (API na Cloudflare local via Wrangler):
 
 ```bash
 npm install
@@ -131,118 +463,199 @@ npm run dev:api   # terminal 1: http://localhost:8787
 npm run dev       # terminal 2: http://localhost:5173
 ```
 
-Com Docker (desenvolvimento local/portabilidade; produção é Cloudflare):
+Com Docker (PostgreSQL + API + tela; produção continua na Cloudflare):
 
 ```bash
-cp .env.example .env   # troque o JWT_SECRET
+cp .env.example .env   # troque o JWT_SECRET e a senha do Postgres
 docker compose up --build
 # tela http://localhost:5173 · API http://localhost:8787/api/health
 ```
 
+Sem Cloudflare e sem Docker (SQLite em arquivo, API + tela num processo):
+
+```bash
+npm install && cp .env.example .env   # troque o JWT_SECRET
+npm run build && npm run dev:local    # http://localhost:8787
+```
+
 No primeiro acesso, crie o **perfil administrador**; a tabela de preços
-simulada é criada junto.
+inicial é criada junto. Scripts úteis: `dev:local`, `db:postgres:up`,
+`db:migrate:postgres`, `db:migrate:sqlite`, `db:seed:local`.
 
-## Instalação local (PostgreSQL ou SQLite, sem Cloudflare)
+## Deploy (Cloudflare gratuita)
 
-Roda tudo local: API Node + tela + banco local + arquivos em pasta, sem
-quebrar a produção Cloudflare D1. Com Docker + PostgreSQL:
-`cp .env.example .env` e `docker compose up --build` (tela 5173, API 8787).
-Sem Docker, SQLite em arquivo: `npm run build && npm run dev:local`.
-Scripts: `dev:local`, `db:postgres:up`, `db:migrate:postgres`,
-`db:migrate:sqlite`, `db:seed:local`. Passo a passo Windows/Linux Mint,
-troca de banco, backup e erros no [manual](docs/MANUAL.md) (seção 14).
+Passo a passo completo na seção 9 do [manual](docs/MANUAL.md). Resumo:
+`wrangler login`, criar D1 `cardgraf-db` e R2 `cardgraf-arquivos`, colar o
+`database_id` em `apps/api/wrangler.toml`, `npm run db:migrate:remote`,
+`wrangler secret put JWT_SECRET`, `npm run deploy`. Correções são um novo
+`npm run deploy` no mesmo link.
 
-## Testes e qualidade
+> **Publicado:** https://cardgraf-sistema.cardgraf-sg.workers.dev
+> (Worker `cardgraf-sistema`, D1 `cardgraf-db` com migrations V1–V4,
+> `JWT_SECRET` como secret). **Pendente:** ativar o R2 no painel da
+> Cloudflare e criar o bucket `cardgraf-arquivos` — até lá, anexos
+> respondem `ARMAZENAMENTO_INDISPONIVEL` com pop-up explicando e saída pelo
+> WhatsApp, e o restante do sistema (login, catálogo, pedidos, cálculo,
+> orçamento, status) funciona normalmente.
+>
+> Limites do plano gratuito: 100 mil requisições/dia no backend, D1 com
+> 5 GB e R2 com 10 GB/mês — folga grande para o volume atual, com uso
+> comercial permitido.
 
-```bash
-npm test               # unitários (Vitest): cálculo/desconto, sinal/pago,
-                       # permissões, aprovação, atrasado, status, DTOs, erros
-npm run test:watch
-npm run test:coverage  # cobertura (domínio ~100%)
-npm run check          # typecheck + lint + testes + build
-npm run format         # Prettier
-```
+## Decisões técnicas e trade-offs
 
-## Migrations (estilo Flyway)
+| Decisão                                        | Alternativa considerada               | Por quê / custo aceito                                                                                                                                                                  |
+| ---------------------------------------------- | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Hono** na API                                | Express / NestJS                      | Hono roda nativo no Worker e é leve de ler; perde-se o ecossistema/middleware do Express e a estrutura opinativa do Nest — compensado pelas camadas próprias.                           |
+| **D1 (SQLite) em produção**                    | PostgreSQL gerenciado                 | Custo zero e operação simples na Cloudflare; SQLite limita concorrência de escrita — aceitável no volume de uma gráfica. O modo local com Postgres mantém a porta aberta.               |
+| **Camadas + interfaces de repositório**        | Rotas chamando o banco direto         | Mais arquivos, mas regras testáveis com mock e troca de banco (D1/SQLite/Postgres) sem tocar nos services.                                                                              |
+| **JSON em colunas** (tamanhos/cores/variações) | Tabelas filhas normalizadas           | Listas pequenas sempre lidas com o produto; perde-se consulta relacional sobre elas (não é necessária hoje).                                                                            |
+| **Centavos / milímetros inteiros**             | `float`/`decimal`                     | Elimina erro de arredondamento em dinheiro e área; exige converter na borda (DTO/tela).                                                                                                 |
+| **Snapshot de preço no item**                  | Recalcular a partir do produto        | Orçamento antigo não muda com reajuste de tabela; ocupa mais colunas e duplica dado de propósito.                                                                                       |
+| **Cálculo espelhado no frontend**              | Só o servidor calcula                 | Prévia instantânea na tela; o servidor continua sendo a fonte oficial e recalcula tudo ao salvar. Constantes espelhadas (juros, recorte) precisam mudar nos dois lugares — documentado. |
+| **JWT próprio + PBKDF2 (Web Crypto)**          | Biblioteca de auth / provedor externo | Sem dependência nem custo e funciona no Worker; a contrapartida é não ter recuperação de senha por e-mail nem refresh token (limitação conhecida).                                      |
+| **Status “atrasado” calculado**                | Job gravando o status                 | Sempre correto na leitura, sem tarefa agendada; filtro por status efetivo é feito na aplicação sobre uma janela de pedidos.                                                             |
+| **Monorepo com npm workspaces**                | Repositórios separados                | Um `npm run check` valida os dois lados e o deploy é um comando; para times grandes, repos separados poderiam fazer mais sentido.                                                       |
 
-Arquivos numerados e imutáveis em `apps/api/migrations/`
-(`V1__inicial.sql`, `V2__indices_performance.sql`, `V3__fase2_...sql`, ...), aplicados em ordem
-com registro do que já foi aplicado — igual no local, no Docker e no D1.
+## Limitações conhecidas
 
-```bash
-npm run db:migrate:local           # aplicar local
-npm run db:migrate:status          # o que falta (local)
-npm run db:migration:nova -- nome  # criar a próxima migration
-npm run db:migrate:remote          # aplicar em produção
-```
+- **Anexos dependem da ativação do R2** na conta Cloudflare (pode pedir
+  forma de pagamento mesmo no plano gratuito). O sistema degrada com
+  pop-up claro e alternativa pelo WhatsApp, mas foto/gabarito/arte só
+  salvam depois da ativação.
+- **Pagamento é registro, não cobrança**: não há integração com gateway
+  (Pix/cartão são formas anotadas no pedido, com juros apenas simulado).
+- **Sem recuperação de senha por e-mail** e sem refresh token; reset é
+  feito com acesso ao banco.
+- **Frete não é calculado** (entrega é combinada; retirada usa pontos
+  cadastrados).
+- **Testes são unitários** (domínio/services com mock); falta suíte
+  end-to-end e teste de integração com D1/R2.
+- Docker/PostgreSQL local foi validado por testes da camada de tradução e
+  pelo modo SQLite; a primeira subida completa com Postgres deve ser
+  conferida na máquina de uso (manual, seção 14.6).
 
-Nunca edite migration já aplicada; crie a próxima. Regras e erros comuns
-no [manual](docs/MANUAL.md#6-migrations-de-banco-estilo-flyway).
+## O que aprendi / roteiro de estudo a partir deste projeto
 
-## Publicar na Cloudflare (grátis) e no GitHub
+Este sistema virou meu laboratório de estudo. Para cada tema, onde ele
+aparece no código e o que estudar em seguida:
 
-Passo a passo completo no [manual](docs/MANUAL.md#9-publicar-na-cloudflare-produção-gratuita).
-Resumo: `wrangler login`, criar D1 `cardgraf-db` e R2 `cardgraf-arquivos`,
-colar o `database_id` no `apps/api/wrangler.toml`,
-`npm run db:migrate:remote`, `wrangler secret put JWT_SECRET`,
-`npm run deploy`. Correções: `npm run deploy` de novo, mesmo link.
+**Backend**
 
-> **Publicado em 13/12/2026:** https://cardgraf-sistema.cardgraf-sg.workers.dev
-> (Worker `cardgraf-sistema`, D1 `cardgraf-db` com migrations V1/V2 aplicadas,
-> `JWT_SECRET` como secret). Pendente: ativar o R2 no painel da Cloudflare e
-> criar o bucket `cardgraf-arquivos` — até lá, anexos respondem
-> `ARMAZENAMENTO_INDISPONIVEL` e o restante do sistema funciona normalmente.
+- REST, status HTTP e envelope de erro →
+  [`routes/`](apps/api/src/routes), [`http/errors.ts`](apps/api/src/http/errors.ts).
+  Estudar: idempotência, versionamento de API, OpenAPI/Swagger.
+- Validação e DTOs → [`dto/`](apps/api/src/dto). Estudar: contratos
+  compartilhados front/back (ex.: pacote de tipos no monorepo).
+- Arquitetura em camadas e injeção de dependência →
+  [`services/`](apps/api/src/services), [`container.ts`](apps/api/src/container.ts).
+  Estudar: quando um framework opinativo (NestJS) compensa.
+- Modelagem relacional, índices e migrations →
+  [`db/schema.ts`](apps/api/src/db/schema.ts), [`migrations/`](apps/api/migrations).
+  Estudar: transações, `EXPLAIN`, normalização × JSON.
+- Autenticação/autorização → [`security/auth.ts`](apps/api/src/security/auth.ts),
+  [`domain/permissions.ts`](apps/api/src/domain/permissions.ts).
+  Estudar: refresh token, recuperação de senha, rate limiting.
+- Testes → [`__tests__/`](apps/api/src/__tests__). Estudar: testes de
+  integração com banco efêmero e end-to-end (Playwright).
 
-Testar a API: coleção e ambientes do Postman em `docs/postman/`.
+**Frontend**
+
+- Componentização e estado de formulário complexo →
+  [`components/FormularioPedido.tsx`](apps/web/src/components/FormularioPedido.tsx).
+  Estudar: React Hook Form + Zod no cliente, cache de servidor (React Query).
+- Camada de serviços tipada e tratamento de erro →
+  [`services/`](apps/web/src/services), [`components/Toasts.tsx`](apps/web/src/components/Toasts.tsx).
+- Performance percebida: code splitting, lazy loading, cache HTTP.
+  Estudar: métricas Web Vitals e acessibilidade (foco, aria, contraste).
+
+**Produto/negócio**
+
+- Traduzir regra da gráfica (sinal de 50%, arte com layout, preço por m²,
+  recorte por m²) em código testável — e documentar a decisão quando a
+  regra é ambígua, em vez de esconder a interpretação.
+
+Perguntas de entrevista que este projeto responde com código: “como você
+estrutura uma API Node?”, “como trata erro e validação?”, “como modela
+dinheiro e preço que muda com o tempo?”, “como testa regra de negócio?”,
+“como faz deploy sem custo e com banco versionado?”.
+
+## Roadmap
+
+- [ ] Ativar o R2 e liberar anexos (foto, gabarito, arte, comprovante).
+- [ ] Testes end-to-end (Playwright) dos fluxos de cliente e equipe.
+- [ ] Recuperação de senha e refresh token.
+- [ ] Notificação automática de status para o cliente (WhatsApp/e-mail).
+- [ ] Relatórios (vendas por período/produto) e exportação CSV.
+- [ ] OpenAPI gerado a partir dos DTOs, ao lado da coleção do Postman.
+- [ ] Screenshots reais em `docs/screenshots/` para esta página.
+
+## Reaproveitamento em futuros sistemas (freelancer)
+
+A base foi desenhada para ser reaproveitada em outros pequenos negócios que
+vendem por orçamento/pedido:
+
+- **Núcleo reutilizável**: autenticação com perfis/permissões, catálogo com
+  variações e foto, pedido com cálculo no servidor, duas entradas de
+  pagamento, status personalizados, orçamento para WhatsApp/PDF, clientes,
+  personalização visual e LGPD.
+- **Outros nichos**: outras gráficas e papelarias personalizadas,
+  comunicação visual (fachadas, adesivação — o cálculo por m² já serve),
+  brindes/camisetas, marmitas e encomendas, assistência técnica e serviços
+  com sinal + restante.
+- **O que parametrizar por cliente**: nome/logo/cores (já existe a aba
+  Personalizar), catálogo inicial, regras de sinal/arte, taxa de juros,
+  desconto por quantidade e textos de orçamento/LGPD.
+- **Portabilidade**: o mesmo código roda na Cloudflare gratuita ou local
+  com Docker/PostgreSQL, o que facilita vender tanto “sistema no ar” quanto
+  “instalado na loja”.
 
 ## Estrutura de pastas
 
 ```
 cardgraf-sistema-node/
-├── AGENTS.md               # instruções p/ assistente de IA (Codex etc.)
+├── AGENTS.md               # regras p/ assistente de IA (Codex etc.)
 ├── README.md · docker-compose.yml · .env.example · .dockerignore
 ├── docs/
 │   ├── MANUAL.md           # manual de inicialização completo
-│   └── postman/            # coleção + ambientes local/produção
-├── scripts/nova-migration.mjs
+│   ├── postman/            # coleção + ambientes local/produção
+│   └── screenshots/        # prints p/ portfólio (sem dados reais)
+├── scripts/                # nova migration, migração local
 └── apps/
-    ├── api/                # backend (Cloudflare Worker)
+    ├── api/                # backend (Cloudflare Worker / Node local)
     │   ├── Dockerfile · wrangler.toml · .dev.vars.example
-    │   ├── migrations/     # V1__..., V2__... (imutáveis)
-    │   └── src/            # app, container, routes, services,
-    │                       # repositories, domain, dto, http, middleware,
-    │                       # db, security, __tests__
+    │   ├── migrations/             # V1__... V4__... (D1/SQLite, imutáveis)
+    │   ├── migrations-postgres/    # equivalentes PostgreSQL
+    │   └── src/            # routes, services, repositories, domain,
+    │                       # dto, http, middleware, db, security, local, __tests__
     └── web/                # frontend (React)
         ├── Dockerfile · nginx.conf · vite.config.ts
-        └── src/            # pages, components, hooks, services, types, utils
+        └── src/            # pages, components, hooks, services, types, utils, assets
 ```
 
-## Segurança e limites do plano gratuito
+## Convenção de commits no GitHub
 
-- `JWT_SECRET` fora do código (`.dev.vars`, `.env`, secret da Cloudflare);
-  senhas só como hash PBKDF2; dados de clientes atrás de login/permissões.
-- Cloudflare gratuita: 100 mil requisições/dia no backend, D1 com 5 GB,
-  R2 com 10 GB/mês — folga grande para o volume atual, uso comercial
-  permitido e sem cobrança surpresa ao passar do limite.
-
-## Convenção de commits no GitHub (pedido da Suelen)
-
-Cada parte pedida vira **um commit separado por tema**, com mensagem clara em
-pt-BR no estilo convencional — nada de commit gigante genérico:
+Cada parte pedida vira **um commit separado por tema**, com mensagem clara
+em pt-BR no estilo convencional — nada de commit gigante genérico:
 
 ```
+feat: banner e adesivo por m² com recorte
 feat: parcelas e duas entradas de pagamento
-feat: catálogo do cliente com busca e categorias
 fix: editar produto não zera mais o preço
-docs: manual Windows e Linux Mint
-test: regras de sinal de 50% e arte de R$ 40
-chore: migration V3 da Fase 2
+docs: README de portfólio e manual do cálculo por m²
+test: área, preço por m² e adicional do recorte
+chore: migration V4 do banner/adesivo por m²
 ```
 
 - Prefixos: `feat` (novidade), `fix` (correção), `docs` (documentação),
   `test` (testes), `chore` (manutenção/migration/configuração).
 - A descrição diz **o que mudou**; quando ajudar, uma segunda linha explica
-  **por quê**. Ex.: `feat: cliente só finaliza pagando 50% de sinal`.
-- Vale para esta rodada e para as próximas: ao entregar uma alteração,
-  separe os commits por tema (pagamento, catálogo, clientes, personalização,
-  LGPD, docs, testes...) na ordem em que foram feitos.
+  **por quê**.
+
+## Sobre
+
+Desenvolvido por **Suelen** (Recife/PE) para a **CardGraf SG**, gráfica
+online da qual o sistema é a ferramenta de pedidos e orçamentos. Código
+exposto como portfólio de desenvolvimento Node/TypeScript (backend) e
+React/TypeScript (frontend); dados reais de clientes e segredos não fazem
+parte do repositório.
