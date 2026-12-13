@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { criarServicos } from './container';
 import { ok, tratarErro } from './http/responses';
+import { servirFrontend } from './http/static-assets';
 import { autenticacao, type AppEnv } from './middleware/auth';
 import { rotasAuth } from './routes/auth.routes';
 import { rotasOrders } from './routes/orders.routes';
@@ -49,7 +50,9 @@ app.route('/api', rotasCep());
 app.all('/api/*', (c) =>
   c.json({ codigo: 'NAO_ENCONTRADO', mensagem: 'Rota não encontrada.' }, 404),
 );
-// Qualquer rota fora de /api devolve o frontend React compilado.
-app.all('*', (c) => c.env.ASSETS.fetch(c.req.raw));
+// Qualquer rota fora de /api devolve o frontend React compilado, com o
+// Content-Type corrigido pela extensão (sem isso o navegador baixa o
+// index.html em vez de abrir o site — ver http/static-assets.ts).
+app.all('*', (c) => servirFrontend(c.env.ASSETS, c.req.raw));
 
 export default app;

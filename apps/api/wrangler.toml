@@ -12,6 +12,9 @@ compatibility_flags = ["nodejs_compat"]
 directory = "../web/dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
+# Worker roda antes dos assets para garantir o Content-Type correto
+# (sem isso o navegador pode baixar o index.html — ver manual §20).
+run_worker_first = true
 
 # Banco de dados SQLite na nuvem (Cloudflare D1)
 [[d1_databases]]
