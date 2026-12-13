@@ -111,9 +111,9 @@ function EditorProduto({
   }
 
   return (
-    <form onSubmit={salvar} className="mt-3 space-y-3 rounded-2xl border-2 border-[#ff2e88] p-3">
+    <form onSubmit={salvar} className="mt-3 space-y-3 rounded-2xl border-2 cg-borda-primaria p-3">
       <p className="font-black">Alterar / editar produto</p>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <Campo rotulo="Nome">
           <input
             className={classeInput}
@@ -210,7 +210,7 @@ function EditorProduto({
         </Campo>
       </div>
       {pricingMode === 'm2' ? (
-        <p className="rounded-xl bg-neutral-50 px-3 py-2 text-sm">
+        <p className="rounded-xl cg-painel px-3 py-2 text-sm">
           Cálculo por m²: {reais(precoM2Centavos)}/m²
           {supportsCut &&
             ` sem recorte • ${reais(precoM2ComRecorte)}/m² com recorte (+${reais(paraCentavos(recorteExtra))}/m²)`}
@@ -220,7 +220,7 @@ function EditorProduto({
           <strong>{reais(exemploM2Cents * qtdSimulacao)}</strong>
         </p>
       ) : (
-        <p className="rounded-xl bg-neutral-50 px-3 py-2 text-sm">
+        <p className="rounded-xl cg-painel px-3 py-2 text-sm">
           Cálculo: <strong>{reais(unitarioSimulacao)}</strong> (unitário) ×{' '}
           <strong>{qtdSimulacao}</strong> ={' '}
           <strong>{reais(unitarioSimulacao * qtdSimulacao)}</strong>
@@ -230,7 +230,7 @@ function EditorProduto({
       <div>
         <p className="font-bold">Tamanhos (fator de preço e descrição)</p>
         {tamanhos.map((t, i) => (
-          <div key={i} className="mt-2 grid grid-cols-3 gap-2">
+          <div key={i} className="mt-2 grid grid-cols-1 gap-2 min-[420px]:grid-cols-3">
             <input
               className={classeInput}
               value={t.label}
@@ -277,7 +277,7 @@ function EditorProduto({
       <div>
         <p className="font-bold">Cores de impressão (fator de preço)</p>
         {cores.map((c, i) => (
-          <div key={i} className="mt-2 grid grid-cols-3 gap-2">
+          <div key={i} className="mt-2 grid grid-cols-1 gap-2 min-[420px]:grid-cols-3">
             <span className="self-center text-sm font-semibold">{c.colors} cor(es)</span>
             <input
               className={classeInput}
@@ -307,7 +307,7 @@ function EditorProduto({
       <div>
         <p className="font-bold">Variações (cor / tamanho / modelo) — foto e descrição próprias</p>
         {variacoes.map((v, i) => (
-          <div key={v.id} className="mt-2 space-y-2 rounded-xl border border-neutral-200 p-3">
+          <div key={v.id} className="mt-2 space-y-2 rounded-xl border cg-borda p-3">
             <div className="flex gap-3">
               {v.photoUrl ? (
                 <img
@@ -317,7 +317,7 @@ function EditorProduto({
                   className="h-16 w-16 rounded-xl object-cover"
                 />
               ) : (
-                <div className="flex h-16 w-16 items-center justify-center rounded-xl bg-neutral-100 text-xl">
+                <div className="flex h-16 w-16 items-center justify-center rounded-xl cg-painel text-xl">
                   📦
                 </div>
               )}
@@ -370,7 +370,7 @@ function EditorProduto({
               />
             </Campo>
             <div className="flex flex-wrap gap-2">
-              <label className="cursor-pointer rounded-xl bg-[#ff2e88] px-3 py-2 text-sm font-bold text-white">
+              <label className="cursor-pointer rounded-xl cg-primaria px-3 py-2 text-sm font-bold text-white">
                 Foto da variação
                 <input
                   type="file"
@@ -410,7 +410,7 @@ function EditorProduto({
         >
           + Adicionar variação
         </Botao>
-        <p className="mt-1 text-xs text-neutral-500">
+        <p className="mt-1 cg-descricao">
           Salve o produto antes de enviar a foto de uma variação nova.
         </p>
       </div>
@@ -514,7 +514,7 @@ export function AbaProdutos({
 
   return (
     <div className="space-y-3">
-      <p className="rounded-2xl bg-white px-4 py-3 text-sm text-neutral-700 shadow">
+      <p className="cg-card rounded-2xl px-4 py-3 cg-descricao shadow">
         Tabela de preços da CardGraf SG. O cálculo por tamanho, cores, variação e quantidade é
         automático no pedido; banner e adesivo são calculados por m² (largura × altura), com o preço
         do m² editável aqui.
@@ -522,25 +522,25 @@ export function AbaProdutos({
       </p>
 
       {produtos.map((produto) => (
-        <article key={produto.id} className="rounded-3xl bg-white p-4 shadow">
-          <div className="flex gap-3">
+        <article key={produto.id} className="cg-card min-w-0 rounded-3xl p-4 shadow sm:p-5">
+          <div className="flex flex-col gap-3 min-[420px]:flex-row">
             {produto.photoUrl ? (
               <img
                 loading="lazy"
                 decoding="async"
                 src={produto.photoUrl}
                 alt={produto.name}
-                className="h-20 w-20 rounded-xl object-cover"
+                className="h-20 w-20 shrink-0 rounded-xl object-cover"
               />
             ) : (
-              <div className="flex h-20 w-20 items-center justify-center rounded-xl bg-neutral-100 text-2xl">
+              <div className="cg-painel flex h-20 w-20 shrink-0 items-center justify-center rounded-xl text-2xl">
                 📦
               </div>
             )}
             <div className="min-w-0 flex-1">
-              <p className="font-bold">{produto.name}</p>
-              <p className="text-xs text-neutral-500">{produto.category}</p>
-              <p className="text-sm text-neutral-600">{produto.description}</p>
+              <p className="cg-titulo">{produto.name}</p>
+              <p className="cg-descricao">{produto.category}</p>
+              <p className="cg-descricao">{produto.description}</p>
               {ehPorM2(produto) ? (
                 <>
                   <p className="mt-1 text-sm">
@@ -549,7 +549,7 @@ export function AbaProdutos({
                       ` • com recorte ${reais(precoM2Aplicado(produto, true))}/m² (+${reais(produto.cutExtraPerM2Cents)}/m²)`}{' '}
                     • prazo de produção: <strong>{produto.productionDays} dia(s)</strong>
                   </p>
-                  <p className="text-sm text-neutral-600">
+                  <p className="cg-descricao">
                     Exemplo: 1,20 m × 0,80 m = {formatarAreaM2(0.96)} ×{' '}
                     {reais(
                       produto.supportsCut
@@ -578,7 +578,7 @@ export function AbaProdutos({
                     {produto.colorOptions.length > 1 &&
                       ` • ${produto.colorOptions.map((c) => c.colors).join(', ')} cores`}
                   </p>
-                  <p className="text-sm text-neutral-600">
+                  <p className="cg-descricao">
                     Exemplo: {reais(precoUnitario(produto, produto.sizes[1]?.label ?? '', 1))} × 100
                     = {reais(precoUnitario(produto, produto.sizes[1]?.label ?? '', 1) * 100)}
                   </p>
@@ -589,7 +589,7 @@ export function AbaProdutos({
                   {produto.variations.map((v) => (
                     <span
                       key={v.id}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-neutral-100 px-2.5 py-1 text-xs font-semibold"
+                      className="inline-flex items-center gap-1.5 rounded-full cg-painel px-2.5 py-1 text-xs font-semibold"
                       title={v.description}
                     >
                       {v.photoUrl && (
@@ -614,7 +614,7 @@ export function AbaProdutos({
               <Botao onClick={() => setEditandoId(editandoId === produto.id ? null : produto.id)}>
                 Alterar / editar produto
               </Botao>
-              <label className="cursor-pointer rounded-xl border border-neutral-300 bg-white px-4 py-2.5 font-bold">
+              <label className="cursor-pointer rounded-xl cg-card border cg-borda px-4 py-2.5 font-bold">
                 Foto do produto
                 <input
                   type="file"
@@ -623,7 +623,7 @@ export function AbaProdutos({
                   onChange={(e) => enviarArquivo(produto, 'photo', e.target.files?.[0] ?? null)}
                 />
               </label>
-              <label className="cursor-pointer rounded-xl border border-neutral-300 bg-white px-4 py-2.5 font-bold">
+              <label className="cursor-pointer rounded-xl cg-card border cg-borda px-4 py-2.5 font-bold">
                 Gabarito (CDR/PDF)
                 <input
                   type="file"
@@ -672,9 +672,12 @@ export function AbaProdutos({
       ))}
 
       {admin && (
-        <form onSubmit={criarProduto} className="space-y-3 rounded-3xl bg-white p-5 shadow">
-          <h3 className="font-bold">Adicionar produto</h3>
-          <div className="grid gap-3 sm:grid-cols-2">
+        <form
+          onSubmit={criarProduto}
+          className="cg-card min-w-0 space-y-3 rounded-3xl p-4 shadow sm:p-5 lg:p-6"
+        >
+          <h3 className="cg-titulo">Adicionar produto</h3>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             <Campo rotulo="Nome do produto">
               <input
                 className={classeInput}
@@ -783,7 +786,7 @@ export function AbaProdutos({
               <strong>{reais(paraCentavos(novoPreco) * novaQtd)}</strong>
             </p>
           )}
-          <p className="text-xs text-neutral-500">
+          <p className="cg-descricao">
             Produto por unidade nasce com tamanhos PP/P/M/G e impressão em 1–4 cores; produto por m²
             pede largura × altura no pedido. Depois de criar, use “Alterar / editar produto” para
             variações com foto/descrição e gabarito.

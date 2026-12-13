@@ -87,6 +87,10 @@ export interface Pedido {
   clientName: string;
   whatsapp: string;
   address: string;
+  /** CEP/número/referência da entrega (endereço composto segue em address). */
+  cep: string;
+  addressNumber: string;
+  addressReference: string;
   document: string;
   paymentMethod: string;
   status: string;
@@ -180,6 +184,18 @@ export interface Aparencia {
   corSecundaria: string;
   corFundo: string;
   corTopo: string;
+  /** Tema modular (personalizável pela administradora). */
+  corFonteTitulo: string;
+  corFonteGeral: string;
+  corFonteDescricao: string;
+  /** Tamanho da fonte dos títulos, em px (14–40). */
+  tamanhoTitulo: number;
+  /** Tamanho da fonte das descrições, em px (11–24). */
+  tamanhoDescricao: number;
+  corCard: string;
+  corBanner: string;
+  corRodape: string;
+  corMenu: string;
   aviso: string;
   bannerTitulo: string;
   bannerTexto: string;
@@ -216,4 +232,14 @@ export interface Resumo {
   receivableCents: number;
   overdue: number;
   byStatus: Record<string, number>;
+}
+
+/** Resposta da busca de CEP (GET /api/cep/:cep). */
+export interface EnderecoCep {
+  cep: string;
+  logradouro: string;
+  bairro: string;
+  cidade: string;
+  uf: string;
+  complemento: string;
 }

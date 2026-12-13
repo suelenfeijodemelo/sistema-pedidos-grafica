@@ -5,10 +5,13 @@ import { useToasts } from '../components/Toasts';
 import { configService } from '../services/cardgrafService';
 import type { Aparencia, PontoRetirada } from '../types';
 import logoCardGraf from '../assets/logo-cardgraf.svg';
+import { TEMA_PADRAO, normalizarAparencia, variaveisTema } from '../utils/tema';
+import { reais } from '../utils/format';
 
 /**
- * Personalizar (só administradora): cores do dashboard, aviso, banner do
- * topo com animações pré-definidas, área de logomarca no letreiro e
+ * Personalizar (só administradora): tema modular inteiro (cores de fonte,
+ * card, banner, menu, rodapé e fundo + tamanhos de título/descrição, com
+ * prévia ao vivo), aviso, banner do topo com animações, logomarca e
  * cadastro de pontos de retirada.
  */
 export function AbaPersonalizar({
@@ -19,11 +22,15 @@ export function AbaPersonalizar({
   aoSalvarAparencia: (a: Aparencia) => void;
 }) {
   const toasts = useToasts();
-  const [form, setForm] = useState<Aparencia | null>(aparencia);
+  const [form, setForm] = useState<Aparencia | null>(() =>
+    aparencia ? normalizarAparencia(aparencia) : null,
+  );
   const [pontos, setPontos] = useState<PontoRetirada[]>([]);
   const [novoPonto, setNovoPonto] = useState({ name: '', address: '', notes: '' });
 
-  useEffect(() => setForm(aparencia), [aparencia]);
+  useEffect(() => {
+    if (aparencia) setForm(normalizarAparencia(aparencia));
+  }, [aparencia]);
   const recarregarPontos = useCallback(async () => {
     const r = await configService.pontosRetirada(true);
     setPontos(r.pickupPoints);
@@ -32,19 +39,60 @@ export function AbaPersonalizar({
     recarregarPontos().catch((erro) => toasts.erro(erro, 'Erro ao carregar pontos de retirada'));
   }, [recarregarPontos]);
 
-  if (!form) return <p className="text-neutral-500">Carregando personalização...</p>;
-  const campo = (chave: keyof Aparencia) => ({
+  if (!form) return <p className="cg-descricao">Carregando personalização...</p>;
+  type ChaveTexto = {
+    [K in keyof Aparencia]: Aparencia[K] extends string ? K : never;
+  }[keyof Aparencia];
+  const campo = (chave: ChaveTexto) => ({
     value: form[chave],
     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
       setForm({ ...form, [chave]: e.target.value }),
   });
+  const tamanhoCampo = (
+    rotulo: string,
+    chave: 'tamanhoTitulo' | 'tamanhoDescricao',
+    min: number,
+    max: number,
+  ) => (
+    <Campo rotulo={`${rotulo}: ${form[chave]}px`}>
+      <span className="flex items-center gap-2">
+        <input
+          type="range"
+          min={min}
+          max={max}
+          step={1}
+          className="min-w-0 flex-1"
+          value={form[chave]}
+          onChange={(e) => setForm({ ...form, [chave]: Number(e.target.value) })}
+          aria-label={rotulo}
+        />
+        <input
+          type="number"
+          min={min}
+          max={max}
+          className={`${classeInput.replace('w-full', '')} w-20 shrink-0`}
+          value={form[chave]}
+          onChange={(e) =>
+            setForm({
+              ...form,
+              [chave]: Math.min(max, Math.max(min, Number(e.target.value) || min)),
+            })
+          }
+          aria-label={`${rotulo} em pixels`}
+        />
+      </span>
+    </Campo>
+  );
 
   async function salvar(e: React.FormEvent) {
     e.preventDefault();
     if (!form) return;
     try {
-      const r = await configService.salvarAparencia(form);
-      aoSalvarAparencia(r.appearance);
+      // corTopo (campo antigo) acompanha a cor do menu do topo.
+      const r = await configService.salvarAparencia(
+        normalizarAparencia({ ...form, corTopo: form.corMenu }),
+      );
+      aoSalvarAparencia(normalizarAparencia(r.appearance));
       toasts.sucesso('Dashboard personalizado salvo!');
     } catch (erro) {
       toasts.erro(erro, 'Erro ao salvar personalização');
@@ -63,12 +111,12 @@ export function AbaPersonalizar({
     }
   }
 
-  const corCampo = (rotulo: string, chave: keyof Aparencia) => (
+  const corCampo = (rotulo: string, chave: ChaveTexto) => (
     <Campo rotulo={rotulo}>
       <span className="flex items-center gap-2">
         <input
           type="color"
-          className="h-11 w-16 cursor-pointer rounded-xl border border-neutral-300 bg-white p-1"
+          className="cg-card cg-borda h-11 w-14 shrink-0 cursor-pointer rounded-xl border p-1"
           {...campo(chave)}
         />
         <input className={classeInput} {...campo(chave)} />
@@ -78,13 +126,45 @@ export function AbaPersonalizar({
 
   return (
     <div className="space-y-4">
-      <form onSubmit={salvar} className="space-y-4 rounded-3xl bg-white p-5 shadow">
-        <h3 className="text-lg font-black">Personalizar dashboard</h3>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {corCampo('Cor principal (botões/destaques)', 'corPrimaria')}
-          {corCampo('Cor secundária', 'corSecundaria')}
-          {corCampo('Cor do letreiro do topo', 'corTopo')}
+      <form
+        onSubmit={salvar}
+        className="cg-card min-w-0 space-y-4 rounded-3xl p-4 shadow sm:p-5 lg:p-6"
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="cg-titulo">Personalizar dashboard</h3>
+          <Botao
+            type="button"
+            variante="claro"
+            className="ml-auto"
+            onClick={() => {
+              setForm({ ...form, ...TEMA_PADRAO });
+              toasts.sucesso('Tema padrão CardGraf restaurado na prévia. Salve para aplicar.');
+            }}
+          >
+            Restaurar padrão CardGraf
+          </Botao>
+        </div>
+
+        <h4 className="cg-titulo">Cores das fontes</h4>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {corCampo('Cor da fonte dos títulos', 'corFonteTitulo')}
+          {corCampo('Cor da fonte geral', 'corFonteGeral')}
+          {corCampo('Cor da fonte das descrições', 'corFonteDescricao')}
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {tamanhoCampo('Tamanho dos títulos', 'tamanhoTitulo', 14, 40)}
+          {tamanhoCampo('Tamanho das descrições', 'tamanhoDescricao', 11, 24)}
+        </div>
+
+        <h4 className="cg-titulo">Cores das áreas</h4>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {corCampo('Cor dos cards', 'corCard')}
+          {corCampo('Cor do banner', 'corBanner')}
+          {corCampo('Cor do menu (topo)', 'corMenu')}
+          {corCampo('Cor do rodapé', 'corRodape')}
           {corCampo('Cor de fundo', 'corFundo')}
+          {corCampo('Cor principal (botões/destaques)', 'corPrimaria')}
+          {corCampo('Cor secundária (destaque do resumo)', 'corSecundaria')}
         </div>
         <Campo rotulo="Aviso para todos (aparece no topo; vazio = sem aviso)">
           <input
@@ -94,8 +174,8 @@ export function AbaPersonalizar({
           />
         </Campo>
 
-        <h4 className="font-black">Banner do topo</h4>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <h4 className="cg-titulo">Banner do topo</h4>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           <Campo rotulo="Título do banner">
             <input
               className={classeInput}
@@ -129,14 +209,14 @@ export function AbaPersonalizar({
           </Campo>
         </div>
 
-        <h4 className="font-black">Logomarca no letreiro do topo</h4>
+        <h4 className="cg-titulo">Logomarca no letreiro do topo</h4>
         <div className="flex flex-wrap items-center gap-3">
           <img
             src={form.logoUrl || logoCardGraf}
             alt="Logomarca CardGraf SG"
             className="h-16 w-16 rounded-2xl object-cover"
           />
-          <div className="min-w-56 flex-1">
+          <div className="min-w-0 flex-1 basis-56">
             <Campo rotulo="URL da logomarca (vazio = logo CardGraf padrão)">
               <input className={classeInput} placeholder="https://..." {...campo('logoUrl')} />
             </Campo>
@@ -144,31 +224,75 @@ export function AbaPersonalizar({
         </div>
 
         <div>
-          <p className="mb-2 text-sm font-bold text-neutral-500">Prévia do aviso/banner:</p>
-          <BannerTopo aparencia={form} />
+          <p className="cg-descricao mb-2 font-bold">
+            Prévia ao vivo (menu, banner, card e resumo):
+          </p>
+          <div
+            className="space-y-3 rounded-3xl p-3 sm:p-4"
+            style={{ ...variaveisTema(form), background: form.corFundo }}
+          >
+            <div className="cg-menu flex flex-wrap items-center gap-2 rounded-2xl px-4 py-3">
+              <span className="font-black">Menu do topo</span>
+              <span className="cg-primaria rounded-full px-3 py-1 text-sm font-bold">
+                Aba ativa
+              </span>
+              <span className="rounded-full bg-white/10 px-3 py-1 text-sm font-bold">
+                Outra aba
+              </span>
+            </div>
+            <BannerTopo
+              aparencia={{
+                ...form,
+                bannerTitulo: form.bannerTitulo || 'Banner do topo',
+                bannerTexto: form.bannerTexto || 'Texto do banner com a cor escolhida.',
+              }}
+            />
+            <article className="cg-card rounded-3xl p-4 shadow">
+              <p className="cg-titulo">Título do card</p>
+              <p className="cg-texto">
+                Texto geral do sistema, na cor e no tamanho que você escolher.
+              </p>
+              <p className="cg-descricao">
+                Descrição do produto ou ajuda da tela, menor e mais discreta.
+              </p>
+              <Botao type="button" className="mt-2">
+                Botão principal
+              </Botao>
+            </article>
+            <div className="cg-resumo rounded-2xl p-4">
+              <div className="flex flex-wrap justify-between gap-x-4 text-xl font-black">
+                <span>Total</span>
+                <span className="cg-resumo-destaque">{reais(15000)}</span>
+              </div>
+              <p className="text-sm">
+                Resumo do pedido: branco + amarelo de destaque, só duas cores.
+              </p>
+            </div>
+            <div className="cg-rodape rounded-2xl px-4 py-3 text-sm">
+              Rodapé • WhatsApp: (81) 99658-7414 • Instagram: @cardgrafsg
+            </div>
+          </div>
         </div>
         <Botao type="submit" className="w-full py-3">
           Salvar personalização
         </Botao>
       </form>
 
-      <section className="space-y-3 rounded-3xl bg-white p-5 shadow">
-        <h3 className="text-lg font-black">Pontos de retirada</h3>
-        <p className="text-sm text-neutral-600">
-          O cliente vê estes pontos ao escolher “Retirada” no pedido.
-        </p>
+      <section className="cg-card min-w-0 space-y-3 rounded-3xl p-4 shadow sm:p-5 lg:p-6">
+        <h3 className="cg-titulo">Pontos de retirada</h3>
+        <p className="cg-descricao">O cliente vê estes pontos ao escolher “Retirada” no pedido.</p>
         {pontos.map((ponto) => (
           <div
             key={ponto.id}
-            className="flex flex-wrap items-center gap-2 rounded-2xl border border-neutral-200 p-3"
+            className="flex flex-wrap items-center gap-2 rounded-2xl border cg-borda p-3"
           >
             <div className="min-w-0 flex-1">
               <p className="font-bold">
                 {ponto.name}{' '}
                 {!ponto.active && <span className="text-xs text-red-600">(inativo)</span>}
               </p>
-              <p className="text-sm text-neutral-600">{ponto.address}</p>
-              {ponto.notes && <p className="text-xs text-neutral-500">{ponto.notes}</p>}
+              <p className="cg-descricao">{ponto.address}</p>
+              {ponto.notes && <p className="cg-descricao">{ponto.notes}</p>}
             </div>
             <Botao
               variante="claro"
@@ -192,9 +316,7 @@ export function AbaPersonalizar({
             </Botao>
           </div>
         ))}
-        {pontos.length === 0 && (
-          <p className="text-sm text-neutral-500">Nenhum ponto cadastrado ainda.</p>
-        )}
+        {pontos.length === 0 && <p className="cg-descricao">Nenhum ponto cadastrado ainda.</p>}
         <form onSubmit={criarPonto} className="grid gap-3 sm:grid-cols-2">
           <Campo rotulo="Nome do ponto">
             <input

@@ -5,8 +5,8 @@ export const VERSAO_LGPD = '2026-12-13';
 
 export function TextoTermos() {
   return (
-    <div className="max-h-[55vh] space-y-3 overflow-y-auto pr-1 text-left text-sm text-neutral-700">
-      <h3 className="font-bold text-neutral-900">Termos de Uso — CardGraf SG</h3>
+    <div className="max-h-[55vh] space-y-3 overflow-y-auto pr-1 text-left cg-descricao">
+      <h3 className="cg-titulo">Termos de Uso — CardGraf SG</h3>
       <p>
         Ao usar o Sistema de Pedidos da CardGraf SG (gráfica online, Recife/PE), você concorda com
         estes termos. O sistema serve para registrar pedidos de produtos gráficos personalizados,
@@ -29,7 +29,7 @@ export function TextoTermos() {
         variação, contado em dias corridos após a aprovação da arte e do sinal. Você escolhe entrega
         no endereço ou retirada em um dos pontos cadastrados.
       </p>
-      <h3 className="font-bold text-neutral-900">Política de Privacidade (LGPD)</h3>
+      <h3 className="cg-titulo">Política de Privacidade (LGPD)</h3>
       <p>
         Em conformidade com a Lei Geral de Proteção de Dados (Lei nº 13.709/2018), coletamos apenas
         os dados necessários para atender você: nome, WhatsApp, endereço, CPF/CNPJ (quando
@@ -50,7 +50,7 @@ export function TextoTermos() {
         pessoais, e revogar este consentimento, pelo WhatsApp (81) 99658-7414. Pedidos já produzidos
         podem ser mantidos pelo prazo legal/fiscal aplicável.
       </p>
-      <p className="text-xs text-neutral-500">
+      <p className="cg-descricao">
         Versão {VERSAO_LGPD}. O aceite fica registrado com data e versão no seu perfil.
       </p>
     </div>
@@ -69,7 +69,7 @@ export function ModalLgpd({
       className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60 p-4"
       role="alertdialog"
     >
-      <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-xl">
+      <div className="w-full max-w-lg cg-card rounded-3xl p-6 shadow-xl">
         <h2 className="mb-3 text-lg font-black">Termos de Uso e Privacidade (LGPD)</h2>
         <TextoTermos />
         <Botao className="mt-4 w-full py-3" onClick={aoAceitar} disabled={aceitando}>

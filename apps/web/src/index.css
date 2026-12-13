@@ -7,15 +7,171 @@
   --color-cardgraf-preto: #111111;
 }
 
+/*
+ * Tema modular: variáveis --cg-* personalizáveis pela administradora em
+ * "Personalizar" (cores de fonte/card/banner/menu/rodapé/fundo e tamanhos
+ * de título/descrição). O App sobrescreve estes padrões com a aparência
+ * salva; as classes cg-* abaixo são a forma de usar o tema nas telas.
+ */
+:root {
+  --cg-fonte-titulo: #111111;
+  --cg-fonte-geral: #1c1c1c;
+  --cg-fonte-descricao: #525252;
+  --cg-tamanho-titulo: 20px;
+  --cg-tamanho-descricao: 14px;
+  --cg-card: #ffffff;
+  --cg-banner: #111111;
+  --cg-rodape: #111111;
+  --cg-menu: #111111;
+  --cg-fundo: #f6f3ef;
+  --cg-primaria: #ff2e88;
+  --cg-secundaria: #ffc400;
+  --cg-topo: #111111;
+}
+
+html,
 body {
-  background: #f6f3ef;
-  color: #1c1c1c;
+  /* Nunca rolagem horizontal, em nenhum tamanho de tela. */
+  overflow-x: clip;
+  max-width: 100%;
+}
+
+body {
+  background: var(--cg-fundo);
+  color: var(--cg-fonte-geral);
+  /* Fonte geral escala um pouco com a tela (celular -> TV), sem exagero. */
+  font-size: clamp(15px, 0.35vw + 14px, 19px);
   font-family:
     system-ui,
     -apple-system,
     'Segoe UI',
     Roboto,
     sans-serif;
+}
+
+img,
+video {
+  max-width: 100%;
+}
+
+/* Container fluido: cresce no notebook/monitor e abre até 1600px na TV. */
+.cg-container {
+  width: 100%;
+  margin-inline: auto;
+  padding-inline: clamp(0.75rem, 2.5vw, 2.5rem);
+  max-width: 72rem; /* 1152px */
+}
+@media (min-width: 1024px) {
+  .cg-container {
+    max-width: 76rem; /* 1216px — notebook */
+  }
+}
+@media (min-width: 1280px) {
+  .cg-container {
+    max-width: 84rem; /* 1344px */
+  }
+}
+@media (min-width: 1536px) {
+  .cg-container {
+    max-width: 92rem; /* 1472px */
+  }
+}
+@media (min-width: 1920px) {
+  .cg-container {
+    max-width: 100rem; /* 1600px — TV / monitor grande */
+  }
+}
+
+/* Classes utilitárias do tema (usar junto das classes de layout). */
+.cg-titulo {
+  color: var(--cg-fonte-titulo);
+  font-size: clamp(14px, var(--cg-tamanho-titulo), 40px);
+  font-weight: 800;
+  line-height: 1.2;
+  overflow-wrap: break-word;
+}
+.cg-descricao {
+  color: var(--cg-fonte-descricao);
+  font-size: clamp(11px, var(--cg-tamanho-descricao), 24px);
+  line-height: 1.45;
+  overflow-wrap: break-word;
+}
+.cg-texto {
+  color: var(--cg-fonte-geral);
+}
+.cg-card {
+  background: var(--cg-card);
+  color: var(--cg-fonte-geral);
+}
+.cg-menu {
+  background: var(--cg-menu);
+  color: #ffffff;
+}
+.cg-banner {
+  background: var(--cg-banner);
+  color: #ffffff;
+}
+.cg-rodape {
+  background: var(--cg-rodape);
+  color: #ffffff;
+}
+.cg-primaria {
+  background: var(--cg-primaria);
+  color: #ffffff;
+}
+.cg-texto-primaria {
+  color: var(--cg-primaria);
+}
+.cg-borda-primaria {
+  border-color: var(--cg-primaria);
+}
+/* Campo de formulário seguindo o tema (fundo do card + fonte geral). */
+.cg-input {
+  background: var(--cg-card);
+  color: var(--cg-fonte-geral);
+  border: 1px solid color-mix(in srgb, var(--cg-fonte-geral) 28%, transparent);
+}
+.cg-input:focus {
+  border-color: var(--cg-primaria);
+  outline: 2px solid color-mix(in srgb, var(--cg-primaria) 35%, transparent);
+  outline-offset: 0;
+}
+.cg-input:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+/* Painel interno do card (um tom derivado do card/fonte, p/ qualquer tema). */
+.cg-painel {
+  background: color-mix(in srgb, var(--cg-card) 92%, var(--cg-fonte-geral) 8%);
+  color: var(--cg-fonte-geral);
+}
+.cg-hover:hover {
+  background: color-mix(in srgb, var(--cg-card) 90%, var(--cg-fonte-geral) 10%);
+}
+.cg-borda {
+  border-color: color-mix(in srgb, var(--cg-fonte-geral) 22%, transparent);
+}
+.cg-anel {
+  box-shadow: 0 0 0 2px var(--cg-primaria);
+}
+/* Menu de abas: rola de lado no celular/notebook em vez de quebrar feio. */
+.cg-abas {
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.cg-abas::-webkit-scrollbar {
+  display: none;
+}
+/*
+ * Resumo escuro do pedido: SÓ duas cores de fonte — branco e o amarelo
+ * de destaque. Nada de verde/cinza colorido dentro deste bloco.
+ */
+.cg-resumo {
+  background: #111111;
+  color: #ffffff;
+}
+.cg-resumo .cg-resumo-destaque {
+  color: var(--cg-secundaria);
 }
 
 /* Impressão do orçamento (botão "Baixar PDF" usa a impressão do navegador). */

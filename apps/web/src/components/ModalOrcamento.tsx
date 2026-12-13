@@ -72,15 +72,18 @@ export function ModalOrcamento({ pedido, fechar }: { pedido: Pedido; fechar: () 
       onClick={fechar}
     >
       <div
-        className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white p-5 sm:rounded-3xl"
+        className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-t-3xl bg-white p-4 text-neutral-900 sm:rounded-3xl sm:p-5 lg:max-w-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div id="orcamento-imprimir" className="rounded-2xl border-2 border-neutral-900 p-5">
+        <div
+          id="orcamento-imprimir"
+          className="min-w-0 rounded-2xl border-2 border-neutral-900 p-4 break-words sm:p-5"
+        >
           <div className="text-center">
             <img
               src={logoCardGraf}
               alt="Logomarca CardGraf SG — Gráfica Online"
-              className="mx-auto h-28 w-28 rounded-3xl object-cover"
+              className="mx-auto h-20 w-20 rounded-3xl object-cover sm:h-28 sm:w-28"
             />
             <div className="mt-2 text-2xl font-black">
               CARD <span className="text-[#ff2e88]">GRAF</span>{' '}
@@ -96,26 +99,37 @@ export function ModalOrcamento({ pedido, fechar }: { pedido: Pedido; fechar: () 
           </p>
           {pedido.document && <p>CPF/CNPJ: {pedido.document}</p>}
           {pedido.address && <p>Endereço: {pedido.address}</p>}
+          {(pedido.cep || pedido.addressNumber || pedido.addressReference) && (
+            <p>
+              {[
+                pedido.cep ? `CEP: ${pedido.cep}` : '',
+                pedido.addressNumber ? `Número: ${pedido.addressNumber}` : '',
+                pedido.addressReference ? `Referência: ${pedido.addressReference}` : '',
+              ]
+                .filter(Boolean)
+                .join(' • ')}
+            </p>
+          )}
           <div className="mt-3 space-y-1">
             {pedido.items.map((i) => (
-              <div key={i.id} className="flex justify-between gap-2">
+              <div key={i.id} className="flex flex-wrap justify-between gap-x-3 gap-y-0.5">
                 <span>{descricaoItemPedido(i)}</span>
                 <strong>{reais(i.totalCents)}</strong>
               </div>
             ))}
           </div>
           <hr className="my-3" />
-          <div className="flex justify-between">
+          <div className="flex flex-wrap justify-between gap-x-3">
             <span>Subtotal</span>
             <span>{reais(pedido.subtotalCents)}</span>
           </div>
           {pedido.discountCents > 0 && (
-            <div className="flex justify-between text-green-700">
+            <div className="flex flex-wrap justify-between gap-x-3 font-semibold">
               <span>Desconto por quantidade</span>
               <span>-{reais(pedido.discountCents)}</span>
             </div>
           )}
-          <div className="mt-2 flex justify-between text-xl">
+          <div className="mt-2 flex flex-wrap justify-between gap-x-3 text-xl">
             <span className="font-black">TOTAL</span>
             <strong>{reais(pedido.totalCents)}</strong>
           </div>

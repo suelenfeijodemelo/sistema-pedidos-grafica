@@ -129,40 +129,38 @@ export function SinoNotificacoes({ aoAbrirPedidos }: { aoAbrirPedidos?: () => vo
       >
         🔔
         {naoLidas > 0 && (
-          <span className="absolute -right-1 -top-1 min-w-5 rounded-full bg-[#ff2e88] px-1 text-center text-[11px] font-black leading-5 text-white">
+          <span className="absolute -right-1 -top-1 min-w-5 rounded-full cg-primaria px-1 text-center text-[11px] font-black leading-5 text-white">
             {naoLidas > 99 ? '99+' : naoLidas}
           </span>
         )}
       </button>
 
       {aberto && (
-        <div className="absolute right-0 z-50 mt-2 w-[min(92vw,380px)] overflow-hidden rounded-2xl bg-white text-neutral-800 shadow-2xl ring-1 ring-black/10">
+        <div className="absolute right-0 z-50 mt-2 w-[min(92vw,380px)] overflow-hidden cg-card rounded-2xl shadow-2xl ring-1 ring-black/10">
           <div className="flex items-center justify-between border-b px-4 py-3">
             <p className="font-black">Notificações</p>
             {naoLidas > 0 && (
               <button
                 type="button"
                 onClick={() => void marcarTodas()}
-                className="text-sm font-bold text-[#ff2e88]"
+                className="text-sm font-bold cg-texto-primaria"
               >
                 Marcar todas como lidas
               </button>
             )}
           </div>
           <div className="max-h-[60vh] overflow-y-auto">
-            {carregando && <p className="px-4 py-6 text-sm text-neutral-500">Carregando...</p>}
+            {carregando && <p className="px-4 py-6 cg-descricao">Carregando...</p>}
             {!carregando && lista.length === 0 && (
-              <p className="px-4 py-6 text-sm text-neutral-500">
-                Nenhuma notificação por aqui. 🎉
-              </p>
+              <p className="px-4 py-6 cg-descricao">Nenhuma notificação por aqui. 🎉</p>
             )}
             {lista.map((n) => (
               <button
                 key={n.id}
                 type="button"
                 onClick={() => void marcarLida(n)}
-                className={`block w-full border-b px-4 py-3 text-left last:border-b-0 hover:bg-pink-50 ${
-                  n.isRead ? 'opacity-70' : 'bg-pink-50/60'
+                className={`block w-full border-b px-4 py-3 text-left last:border-b-0 hover:cg-painel ${
+                  n.isRead ? 'opacity-70' : 'cg-painel/60'
                 }`}
               >
                 <span className="flex items-start gap-2">
@@ -170,12 +168,10 @@ export function SinoNotificacoes({ aoAbrirPedidos }: { aoAbrirPedidos?: () => vo
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-2 font-bold">
                       <span className="truncate">{n.title}</span>
-                      {!n.isRead && (
-                        <span className="h-2 w-2 shrink-0 rounded-full bg-[#ff2e88]" />
-                      )}
+                      {!n.isRead && <span className="h-2 w-2 shrink-0 rounded-full cg-primaria" />}
                     </span>
-                    <span className="block text-sm text-neutral-600">{n.message}</span>
-                    <span className="block text-xs text-neutral-400">
+                    <span className="block cg-descricao">{n.message}</span>
+                    <span className="block text-xs cg-descricao">
                       {new Date(n.createdAt).toLocaleString('pt-BR')}
                       {n.actorName ? ` • ${n.actorName}` : ''}
                     </span>

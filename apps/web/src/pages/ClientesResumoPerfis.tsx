@@ -63,32 +63,32 @@ export function AbaClientes() {
   return (
     <div className="space-y-3">
       {clientes.length === 0 && (
-        <p className="rounded-2xl bg-white p-5 text-neutral-500 shadow">Nenhum cliente ainda.</p>
+        <p className="cg-card rounded-2xl p-5 cg-descricao shadow">Nenhum cliente ainda.</p>
       )}
       {clientes.map((cliente) => (
-        <article key={cliente.id} className="rounded-3xl bg-white p-4 shadow">
+        <article key={cliente.id} className="cg-card min-w-0 rounded-3xl p-4 shadow sm:p-5">
           <button className="w-full text-left" onClick={() => abrir(cliente)}>
             <p className="font-bold">
               {cliente.name}{' '}
-              <span className="text-sm font-semibold text-neutral-500">
+              <span className="text-sm font-semibold cg-descricao">
                 • {cliente.orders} pedido{cliente.orders === 1 ? '' : 's'}
               </span>
-              <span className="float-right text-neutral-400">
+              <span className="float-right cg-descricao">
                 {abertoId === cliente.id ? '▲' : '▼'}
               </span>
             </p>
-            <p className="text-sm text-neutral-600">
+            <p className="cg-descricao">
               {cliente.whatsapp || 'sem WhatsApp'}
               {cliente.lastOrderAt ? ` • último pedido em ${dataBR(cliente.lastOrderAt)}` : ''}
             </p>
             <p className="text-sm">
               Total comprado: <strong>{reais(cliente.totalCents)}</strong> • a receber:{' '}
-              <strong className="text-[#ff2e88]">{reais(cliente.receivableCents)}</strong>
+              <strong className="cg-texto-primaria">{reais(cliente.receivableCents)}</strong>
             </p>
           </button>
 
           {abertoId === cliente.id && detalhe && (
-            <div className="mt-3 space-y-3 border-t border-neutral-200 pt-3 text-sm">
+            <div className="mt-3 space-y-3 border-t cg-borda pt-3 text-sm">
               <p>
                 <strong>Nome:</strong> {detalhe.name}
               </p>
@@ -126,7 +126,7 @@ export function AbaClientes() {
                   ))}
                 </ul>
               )}
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 <Campo rotulo="Data de nascimento">
                   <input
                     type="date"
@@ -183,28 +183,28 @@ export function AbaResumo({ personalizados }: { personalizados: StatusPersonaliz
       .then(setResumo)
       .catch((erro) => toasts.erro(erro, 'Não foi possível carregar o resumo'));
   }, []);
-  if (!resumo) return <p className="text-neutral-500">Carregando resumo...</p>;
+  if (!resumo) return <p className="cg-descricao">Carregando resumo...</p>;
   const rotuloDe = (chave: string) =>
     chave.startsWith('custom:')
       ? (personalizados.find((s) => `custom:${s.id}` === chave)?.name ?? chave)
       : (STATUS_ROTULOS[chave]?.rotulo ?? chave);
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-4">
         {[
           { rotulo: 'Pedidos', valor: String(resumo.totalOrders) },
           { rotulo: 'Total vendido', valor: reais(resumo.totalSoldCents) },
           { rotulo: 'A receber', valor: reais(resumo.receivableCents) },
           { rotulo: 'Atrasados', valor: String(resumo.overdue) },
         ].map((cartao) => (
-          <div key={cartao.rotulo} className="rounded-3xl bg-white p-4 shadow">
-            <p className="text-sm text-neutral-500">{cartao.rotulo}</p>
+          <div key={cartao.rotulo} className="cg-card min-w-0 rounded-3xl p-4 shadow sm:p-5">
+            <p className="cg-descricao">{cartao.rotulo}</p>
             <p className="text-xl font-black">{cartao.valor}</p>
           </div>
         ))}
       </div>
-      <div className="rounded-3xl bg-white p-5 shadow">
-        <h3 className="mb-2 font-bold">Pedidos por status</h3>
+      <div className="cg-card min-w-0 rounded-3xl p-4 shadow sm:p-5 lg:p-6">
+        <h3 className="cg-titulo mb-2">Pedidos por status</h3>
         {Object.entries(resumo.byStatus).map(([chave, quantidade]) => (
           <div
             key={chave}
@@ -215,7 +215,7 @@ export function AbaResumo({ personalizados }: { personalizados: StatusPersonaliz
           </div>
         ))}
         {Object.keys(resumo.byStatus).length === 0 && (
-          <p className="text-sm text-neutral-500">Nenhum pedido ainda.</p>
+          <p className="cg-descricao">Nenhum pedido ainda.</p>
         )}
       </div>
     </div>
@@ -269,9 +269,12 @@ export function AbaPerfis() {
 
   return (
     <div className="space-y-3">
-      <form onSubmit={criar} className="space-y-3 rounded-3xl bg-white p-5 shadow">
-        <h3 className="font-bold">Criar perfil de login</h3>
-        <div className="grid gap-3 sm:grid-cols-2">
+      <form
+        onSubmit={criar}
+        className="space-y-3 cg-card min-w-0 rounded-3xl p-4 shadow sm:p-5 lg:p-6"
+      >
+        <h3 className="cg-titulo">Criar perfil de login</h3>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           <Campo rotulo="Nome">
             <input
               className={classeInput}
@@ -328,11 +331,11 @@ export function AbaPerfis() {
       {perfis.map((p) => (
         <article
           key={p.id}
-          className="flex flex-wrap items-center gap-2 rounded-3xl bg-white p-4 shadow"
+          className="flex flex-wrap items-center gap-2 cg-card min-w-0 rounded-3xl p-4 shadow sm:p-5"
         >
           <div className="min-w-0 flex-1">
             <p className="font-bold">{p.name}</p>
-            <p className="text-sm text-neutral-600">
+            <p className="cg-descricao">
               @{p.username} • {rotuloPerfil[p.role] ?? p.role}
               {p.role === 'atendente'
                 ? p.canDelete

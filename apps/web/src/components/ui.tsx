@@ -9,31 +9,31 @@ export function Botao(
   },
 ) {
   const cores = {
-    rosa: 'bg-[#ff2e88] text-white',
+    // "rosa" segue a cor primária do tema personalizado.
+    rosa: 'cg-primaria',
     verde: 'bg-[#1faa55] text-white',
-    preto: 'bg-[#111111] text-white',
-    claro: 'bg-white text-neutral-800 border border-neutral-300',
+    preto: 'cg-menu',
+    claro: 'cg-card border cg-borda',
   }[props.variante ?? 'rosa'];
   const { variante: _variante, className, ...resto } = props;
   return (
     <button
       {...resto}
-      className={`rounded-xl px-4 py-2.5 font-bold disabled:opacity-50 ${cores} ${className ?? ''}`}
+      className={`max-w-full rounded-xl px-4 py-2.5 font-bold break-words disabled:opacity-50 ${cores} ${className ?? ''}`}
     />
   );
 }
 
 export function Campo(props: { rotulo: string; children: React.ReactNode }) {
   return (
-    <label className="block text-sm">
-      <span className="mb-1 block font-medium text-neutral-700">{props.rotulo}</span>
+    <label className="block min-w-0 text-sm">
+      <span className="cg-descricao mb-1 block font-medium">{props.rotulo}</span>
       {props.children}
     </label>
   );
 }
 
-export const classeInput =
-  'w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-base outline-none focus:border-[#ff2e88]';
+export const classeInput = 'cg-input w-full min-w-0 rounded-xl px-3 py-2.5 text-base outline-none';
 
 export function SeloStatus({
   pedido,

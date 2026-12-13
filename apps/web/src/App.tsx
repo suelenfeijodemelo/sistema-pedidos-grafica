@@ -12,6 +12,7 @@ import { ModalLgpd } from './components/Lgpd';
 import { configService, authService } from './services/cardgrafService';
 import { salvarSessao, lerSessao as lerSessaoAtual } from './services/apiClient';
 import { LINK_FALE_CONOSCO } from './utils/format';
+import { aplicarTema, normalizarAparencia, variaveisTema } from './utils/tema';
 import logoCardGraf from './assets/logo-cardgraf.svg';
 
 // Code splitting: cada aba pesada só é baixada quando a usuária abre a aba,
@@ -54,11 +55,12 @@ export default function App() {
   useEffect(() => {
     configService
       .aparencia()
-      .then((r) => setAparencia(r.appearance))
+      .then((r) => setAparencia(normalizarAparencia(r.appearance)))
       .catch(() => undefined);
   }, []);
+  // Tema modular: variáveis --cg-* na página inteira a partir da aparência.
   useEffect(() => {
-    if (aparencia) document.body.style.background = aparencia.corFundo;
+    aplicarTema(aparencia);
   }, [aparencia]);
   // Perfil completo (dados do cliente logado + aceite LGPD registrado).
   useEffect(() => {
@@ -91,23 +93,22 @@ export default function App() {
   ];
 
   return (
-    <div className="mx-auto min-h-screen max-w-5xl px-3 pb-10 sm:px-4">
-      <header
-        className="sticky top-0 z-40 -mx-3 px-4 py-3 text-white shadow sm:-mx-4 sm:rounded-b-3xl"
-        style={{ background: aparencia?.corTopo ?? '#111111' }}
-      >
+    <div className="cg-container flex min-h-screen flex-col" style={variaveisTema(aparencia)}>
+      <header className="cg-menu sticky top-0 z-40 -mx-[clamp(0.75rem,2.5vw,2.5rem)] px-[clamp(0.75rem,2.5vw,2.5rem)] py-3 shadow sm:rounded-b-3xl">
         <div className="flex flex-wrap items-center gap-3">
           {/* Área do letreiro do topo para a logomarca */}
           <img
             src={aparencia?.logoUrl || logoCardGraf}
             alt="Logomarca CardGraf SG"
-            className="h-14 w-14 shrink-0 rounded-2xl object-cover"
+            className="h-11 w-11 shrink-0 rounded-2xl object-cover sm:h-14 sm:w-14"
           />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-lg font-black">
-              CARD <span className="text-[#ff2e88]">GRAF</span>{' '}
-              <span className="text-[#ffc400]">SG</span>
-              <span className="ml-2 text-sm font-medium opacity-80">Pedidos e orçamentos</span>
+            <p className="truncate text-base font-black sm:text-lg lg:text-xl">
+              CARD <span className="cg-texto-primaria">GRAF</span>{' '}
+              <span style={{ color: 'var(--cg-secundaria)' }}>SG</span>
+              <span className="ml-2 hidden text-sm font-medium opacity-80 md:inline">
+                Pedidos e orçamentos
+              </span>
             </p>
             <p className="text-xs opacity-70">
               {usuario.name} •{' '}
@@ -127,12 +128,12 @@ export default function App() {
             href={LINK_FALE_CONOSCO}
             target="_blank"
             rel="noreferrer"
-            className="rounded-xl bg-[#1faa55] px-3 py-2 text-sm font-bold text-white"
+            className="shrink-0 rounded-xl bg-[#1faa55] px-3 py-2 text-sm font-bold whitespace-nowrap text-white"
           >
             Fale conosco
           </a>
           <button
-            className="rounded-xl bg-white/10 px-3 py-2 text-sm font-bold"
+            className="shrink-0 rounded-xl bg-white/10 px-3 py-2 text-sm font-bold whitespace-nowrap"
             onClick={() => {
               sair();
               setUsuario(null);
@@ -142,18 +143,16 @@ export default function App() {
           </button>
         </div>
         {equipe && (
-          <nav className="mt-3 flex flex-wrap gap-2">
+          <nav
+            className="cg-abas mt-3 flex flex-nowrap gap-2 overflow-x-auto pb-1"
+            aria-label="Abas do sistema"
+          >
             {abasEquipe.map((item) => (
               <button
                 key={item.chave}
                 onClick={() => setAba(item.chave)}
-                style={
-                  aba === item.chave
-                    ? { background: aparencia?.corPrimaria ?? '#ff2e88' }
-                    : undefined
-                }
-                className={`rounded-full px-3.5 py-1.5 text-sm font-bold ${
-                  aba === item.chave ? 'text-white' : 'bg-white/10 text-white'
+                className={`shrink-0 rounded-full px-3.5 py-1.5 text-sm font-bold whitespace-nowrap ${
+                  aba === item.chave ? 'cg-primaria' : 'bg-white/10 text-white'
                 }`}
               >
                 {item.rotulo}
@@ -163,9 +162,9 @@ export default function App() {
         )}
       </header>
 
-      <main className="space-y-3 pt-4">
+      <main className="min-w-0 flex-1 space-y-3 pt-4 pb-8">
         <BannerTopo aparencia={aparencia} />
-        <Suspense fallback={<p className="text-neutral-500">Carregando...</p>}>
+        <Suspense fallback={<p className="cg-descricao">Carregando...</p>}>
           {!equipe && (
             <VisaoCliente
               usuario={usuario}
@@ -210,10 +209,33 @@ export default function App() {
           {equipe && aba === 'resumo' && <AbaResumo personalizados={personalizados} />}
           {usuario.role === 'admin' && aba === 'perfis' && <AbaPerfis />}
           {usuario.role === 'admin' && aba === 'personalizar' && (
-            <AbaPersonalizar aparencia={aparencia} aoSalvarAparencia={setAparencia} />
+            <AbaPersonalizar
+              aparencia={aparencia}
+              aoSalvarAparencia={(a) => setAparencia(normalizarAparencia(a))}
+            />
           )}
         </Suspense>
       </main>
+
+      <footer className="cg-rodape -mx-[clamp(0.75rem,2.5vw,2.5rem)] mt-auto px-[clamp(0.75rem,2.5vw,2.5rem)] py-5 text-sm sm:rounded-t-3xl">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+          <p className="font-black">
+            CARD <span className="cg-texto-primaria">GRAF</span>{' '}
+            <span style={{ color: 'var(--cg-secundaria)' }}>SG</span>
+            <span className="ml-2 font-medium opacity-80">Gráfica Online • Recife/PE</span>
+          </p>
+          <p className="opacity-90">WhatsApp: (81) 99658-7414 • (81) 99624-3106</p>
+          <p className="opacity-90">Instagram: @cardgrafsg</p>
+          <a
+            href={LINK_FALE_CONOSCO}
+            target="_blank"
+            rel="noreferrer"
+            className="ml-auto font-bold underline underline-offset-2"
+          >
+            Fale conosco
+          </a>
+        </div>
+      </footer>
 
       {orcamento && <ModalOrcamento pedido={orcamento} fechar={() => setOrcamento(null)} />}
       {!usuario.lgpdAcceptedAt && (

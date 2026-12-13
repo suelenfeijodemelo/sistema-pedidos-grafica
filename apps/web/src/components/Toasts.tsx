@@ -112,15 +112,13 @@ export function ToastsProvider({ children }: { children: ReactNode }) {
           className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4"
           role="alertdialog"
         >
-          <div className="w-full max-w-sm rounded-3xl bg-white p-6 text-center shadow-xl">
+          <div className="cg-card w-full max-w-sm rounded-3xl p-6 text-center shadow-xl">
             <div className="text-4xl">⚠️</div>
-            <h2 className="mt-2 text-lg font-bold">{modal.titulo}</h2>
-            <p className="mt-1 text-sm text-neutral-700">{modal.mensagem}</p>
-            {modal.codigo && (
-              <p className="mt-2 text-xs text-neutral-400">Código do erro: {modal.codigo}</p>
-            )}
+            <h2 className="cg-titulo mt-2">{modal.titulo}</h2>
+            <p className="cg-descricao mt-1">{modal.mensagem}</p>
+            {modal.codigo && <p className="cg-descricao mt-2">Código do erro: {modal.codigo}</p>}
             <button
-              className="mt-4 w-full rounded-xl bg-[#ff2e88] px-4 py-3 font-bold text-white"
+              className="cg-primaria mt-4 w-full rounded-xl px-4 py-3 font-bold"
               onClick={() => setModal(null)}
             >
               Entendi

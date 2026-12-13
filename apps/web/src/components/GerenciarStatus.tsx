@@ -32,14 +32,14 @@ export function GerenciarStatus({
   }
 
   return (
-    <div className="space-y-3 rounded-3xl bg-white p-5 shadow">
-      <h3 className="font-bold">Criar ou editar status</h3>
-      <p className="text-sm text-neutral-600">
+    <div className="cg-card min-w-0 space-y-3 rounded-3xl p-4 shadow sm:p-5">
+      <h3 className="cg-titulo">Criar ou editar status</h3>
+      <p className="cg-descricao">
         Todo status criado aparece nas opções de alteração de status de cada pedido, nos filtros e
         no resumo.
       </p>
       <form onSubmit={criar} className="flex flex-wrap items-end gap-2">
-        <div className="min-w-48 flex-1">
+        <div className="min-w-0 flex-1 basis-48">
           <Campo rotulo="Novo status">
             <input
               className={classeInput}
@@ -53,7 +53,7 @@ export function GerenciarStatus({
         <Campo rotulo="Cor">
           <input
             type="color"
-            className="h-11 w-16 cursor-pointer rounded-xl border border-neutral-300 bg-white p-1"
+            className="h-11 w-16 cursor-pointer rounded-xl cg-card border cg-borda p-1"
             value={cor}
             onChange={(e) => setCor(e.target.value)}
           />
@@ -73,7 +73,7 @@ export function GerenciarStatus({
               {s.name}
             </span>
             <button
-              className="text-sm font-semibold text-[#ff2e88]"
+              className="text-sm font-semibold cg-texto-primaria"
               onClick={async () => {
                 const novoNome = prompt('Novo nome do status:', s.name);
                 if (!novoNome) return;
@@ -103,11 +103,11 @@ export function GerenciarStatus({
           </div>
         ))}
         {personalizados.length === 0 && (
-          <p className="text-sm text-neutral-500">Nenhum status personalizado ainda.</p>
+          <p className="cg-descricao">Nenhum status personalizado ainda.</p>
         )}
       </div>
       {usuario.role !== 'admin' && (
-        <p className="text-xs text-neutral-500">Somente o administrador exclui status.</p>
+        <p className="cg-descricao">Somente o administrador exclui status.</p>
       )}
     </div>
   );

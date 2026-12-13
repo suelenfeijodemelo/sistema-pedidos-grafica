@@ -65,7 +65,7 @@ export function TelaLogin({ aoEntrar }: { aoEntrar: (u: Usuario) => void }) {
   }
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4 py-8">
+    <div className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center px-4 py-8 sm:max-w-lg lg:max-w-xl">
       <div className="rounded-3xl bg-[#111111] p-6 text-center text-white">
         <img
           src={logoCardGraf}
@@ -73,14 +73,17 @@ export function TelaLogin({ aoEntrar }: { aoEntrar: (u: Usuario) => void }) {
           className="mx-auto mb-3 h-24 w-24 rounded-3xl object-cover"
         />
         <div className="text-3xl font-black">
-          CARD <span className="text-[#ff2e88]">GRAF</span>{' '}
+          CARD <span className="cg-texto-primaria">GRAF</span>{' '}
           <span className="text-[#ffc400]">SG</span>
         </div>
         <p className="mt-1 text-sm opacity-80">Pedidos e orçamentos • Gráfica Online Recife</p>
       </div>
 
-      <form onSubmit={enviar} className="mt-4 space-y-3 rounded-3xl bg-white p-6 shadow">
-        <h1 className="text-lg font-bold">
+      <form
+        onSubmit={enviar}
+        className="cg-card mt-4 min-w-0 space-y-3 rounded-3xl p-5 shadow sm:p-6 lg:p-8"
+      >
+        <h1 className="cg-titulo">
           {modo === 'setup'
             ? 'Primeiro acesso: crie o perfil administrador'
             : modo === 'cliente'
@@ -138,7 +141,7 @@ export function TelaLogin({ aoEntrar }: { aoEntrar: (u: Usuario) => void }) {
               Li e aceito os{' '}
               <button
                 type="button"
-                className="font-bold text-[#ff2e88] underline"
+                className="font-bold cg-texto-primaria underline"
                 onClick={() => setMostrarLgpd(true)}
               >
                 Termos de Uso e a Política de Privacidade (LGPD)
@@ -157,7 +160,7 @@ export function TelaLogin({ aoEntrar }: { aoEntrar: (u: Usuario) => void }) {
           {modo !== 'login' && !precisaAdmin && (
             <button
               type="button"
-              className="font-semibold text-[#ff2e88]"
+              className="font-semibold cg-texto-primaria"
               onClick={() => setModo('login')}
             >
               Já tenho conta
@@ -166,7 +169,7 @@ export function TelaLogin({ aoEntrar }: { aoEntrar: (u: Usuario) => void }) {
           {modo === 'login' && (
             <button
               type="button"
-              className="font-semibold text-[#ff2e88]"
+              className="font-semibold cg-texto-primaria"
               onClick={() => setModo('cliente')}
             >
               Sou cliente, criar conta

@@ -87,11 +87,14 @@ function DetalhePedido({
   const valorStatus = pedido.customStatusId ? `custom:${pedido.customStatusId}` : pedido.status;
 
   return (
-    <div className="mt-3 space-y-3 border-t border-neutral-200 pt-3">
+    <div className="mt-3 space-y-3 border-t cg-borda pt-3">
       <div>
         <p className="font-bold">Descrição do pedido</p>
         {pedido.items.map((i) => (
-          <div key={i.id} className="flex justify-between gap-2 text-sm">
+          <div
+            key={i.id}
+            className="flex flex-wrap justify-between gap-x-3 gap-y-0.5 text-sm break-words"
+          >
             <span>{descricaoItemPedido(i)}</span>
             <strong>{reais(i.totalCents)}</strong>
           </div>
@@ -143,6 +146,17 @@ function DetalhePedido({
             ? ` • prazo de produção: ${pedido.productionDays} dia(s)`
             : ''}
         </p>
+        {(pedido.cep || pedido.addressNumber || pedido.addressReference) && (
+          <p className="text-sm break-words">
+            {[
+              pedido.cep ? `CEP: ${pedido.cep}` : '',
+              pedido.addressNumber ? `Número: ${pedido.addressNumber}` : '',
+              pedido.addressReference ? `Referência: ${pedido.addressReference}` : '',
+            ]
+              .filter(Boolean)
+              .join(' • ')}
+          </p>
+        )}
         <p className="text-sm">
           Arte:{' '}
           {pedido.artOption === 'contratar'
@@ -153,9 +167,7 @@ function DetalhePedido({
         </p>
         {pedido.document && <p className="text-sm">CPF/CNPJ: {pedido.document}</p>}
         {pedido.notes && <p className="text-sm">Obs.: {pedido.notes}</p>}
-        {pedido.attendantName && (
-          <p className="text-sm text-neutral-500">Atendente: {pedido.attendantName}</p>
-        )}
+        {pedido.attendantName && <p className="cg-descricao">Atendente: {pedido.attendantName}</p>}
       </div>
 
       <CaixaEntrega pedido={pedido} />
@@ -215,10 +227,10 @@ function DetalhePedido({
           <div className="space-y-2">
             <p className="font-bold">Arquivos do pedido</p>
             {Object.entries(ROTULOS_ARQUIVO).map(([kind, rotulo]) => (
-              <div key={kind} className="rounded-xl border border-neutral-200 p-3">
+              <div key={kind} className="rounded-xl border cg-borda p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-sm font-semibold">{rotulo}</span>
-                  <label className="cursor-pointer rounded-lg bg-[#ff2e88] px-3 py-1.5 text-sm font-bold text-white">
+                  <label className="cursor-pointer rounded-lg cg-primaria px-3 py-1.5 text-sm font-bold text-white">
                     + Adicionar
                     <input
                       type="file"
@@ -233,7 +245,7 @@ function DetalhePedido({
                   </label>
                 </div>
                 {kind === 'layout_aprovacao' && (
-                  <p className="text-xs text-neutral-500">JPG, PNG, PDF, CDR e outros</p>
+                  <p className="cg-descricao">JPG, PNG, PDF, CDR e outros</p>
                 )}
                 {pedido.files
                   .filter((f) => f.kind === kind)
@@ -245,7 +257,7 @@ function DetalhePedido({
                       <span className="min-w-0 truncate">📎 {f.fileName}</span>
                       <span className="flex gap-2">
                         <button
-                          className="font-semibold text-[#ff2e88]"
+                          className="font-semibold cg-texto-primaria"
                           onClick={() =>
                             ordersService
                               .baixarArquivo(pedido.id, f.id, f.fileName)
@@ -280,7 +292,7 @@ function DetalhePedido({
             disponível, mande pelo WhatsApp (81) 99658-7414.
           </p>
           <div className="flex flex-wrap gap-2">
-            <label className="cursor-pointer rounded-xl bg-[#ff2e88] px-4 py-2.5 font-bold text-white">
+            <label className="cursor-pointer rounded-xl cg-primaria px-4 py-2.5 font-bold text-white">
               Enviar arquivo da arte
               <input
                 type="file"
@@ -343,7 +355,7 @@ function DetalhePedido({
         usuario.role === 'atendente' &&
         usuario.canDelete &&
         pedido.status !== 'cancelado' && (
-          <p className="text-xs text-neutral-500">
+          <p className="cg-descricao">
             Para excluir, o pedido precisa estar com status “Cancelado”.
           </p>
         )}
@@ -407,15 +419,13 @@ export function ListaPedidos({
         value={busca}
         onChange={(e) => setBusca(e.target.value)}
       />
-      <div className="flex flex-wrap gap-2">
+      <div className="cg-abas flex flex-nowrap gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible">
         {filtros.map((f) => (
           <button
             key={f.valor || 'todos'}
             onClick={() => setFiltro(f.valor)}
-            className={`rounded-full px-3 py-1.5 text-sm font-semibold ${
-              filtro === f.valor
-                ? 'bg-[#111111] text-white'
-                : 'bg-white text-neutral-700 border border-neutral-300'
+            className={`shrink-0 rounded-full px-3 py-1.5 text-sm font-semibold whitespace-nowrap ${
+              filtro === f.valor ? 'cg-menu' : 'cg-card border cg-borda'
             }`}
           >
             {f.rotulo}
@@ -423,57 +433,57 @@ export function ListaPedidos({
         ))}
       </div>
 
-      {carregando && <p className="text-neutral-500">Carregando pedidos...</p>}
+      {carregando && <p className="cg-descricao">Carregando pedidos...</p>}
       {!carregando && pedidos.length === 0 && (
-        <p className="rounded-2xl bg-white p-5 text-neutral-500 shadow">
-          Nenhum pedido por aqui ainda.
-        </p>
+        <p className="cg-card rounded-2xl p-5 cg-descricao shadow">Nenhum pedido por aqui ainda.</p>
       )}
 
-      {pedidos.map((pedido) => {
-        const aberto = abertoId === pedido.id;
-        const restante = pedido.entry2AmountCents + pedido.entry2InterestCents;
-        return (
-          <article
-            key={pedido.id}
-            className={`rounded-3xl bg-white p-4 shadow ${aberto ? 'ring-2 ring-[#ff2e88]' : ''}`}
-          >
-            <button
-              className="w-full text-left"
-              onClick={() => setAbertoId(aberto ? null : pedido.id)}
+      <div className="grid min-w-0 gap-3 xl:grid-cols-2">
+        {pedidos.map((pedido) => {
+          const aberto = abertoId === pedido.id;
+          const restante = pedido.entry2AmountCents + pedido.entry2InterestCents;
+          return (
+            <article
+              key={pedido.id}
+              className={`cg-card min-w-0 rounded-3xl p-4 shadow sm:p-5 ${aberto ? 'cg-anel xl:col-span-2' : ''}`}
             >
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="truncate font-bold">
-                    {pedido.code} • {pedido.clientName}
-                  </p>
-                  <p className="truncate text-sm text-neutral-600">
-                    {pedido.items.map((i) => `${i.quantity}× ${i.productName}`).join(', ')}
-                  </p>
+              <button
+                className="w-full text-left"
+                onClick={() => setAbertoId(aberto ? null : pedido.id)}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate font-bold">
+                      {pedido.code} • {pedido.clientName}
+                    </p>
+                    <p className="truncate cg-descricao">
+                      {pedido.items.map((i) => `${i.quantity}× ${i.productName}`).join(', ')}
+                    </p>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <p className="font-black">{reais(pedido.totalCents)}</p>
+                    <p className="cg-descricao">resta {reais(restante)}</p>
+                  </div>
                 </div>
-                <div className="text-right">
-                  <p className="font-black">{reais(pedido.totalCents)}</p>
-                  <p className="text-xs text-neutral-500">resta {reais(restante)}</p>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <SeloStatus pedido={pedido} personalizados={personalizados} />
+                  <span className="cg-descricao">{dataBR(pedido.createdAt)}</span>
+                  <span className="ml-auto cg-descricao">{aberto ? '▲' : '▼'}</span>
                 </div>
-              </div>
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                <SeloStatus pedido={pedido} personalizados={personalizados} />
-                <span className="text-xs text-neutral-500">{dataBR(pedido.createdAt)}</span>
-                <span className="ml-auto text-neutral-400">{aberto ? '▲' : '▼'}</span>
-              </div>
-            </button>
-            {aberto && (
-              <DetalhePedido
-                pedido={pedido}
-                usuario={usuario}
-                personalizados={personalizados}
-                recarregar={recarregar}
-                abrirOrcamento={abrirOrcamento}
-              />
-            )}
-          </article>
-        );
-      })}
+              </button>
+              {aberto && (
+                <DetalhePedido
+                  pedido={pedido}
+                  usuario={usuario}
+                  personalizados={personalizados}
+                  recarregar={recarregar}
+                  abrirOrcamento={abrirOrcamento}
+                />
+              )}
+            </article>
+          );
+        })}
+      </div>
     </div>
   );
 }

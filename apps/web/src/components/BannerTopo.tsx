@@ -3,7 +3,7 @@ import type { Aparencia } from '../types';
 /**
  * Banner do topo personalizado pela administradora, com animações
  * pré-definidas aplicadas à imagem/texto (deslizar, pulso, zoom, letreiro,
- * brilho). Sem banner configurado, não mostra nada.
+ * brilho). Fundo = corBanner do tema. Sem banner configurado, não mostra nada.
  */
 export function BannerTopo({ aparencia }: { aparencia: Aparencia | null }) {
   if (!aparencia) return null;
@@ -22,20 +22,14 @@ export function BannerTopo({ aparencia }: { aparencia: Aparencia | null }) {
     <div className="space-y-2">
       {aparencia.aviso && (
         <p
-          className="rounded-2xl px-4 py-2.5 text-center text-sm font-bold text-white shadow"
-          style={{ background: aparencia.corPrimaria }}
+          className="cg-primaria rounded-2xl px-4 py-2.5 text-center text-sm font-bold break-words shadow"
           role="status"
         >
           {aparencia.aviso}
         </p>
       )}
       {temBanner && (
-        <section
-          className="relative overflow-hidden rounded-3xl text-white shadow"
-          style={{
-            background: `linear-gradient(120deg, ${aparencia.corTopo}, ${aparencia.corPrimaria})`,
-          }}
-        >
+        <section className="cg-banner relative overflow-hidden rounded-3xl shadow">
           {aparencia.bannerImagemUrl && (
             <img
               src={aparencia.bannerImagemUrl}
@@ -45,13 +39,26 @@ export function BannerTopo({ aparencia }: { aparencia: Aparencia | null }) {
             />
           )}
           <div
-            className={`relative px-5 py-6 text-center ${aparencia.bannerImagemUrl ? '' : classeAnimacao}`}
+            className={`relative px-4 py-5 text-center sm:px-6 sm:py-7 lg:px-10 ${aparencia.bannerImagemUrl ? '' : classeAnimacao}`}
           >
             {aparencia.bannerTitulo && (
-              <p className="text-xl font-black sm:text-2xl">{aparencia.bannerTitulo}</p>
+              <p
+                className="font-black break-words"
+                style={{
+                  fontSize: 'clamp(18px, calc(var(--cg-tamanho-titulo) + 6px), 44px)',
+                  lineHeight: 1.15,
+                }}
+              >
+                {aparencia.bannerTitulo}
+              </p>
             )}
             {aparencia.bannerTexto && (
-              <p className="mt-1 text-sm opacity-95">{aparencia.bannerTexto}</p>
+              <p
+                className="mt-1 break-words opacity-95"
+                style={{ fontSize: 'var(--cg-tamanho-descricao)' }}
+              >
+                {aparencia.bannerTexto}
+              </p>
             )}
           </div>
         </section>
