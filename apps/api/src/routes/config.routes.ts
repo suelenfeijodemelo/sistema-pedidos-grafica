@@ -8,7 +8,7 @@ import {
   pontoRetiradaSchema,
 } from '../dto/config.dto';
 import { AppError } from '../http/errors';
-import type { DestinoImagemAparencia } from '../domain/imagem-aparencia';
+import { destinoImagemValido, type DestinoImagemAparencia } from '../domain/imagem-aparencia';
 import { ok } from '../http/responses';
 import { idDaRota, validarCorpo } from '../http/validate';
 import type { AppEnv } from '../middleware/auth';
@@ -33,10 +33,10 @@ export function rotasConfig() {
     }),
   );
 
-  // Imagem do aparelho (logo/banner) sem R2: leitura pública da vitrine,
-  // escrita/remoção só administradora (conferido no service).
+  // Imagem do aparelho (logo/banner/vitrine-<slug>) sem R2: leitura
+  // pública da vitrine, escrita/remoção só administradora (no service).
   const destinoDaRota = (valor: string): DestinoImagemAparencia => {
-    if (valor === 'logo' || valor === 'banner') return valor;
+    if (destinoImagemValido(valor)) return valor;
     throw new AppError('IMAGEM_NAO_ENCONTRADA');
   };
   app.get('/appearance/images/:destino', async (c) => {
@@ -58,22 +58,27 @@ export function rotasConfig() {
     if (etag) c.header('ETag', etag);
     return c.body(imagem.bytes as unknown as ArrayBuffer);
   });
+  // Resposta { appearance, imageUrl }: `appearance` mantém a
+  // compatibilidade com a tela atual e `imageUrl` é a URL pública da
+  // imagem (essencial p/ vitrine-*, que não tem campo próprio).
   app.put('/appearance/images/:destino', async (c) =>
-    ok(c, {
-      appearance: await servicosDe(c).config.salvarImagemAparencia(
+    ok(
+      c,
+      await servicosDe(c).config.salvarImagemAparencia(
         c.get('user'),
         destinoDaRota(c.req.param('destino')),
         (await validarCorpo(c, imagemAparenciaSchema)).dataUrl,
       ),
-    }),
+    ),
   );
   app.delete('/appearance/images/:destino', async (c) =>
-    ok(c, {
-      appearance: await servicosDe(c).config.removerImagemAparencia(
+    ok(
+      c,
+      await servicosDe(c).config.removerImagemAparencia(
         c.get('user'),
         destinoDaRota(c.req.param('destino')),
       ),
-    }),
+    ),
   );
 
   app.get('/pickup-points', async (c) => {

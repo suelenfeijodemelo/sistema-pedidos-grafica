@@ -39,10 +39,12 @@ const ROTAS_PUBLICAS = new Set([
 /** Foto do produto/variação é pública p/ o catálogo e o carrossel. */
 const FOTO_PUBLICA =
   /^\/api\/products\/\d+\/photo$|^\/api\/products\/\d+\/variations\/[A-Za-z0-9_-]+\/photo$/;
+/** Imagem da vitrine (banner/categoria) é pública, só leitura, slug estrito. */
+const IMAGEM_VITRINE_PUBLICA = /^\/api\/appearance\/images\/vitrine-[a-z0-9-]{1,40}$/;
 
 export function ehRotaPublica(metodo: string, caminho: string): boolean {
   if (ROTAS_PUBLICAS.has(`${metodo} ${caminho}`)) return true;
-  return metodo === 'GET' && FOTO_PUBLICA.test(caminho);
+  return metodo === 'GET' && (FOTO_PUBLICA.test(caminho) || IMAGEM_VITRINE_PUBLICA.test(caminho));
 }
 
 export const autenticacao: MiddlewareHandler<AppEnv> = async (c, next) => {

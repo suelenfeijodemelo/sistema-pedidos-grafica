@@ -1,4 +1,24 @@
 import { z } from 'zod';
+import {
+  ANIMACOES_VITRINE,
+  ICONES_SELO_VITRINE,
+  ID_VITRINE_REGEX,
+  LIMITES_VITRINE,
+  URL_IMAGEM_APARENCIA_REGEX,
+  vitrinePadrao,
+  type VitrineConfig,
+} from '../domain/vitrine';
+
+// Tipos da vitrine moram no domínio puro; reexportados aqui porque é
+// deste DTO que o resto do backend lê a aparência completa.
+export type {
+  AnimacaoVitrine,
+  BannerVitrine,
+  CategoriaVitrine,
+  SecaoVitrine,
+  SeloVitrine,
+  VitrineConfig,
+} from '../domain/vitrine';
 
 /** Personalização do dashboard/banners (admin) + pontos de retirada + clientes. */
 const cor = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Cor inválida (use #RRGGBB).');
@@ -21,7 +41,8 @@ export const ANIMACOES_BANNER = [
 // JSON antigo salvo sem estes campos.
 /**
  * URL de imagem da aparência: vazia, pública (http/https) ou a rota da
- * imagem enviada do aparelho (/api/appearance/images/...). Nada de
+ * imagem enviada do aparelho (/api/appearance/images/logo, .../banner ou
+ * .../vitrine-<slug> p/ banners/categorias da vitrine). Nada de
  * javascript:/data: solto guardado no tema.
  */
 const urlImagem = z
@@ -30,11 +51,116 @@ const urlImagem = z
   .max(1000)
   .refine(
     (valor) =>
-      valor === '' ||
-      /^https?:\/\/\S+$/.test(valor) ||
-      /^\/api\/appearance\/images\/(logo|banner)(\?v=[A-Za-z0-9]+)?$/.test(valor),
+      valor === '' || /^https?:\/\/\S+$/.test(valor) || URL_IMAGEM_APARENCIA_REGEX.test(valor),
     'Informe uma URL pública começando com https:// ou escolha uma imagem do aparelho.',
   );
+
+// --- Vitrine personalizável (página inicial) ------------------------------
+// Na ENTRADA a vitrine é opcional (PUT parcial preserva a salva), mas se
+// for enviada precisa vir COMPLETA e dentro dos tetos — nada de mesclar
+// metade de uma lista. A leitura tolerante (JSON antigo/corrompido) é do
+// domínio: normalizarVitrine em domain/vitrine.ts.
+const idVitrine = z
+  .string()
+  .min(1, 'Informe o identificador do item da vitrine.')
+  .max(LIMITES_VITRINE.idCaracteres, 'Identificador da vitrine muito longo.')
+  .regex(ID_VITRINE_REGEX, 'Identificador inválido (use letras minúsculas, números e hífen).');
+const animacaoVitrine = z.enum(
+  ANIMACOES_VITRINE as unknown as readonly [
+    'rolagem',
+    'deslizar',
+    'pulso',
+    'zoom',
+    'brilho',
+    'nenhuma',
+  ],
+);
+
+export const bannerVitrineSchema = z.object({
+  id: idVitrine,
+  titulo: z.string().trim().max(LIMITES_VITRINE.tituloCaracteres),
+  texto: z.string().trim().max(LIMITES_VITRINE.textoCaracteres),
+  imagemUrl: urlImagem,
+  animacao: animacaoVitrine,
+  ativa: z.boolean(),
+});
+export const secaoVitrineSchema = z.object({
+  id: idVitrine,
+  titulo: z.string().trim().max(LIMITES_VITRINE.tituloCaracteres),
+  produtoIds: z
+    .array(
+      z
+        .number()
+        .int('Produto da seção precisa ser um número inteiro.')
+        .positive('Produto da seção precisa ser um id válido.'),
+    )
+    .max(
+      LIMITES_VITRINE.produtoIdsPorSecao,
+      `Cada seção aceita no máximo ${LIMITES_VITRINE.produtoIdsPorSecao} produtos.`,
+    )
+    .refine((ids) => new Set(ids).size === ids.length, 'A seção tem produto repetido.'),
+  direcao: z.enum(['esquerda', 'direita']),
+  animacao: animacaoVitrine,
+  quantidade: z
+    .number()
+    .int('Quantidade da seção precisa ser um número inteiro.')
+    .min(LIMITES_VITRINE.quantidadeMinima, 'Quantidade da seção precisa ficar entre 1 e 60.')
+    .max(LIMITES_VITRINE.quantidadeMaxima, 'Quantidade da seção precisa ficar entre 1 e 60.'),
+  ativa: z.boolean(),
+});
+export const categoriaVitrineSchema = z.object({
+  categoria: z
+    .string()
+    .trim()
+    .min(1, 'Informe o nome da categoria.')
+    .max(LIMITES_VITRINE.categoriaCaracteres),
+  imagemUrl: urlImagem,
+  ativa: z.boolean(),
+});
+export const seloVitrineSchema = z.object({
+  id: idVitrine,
+  titulo: z.string().trim().max(LIMITES_VITRINE.seloTituloCaracteres),
+  texto: z.string().trim().max(LIMITES_VITRINE.seloTextoCaracteres),
+  icone: z.enum(
+    ICONES_SELO_VITRINE as unknown as readonly ['entrega', 'preco', 'seguranca', 'qualidade'],
+  ),
+  ativa: z.boolean(),
+});
+export const vitrineSchema = z.object({
+  faixaAtiva: z.boolean(),
+  faixaMensagens: z
+    .array(
+      z
+        .string()
+        .trim()
+        .min(1, 'Mensagem da faixa não pode ficar vazia.')
+        .max(
+          LIMITES_VITRINE.faixaMensagemCaracteres,
+          `Mensagem da faixa aceita no máximo ${LIMITES_VITRINE.faixaMensagemCaracteres} caracteres.`,
+        ),
+    )
+    .max(
+      LIMITES_VITRINE.faixaMensagens,
+      `A faixa aceita no máximo ${LIMITES_VITRINE.faixaMensagens} mensagens.`,
+    ),
+  banners: z
+    .array(bannerVitrineSchema)
+    .max(LIMITES_VITRINE.banners, `A vitrine aceita no máximo ${LIMITES_VITRINE.banners} banners.`),
+  secoes: z
+    .array(secaoVitrineSchema)
+    .max(LIMITES_VITRINE.secoes, `A vitrine aceita no máximo ${LIMITES_VITRINE.secoes} seções.`),
+  categoriasRedondasAtiva: z.boolean(),
+  categorias: z
+    .array(categoriaVitrineSchema)
+    .max(
+      LIMITES_VITRINE.categorias,
+      `A vitrine aceita no máximo ${LIMITES_VITRINE.categorias} categorias.`,
+    ),
+  selosAtivos: z.boolean(),
+  selos: z
+    .array(seloVitrineSchema)
+    .max(LIMITES_VITRINE.selos, `A vitrine aceita no máximo ${LIMITES_VITRINE.selos} selos.`),
+});
 
 export const aparenciaSchema = z.object({
   corPrimaria: cor.optional(),
@@ -89,9 +215,14 @@ export const aparenciaSchema = z.object({
   rodapeEndereco: z.string().trim().max(200).optional(),
   rodapeHorario: z.string().trim().max(120).optional(),
   rodapeTextoEntrega: z.string().trim().max(200).optional(),
+  // Vitrine da página inicial: opcional no PUT parcial (ausente =
+  // preserva a salva); presente = precisa vir completa (vitrineSchema).
+  vitrine: vitrineSchema.optional(),
 });
 /** Aparência completa (saída): todos os campos sempre presentes. */
-export type AparenciaDto = Required<z.infer<typeof aparenciaSchema>>;
+export type AparenciaDto = Omit<Required<z.infer<typeof aparenciaSchema>>, 'vitrine'> & {
+  vitrine: VitrineConfig;
+};
 export const APARENCIA_PADRAO: AparenciaDto = {
   corPrimaria: '#ff2e88',
   corSecundaria: '#ffc400',
@@ -117,6 +248,7 @@ export const APARENCIA_PADRAO: AparenciaDto = {
   rodapeEndereco: '',
   rodapeHorario: '',
   rodapeTextoEntrega: '',
+  vitrine: vitrinePadrao(),
 };
 
 /**

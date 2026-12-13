@@ -1,4 +1,4 @@
-import { forbidden, notFound } from '../http/errors';
+import { AppError, forbidden, notFound } from '../http/errors';
 import { ehEquipe } from '../domain/permissions';
 import { tipoPessoaPorDocumento } from '../domain/pagamento';
 import type { ConfigRepository } from '../repositories/config.repository';
@@ -13,9 +13,11 @@ import {
 } from '../dto/config.dto';
 import {
   decodificarBase64,
+  destinoImagemValido,
   validarImagemAparencia,
   type DestinoImagemAparencia,
 } from '../domain/imagem-aparencia';
+import { normalizarVitrine, vitrinePadrao } from '../domain/vitrine';
 
 const agora = () => new Date().toISOString();
 const CHAVE_APARENCIA = 'aparencia_fase2';
@@ -23,8 +25,18 @@ const CHAVE_APARENCIA = 'aparencia_fase2';
 // da aparência, p/ GET /api/appearance continuar leve). Sem R2 por ora —
 // limites e segurança em domain/imagem-aparencia.ts.
 const chaveImagem = (destino: DestinoImagemAparencia) => `aparencia_imagem_${destino}`;
+// Só logo/banner têm campo próprio na aparência; imagem `vitrine-*` é
+// referenciada pela URL dentro da configuração da vitrine, então salvar/
+// remover uma delas NÃO mexe em logoUrl/bannerImagemUrl.
 const campoImagem = (destino: DestinoImagemAparencia) =>
-  destino === 'logo' ? ('logoUrl' as const) : ('bannerImagemUrl' as const);
+  destino === 'logo'
+    ? ('logoUrl' as const)
+    : destino === 'banner'
+      ? ('bannerImagemUrl' as const)
+      : null;
+
+/** Aparência padrão com cópia nova da vitrine (nunca mutar o padrão). */
+const aparenciaPadrao = (): AparenciaDto => ({ ...APARENCIA_PADRAO, vitrine: vitrinePadrao() });
 
 export interface ImagemAparenciaGuardada {
   contentType: string;
@@ -42,34 +54,49 @@ export class ConfigService {
 
   async aparencia(): Promise<AparenciaDto> {
     const bruto = await this.config.lerConfig(CHAVE_APARENCIA);
-    if (!bruto) return { ...APARENCIA_PADRAO };
+    if (!bruto) return aparenciaPadrao();
     try {
-      return { ...APARENCIA_PADRAO, ...(JSON.parse(bruto) as Partial<AparenciaDto>) };
+      const salva = JSON.parse(bruto) as Partial<AparenciaDto>;
+      if (!salva || typeof salva !== 'object' || Array.isArray(salva)) return aparenciaPadrao();
+      // Vitrine antiga/ausente/corrompida ganha padrões e tetos na
+      // leitura; o resto do tema mescla com o padrão como sempre.
+      return { ...aparenciaPadrao(), ...salva, vitrine: normalizarVitrine(salva.vitrine) };
     } catch {
-      return { ...APARENCIA_PADRAO };
+      return aparenciaPadrao();
     }
   }
 
   async salvarAparencia(usuario: TokenPayload, dto: Partial<AparenciaDto>): Promise<AparenciaDto> {
     if (usuario.role !== 'admin')
       throw forbidden('Só o administrador personaliza o dashboard e os banners.');
-    const nova = { ...(await this.aparencia()), ...dto };
+    const atual = await this.aparencia();
+    // PUT parcial: vitrine não enviada é preservada; enviada (já
+    // validada completa pelo Zod) é normalizada p/ dedupe/tetos.
+    const nova: AparenciaDto = {
+      ...atual,
+      ...dto,
+      vitrine: dto.vitrine ? normalizarVitrine(dto.vitrine) : atual.vitrine,
+    };
     await this.config.gravarConfig(CHAVE_APARENCIA, JSON.stringify(nova));
     return nova;
   }
 
   /**
-   * Guarda a imagem escolhida do aparelho (já otimizada na tela) e aponta
-   * logoUrl/bannerImagemUrl para a rota pública dela, com versão p/ cache.
+   * Guarda a imagem escolhida do aparelho (já otimizada na tela) e devolve
+   * a aparência atual + a URL pública versionada dela (`imageUrl`), que a
+   * tela grava onde couber: logo/banner já saem apontados nos campos
+   * logoUrl/bannerImagemUrl; `vitrine-*` não toca nesses campos (a URL
+   * vai dentro da configuração da vitrine no próximo PUT de aparência).
    * Salva na hora (não espera o botão Salvar da personalização).
    */
   async salvarImagemAparencia(
     usuario: TokenPayload,
     destino: DestinoImagemAparencia,
     dataUrl: string,
-  ): Promise<AparenciaDto> {
+  ): Promise<{ appearance: AparenciaDto; imageUrl: string }> {
     if (usuario.role !== 'admin')
-      throw forbidden('Só o administrador troca a logomarca e a imagem do banner.');
+      throw forbidden('Só o administrador troca a logomarca e as imagens da vitrine.');
+    if (!destinoImagemValido(destino)) throw new AppError('IMAGEM_NAO_ENCONTRADA');
     const imagem = validarImagemAparencia(dataUrl);
     await this.config.gravarConfig(
       chaveImagem(destino),
@@ -81,27 +108,36 @@ export class ConfigService {
         updatedAt: agora(),
       }),
     );
-    return this.salvarAparencia(usuario, {
-      [campoImagem(destino)]: `/api/appearance/images/${destino}?v=${imagem.versao}`,
-    });
+    const imageUrl = `/api/appearance/images/${destino}?v=${imagem.versao}`;
+    const campo = campoImagem(destino);
+    const appearance = campo
+      ? await this.salvarAparencia(usuario, { [campo]: imageUrl })
+      : await this.aparencia();
+    return { appearance, imageUrl };
   }
 
-  /** Remove a imagem enviada; URL externa cadastrada à mão não é apagada. */
+  /**
+   * Remove a imagem enviada; URL externa cadastrada à mão não é apagada.
+   * Devolve a aparência atual + `imageUrl` vazia (mesmo formato do salvar).
+   */
   async removerImagemAparencia(
     usuario: TokenPayload,
     destino: DestinoImagemAparencia,
-  ): Promise<AparenciaDto> {
+  ): Promise<{ appearance: AparenciaDto; imageUrl: string }> {
     if (usuario.role !== 'admin')
-      throw forbidden('Só o administrador troca a logomarca e a imagem do banner.');
+      throw forbidden('Só o administrador troca a logomarca e as imagens da vitrine.');
+    if (!destinoImagemValido(destino)) throw new AppError('IMAGEM_NAO_ENCONTRADA');
     await this.config.gravarConfig(chaveImagem(destino), '');
     const atual = await this.aparencia();
-    if (atual[campoImagem(destino)].startsWith(`/api/appearance/images/${destino}`)) {
-      return this.salvarAparencia(usuario, { [campoImagem(destino)]: '' });
-    }
-    return atual;
+    const campo = campoImagem(destino);
+    const appearance =
+      campo && atual[campo].startsWith(`/api/appearance/images/${destino}`)
+        ? await this.salvarAparencia(usuario, { [campo]: '' })
+        : atual;
+    return { appearance, imageUrl: '' };
   }
 
-  /** Leitura pública da imagem da vitrine (logo/banner). */
+  /** Leitura pública da imagem da aparência (logo/banner/vitrine-*). */
   async lerImagemAparencia(
     destino: DestinoImagemAparencia,
   ): Promise<ImagemAparenciaGuardada | null> {

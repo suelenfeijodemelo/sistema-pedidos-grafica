@@ -8,19 +8,38 @@ import { AppError } from '../http/errors';
  * tabela `settings` que já existe — sem migration nova. Para isso ser
  * seguro e não pesar no plano gratuito, valem limites rígidos:
  * - só JPEG, PNG ou WebP (SVG/HTML nunca: poderiam carregar script);
- * - no máximo 180 KiB por imagem já comprimida (logo e banner: até
- *   ~360 KiB no total, em base64 ~480 KiB de texto no banco);
+ * - no máximo 180 KiB por imagem já comprimida. Destinos: `logo`,
+ *   `banner` e um `vitrine-<slug>` por imagem da vitrine (banners e
+ *   categorias). No pior caso teórico (logo + banner + 6 banners +
+ *   30 categorias = 38 imagens) seriam ~6,7 MiB de bytes (~8,9 MiB em
+ *   base64) em `settings`, uma linha por imagem — na prática a tela
+ *   reutiliza os destinos e poucas imagens são enviadas; se um dia
+ *   pesar, é o sinal para ativar o R2 e migrar sem mudar as URLs;
  * - o tipo é conferido pelos bytes iniciais ("magic bytes"), não só
  *   pelo que o navegador declarou;
  * - só a administradora grava/remove; a leitura é pública (é a vitrine)
  *   com `nosniff` e cache longo, pois a URL leva versão (?v=hash).
- * Quando o R2 for ativado, dá para migrar estas duas imagens para lá
+ * Quando o R2 for ativado, dá para migrar estas imagens para lá
  * sem mudar as URLs públicas nem a tela.
  */
 export const TAMANHO_MAXIMO_IMAGEM_APARENCIA_BYTES = 180 * 1024;
 export const TIPOS_IMAGEM_APARENCIA = ['image/jpeg', 'image/png', 'image/webp'] as const;
 export type TipoImagemAparencia = (typeof TIPOS_IMAGEM_APARENCIA)[number];
-export type DestinoImagemAparencia = 'logo' | 'banner';
+/**
+ * Onde a imagem mora: `logo`/`banner` apontam para campos da aparência;
+ * `vitrine-<slug>` é uma imagem da vitrine (banner/categoria) cuja URL a
+ * tela grava dentro da configuração da vitrine. O slug é estrito
+ * (minúsculas, números e hífen, 1–40) porque vira parte da chave em
+ * `settings` e da URL pública — nada de `../`, espaços ou maiúsculas.
+ */
+export type DestinoImagemAparencia = 'logo' | 'banner' | `vitrine-${string}`;
+
+const DESTINO_IMAGEM_REGEX = /^(logo|banner|vitrine-[a-z0-9-]{1,40})$/;
+
+/** Confere um destino vindo da rota antes de virar chave/URL. */
+export function destinoImagemValido(valor: unknown): valor is DestinoImagemAparencia {
+  return typeof valor === 'string' && DESTINO_IMAGEM_REGEX.test(valor);
+}
 
 export interface ImagemAparenciaValidada {
   contentType: TipoImagemAparencia;
