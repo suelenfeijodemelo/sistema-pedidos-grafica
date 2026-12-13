@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BannerTopo } from '../components/BannerTopo';
+import { Rodape } from '../components/Rodape';
 import { Botao, Campo, classeInput } from '../components/ui';
 import { useToasts } from '../components/Toasts';
 import { configService } from '../services/cardgrafService';
@@ -262,6 +263,39 @@ export function AbaPersonalizar({
           {corCampo('Cor principal (botões/destaques)', 'corPrimaria')}
           {corCampo('Cor secundária (destaque do resumo)', 'corSecundaria')}
         </div>
+        <h4 className="cg-titulo">Rodapé</h4>
+        <p className="cg-descricao">
+          Endereço, horário e texto de entrega aparecem nas colunas do rodapé. Deixe vazio o que
+          ainda não quiser mostrar: sem endereço, o rodapé mostra só “Gráfica online • Recife/PE”
+          (nenhum endereço é inventado). O botão “Fale por WhatsApp” do rodapé nunca exibe o número.
+        </p>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <Campo rotulo="Endereço no rodapé (opcional)">
+            <input
+              className={classeInput}
+              maxLength={200}
+              placeholder="Ex.: Rua …, Pina, Recife/PE"
+              {...campo('rodapeEndereco')}
+            />
+          </Campo>
+          <Campo rotulo="Horário de atendimento no rodapé (opcional)">
+            <input
+              className={classeInput}
+              maxLength={120}
+              placeholder="Ex.: Seg a sex, 9h às 18h"
+              {...campo('rodapeHorario')}
+            />
+          </Campo>
+          <Campo rotulo="Texto de entrega no rodapé (opcional)">
+            <input
+              className={classeInput}
+              maxLength={200}
+              placeholder="Vazio = texto padrão de entrega/retirada"
+              {...campo('rodapeTextoEntrega')}
+            />
+          </Campo>
+        </div>
+
         <Campo rotulo="Aviso para todos (aparece no topo; vazio = sem aviso)">
           <input
             className={classeInput}
@@ -433,9 +467,18 @@ export function AbaPersonalizar({
                 Resumo do pedido: branco + amarelo de destaque, só duas cores.
               </p>
             </div>
-            <div className="cg-rodape rounded-2xl px-4 py-3 text-sm">
-              Rodapé • Instagram: @cardgrafsg
-            </div>
+            {/* Prévia real do rodapé (inerte: clique aqui não navega). */}
+            <Rodape
+              aparencia={form}
+              inerte
+              acoes={{
+                aoIrInicio: () => undefined,
+                aoMeusDados: () => undefined,
+                aoPagamentos: () => undefined,
+                aoMeusPedidos: () => undefined,
+                aoCarrinho: () => undefined,
+              }}
+            />
           </div>
         </div>
         <Botao type="submit" className="w-full py-3">

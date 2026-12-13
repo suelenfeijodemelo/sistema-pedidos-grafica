@@ -85,6 +85,9 @@ export function normalizarAparencia(aparencia: Partial<Aparencia> | null | undef
         ? Math.min(560, Math.round(a.bannerAlturaPx))
         : 0,
     bannerLarguraPercentual: tamanhoValido(a.bannerLarguraPercentual, 100, 60, 100),
+    rodapeEndereco: typeof a.rodapeEndereco === 'string' ? a.rodapeEndereco : '',
+    rodapeHorario: typeof a.rodapeHorario === 'string' ? a.rodapeHorario : '',
+    rodapeTextoEntrega: typeof a.rodapeTextoEntrega === 'string' ? a.rodapeTextoEntrega : '',
   };
 }
 

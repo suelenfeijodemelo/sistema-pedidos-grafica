@@ -77,7 +77,9 @@ export function rotasConfig() {
   );
 
   app.get('/pickup-points', async (c) => {
-    const todos = c.req.query('todos') === '1' && c.get('user').role === 'admin';
+    // Rota pública (visitante vê os balcões ativos no rodapé): sem login
+    // não há user no contexto, e todos=1 só vale para a administradora.
+    const todos = c.req.query('todos') === '1' && c.get('user')?.role === 'admin';
     return ok(c, { pickupPoints: await servicosDe(c).config.listarPontosRetirada(!todos) });
   });
   app.post('/pickup-points', async (c) =>

@@ -83,6 +83,12 @@ export const aparenciaSchema = z.object({
   corBanner: cor.optional(),
   corRodape: cor.optional(),
   corMenu: cor.optional(),
+  // Textos do rodapé editáveis pela administradora (colunas "Fale com a
+  // gente" e "Entrega"). Vazios = a tela mostra só o que é verdade sem
+  // inventar endereço/horário (gráfica online, Recife/PE).
+  rodapeEndereco: z.string().trim().max(200).optional(),
+  rodapeHorario: z.string().trim().max(120).optional(),
+  rodapeTextoEntrega: z.string().trim().max(200).optional(),
 });
 /** Aparência completa (saída): todos os campos sempre presentes. */
 export type AparenciaDto = Required<z.infer<typeof aparenciaSchema>>;
@@ -108,6 +114,9 @@ export const APARENCIA_PADRAO: AparenciaDto = {
   corBanner: '#111111',
   corRodape: '#111111',
   corMenu: '#111111',
+  rodapeEndereco: '',
+  rodapeHorario: '',
+  rodapeTextoEntrega: '',
 };
 
 /**
