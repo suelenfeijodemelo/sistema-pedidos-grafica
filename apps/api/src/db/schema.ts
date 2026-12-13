@@ -51,6 +51,13 @@ export const products = sqliteTable(
     productionDays: integer('production_days').notNull().default(7),
     // JSON: variações [{id,label,description,photoKey,productionDays,factor}]
     variations: text('variations').notNull().default('[]'),
+    // Cobrança: 'unidade' (unitário × quantidade) ou 'm2' (banner/adesivo:
+    // largura × altura × preço do m²). Migration V4.
+    pricingMode: text('pricing_mode').notNull().default('unidade'),
+    pricePerM2Cents: integer('price_per_m2_cents').notNull().default(0),
+    // Adesivo com/sem recorte: adicional por m² (padrão R$ 20,00/m²).
+    supportsCut: integer('supports_cut').notNull().default(0),
+    cutExtraPerM2Cents: integer('cut_extra_per_m2_cents').notNull().default(2000),
     createdAt: text('created_at').notNull(),
   },
   (t) => [
@@ -135,6 +142,16 @@ export const orderItems = sqliteTable(
     totalCents: integer('total_cents').notNull().default(0),
     variationLabel: text('variation_label').notNull().default(''),
     productionDays: integer('production_days'),
+    // Snapshot do item por m² (banner/adesivo); nulo em item por unidade.
+    // Medidas em milímetros e área ×10.000: inteiros, sem erro de float.
+    widthMm: integer('width_mm'),
+    heightMm: integer('height_mm'),
+    areaM2X10000: integer('area_m2_x10000'),
+    // Preço do m² sem recorte + adicional aplicado (0 = sem recorte).
+    pricePerM2Cents: integer('price_per_m2_cents'),
+    cutExtraPerM2Cents: integer('cut_extra_per_m2_cents'),
+    // '' | 'com_recorte' | 'sem_recorte'
+    cutOption: text('cut_option').notNull().default(''),
   },
   (t) => [index('idx_order_items_order').on(t.orderId)],
 );
