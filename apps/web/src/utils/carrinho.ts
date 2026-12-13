@@ -26,6 +26,11 @@ export function lerCarrinhoSalvo(): number[] {
   }
 }
 
+/** Limpar carrinho: apaga os ids guardados (contador/total zeram na tela). */
+export function limparCarrinhoSalvo() {
+  salvarCarrinho([]);
+}
+
 export function salvarCarrinho(ids: number[]) {
   try {
     if (ids.length === 0) localStorage.removeItem(CHAVE_CARRINHO);

@@ -792,6 +792,27 @@ export function FormularioPedido({
             {ehCliente ? 'Seu carrinho' : 'Itens do pedido'} ({itens.length}{' '}
             {itens.length === 1 ? 'item' : 'itens'})
           </h3>
+          {itens.length > 0 && (
+            <button
+              type="button"
+              className="min-h-11 rounded-xl border border-red-300 px-3 py-1.5 font-bold text-red-600"
+              onClick={() => {
+                if (
+                  !confirm(
+                    `Limpar o carrinho? Todos os ${itens.length} ${itens.length === 1 ? 'item será removido' : 'itens serão removidos'} de uma vez. Pedidos já registrados não são afetados.`,
+                  )
+                )
+                  return;
+                // Zera itens/expandidos: os efeitos sincronizam contador,
+                // total do topo e o carrinho guardado (ids vazios).
+                setItens([]);
+                setItensExpandidos(new Set());
+                toasts.sucesso('Carrinho limpo.');
+              }}
+            >
+              Limpar carrinho
+            </button>
+          )}
         </div>
         {itens.length === 0 && (
           <p className="cg-painel rounded-2xl px-4 py-3 cg-descricao">

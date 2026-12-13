@@ -16,7 +16,12 @@ import { salvarSessao, lerSessao as lerSessaoAtual } from './services/apiClient'
 import { Rodape, type AcoesRodape } from './components/Rodape';
 import { FaixaTopo } from './components/Vitrine';
 import { reais, rotuloPrecoProduto } from './utils/format';
-import { lerCarrinhoSalvo, salvarCarrinho, totalEstimadoCarrinhoCents } from './utils/carrinho';
+import {
+  lerCarrinhoSalvo,
+  limparCarrinhoSalvo,
+  salvarCarrinho,
+  totalEstimadoCarrinhoCents,
+} from './utils/carrinho';
 import { aplicarTema, normalizarAparencia, variaveisTema } from './utils/tema';
 import logoCardGraf from './assets/logo-cardgraf.svg';
 
@@ -110,7 +115,9 @@ export default function App() {
   const [categoriaDropdown, setCategoriaDropdown] = useState<string | null>(null);
   const aoMudarCarrinho = (ids: number[]) => {
     setCarrinhoSalvo(ids);
-    salvarCarrinho(ids);
+    // Limpar carrinho (ids vazios) apaga também o guardado no aparelho.
+    if (ids.length === 0) limparCarrinhoSalvo();
+    else salvarCarrinho(ids);
   };
   const pedirLogin = () => {
     setTelaVisitante('login');

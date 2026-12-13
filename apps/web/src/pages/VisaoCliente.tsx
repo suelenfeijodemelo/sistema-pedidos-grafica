@@ -203,14 +203,37 @@ export function VisaoCliente({
       {!abaControlada && (
         <div className="flex flex-wrap gap-2">
           {visitante ? (
-            <button
-              onClick={() => aoPedirLogin?.()}
-              className="cg-card border cg-borda min-h-11 rounded-full px-4 py-2 font-bold"
-            >
-              {quantidadeCarrinho > 0
-                ? `Ver carrinho / finalizar (${quantidadeCarrinho})`
-                : 'Entrar para finalizar'}
-            </button>
+            <>
+              <button
+                onClick={() => aoPedirLogin?.()}
+                className="cg-card border cg-borda min-h-11 rounded-full px-4 py-2 font-bold"
+              >
+                {quantidadeCarrinho > 0
+                  ? `Ver carrinho / finalizar (${quantidadeCarrinho})`
+                  : 'Entrar para finalizar'}
+              </button>
+              {quantidadeCarrinho > 0 && !somentePrevia && (
+                <button
+                  type="button"
+                  className="min-h-11 rounded-full border border-red-300 px-4 py-2 font-bold text-red-600"
+                  onClick={() => {
+                    if (
+                      !confirm(
+                        `Limpar o carrinho? Todos os ${quantidadeCarrinho} ${quantidadeCarrinho === 1 ? 'item será removido' : 'itens serão removidos'} de uma vez.`,
+                      )
+                    )
+                      return;
+                    carrinhoAtivoRef.current = false;
+                    atualizarCarrinho([]);
+                    setQuantidadeCarrinho(0);
+                    aoMudarTotalCarrinho?.(0);
+                    toasts.sucesso('Carrinho limpo.');
+                  }}
+                >
+                  Limpar carrinho
+                </button>
+              )}
+            </>
           ) : (
             [
               { chave: 'catalogo', rotulo: 'Catálogo' },
