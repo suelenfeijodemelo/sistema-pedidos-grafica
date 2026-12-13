@@ -48,7 +48,12 @@ export const criarPedidoSchema = z.object({
   paymentMethod: formaPagamento.optional().default('Pix'),
   items: z.array(itemPedidoSchema).min(1, 'Adicione pelo menos um produto ao pedido.').max(50),
   depositPercent: z.number().min(0).max(100).optional().default(50),
-  paidOption: z.enum(['', 'pago_50', 'pago']).optional().default(''),
+  // 'manual' (estado da tela) é aceito e normalizado para '' (valor manual).
+  paidOption: z
+    .enum(['', 'manual', 'pago_50', 'pago'])
+    .optional()
+    .default('')
+    .transform((v) => (v === 'manual' ? '' : v)),
   // Duas entradas (Fase 2): valores manuais opcionais + forma/parcelas de cada uma.
   entry1AmountCents: z.number().int().min(0).nullable().optional(),
   entry2AmountCents: z.number().int().min(0).nullable().optional(),
@@ -75,7 +80,10 @@ export const atualizarPedidoSchema = z.object({
     .optional()
     .or(z.literal('')),
   paymentMethod: formaPagamento.optional(),
-  paidOption: z.enum(['', 'pago_50', 'pago']).optional(),
+  paidOption: z
+    .enum(['', 'manual', 'pago_50', 'pago'])
+    .optional()
+    .transform((v) => (v === 'manual' ? '' : v)),
   depositPercent: z.number().min(0).max(100).optional(),
   entry1AmountCents: z.number().int().min(0).nullable().optional(),
   entry2AmountCents: z.number().int().min(0).nullable().optional(),

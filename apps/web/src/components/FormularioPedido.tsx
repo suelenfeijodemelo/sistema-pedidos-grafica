@@ -496,7 +496,8 @@ export function FormularioPedido({
           };
         }),
         depositPercent: 50,
-        paidOption: jaPagou,
+        // 'manual' é estado da tela; na API o valor manual é paidOption ''.
+        paidOption: jaPagou === 'manual' ? '' : jaPagou,
         entry1AmountCents:
           jaPagou === 'manual' && !pagamentoUnico ? (paraCentavos(manual1) ?? 0) : null,
         entry2AmountCents:
