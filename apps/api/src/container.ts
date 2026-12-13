@@ -51,7 +51,7 @@ export function criarServicos(env: Bindings) {
     users: new UsersService(usersRepo, notifications),
     products,
     statuses: new StatusesService(statusesRepo, ordersRepo),
-    config: new ConfigService(configRepo, ordersRepo, notifications),
+    config: new ConfigService(configRepo, ordersRepo, notifications, usersRepo),
     cep: new CepService(),
     notifications,
     armazenamentoDisponivel: Boolean(env.FILES),

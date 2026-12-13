@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { whatsappBrValido } from '../domain/whatsapp';
+import { grupoDoPerfil, rotuloPerfil } from '../domain/permissions';
 import { emailSchema, enderecoUsuarioSchema, type EnderecoUsuario } from './auth.dto';
 
 export type { EnderecoUsuario };
@@ -21,9 +22,14 @@ export const criarUsuarioSchema = z.object({
   // provedor de e-mail ainda não está configurado.
   email: emailSchema,
   password: z.string().min(6, 'Senha com pelo menos 6 caracteres.'),
-  role: z.enum(['admin', 'atendente', 'cliente']),
+  role: z.enum(['admin', 'atendente', 'designer', 'cliente']),
   canDelete: z.boolean().optional(),
-  whatsapp: z.string().trim().max(30).refine(whatsappBrValido, 'Informe um WhatsApp válido com DDD, ex.: (81) 99999-9999.').optional(),
+  whatsapp: z
+    .string()
+    .trim()
+    .max(30)
+    .refine(whatsappBrValido, 'Informe um WhatsApp válido com DDD, ex.: (81) 99999-9999.')
+    .optional(),
   document: z.string().trim().max(30).nullable().optional(),
   birthDate: nascimentoSchema.nullable().optional(),
   maritalStatus: z.string().trim().max(40).nullable().optional(),
@@ -50,10 +56,16 @@ export const atualizarUsuarioSchema = z.object({
     .optional(),
   email: emailSchema.optional(),
   emailVerified: z.boolean().optional(),
-  role: z.enum(['admin', 'atendente', 'cliente']).optional(),
+  role: z.enum(['admin', 'atendente', 'designer', 'cliente']).optional(),
   canDelete: z.boolean().optional(),
   password: z.string().min(6, 'Senha com pelo menos 6 caracteres.').optional(),
-  whatsapp: z.string().trim().max(30).refine(whatsappBrValido, 'Informe um WhatsApp válido com DDD, ex.: (81) 99999-9999.').nullable().optional(),
+  whatsapp: z
+    .string()
+    .trim()
+    .max(30)
+    .refine(whatsappBrValido, 'Informe um WhatsApp válido com DDD, ex.: (81) 99999-9999.')
+    .nullable()
+    .optional(),
   document: z.string().trim().max(30).nullable().optional(),
   birthDate: nascimentoSchema.nullable().optional(),
   maritalStatus: z.string().trim().max(40).nullable().optional(),
@@ -79,6 +91,9 @@ export interface PerfilDto {
   emailVerified: boolean;
   emailVerifiedAt: string | null;
   role: string;
+  /** Funcionários (admin/atendente/designer) separados de clientes. */
+  grupo: 'funcionario' | 'cliente';
+  rotuloPerfil: string;
   canDelete: boolean;
   whatsapp: string | null;
   document: string | null;
@@ -135,6 +150,8 @@ export function perfilDto(
     emailVerified: Boolean(u.emailVerifiedAt),
     emailVerifiedAt: u.emailVerifiedAt ?? null,
     role: u.role,
+    grupo: grupoDoPerfil(u.role),
+    rotuloPerfil: rotuloPerfil(u.role),
     canDelete: u.canDelete === true || u.canDelete === 1,
     whatsapp: u.whatsapp ?? null,
     document: u.document ?? null,

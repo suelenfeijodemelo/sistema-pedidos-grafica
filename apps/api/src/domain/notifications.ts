@@ -1,12 +1,13 @@
 import type { TokenPayload } from '../security/auth';
 import { ROTULOS_STATUS } from './status';
+import { ehFuncionario } from './permissions';
 
 /**
  * Notificações internas — regras puras de destinatários por perfil.
  *
  * Quem recebe o quê (decidido no servidor, nunca na tela; pedido da dona:
  * "notificar atendente e adm" e status para todos os envolvidos):
- * - TODOS os administradores e atendentes recebem os eventos de qualquer
+ * - TODOS os funcionários (admin, atendentes e designers) recebem os eventos de qualquer
  *   pedido (não só quem atende);
  * - o cliente dono do pedido também recebe;
  * - quem fez a ação não se autonotifica.
@@ -48,13 +49,13 @@ export function podeVerNotificacaoDoPedido(
   usuario: UsuarioParaNotificacao,
   pedido: PedidoParaNotificacao,
 ): boolean {
-  if (usuario.role === 'admin' || usuario.role === 'atendente') return true;
+  if (ehFuncionario(usuario.role)) return true;
   if (usuario.role === 'cliente') return pedido.clientUserId === usuario.id;
   return false;
 }
 
 /**
- * Destinatários de um evento de pedido: todos os admin/atendentes e o
+ * Destinatários de um evento de pedido: todos os funcionários e o
  * cliente dono. Quem fez a ação não se autonotifica (exceto quando é o
  * cliente e o evento é de confirmação, controlado por `incluirAtor`).
  */
@@ -73,7 +74,7 @@ export function destinatariosDoPedido(
 /** Destinatários de evento da equipe (sem pedido, ex.: cliente novo). */
 export function destinatariosEquipe(usuarios: UsuarioParaNotificacao[], atorId: number): number[] {
   return usuarios
-    .filter((u) => u.role === 'admin' || u.role === 'atendente')
+    .filter((u) => ehFuncionario(u.role))
     .filter((u) => u.id !== atorId)
     .map((u) => u.id);
 }

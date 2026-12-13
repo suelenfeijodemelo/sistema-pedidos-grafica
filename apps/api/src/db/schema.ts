@@ -15,7 +15,7 @@ export const users = sqliteTable(
     name: text('name').notNull(),
     username: text('username').notNull().unique(),
     passwordHash: text('password_hash').notNull(),
-    // 'admin' | 'atendente' | 'cliente'
+    // 'admin' | 'atendente' | 'designer' | 'cliente' (designer = funcionário, permissões de atendente)
     role: text('role').notNull(),
     canDelete: integer('can_delete').notNull().default(0),
     whatsapp: text('whatsapp'),

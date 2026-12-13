@@ -99,8 +99,13 @@ export class UsersService {
       emailVerifiedAt: quando,
       passwordHash: await hashSenha(dto.password),
       role: dto.role,
-      // Cliente nunca exclui; admin sempre pode; atendente conforme liberado.
-      canDelete: dto.role === 'admin' ? 1 : dto.role === 'atendente' && dto.canDelete ? 1 : 0,
+      // Cliente nunca exclui; admin sempre pode; atendente/designer conforme liberado.
+      canDelete:
+        dto.role === 'admin'
+          ? 1
+          : (dto.role === 'atendente' || dto.role === 'designer') && dto.canDelete
+            ? 1
+            : 0,
       whatsapp: normalizarWhatsappBr(dto.whatsapp),
       document: dto.document ?? null,
       birthDate: dto.birthDate ?? null,
@@ -140,17 +145,20 @@ export class UsersService {
    * grava auditoria (quem + quais campos, sem valores).
    */
   async atualizar(usuario: TokenPayload, id: number, dto: AtualizarUsuarioDto): Promise<void> {
-    // Adm edita tudo; atendente edita SÓ e-mail (e confirmação) de
-    // contas que não são de administradora. Cliente não usa o painel.
+    // Adm edita tudo; atendente/designer (mesmas permissões) editam SÓ
+    // e-mail (e confirmação) de contas que não são de administradora.
+    // Cliente não usa o painel.
     if (usuario.role === 'cliente') this.exigirAdmin(usuario);
     const existente = await this.users.buscarPorId(id);
     if (!existente) throw notFound('Perfil');
-    if (usuario.role === 'atendente') {
+    if (usuario.role === 'atendente' || usuario.role === 'designer') {
       const outrosCampos = Object.entries(dto).some(
         ([campo, valor]) => valor !== undefined && !['email', 'emailVerified'].includes(campo),
       );
       if (outrosCampos || existente.role === 'admin') {
-        throw forbidden('Atendente só pode editar o e-mail de clientes e atendentes.');
+        throw forbidden(
+          'Atendente/designer só pode editar o e-mail de clientes e funcionários (exceto administradora).',
+        );
       }
     }
     this.validarNascimento(dto.birthDate);

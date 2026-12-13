@@ -1,5 +1,6 @@
 import { AppError, forbidden, notFound } from '../http/errors';
-import { ehEquipe } from '../domain/permissions';
+import { ehEquipe, ehFuncionario } from '../domain/permissions';
+import type { UsersRepository } from '../repositories/users.repository';
 import { tipoPessoaPorDocumento } from '../domain/pagamento';
 import type { ConfigRepository } from '../repositories/config.repository';
 import type { OrdersRepository } from '../repositories/orders.repository';
@@ -55,6 +56,7 @@ export class ConfigService {
     private config: ConfigRepository,
     private orders: OrdersRepository,
     private notifications?: NotificationsService,
+    private users?: UsersRepository,
   ) {}
 
   async aparencia(): Promise<AparenciaDto> {
@@ -238,13 +240,23 @@ export class ConfigService {
     await this.config.excluirPontoRetirada(id);
   }
 
-  /** Clientes + totais agregados NO BANCO (sem carregar todos os pedidos). */
+  /**
+   * Clientes + totais agregados NO BANCO (sem carregar todos os pedidos).
+   * Funcionários separados de clientes: ficha de cliente ligada a uma
+   * conta de funcionário (admin/atendente/designer) NÃO aparece aqui —
+   * cliente é quem compra; funcionário fica só no painel de Perfis.
+   */
   async clientes(usuario: TokenPayload) {
     if (!ehEquipe(usuario)) throw forbidden();
-    const [clientes, agregados] = await Promise.all([
+    const [todosClientes, agregados, usuarios] = await Promise.all([
       this.config.listarClientes(),
       this.orders.agregacaoPorCliente(),
+      this.users?.listar() ?? Promise.resolve([]),
     ]);
+    const idsFuncionarios = new Set(usuarios.filter((u) => ehFuncionario(u.role)).map((u) => u.id));
+    const clientes = todosClientes.filter(
+      (c) => c.userId === null || !idsFuncionarios.has(c.userId),
+    );
     return clientes.map((c) => {
       const dele = agregados.filter(
         (a) =>

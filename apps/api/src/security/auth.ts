@@ -58,7 +58,7 @@ export async function conferirSenha(senha: string, guardado: string): Promise<bo
 export interface TokenPayload {
   sub: number; // id do usuário
   name: string;
-  role: 'admin' | 'atendente' | 'cliente';
+  role: 'admin' | 'atendente' | 'designer' | 'cliente';
   canDelete: boolean;
   /**
    * Versão da sessão (users.session_version). Trocar/redefinir a senha

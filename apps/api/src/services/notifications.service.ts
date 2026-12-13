@@ -41,7 +41,7 @@ export class NotificationsService {
     private orders?: OrdersRepository,
   ) {}
 
-  /** Notifica todos os envolvidos: equipe toda (admin+atendentes) e o cliente dono. */
+  /** Notifica todos os envolvidos: funcionários (admin/atendentes/designers) e o cliente dono. */
   async notificarPedido(
     ator: TokenPayload,
     pedido: PedidoParaNotificacao,
