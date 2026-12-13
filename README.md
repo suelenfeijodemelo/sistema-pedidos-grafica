@@ -180,8 +180,14 @@ O sistema organiza esse fluxo de ponta a ponta:
   Rotas públicas são somente leitura com DTO público sem gabarito/campos
   internos; criar pedido sem login retorna 401.
 - **WhatsApp sem número exibido e sem botão duplicado**: um único
-  "Fale conosco" por tela; o número não aparece em tela, rodapé, login,
-  termos nem orçamento impresso.
+  "Fale conosco" por tela (o botão verde do rodapé); o número não aparece
+  em tela, login, termos nem orçamento impresso.
+- **Rodapé completo** em todas as telas/perfis: Institucional, Minha
+  conta, Fale com a gente (endereço/horário editáveis pelo admin na
+  aparência, Instagram @cardgrafsg), Pagamento (selos genéricos das
+  formas aceitas), Entrega e linha final com logo/avisos/©. Links reais
+  por perfil, políticas nos termos existentes, balcões com os pontos de
+  retirada ativos (leitura pública), responsivo e no tema modular.
 - **Sino SVG branco no canto do topo** e **modais responsivos**: todos os
   pop-ups (notificações, erros, orçamento, termos, imagem) usam classe
   compartilhada com largura/altura máximas relativas à tela (vw/dvh),
@@ -203,8 +209,18 @@ O sistema organiza esse fluxo de ponta a ponta:
   ao clicar; a equipe tem **página de início** com apresentação/catálogo
   para montar carrinho com vários itens. Itens são gravados em lotes
   (limite de variáveis do D1) — pedido com muitos itens não estoura.
-- **Prazo em dias úteis**: previsão de entrega/retirada pula sábado/domingo,
-  no servidor e na prévia da tela.
+- **Prazo em dias úteis, só após a arte aprovada**: a previsão de
+  entrega/retirada pula sábado/domingo e **só começa a contar** quando a
+  equipe altera o status para **Arte aprovada** (com layout anexado);
+  antes disso a tela mostra que o prazo aguarda a aprovação, sem data
+  enganosa e sem "atrasado".
+- **Fluxo do pedido em linha do tempo visual** (registro, detalhe e
+  orçamento, etapa atual destacada): sem criação de arte, Aguardando
+  pagamento → Pago 50% → Pedido em verificação → Em produção → Pronto →
+  Pago → Entregue; com criação, Aguardando pagamento → Pago 50% → Arte em
+  processo de criação → Arte em aprovação → Arte aprovada → Em produção →
+  Pronto → Pago → Entregue. O DTO expõe `flow`/`deadlineState` calculados
+  no servidor; status legados são mapeados para a etapa equivalente.
 
 ### Produtos e catálogo
 
@@ -223,13 +239,15 @@ O sistema organiza esse fluxo de ponta a ponta:
 
 ### Status, produção e clientes
 
-- Status fixos (orçamento enviado, **pedido em verificação**, arte em
-  aprovação, **arte em processo de criação**, aguardando pagamento,
-  **pagamento pendente de aprovação**, pago 50%, pago, em produção, pronto,
-  entregue, cancelado) + **status personalizados** (nome/cor) no seletor,
-  filtros e resumo. Ao concluir, o status inicial segue precedência no
-  servidor (`statusInicialPedido`): arte contratada > pago > pago 50% >
-  valor manual zerado (pagamento pendente) > manual parcial (verificação).
+- Status fixos (orçamento enviado, **aguardando pagamento**, pago 50%,
+  **pedido em verificação**, **arte em processo de criação**, arte em
+  aprovação, **arte aprovada**, em produção, pronto, pago, entregue,
+  cancelado e o legado pagamento pendente de aprovação) + **status
+  personalizados** (nome/cor) no seletor, filtros e resumo. Ao concluir,
+  o status inicial segue o fluxo no servidor (`statusInicialPedido`):
+  sem sinal de 50% → aguardando pagamento; arte contratada com sinal →
+  arte em criação; manual ≥50% → pedido em verificação; pago total →
+  pago (com arte contratada, arte em criação).
 - **Atrasado automático** ao passar do prazo sem entregar, com caixa de
   entrega colorida de alerta (o status real não é apagado).
 - Lista de pedidos compacta; anexos (layout de aprovação, produção,
@@ -247,10 +265,15 @@ O sistema organiza esse fluxo de ponta a ponta:
 - **Central de notificações interna** (sininho com não lidas): novo
   pedido, arte em aprovação/aprovada, pagamento, status, orçamento,
   atrasado, cliente novo, entrega/retirada e arquivo enviado — com
-  **visibilidade por perfil** decidida no servidor (admin vê tudo;
-  atendente vê os pedidos que atende ou sem atendente; cliente só os
-  próprios). Polling leve de 30s, pausado com a aba escondida, e chave
-  anti-duplicação no banco (retry/polling nunca duplica aviso).
+  **visibilidade por perfil** decidida no servidor: pedido novo de
+  cliente notifica **administradora e todos os atendentes**; mudança de
+  status notifica equipe + cliente dono, sem autonotificar quem agiu.
+  Tocar na notificação abre o pedido (DTO com `orderId`/`link`). Polling
+  leve de 30s, pausado com a aba escondida, e chave anti-duplicação no
+  banco (retry/polling nunca duplica aviso).
+- **Clientes → pedidos → detalhe**: tocar num cliente lista os pedidos
+  dele (`GET /api/orders?customerId=&clientUserId=`); tocar num pedido
+  abre o detalhe completo, com retorno sem perder contexto.
 - **LGPD**: aceite de Termos/Privacidade registrado com data e versão.
 - **Fale conosco** direto para o WhatsApp da gráfica.
 
@@ -268,6 +291,25 @@ O sistema organiza esse fluxo de ponta a ponta:
 O administrador é criado no primeiro acesso; o cliente cria a própria
 conta. Nome e atendente são forçados pelo login quando o cliente registra
 o pedido (não dá para se passar por outro cliente).
+
+- **E-mail verificado no cadastro**: cadastro público exige e-mail válido
+  e único e só vale após o **código de 6 dígitos** enviado ao e-mail
+  (hash no banco, 15 min, 5 tentativas, reenvio com cooldown de 60s).
+  Login por usuário **ou e-mail**. Contas anteriores sem e-mail seguem
+  entrando (transição sem trancar ninguém); a administradora cadastra/
+  confirma o e-mail delas e é a **única que edita e-mail** (próprio e dos
+  outros) — cliente/atendente veem o campo bloqueado em **Meu perfil**.
+- **Meu perfil + senha para todos**: página com todos os dados da conta,
+  edição dos campos permitidos, **alterar senha** e **esqueci minha
+  senha** por código no e-mail (resposta genérica, sem revelar se o
+  e-mail existe). Trocar/resetar a senha incrementa `session_version` e
+  **revoga as outras sessões** (JWT com `sv` conferido no banco).
+- **Envio de e-mail plugável e honesto**: adaptadores **Brevo/Resend**
+  (`EMAIL_PROVIDER`, `EMAIL_FROM` e `EMAIL_API_KEY` como secret). Sem
+  provedor configurado, **nenhum e-mail é fingido**: a tela avisa e a
+  conta aguarda verificação. O Workers Free da Cloudflare só envia para
+  endereços verificados da própria conta, por isso o provedor externo
+  gratuito (manual §21.5).
 
 ---
 
@@ -465,6 +507,9 @@ produção. Nunca se edita migration aplicada; cria-se a próxima.
 | `V2`      | Índices de performance                                                    |
 | `V3`      | Fase 2: clientes, duas entradas/parcelas, arte, retirada, variações, LGPD |
 | `V4`      | Banner/adesivo por m²: forma de cobrança, preço do m², recorte, snapshot  |
+| `V5`      | Notificações internas + índices de concorrência                           |
+| `V6`      | CEP/endereço estruturado do pedido                                        |
+| `V7`      | E-mail/verificação/reset de senha + `session_version` (revoga sessões)    |
 
 ```bash
 npm run db:migrate:local          # aplicar no banco local
@@ -484,9 +529,10 @@ npm run db:migrate:remote         # aplicar no D1 de produção
   unidades), **criação de arte de R$ 40,00** somada ao total e **juros de
   cartão de 2,99% a.m.** simulado por entrada (constante única no domínio,
   espelhada no frontend).
-- **Aprovação de arte travada**: pedido nasce em `arte_em_aprovacao`; só vai
-  para produção com layout anexado e aprovação registrada (quem/quando).
-  Mudar o status direto para produção sem aprovação é bloqueado na API.
+- **Aprovação de arte travada + prazo**: só vira `arte_aprovada` com
+  layout anexado e aprovação registrada (quem/quando); é nesse momento
+  que o **prazo em dias úteis começa a contar** e a data prevista nasce.
+  Produção sem aprovação é bloqueada na API.
 - **Status efetivo calculado**: “atrasado” e status personalizados são
   derivados na leitura, sem apagar o status real gravado.
 - **Cliente protegido de si mesmo**: só finaliza com 50% de sinal, sem
@@ -547,7 +593,7 @@ surpresa) e o passo seguinte é o plano pago de US$ 5/mês.
 ## Testes e qualidade
 
 ```bash
-npm test               # testes unitários (Vitest) — 128 testes
+npm test               # testes unitários (Vitest) — 168 testes
 npm run test:carga     # carga local: 10/20/50/100 usuários simultâneos
 npm run test:coverage  # cobertura (domínio perto de 100%)
 npm run check          # typecheck + lint + testes + build — antes de entregar

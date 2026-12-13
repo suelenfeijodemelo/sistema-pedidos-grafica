@@ -1131,3 +1131,130 @@ reenviar os assets com o tipo certo (ou manter a correção do item 1, que já
 protege o site mesmo se o upload vier sem tipo). Atenção ao cache da borda:
 logo após corrigir, o `/` pode responder o tipo antigo por alguns instantes
 (`CF-Cache-Status: HIT`); teste também com `?v=1` no fim do link.
+
+## 21. Fluxo do pedido, prazo após a arte, e-mail verificado, perfil e senha
+
+### 21.1 Os dois fluxos (linha do tempo na tela)
+
+Ao registrar o pedido, no detalhe e no orçamento aparece uma **linha do
+tempo visual** com a etapa atual destacada:
+
+- **Sem criação de arte:** 1 Aguardando pagamento → 2 Pago 50% →
+  3 Pedido em verificação → 4 Em produção → 5 Pronto → 6 Pago →
+  7 Entregue.
+- **Com criação de arte:** 1 Aguardando pagamento → 2 Pago 50% →
+  3 Arte em processo de criação → 4 Arte em aprovação → 5 Arte aprovada →
+  6 Em produção → 7 Pronto → 8 Pago → 9 Entregue.
+
+Status antigos continuam válidos (ex.: "pagamento pendente de aprovação"
+conta como Aguardando pagamento na linha do tempo). Pedido sem sinal de
+50% nasce em **Aguardando pagamento**; com sinal e arte contratada nasce em
+**Arte em processo de criação**; valor manual de 50% ou mais sem arte vai
+para **Pedido em verificação**; pago total nasce **Pago** (mas, com arte
+contratada, nasce em criação de arte, porque a arte precisa ser feita e
+aprovada antes da produção).
+
+### 21.2 Prazo de entrega só conta depois da arte aprovada
+
+O prazo (dias úteis, sábado/domingo fora) **só começa a contar** quando um
+atendente ou a administradora altera o status para **Arte aprovada** — o
+que exige o layout de aprovação anexado, como antes. Antes disso a tela
+mostra "começa a contar após a aprovação da arte (X dias úteis)", sem data
+enganosa, e o pedido nunca fica "atrasado". Ao aprovar, o sistema grava
+quem aprovou, quando, e calcula a data prevista somando os dias úteis de
+produção a partir da aprovação. Só então a equipe pode ajustar a data
+manualmente ou mudar para **Em produção**.
+
+### 21.3 Notificações para todos, com link para o pedido
+
+Cliente realizou um pedido ⇒ **administradora e todos os atendentes** são
+notificados. Mudou o status (incluindo arte aprovada e status
+personalizado) ⇒ notificação para **administradora, atendentes e o cliente
+dono** — quem fez a ação não recebe aviso de si mesmo. Tocar na
+notificação marca como lida e **abre o pedido** direto no detalhe.
+
+### 21.4 Cadastro com e-mail verificado (código de 6 dígitos)
+
+Cadastro público (cliente e primeira administradora) pede **e-mail válido
+e único**. A conta só passa a valer depois de digitar o **código de 6
+dígitos enviado ao e-mail** (vale 15 minutos, no máximo 5 tentativas,
+reenvio com espera de 60 segundos; o código fica guardado só como hash).
+Login aceita **usuário ou e-mail**; conta pendente recebe o erro
+`EMAIL_NAO_VERIFICADO` e a tela abre a verificação/reenvio.
+
+Transição segura: **contas que já existiam** antes desta rodada (sem
+e-mail) continuam entrando normalmente — ninguém fica trancado fora. A
+administradora pode cadastrar o e-mail delas em Perfis (confirmação
+manual dela, já entra verificado). Perfis criados pela administradora
+também nascem com e-mail confirmado por ela. Cliente e atendente **não**
+editam o próprio e-mail; só a administradora edita e-mail (o dela e o dos
+outros), em **Meu perfil** / **Perfis**.
+
+**Meu perfil** (todos os perfis, no menu): mostra todos os dados da conta
+e permite editar os campos permitidos e **alterar a senha** (senha atual +
+nova). **Esqueci minha senha** na tela de login: código de 6 dígitos no
+e-mail verificado + nova senha; a resposta é sempre genérica (não revela
+se o e-mail existe) e trocar a senha **revoga as outras sessões**.
+
+### 21.5 Ligar o envio de e-mail (passo único da administradora)
+
+Honestidade: **sem provedor configurado, nenhum e-mail é enviado** — a
+tela avisa isso e a conta fica aguardando verificação. O envio gratuito
+da própria Cloudflare (Workers Free) só entrega para endereços verificados
+da própria conta, não para clientes quaisquer; por isso o sistema usa um
+**adaptador plugável** para provedor transacional gratuito:
+
+- **Brevo** (recomendado sem domínio próprio): conta gratuita, verificar
+  um remetente, criar chave de API v3. Plano gratuito de 300 e-mails/dia
+  (conferido em dez/2026; a conta pode passar por validação inicial).
+- **Resend**: plano gratuito de 100 e-mails/dia e 3.000/mês, mas exige
+  **domínio próprio verificado** (SPF/DKIM no DNS) para enviar a clientes.
+
+Passo a passo (produção, na pasta do projeto):
+
+```bash
+# 1. Crie a conta gratuita no provedor e gere a chave de API.
+# 2. Guarde a chave como SEGREDO na Cloudflare (nunca no código/GitHub):
+cd apps/api
+npx wrangler secret put EMAIL_API_KEY
+# 3. Configure provedor e remetente (vars não secretas) — edite o
+#    wrangler.toml descomentando o exemplo, ou pelo painel da Cloudflare:
+#    EMAIL_PROVIDER = "brevo"   (ou "resend")
+#    EMAIL_FROM = "remetente-verificado@exemplo.com"
+#    EMAIL_FROM_NAME = "CardGraf SG"
+# 4. Republique e teste cadastrando um cliente com seu e-mail.
+```
+
+Local (Windows e Linux Mint): copie `.env.example` para `.env` (ou
+`apps/api/.dev.vars.example` para `.dev.vars`) e preencha
+`EMAIL_PROVIDER`, `EMAIL_API_KEY`, `EMAIL_FROM` — esses arquivos estão no
+`.gitignore` e **nunca** vão para o GitHub. Erros comuns: código não chega
+(caixa de spam; remetente não verificado no provedor; conta Brevo ainda em
+validação; domínio Resend sem SPF/DKIM), `EMAIL_ENVIO_FALHOU` (chave ou
+remetente recusados pelo provedor — confira sem colar a chave em chat),
+código expirado/inválido (peça reenvio após 60s).
+
+### 21.6 Clientes → pedidos → detalhe
+
+Em **Clientes** (atendente e administradora), tocar num cliente abre os
+**pedidos dele**; tocar num pedido abre o **detalhe completo** (itens,
+pagamento, fluxo, prazo, arte, anexos), com botão para voltar aos
+clientes sem perder o contexto.
+
+### 21.7 Rodapé completo (todas as telas)
+
+O rodapé aparece para visitante, cliente, atendente, administradora e na
+tela de login, nas cores do tema: **Institucional** (Início, Fale conosco,
+Políticas de uso e privacidade, Balcões/pontos de retirada), **Minha
+conta** (Meus dados, Pagamentos, Meus pedidos, Carrinho), **Fale com a
+gente** (endereço e horário editáveis em **Personalizar → Rodapé**, botão
+verde "Fale por WhatsApp" sem exibir o número e Instagram @cardgrafsg),
+**Pagamento** (selos das formas que o sistema aceita: Pix, dinheiro,
+cartão de crédito/débito, transferência e boleto, com ícones genéricos),
+**Entrega** (retirada/entrega, texto editável) e linha final com logo,
+aviso de prazo/impressão e © CardGraf SG. No celular as colunas empilham.
+Os links levam às telas reais de cada perfil (visitante é levado ao login
+onde precisa); políticas abrem os termos existentes e balcões mostram os
+pontos de retirada cadastrados (leitura pública só dos pontos ativos).
+Endereço/horário começam vazios — preencha em Personalizar; nenhum dado de
+outra gráfica foi copiado da foto de referência, só o estilo.

@@ -127,8 +127,8 @@ Abas pesadas são carregadas com `React.lazy` (code splitting).
 
 15. **Notificações** (migration V5): geração no servidor, uma linha por
     destinatário, visibilidade por perfil em `domain/notifications.ts`
-    (admin tudo; atendente pedidos que atende/sem atendente; cliente só
-    os próprios). `dedupe_key` único por usuário — polling/retry nunca
+    (admin e todos os atendentes nos eventos de pedido; cliente só
+    os próprios — ver rodada fluxo/e-mail abaixo). `dedupe_key` único por usuário — polling/retry nunca
     duplica. Falha ao notificar **não** derruba a ação principal.
     Polling da tela: 30s, pausado com aba escondida, backoff em erro.
 16. **Tema modular + responsividade**: aparência é JSON em configurações
@@ -233,3 +233,33 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     O Worker corrige o tipo pela extensão em `http/static-assets.ts` e o
     `wrangler.toml` usa `run_worker_first = true`; não remova nenhum dos
     dois. Depois de deploy, confira `curl -I` em `/`, num JS e num CSS.
+
+## Rodada fluxo/e-mail/perfil (não quebrar)
+
+- **Fluxo do pedido e prazo após a arte**: dois fluxos oficiais em
+  `domain/status.ts` (sem/com criação de arte, com `arte_aprovada`);
+  linha do tempo visual no registro/detalhe/orçamento. `dueDate` nasce
+  `null` e **só conta após `arte_aprovada`** (layout anexado, quem/quando,
+  dias úteis a partir da aprovação); antes disso DTO expõe `dueDate=null`,
+  `deadlineState='aguardando_aprovacao_arte'` e nada fica "atrasado".
+  Status inicial: sem sinal 50% → `aguardando_pagamento`.
+- **Notificações**: pedido novo de cliente → admin + **todos** atendentes;
+  mudança de status → equipe + cliente dono, sem autonotificar; clique
+  abre o pedido (`orderId`/`link` no DTO).
+- **E-mail verificado**: cadastro público exige e-mail único + código de
+  6 dígitos (hash HMAC, 15 min, 5 tentativas, cooldown 60s); login por
+  usuário ou e-mail; legado sem e-mail entra (grandfather V7). Só admin
+  edita e-mail (confirmação manual); admin criando perfil nasce
+  verificado. Adaptador Brevo/Resend via `EMAIL_PROVIDER/EMAIL_FROM` +
+  secret `EMAIL_API_KEY`; sem provedor, **não fingir envio**
+  (`emailDeliveryConfigured:false`). Esqueci/alterar senha revoga sessões
+  (`session_version`/JWT `sv` conferido no banco). Manual §21.
+- **Meu perfil** para todos os perfis; **Clientes → pedidos → detalhe**
+  para atendente/admin (`customerId`/`clientUserId` em `GET /api/orders`).
+- **Rodapé completo** (`components/Rodape.tsx`) em todas as telas: colunas
+  Institucional/Minha conta/Fale com a gente/Pagamento/Entrega, endereço/
+  horário/texto de entrega editáveis na aparência (`rodapeEndereco`,
+  `rodapeHorario`, `rodapeTextoEntrega`), botão verde de WhatsApp sem
+  número como único CTA de contato por tela, links reais por perfil,
+  políticas = termos existentes, balcões = pontos ativos (GET público só
+  leitura). Não copiar dados de empresa de foto de referência.
