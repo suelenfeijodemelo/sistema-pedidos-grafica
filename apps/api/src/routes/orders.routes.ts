@@ -91,8 +91,12 @@ export function rotasOrders() {
     return ok(c, { ok: true });
   });
 
+  app.post('/orders/:id/art-service', async (c) =>
+    ok(c, { order: await servicosDe(c).orders.contratarArte(c.get('user'), idDaRota(c)) }),
+  );
+  app.get('/storage/status', (c) => ok(c, { disponivel: servicosDe(c).armazenamentoDisponivel }));
   app.get('/clients', async (c) =>
-    ok(c, { clients: await servicosDe(c).orders.clientes(c.get('user')) }),
+    ok(c, { clients: await servicosDe(c).config.clientes(c.get('user')) }),
   );
   app.get('/summary', async (c) => ok(c, await servicosDe(c).orders.resumo(c.get('user'))));
   return app;

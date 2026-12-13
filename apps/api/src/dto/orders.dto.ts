@@ -5,19 +5,34 @@ import { paginacaoSchema } from '../http/pagination';
 
 export const itemPedidoSchema = z.object({
   productId: z.number().int().positive(),
-  size: z.string().max(30).optional().default(''),
+  size: z.string().max(40).optional().default(''),
   colors: z.number().int().min(1).max(4).optional().default(1),
   quantity: z.number().int().min(1).max(1_000_000),
+  variationId: z.string().max(60).optional().default(''),
+  variationLabel: z.string().max(80).optional().default(''),
 });
+const formaPagamento = z.string().trim().max(60);
 export const criarPedidoSchema = z.object({
   clientName: z.string().trim().max(120).optional(),
+  customerId: z.number().int().positive().nullable().optional(),
   whatsapp: z.string().trim().max(30).optional().default(''),
   address: z.string().trim().max(300).optional().default(''),
   document: z.string().trim().max(30).optional().default(''),
-  paymentMethod: z.string().trim().max(60).optional().default('A combinar'),
+  paymentMethod: formaPagamento.optional().default('Pix'),
   items: z.array(itemPedidoSchema).min(1, 'Adicione pelo menos um produto ao pedido.').max(50),
   depositPercent: z.number().min(0).max(100).optional().default(50),
   paidOption: z.enum(['', 'pago_50', 'pago']).optional().default(''),
+  // Duas entradas (Fase 2): valores manuais opcionais + forma/parcelas de cada uma.
+  entry1AmountCents: z.number().int().min(0).nullable().optional(),
+  entry2AmountCents: z.number().int().min(0).nullable().optional(),
+  entry1Method: formaPagamento.optional(),
+  entry2Method: formaPagamento.optional(),
+  entry1Installments: z.number().int().min(1).max(12).optional().default(1),
+  entry2Installments: z.number().int().min(1).max(12).optional().default(1),
+  singlePayment: z.boolean().optional().default(false),
+  deliveryType: z.enum(['entrega', 'retirada']).optional().default('entrega'),
+  pickupPointId: z.number().int().positive().nullable().optional(),
+  artOption: z.enum(['', 'enviar', 'contratar']).optional().default(''),
   dueDate: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -32,9 +47,18 @@ export const atualizarPedidoSchema = z.object({
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .optional()
     .or(z.literal('')),
-  paymentMethod: z.string().trim().max(60).optional(),
+  paymentMethod: formaPagamento.optional(),
   paidOption: z.enum(['', 'pago_50', 'pago']).optional(),
   depositPercent: z.number().min(0).max(100).optional(),
+  entry1AmountCents: z.number().int().min(0).nullable().optional(),
+  entry2AmountCents: z.number().int().min(0).nullable().optional(),
+  entry1Method: formaPagamento.optional(),
+  entry2Method: formaPagamento.optional(),
+  entry1Installments: z.number().int().min(1).max(12).optional(),
+  entry2Installments: z.number().int().min(1).max(12).optional(),
+  singlePayment: z.boolean().optional(),
+  deliveryType: z.enum(['entrega', 'retirada']).optional(),
+  pickupPointId: z.number().int().positive().nullable().optional(),
   notes: z.string().max(1000).optional(),
   address: z.string().max(300).optional(),
   whatsapp: z.string().max(30).optional(),

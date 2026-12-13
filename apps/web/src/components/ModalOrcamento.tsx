@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import type { Pedido } from '../types';
-import { dataBR, linkWhatsApp, reais, textoOrcamento } from '../utils/format';
+import { dataBR, linkWhatsApp, reais, textoEntrada, textoOrcamento } from '../utils/format';
+import logoCardGraf from '../assets/logo-cardgraf.svg';
 import { Botao } from './ui';
 import { useToasts } from './Toasts';
 
 /** Orçamento gerado: WhatsApp, PDF (imprimir), imagem e compartilhar. */
 export function ModalOrcamento({ pedido, fechar }: { pedido: Pedido; fechar: () => void }) {
   const texto = textoOrcamento(pedido);
-  const sinal = Math.round((pedido.totalCents * pedido.depositPercent) / 100);
   const [aviso, setAviso] = useState('');
   const toasts = useToasts();
 
@@ -31,7 +31,14 @@ export function ModalOrcamento({ pedido, fechar }: { pedido: Pedido; fechar: () 
     ctx.fillRect(0, 0, canvas.width, 90);
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 40px Arial';
-    ctx.fillText('CARD GRAF SG', 40, 58);
+    ctx.fillText('CARD GRAF SG', 150, 58);
+    const logo = new Image();
+    logo.src = logoCardGraf;
+    try {
+      ctx.drawImage(logo, 30, 8, 74, 74);
+    } catch {
+      // sem logo no canvas, o texto continua valendo
+    }
     ctx.fillStyle = '#111111';
     ctx.font = '24px Arial';
     linhas.forEach((linha, i) => ctx.fillText(linha, 40, 140 + i * 34));
@@ -63,7 +70,12 @@ export function ModalOrcamento({ pedido, fechar }: { pedido: Pedido; fechar: () 
       >
         <div id="orcamento-imprimir" className="rounded-2xl border-2 border-neutral-900 p-5">
           <div className="text-center">
-            <div className="text-2xl font-black">
+            <img
+              src={logoCardGraf}
+              alt="Logomarca CardGraf SG — Gráfica Online"
+              className="mx-auto h-28 w-28 rounded-3xl object-cover"
+            />
+            <div className="mt-2 text-2xl font-black">
               CARD <span className="text-[#ff2e88]">GRAF</span>{' '}
               <span className="text-[#b58900]">SG</span>
             </div>
@@ -81,8 +93,10 @@ export function ModalOrcamento({ pedido, fechar }: { pedido: Pedido; fechar: () 
             {pedido.items.map((i) => (
               <div key={i.id} className="flex justify-between gap-2">
                 <span>
-                  {i.quantity}× {i.productName}
-                  {i.size ? ` (${i.size} · ${i.colors} cor${i.colors > 1 ? 'es' : ''})` : ''}
+                  {i.productName}
+                  {i.variationLabel ? ` — ${i.variationLabel}` : ''}
+                  {i.size ? ` (${i.size} · ${i.colors} cor${i.colors > 1 ? 'es' : ''})` : ''}:{' '}
+                  {reais(i.unitPriceCents)} × {i.quantity}
                 </span>
                 <strong>{reais(i.totalCents)}</strong>
               </div>
@@ -103,12 +117,53 @@ export function ModalOrcamento({ pedido, fechar }: { pedido: Pedido; fechar: () 
             <span className="font-black">TOTAL</span>
             <strong>{reais(pedido.totalCents)}</strong>
           </div>
+          {pedido.artFeeCents > 0 && <p>Criação de arte: {reais(pedido.artFeeCents)}</p>}
           <p className="mt-1">
-            Sinal ({pedido.depositPercent}%): {reais(sinal)} • Restante:{' '}
-            {reais(pedido.totalCents - sinal)}
+            {textoEntrada('1ª entrada (sinal)', {
+              amountCents: pedido.entry1AmountCents,
+              method: pedido.entry1Method,
+              installments: pedido.entry1Installments,
+              interestCents: pedido.entry1InterestCents,
+              totalCents: pedido.entry1AmountCents + pedido.entry1InterestCents,
+              installmentValueCents:
+                pedido.entry1Installments > 0
+                  ? Math.round(
+                      (pedido.entry1AmountCents + pedido.entry1InterestCents) /
+                        pedido.entry1Installments,
+                    )
+                  : 0,
+            })}
           </p>
-          <p>Forma de pagamento: {pedido.paymentMethod}</p>
-          {pedido.dueDate && <p>Prazo de entrega: {dataBR(pedido.dueDate)}</p>}
+          <p>
+            {textoEntrada('2ª entrada (restante)', {
+              amountCents: pedido.entry2AmountCents,
+              method: pedido.entry2Method,
+              installments: pedido.entry2Installments,
+              interestCents: pedido.entry2InterestCents,
+              totalCents: pedido.entry2AmountCents + pedido.entry2InterestCents,
+              installmentValueCents:
+                pedido.entry2Installments > 0
+                  ? Math.round(
+                      (pedido.entry2AmountCents + pedido.entry2InterestCents) /
+                        pedido.entry2Installments,
+                    )
+                  : 0,
+            })}
+          </p>
+          {pedido.interestCents > 0 && (
+            <p>Total com juros do cartão: {reais(pedido.amountDueCents)}</p>
+          )}
+          {pedido.dueDate && (
+            <p>
+              Prazo de produção: {pedido.productionDays ?? '—'} dia(s) • previsão:{' '}
+              {dataBR(pedido.dueDate)}
+            </p>
+          )}
+          <p>
+            {pedido.deliveryType === 'retirada'
+              ? `Retirada: ${pedido.pickupPointName || 'ponto a combinar'}`
+              : 'Entrega no endereço do cliente'}
+          </p>
           <p className="mt-3 text-center text-sm text-neutral-500">
             WhatsApp: (81) 99658-7414 • (81) 99624-3106
           </p>
