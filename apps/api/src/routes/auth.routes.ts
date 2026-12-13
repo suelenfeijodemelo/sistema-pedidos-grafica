@@ -8,6 +8,8 @@ import {
   reenviarVerificacaoSchema,
   registrarClienteSchema,
   setupSchema,
+  confirmarTrocaEmailSchema,
+  trocarEmailSchema,
   trocarSenhaSchema,
   verificarEmailSchema,
 } from '../dto/auth.dto';
@@ -68,6 +70,17 @@ export function rotasAuth() {
       ),
     }),
   );
+  // Troca única de e-mail com reverificação (logado).
+  app.post('/auth/me/email-change', async (c) => {
+    const dto = await validarCorpo(c, trocarEmailSchema);
+    return ok(c, await servicosDe(c).auth.solicitarTrocaEmail(c.get('user'), dto.email));
+  });
+  app.post('/auth/me/email-change/confirm', async (c) => {
+    const dto = await validarCorpo(c, confirmarTrocaEmailSchema);
+    return ok(c, {
+      user: await servicosDe(c).auth.confirmarTrocaEmail(c.get('user'), dto.code),
+    });
+  });
   app.post('/me/lgpd-accept', async (c) => {
     const dto = await validarCorpo(c, aceitarLgpdSchema).catch(() => ({ version: undefined }));
     return ok(c, await servicosDe(c).auth.aceitarLgpd(c.get('user'), dto.version));

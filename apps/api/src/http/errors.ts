@@ -35,16 +35,39 @@ export const CODIGOS_ERRO = {
   },
   EMAIL_CODIGO_EXPIRADO: {
     http: 400,
-    mensagem: 'O código de verificação expirou (vale 15 minutos). Peça um novo código.',
+    mensagem: 'O código de verificação expirou (vale 30 minutos). Peça um novo código.',
   },
   EMAIL_SOMENTE_ADMIN: {
     http: 403,
     mensagem: 'Só o administrador pode alterar o e-mail de um perfil. Fale com a CardGraf.',
   },
+  EMAIL_TROCA_JA_USADA: {
+    http: 403,
+    mensagem:
+      'O e-mail só pode ser adicionado uma única vez por você. Para alterar, fale com a equipe da CardGraf (atendente ou administradora).',
+  },
+  MENOR_DE_IDADE: {
+    http: 422,
+    mensagem: 'O cadastro é só para maiores de 18 anos. Confira a data de nascimento.',
+  },
+  CAMPO_TRAVADO: {
+    http: 403,
+    mensagem:
+      'Esse dado só pode ser definido uma vez e já foi definido. Para corrigir, fale com a administradora da CardGraf.',
+  },
+  ENDERECOS_LIMITE: {
+    http: 422,
+    mensagem: 'Você pode ter no máximo 2 endereços cadastrados.',
+  },
+  PAGAMENTO_NAO_CONFIRMADO: {
+    http: 422,
+    mensagem:
+      'Confirme o pagamento (mínimo de 50%) antes: o prazo de produção só conta após a aprovação da arte e a confirmação de pagamento.',
+  },
   EMAIL_NAO_CONFIGURADO: {
     http: 503,
     mensagem:
-      'O envio de e-mail ainda não foi configurado. Fale com a CardGraf para concluir seu cadastro.',
+      'O envio de e-mail ainda não foi ativado, então o código não vai chegar agora. Peça para a administradora confirmar seu e-mail manualmente em Perfis ou fale com a CardGraf.',
   },
   EMAIL_ENVIO_FALHOU: {
     http: 502,
@@ -57,12 +80,12 @@ export const CODIGOS_ERRO = {
   },
   RESET_CODIGO_EXPIRADO: {
     http: 400,
-    mensagem: 'O código de recuperação expirou (vale 15 minutos). Peça um novo código.',
+    mensagem: 'O código de recuperação expirou (vale 30 minutos). Peça um novo código.',
   },
   PRAZO_ANTES_ARTE_APROVADA: {
     http: 422,
     mensagem:
-      'O prazo de entrega só começa a contar depois que a arte é aprovada; por isso ele ainda não pode ser definido.',
+      'O prazo de produção só conta após a aprovação da arte e a confirmação de pagamento; por isso ele ainda não pode ser definido.',
   },
   ARTE_SEM_LAYOUT: {
     http: 422,
@@ -85,6 +108,11 @@ export const CODIGOS_ERRO = {
     http: 503,
     mensagem:
       'O armazenamento de arquivos ainda não foi ativado. Ative o R2 no painel da Cloudflare para anexar fotos e arquivos.',
+  },
+  VALOR_MANUAL_SOMENTE_EQUIPE: {
+    http: 403,
+    mensagem:
+      'Valor manual é só para a equipe da CardGraf. Escolha "Pago 50%" ou "Pago" para finalizar.',
   },
   CLIENTE_SINAL_50: {
     http: 422,

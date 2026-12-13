@@ -18,6 +18,7 @@ import {
   type DestinoImagemAparencia,
 } from '../domain/imagem-aparencia';
 import { normalizarVitrine, vitrinePadrao } from '../domain/vitrine';
+import { normalizarRodape, rodapePadrao } from '../domain/rodape';
 
 const agora = () => new Date().toISOString();
 const CHAVE_APARENCIA = 'aparencia_fase2';
@@ -36,7 +37,11 @@ const campoImagem = (destino: DestinoImagemAparencia) =>
       : null;
 
 /** Aparência padrão com cópia nova da vitrine (nunca mutar o padrão). */
-const aparenciaPadrao = (): AparenciaDto => ({ ...APARENCIA_PADRAO, vitrine: vitrinePadrao() });
+const aparenciaPadrao = (): AparenciaDto => ({
+  ...APARENCIA_PADRAO,
+  vitrine: vitrinePadrao(),
+  rodape: rodapePadrao(),
+});
 
 export interface ImagemAparenciaGuardada {
   contentType: string;
@@ -60,7 +65,14 @@ export class ConfigService {
       if (!salva || typeof salva !== 'object' || Array.isArray(salva)) return aparenciaPadrao();
       // Vitrine antiga/ausente/corrompida ganha padrões e tetos na
       // leitura; o resto do tema mescla com o padrão como sempre.
-      return { ...aparenciaPadrao(), ...salva, vitrine: normalizarVitrine(salva.vitrine) };
+      return {
+        ...aparenciaPadrao(),
+        ...salva,
+        vitrine: normalizarVitrine(salva.vitrine),
+        // Rodapé antigo/ausente ganha padrão + campos legados
+        // (endereço/horário/texto de entrega/cor) na leitura.
+        rodape: normalizarRodape(salva.rodape, salva),
+      };
     } catch {
       return aparenciaPadrao();
     }
@@ -72,10 +84,32 @@ export class ConfigService {
     const atual = await this.aparencia();
     // PUT parcial: vitrine não enviada é preservada; enviada (já
     // validada completa pelo Zod) é normalizada p/ dedupe/tetos.
+    // Rodapé completo enviado vence; campos legados enviados sozinhos
+    // (tela antiga) entram no rodapé atual sem apagar o resto.
+    const rodape = dto.rodape
+      ? normalizarRodape(dto.rodape, atual)
+      : normalizarRodape(
+          {
+            ...atual.rodape,
+            ...(dto.rodapeEndereco !== undefined ? { endereco: dto.rodapeEndereco } : {}),
+            ...(dto.rodapeHorario !== undefined ? { horario: dto.rodapeHorario } : {}),
+            ...(dto.rodapeTextoEntrega !== undefined
+              ? { textoEntrega: dto.rodapeTextoEntrega }
+              : {}),
+            ...(dto.corRodape !== undefined ? { corFundo: dto.corRodape } : {}),
+          },
+          atual,
+        );
     const nova: AparenciaDto = {
       ...atual,
       ...dto,
       vitrine: dto.vitrine ? normalizarVitrine(dto.vitrine) : atual.vitrine,
+      rodape,
+      // Legado sincronizado: telas/leituras antigas continuam certas.
+      corRodape: rodape.corFundo,
+      rodapeEndereco: rodape.endereco,
+      rodapeHorario: rodape.horario,
+      rodapeTextoEntrega: rodape.textoEntrega,
     };
     await this.config.gravarConfig(CHAVE_APARENCIA, JSON.stringify(nova));
     return nova;

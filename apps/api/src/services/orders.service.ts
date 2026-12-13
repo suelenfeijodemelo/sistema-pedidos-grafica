@@ -31,7 +31,14 @@ import {
 import type { ConfigRepository } from '../repositories/config.repository';
 import type { UsersRepository } from '../repositories/users.repository';
 import { parseVariations } from '../dto/products.dto';
-import { STATUS_FIXOS, hojeISO, statusInicialPedido } from '../domain/status';
+import {
+  STATUS_FIXOS,
+  estadoPrazo,
+  hojeISO,
+  pagamentoConfirmado,
+  statusInicialPedido,
+} from '../domain/status';
+import { AVISO_PRAZO_PRODUCAO } from '../domain/rodape';
 import { rotuloStatus } from '../domain/notifications';
 import type { NotificationsService } from './notifications.service';
 import type { OrdersRepository, PedidoRegistro } from '../repositories/orders.repository';
@@ -222,14 +229,22 @@ export class OrdersService {
     if (ehCliente && [forma1, forma2].some((f) => f.toLowerCase() === 'a combinar')) {
       throw badRequest('Escolha uma forma de pagamento (não pode ser "a combinar").');
     }
-    // Cliente sem opção e sem valor manual cai no sinal travado de 50%.
-    // Se ele informar um valor manual na 1ª entrada, vale o modo manual
-    // (pode pagar MAIS de 50%); o sinal mínimo é conferido logo abaixo.
-    // 'pago_50'/'pago'/pagamento único são travados e ignoram manual
-    // divergente (ver domain/pagamento.ts).
+    // Cliente NÃO tem valor manual (só adm/atendente): 'pago_50' e
+    // 'pago' iguais ao perfil adm, valores setados/bloqueados. Manual
+    // explícito ou valores digitados sem opção travada = recusa.
+    if (
+      ehCliente &&
+      !dto.singlePayment &&
+      (dto.paidOption === 'manual' ||
+        (!dto.paidOption && (dto.entry1AmountCents != null || dto.entry2AmountCents != null)))
+    ) {
+      throw new BusinessRuleError('VALOR_MANUAL_SOMENTE_EQUIPE');
+    }
+    // Cliente sem opção cai no sinal travado de 50% (compatibilidade).
     const paidOptionEfetiva =
-      dto.paidOption ||
-      (ehCliente && dto.entry1AmountCents == null && !dto.singlePayment ? 'pago_50' : '');
+      dto.paidOption === 'manual'
+        ? ''
+        : dto.paidOption || (ehCliente && !dto.singlePayment ? 'pago_50' : '');
     const entradas = montarDuasEntradas({
       totalCents,
       paidOption: paidOptionEfetiva,
@@ -369,9 +384,20 @@ export class OrdersService {
       artOption: dto.artOption,
       artFeeCents,
       productionDays: maiorPrazo,
-      // Prazo de entrega nasce só na aprovação da arte (dias úteis a
-      // partir dela, usando productionDays): na criação é sempre null e
-      // um dto.dueDate enviado é ignorado de propósito.
+      // Equipe registrando com sinal mínimo já confirma o pagamento;
+      // cliente registrando, a equipe confirma depois (status
+      // "Pagamento confirmado"). Sem arte aprovada, prazo não nasce.
+      paymentConfirmedAt:
+        !ehCliente && entradas.entry1.amountCents * 2 >= totalCents && totalCents > 0
+          ? criadoEm
+          : null,
+      paymentConfirmedBy:
+        !ehCliente && entradas.entry1.amountCents * 2 >= totalCents && totalCents > 0
+          ? usuario.name
+          : null,
+      // Prazo de produção só conta após a aprovação da arte e a
+      // confirmação de pagamento: na criação é sempre null e um
+      // dto.dueDate enviado é ignorado de propósito.
       dueDate: null,
       notes: dto.notes,
       attendantId: ehCliente ? null : usuario.sub,
@@ -429,8 +455,8 @@ export class OrdersService {
           : `Entrega no pedido ${codigo}`,
       mensagem:
         dto.deliveryType === 'retirada'
-          ? `Retirada em: ${pickupPointName}. O prazo de entrega começa a contar após a aprovação da arte.`
-          : `Entrega para ${clientName}. O prazo de entrega começa a contar após a aprovação da arte.`,
+          ? `Retirada em: ${pickupPointName}. ${AVISO_PRAZO_PRODUCAO}`
+          : `Entrega para ${clientName}. ${AVISO_PRAZO_PRODUCAO}`,
       dedupe: `entrega_retirada:${pedido.id}:${dto.deliveryType}`,
     });
     return this.montarUm(criado);
@@ -441,6 +467,24 @@ export class OrdersService {
     const pedido = await this.buscarAcessivel(usuario, id);
     const alteracoes: Record<string, unknown> = { updatedAt: agora() };
 
+    // Valores de pagamento DEPOIS desta edição (p/ confirmar/prazo).
+    const entrada1Depois = dto.entry1AmountCents ?? pedido.entry1AmountCents;
+    const entrada2Depois = dto.entry2AmountCents ?? pedido.entry2AmountCents;
+    const sinalMinimoDepois = pedido.totalCents > 0 && entrada1Depois * 2 >= pedido.totalCents;
+    const totalPagoDepois =
+      pedido.totalCents > 0 && entrada1Depois + entrada2Depois >= pedido.totalCents;
+    let aprovadoEmDepois: string | null = pedido.approvedAt;
+    let confirmadoEmDepois: string | null = pedido.paymentConfirmedAt;
+    let confirmouAgora = false;
+    const confirmarSinal = () => {
+      if (!confirmadoEmDepois) {
+        confirmadoEmDepois = agora();
+        confirmouAgora = true;
+        alteracoes.paymentConfirmedAt = confirmadoEmDepois;
+        alteracoes.paymentConfirmedBy = usuario.name;
+      }
+    };
+
     if (dto.status) {
       if (dto.status.startsWith('custom:')) {
         const customId = Number(dto.status.replace('custom:', ''));
@@ -448,32 +492,59 @@ export class OrdersService {
           throw new ValidationError(undefined, undefined, 'STATUS_INVALIDO');
         alteracoes.customStatusId = customId;
       } else if ((STATUS_FIXOS as readonly string[]).includes(dto.status)) {
-        // Trava: ir para produção exige arte aprovada (com layout anexado).
-        if (dto.status === 'em_producao' && !pedido.approvedAt) {
-          throw new BusinessRuleError('ARTE_NAO_APROVADA');
+        // Confirmação de pagamento (etapas do fluxo): exige o mínimo.
+        if (dto.status === 'pagamento_confirmado') {
+          if (!sinalMinimoDepois) throw new BusinessRuleError('PAGAMENTO_NAO_CONFIRMADO');
+          confirmarSinal();
+        }
+        if (dto.status === 'pagamento_confirmado_final') {
+          if (!totalPagoDepois && pedido.paidOption !== 'pago') {
+            throw new BusinessRuleError(
+              'PAGAMENTO_NAO_CONFIRMADO',
+              'O pagamento total ainda não consta. Registre o restante antes de confirmar o pagamento total.',
+            );
+          }
+          confirmarSinal();
+          if (!pedido.paymentFinalConfirmedAt) {
+            alteracoes.paymentFinalConfirmedAt = agora();
+            alteracoes.paymentFinalConfirmedBy = usuario.name;
+          }
+        }
+        // Avançar para arte/produção/pronto/pago/entregue com o sinal
+        // mínimo registrado confirma o pagamento implicitamente (a
+        // equipe conferiu para avançar); sem sinal, produção trava.
+        const avancaFluxo = [
+          'arte_em_criacao',
+          'arte_em_aprovacao',
+          'arte_aprovada',
+          'em_producao',
+          'pronto',
+          'pago',
+          'entregue',
+        ].includes(dto.status);
+        if (avancaFluxo && sinalMinimoDepois) confirmarSinal();
+        if (dto.status === 'entregue' && totalPagoDepois && !pedido.paymentFinalConfirmedAt) {
+          alteracoes.paymentFinalConfirmedAt = agora();
+          alteracoes.paymentFinalConfirmedBy = usuario.name;
+        }
+        // Trava: produção exige arte aprovada E pagamento confirmado.
+        if (dto.status === 'em_producao') {
+          if (!pedido.approvedAt) throw new BusinessRuleError('ARTE_NAO_APROVADA');
+          if (!confirmadoEmDepois && !pagamentoConfirmado(pedido)) {
+            throw new BusinessRuleError('PAGAMENTO_NAO_CONFIRMADO');
+          }
         }
         if (dto.status === 'arte_aprovada') {
           // Mesma regra do botão aprovar: só com layout de aprovação
-          // anexado. É aqui que o prazo de entrega nasce (dias úteis a
-          // partir da aprovação); se já tinha sido aprovado antes e o
-          // pedido volta para cá, mantém aprovação e prazo originais.
+          // anexado. Reaprovar mantém aprovação/prazo originais.
           const temLayout = await this.orders.temArquivoDoTipo(id, 'layout_aprovacao');
           if (!podeAprovarArte(temLayout)) {
             throw new BusinessRuleError('ARTE_SEM_LAYOUT');
           }
           if (!pedido.approvedAt) {
-            const aprovadoEm = agora();
+            aprovadoEmDepois = agora();
             alteracoes.approvedBy = usuario.name;
-            alteracoes.approvedAt = aprovadoEm;
-            alteracoes.dueDate = dataPrevistaEntrega(
-              pedido.productionDays ?? 7,
-              new Date(aprovadoEm),
-            );
-          } else if (!pedido.dueDate) {
-            alteracoes.dueDate = dataPrevistaEntrega(
-              pedido.productionDays ?? 7,
-              new Date(pedido.approvedAt),
-            );
+            alteracoes.approvedAt = aprovadoEmDepois;
           }
         }
         alteracoes.status = dto.status;
@@ -482,16 +553,32 @@ export class OrdersService {
         throw new ValidationError(undefined, undefined, 'STATUS_INVALIDO');
       }
     }
+    // Prazo de produção: nasce quando arte aprovada + pagamento
+    // confirmado coexistem, contando dias úteis da ÚLTIMA confirmação.
+    // Confirmação nova depois da aprovação recalcula (o prazo só
+    // começou a contar agora); aprovação nova, idem.
+    const aprovouAgora = Boolean(aprovadoEmDepois && !pedido.approvedAt);
+    if (aprovadoEmDepois && (confirmadoEmDepois || pagamentoConfirmado(pedido))) {
+      if (!pedido.dueDate || aprovouAgora || confirmouAgora) {
+        const base = new Date(
+          Math.max(
+            new Date(aprovadoEmDepois).getTime(),
+            new Date(confirmadoEmDepois ?? pedido.paymentConfirmedAt ?? aprovadoEmDepois).getTime(),
+          ),
+        );
+        alteracoes.dueDate = dataPrevistaEntrega(pedido.productionDays ?? 7, base);
+      }
+    }
     if (typeof dto.dueDate === 'string' && dto.dueDate) {
-      // Prazo manual só depois da arte aprovada (ou aprovando neste mesmo
-      // PATCH, como ajuste fino da data calculada). Data vazia é ignorada
-      // para a tela poder enviar o formulário inteiro sem travar.
-      const aprovandoAgora = dto.status === 'arte_aprovada';
-      if (!pedido.approvedAt && !aprovandoAgora) {
+      // Prazo manual só com arte aprovada + pagamento confirmado (ou
+      // aprovando/confirmando neste mesmo PATCH, como ajuste fino).
+      const podePrazo =
+        Boolean(aprovadoEmDepois) && Boolean(confirmadoEmDepois || pagamentoConfirmado(pedido));
+      if (!podePrazo) {
         throw new BusinessRuleError('PRAZO_ANTES_ARTE_APROVADA');
       }
       alteracoes.dueDate = dto.dueDate;
-    } else if (dto.dueDate === '' && pedido.approvedAt) {
+    } else if (dto.dueDate === '' && estadoPrazo(pedido) === 'contando') {
       alteracoes.dueDate = null;
     }
     if (dto.paymentMethod) alteracoes.paymentMethod = dto.paymentMethod;
@@ -581,9 +668,12 @@ export class OrdersService {
                     ? 'aguardando_pagamento'
                     : dto.status === 'pedido_em_verificacao'
                       ? 'pedido_em_verificacao'
-                      : dto.status === 'pago' || dto.status === 'pago_50'
-                        ? 'pagamento'
-                        : 'status_alterado';
+                      : dto.status === 'pagamento_confirmado' ||
+                          dto.status === 'pagamento_confirmado_final'
+                        ? 'pagamento_confirmado'
+                        : dto.status === 'pago' || dto.status === 'pago_50'
+                          ? 'pagamento'
+                          : 'status_alterado';
       await this.notifications?.notificarPedido(usuario, depois, {
         tipo,
         titulo: `Pedido ${depois.code}: ${rotuloStatus(dto.status)}`,
@@ -630,6 +720,14 @@ export class OrdersService {
    * produção (productionDays do pedido, padrão 7) a partir da aprovação.
    * Reaprovar mantém a aprovação e o prazo originais.
    */
+  /**
+   * Aprova a arte só com layout anexado; registra quem aprovou e quando.
+   * O pedido vai para 'arte_aprovada' (etapa própria do fluxo, antes da
+   * produção). O prazo de produção só conta com arte aprovada E
+   * pagamento confirmado: aprovar com o sinal mínimo registrado
+   * confirma o pagamento; sem sinal, o prazo fica aguardando a
+   * confirmação (sem data enganosa). Reaprovar mantém os originais.
+   */
   async aprovarArte(usuario: TokenPayload, id: number): Promise<PedidoDto> {
     if (!ehEquipe(usuario)) throw forbidden();
     const pedido = await this.buscarAcessivel(usuario, id);
@@ -638,22 +736,39 @@ export class OrdersService {
       throw new BusinessRuleError('ARTE_SEM_LAYOUT');
     }
     const aprovadoEm = pedido.approvedAt ?? agora();
-    const prazo =
-      pedido.approvedAt && pedido.dueDate
+    const sinalMinimo = pedido.totalCents > 0 && pedido.entry1AmountCents * 2 >= pedido.totalCents;
+    const confirmadoEm = pedido.paymentConfirmedAt ?? (sinalMinimo ? agora() : null);
+    const contando = Boolean(confirmadoEm || pagamentoConfirmado(pedido));
+    const prazo = !contando
+      ? null
+      : pedido.approvedAt && pedido.dueDate && pedido.paymentConfirmedAt
         ? pedido.dueDate
-        : dataPrevistaEntrega(pedido.productionDays ?? 7, new Date(aprovadoEm));
+        : dataPrevistaEntrega(
+            pedido.productionDays ?? 7,
+            new Date(
+              Math.max(
+                new Date(aprovadoEm).getTime(),
+                new Date(confirmadoEm ?? aprovadoEm).getTime(),
+              ),
+            ),
+          );
     const atualizado = await this.orders.atualizar(id, {
       status: 'arte_aprovada',
       customStatusId: null,
       approvedBy: pedido.approvedBy ?? usuario.name,
       approvedAt: aprovadoEm,
+      ...(confirmadoEm && !pedido.paymentConfirmedAt
+        ? { paymentConfirmedAt: confirmadoEm, paymentConfirmedBy: usuario.name }
+        : {}),
       dueDate: prazo,
       updatedAt: agora(),
     });
     await this.notifications?.notificarPedido(usuario, atualizado!, {
       tipo: 'arte_aprovada',
       titulo: `Arte aprovada: ${atualizado!.code}`,
-      mensagem: `Arte aprovada por ${usuario.name}. O prazo de entrega começou a contar: previsão para ${prazo}.`,
+      mensagem: contando
+        ? `Arte aprovada por ${usuario.name} e pagamento confirmado. O prazo de produção começou a contar: previsão para ${prazo}.`
+        : `Arte aprovada por ${usuario.name}. ${AVISO_PRAZO_PRODUCAO} Falta confirmar o pagamento (mínimo de 50%).`,
       dedupe: `arte_aprovada:${id}:${atualizado!.approvedAt}`,
     });
     return this.montarUm(atualizado!);

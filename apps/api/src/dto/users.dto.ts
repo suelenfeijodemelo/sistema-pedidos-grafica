@@ -1,5 +1,12 @@
 import { z } from 'zod';
-import { emailSchema } from './auth.dto';
+import { whatsappBrValido } from '../domain/whatsapp';
+import { emailSchema, enderecoUsuarioSchema, type EnderecoUsuario } from './auth.dto';
+
+export type { EnderecoUsuario };
+
+const nascimentoSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Informe a data de nascimento válida.');
 
 export const criarUsuarioSchema = z.object({
   name: z.string().trim().min(1, 'Informe o nome.'),
@@ -16,16 +23,45 @@ export const criarUsuarioSchema = z.object({
   password: z.string().min(6, 'Senha com pelo menos 6 caracteres.'),
   role: z.enum(['admin', 'atendente', 'cliente']),
   canDelete: z.boolean().optional(),
-  whatsapp: z.string().trim().max(30).optional(),
+  whatsapp: z.string().trim().max(30).refine(whatsappBrValido, 'Informe um WhatsApp válido com DDD, ex.: (81) 99999-9999.').optional(),
+  document: z.string().trim().max(30).nullable().optional(),
+  birthDate: nascimentoSchema.nullable().optional(),
+  maritalStatus: z.string().trim().max(40).nullable().optional(),
+  personType: z.enum(['fisica', 'juridica']).nullable().optional(),
+  addresses: z
+    .array(enderecoUsuarioSchema)
+    .max(2, 'Cada usuário pode ter no máximo 2 endereços cadastrados.')
+    .optional(),
 });
+
+/**
+ * Painel da administradora: edita qualquer informação do usuário,
+ * inclusive os campos que travam para o próprio usuário e a
+ * confirmação manual do e-mail (emailVerified) — caminho alternativo
+ * enquanto o envio de código não está ativado.
+ */
 export const atualizarUsuarioSchema = z.object({
   name: z.string().trim().min(1).optional(),
-  // Admin editando o e-mail = confirmação manual (marca verificado e
-  // limpa códigos pendentes). Ver UsersService.atualizar.
+  username: z
+    .string()
+    .trim()
+    .min(1)
+    .transform((v) => v.toLowerCase())
+    .optional(),
   email: emailSchema.optional(),
+  emailVerified: z.boolean().optional(),
   role: z.enum(['admin', 'atendente', 'cliente']).optional(),
   canDelete: z.boolean().optional(),
   password: z.string().min(6, 'Senha com pelo menos 6 caracteres.').optional(),
+  whatsapp: z.string().trim().max(30).refine(whatsappBrValido, 'Informe um WhatsApp válido com DDD, ex.: (81) 99999-9999.').nullable().optional(),
+  document: z.string().trim().max(30).nullable().optional(),
+  birthDate: nascimentoSchema.nullable().optional(),
+  maritalStatus: z.string().trim().max(40).nullable().optional(),
+  personType: z.enum(['fisica', 'juridica']).nullable().optional(),
+  addresses: z
+    .array(enderecoUsuarioSchema)
+    .max(2, 'Cada usuário pode ter no máximo 2 endereços cadastrados.')
+    .optional(),
 });
 export type CriarUsuarioDto = z.infer<typeof criarUsuarioSchema>;
 export type AtualizarUsuarioDto = z.infer<typeof atualizarUsuarioSchema>;
@@ -47,32 +83,50 @@ export interface PerfilDto {
   whatsapp: string | null;
   document: string | null;
   address: string | null;
+  addresses: EnderecoUsuario[];
   birthDate: string | null;
   maritalStatus: string | null;
   personType: string | null;
+  birthDateLocked: boolean;
+  maritalStatusLocked: boolean;
+  personTypeLocked: boolean;
+  emailChangeAvailable: boolean;
+  pendingEmail: string | null;
+  lastEditedBy: string | null;
+  lastEditedAt: string | null;
   lgpdAcceptedAt: string | null;
   lgpdVersion: string | null;
   createdAt: string;
 }
 
-export function perfilDto(u: {
-  id: number;
-  name: string;
-  username: string;
-  email?: string | null;
-  emailVerifiedAt?: string | null;
-  role: string;
-  canDelete: number | boolean;
-  whatsapp?: string | null;
-  document?: string | null;
-  address?: string | null;
-  birthDate?: string | null;
-  maritalStatus?: string | null;
-  personType?: string | null;
-  lgpdAcceptedAt?: string | null;
-  lgpdVersion?: string | null;
-  createdAt: string;
-}): PerfilDto {
+export function perfilDto(
+  u: {
+    id: number;
+    name: string;
+    username: string;
+    email?: string | null;
+    emailVerifiedAt?: string | null;
+    role: string;
+    canDelete: number | boolean;
+    whatsapp?: string | null;
+    document?: string | null;
+    address?: string | null;
+    birthDate?: string | null;
+    maritalStatus?: string | null;
+    personType?: string | null;
+    birthDateLockedAt?: string | null;
+    maritalStatusLockedAt?: string | null;
+    personTypeLockedAt?: string | null;
+    emailChangeUsedAt?: string | null;
+    pendingEmail?: string | null;
+    lastEditedBy?: string | null;
+    lastEditedAt?: string | null;
+    lgpdAcceptedAt?: string | null;
+    lgpdVersion?: string | null;
+    createdAt: string;
+  },
+  addresses: EnderecoUsuario[] = [],
+): PerfilDto {
   return {
     id: u.id,
     name: u.name,
@@ -85,9 +139,17 @@ export function perfilDto(u: {
     whatsapp: u.whatsapp ?? null,
     document: u.document ?? null,
     address: u.address ?? null,
+    addresses,
     birthDate: u.birthDate ?? null,
     maritalStatus: u.maritalStatus ?? null,
     personType: u.personType ?? null,
+    birthDateLocked: Boolean(u.birthDateLockedAt),
+    maritalStatusLocked: Boolean(u.maritalStatusLockedAt),
+    personTypeLocked: Boolean(u.personTypeLockedAt),
+    emailChangeAvailable: !u.emailChangeUsedAt,
+    pendingEmail: u.pendingEmail ?? null,
+    lastEditedBy: u.lastEditedBy ?? null,
+    lastEditedAt: u.lastEditedAt ?? null,
     lgpdAcceptedAt: u.lgpdAcceptedAt ?? null,
     lgpdVersion: u.lgpdVersion ?? null,
     createdAt: u.createdAt,

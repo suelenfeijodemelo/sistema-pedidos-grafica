@@ -121,7 +121,7 @@ export class EmailService {
     });
   }
 
-  /** Código de confirmação de cadastro (vale 15 minutos). */
+  /** Código de confirmação de cadastro (vale 30 minutos). */
   enviarCodigoVerificacao(para: string, nome: string, codigo: string): Promise<ResultadoEnvio> {
     const primeiroNome = nome.trim().split(/\s+/)[0] || nome;
     return this.enviar({
@@ -130,17 +130,36 @@ export class EmailService {
       texto:
         `Olá, ${primeiroNome}!\n\n` +
         `Seu código de confirmação da CardGraf SG é: ${codigo}\n\n` +
-        'Ele vale por 15 minutos. Digite o código na tela de cadastro para ativar sua conta.\n' +
+        'Ele vale por 30 minutos. Digite o código na tela de cadastro para ativar sua conta.\n' +
         'Se você não fez esse cadastro, ignore este e-mail.',
       html:
         `<p>Olá, ${escaparHtml(primeiroNome)}!</p>` +
         `<p>Seu código de confirmação da CardGraf SG é: <strong style="font-size:24px;letter-spacing:4px">${codigo}</strong></p>` +
-        '<p>Ele vale por 15 minutos. Digite o código na tela de cadastro para ativar sua conta.</p>' +
+        '<p>Ele vale por 30 minutos. Digite o código na tela de cadastro para ativar sua conta.</p>' +
         '<p>Se você não fez esse cadastro, ignore este e-mail.</p>',
     });
   }
 
-  /** Código de recuperação de senha (vale 15 minutos). */
+  /** Código de troca de e-mail (vale 30 minutos; enviado ao NOVO e-mail). */
+  enviarCodigoTrocaEmail(para: string, nome: string, codigo: string): Promise<ResultadoEnvio> {
+    const primeiroNome = nome.trim().split(/\s+/)[0] || nome;
+    return this.enviar({
+      para,
+      assunto: 'CardGraf SG — confirme seu novo e-mail',
+      texto:
+        `Olá, ${primeiroNome}!\n\n` +
+        `Seu código para confirmar a troca de e-mail na CardGraf SG é: ${codigo}\n\n` +
+        'Ele vale por 30 minutos. Digite o código na tela Meu perfil para concluir a troca.\n' +
+        'Se você não pediu essa troca, ignore este e-mail: seu e-mail atual continua o mesmo.',
+      html:
+        `<p>Olá, ${escaparHtml(primeiroNome)}!</p>` +
+        `<p>Seu código para confirmar a troca de e-mail na CardGraf SG é: <strong style="font-size:24px;letter-spacing:4px">${codigo}</strong></p>` +
+        '<p>Ele vale por 30 minutos. Digite o código na tela Meu perfil para concluir a troca.</p>' +
+        '<p>Se você não pediu essa troca, ignore este e-mail: seu e-mail atual continua o mesmo.</p>',
+    });
+  }
+
+  /** Código de recuperação de senha (vale 30 minutos). */
   enviarCodigoRecuperacao(para: string, nome: string, codigo: string): Promise<ResultadoEnvio> {
     const primeiroNome = nome.trim().split(/\s+/)[0] || nome;
     return this.enviar({
@@ -149,12 +168,12 @@ export class EmailService {
       texto:
         `Olá, ${primeiroNome}!\n\n` +
         `Seu código para criar uma nova senha na CardGraf SG é: ${codigo}\n\n` +
-        'Ele vale por 15 minutos.\n' +
+        'Ele vale por 30 minutos.\n' +
         'Se você não pediu a recuperação de senha, ignore este e-mail: sua senha continua a mesma.',
       html:
         `<p>Olá, ${escaparHtml(primeiroNome)}!</p>` +
         `<p>Seu código para criar uma nova senha na CardGraf SG é: <strong style="font-size:24px;letter-spacing:4px">${codigo}</strong></p>` +
-        '<p>Ele vale por 15 minutos.</p>' +
+        '<p>Ele vale por 30 minutos.</p>' +
         '<p>Se você não pediu a recuperação de senha, ignore este e-mail: sua senha continua a mesma.</p>',
     });
   }

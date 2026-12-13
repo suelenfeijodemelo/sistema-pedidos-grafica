@@ -1,5 +1,14 @@
 import { AppError, ConflictError, ForbiddenError, UnauthorizedError } from '../http/errors';
 import { tipoPessoaPorDocumento } from '../domain/pagamento';
+import { normalizarWhatsappBr } from '../domain/whatsapp';
+import {
+  enderecoDto,
+  enderecoPrincipalTexto,
+  maiorDeIdade,
+  normalizarEnderecos,
+  podeDefinirCampoTravavel,
+  type EnderecoUsuario,
+} from '../domain/perfil';
 import type { ConfigRepository } from '../repositories/config.repository';
 import type { NotificationsService } from './notifications.service';
 import { EmailService } from './email.service';
@@ -26,8 +35,8 @@ import {
 } from '../dto/auth.dto';
 
 const agora = () => new Date().toISOString();
-/** Código de verificação/recuperação: vale 15 minutos, máx. 5 tentativas. */
-const VALIDADE_CODIGO_MS = 15 * 60_000;
+/** Código de verificação/recuperação/troca: vale 30 minutos, máx. 5 tentativas. */
+const VALIDADE_CODIGO_MS = 30 * 60_000;
 const MAX_TENTATIVAS_CODIGO = 5;
 /** Intervalo mínimo entre envios de código para a mesma conta. */
 const COOLDOWN_ENVIO_MS = 60_000;
@@ -80,9 +89,10 @@ export class AuthService {
       canDelete: usuario.canDelete === 1,
       sv: usuario.sessionVersion ?? 0,
     };
+    const enderecos = await this.users.enderecosDoUsuario(usuario.id);
     return {
       token: await criarToken(payload, this.jwtSecret),
-      user: usuarioDto(usuario) as UsuarioDto,
+      user: usuarioDto({ ...usuario, addresses: enderecos.map(enderecoDto) }) as UsuarioDto,
     };
   }
 
@@ -223,6 +233,8 @@ export class AuthService {
    */
   async registrarCliente(dto: RegistrarClienteDto) {
     if (!dto.lgpdAccepted) throw new AppError('LGPD_NAO_ACEITA');
+    // Cadastro é só para maiores de 18 anos (se informar o nascimento).
+    if (dto.birthDate && !maiorDeIdade(dto.birthDate)) throw new AppError('MENOR_DE_IDADE');
     if (await this.users.buscarPorUsername(dto.username)) {
       throw new ConflictError('USUARIO_JA_EXISTE');
     }
@@ -235,10 +247,16 @@ export class AuthService {
       passwordHash: await hashSenha(dto.password),
       role: 'cliente',
       canDelete: 0,
-      whatsapp: dto.whatsapp ?? null,
+      whatsapp: normalizarWhatsappBr(dto.whatsapp),
       address: dto.address ?? null,
       document: dto.document ?? null,
-      personType: tipoPessoaPorDocumento(dto.document ?? ''),
+      birthDate: dto.birthDate ?? null,
+      maritalStatus: dto.maritalStatus ?? null,
+      personType: dto.personType ?? tipoPessoaPorDocumento(dto.document ?? ''),
+      // Definido já no cadastro = a "primeira vez" (trava p/ o cliente).
+      birthDateLockedAt: dto.birthDate ? agora() : null,
+      maritalStatusLockedAt: dto.maritalStatus ? agora() : null,
+      personTypeLockedAt: dto.personType ? agora() : null,
       lgpdAcceptedAt: agora(),
       lgpdVersion: VERSAO_LGPD,
       createdAt: agora(),
@@ -251,12 +269,27 @@ export class AuthService {
       whatsapp: cliente.whatsapp ?? '',
       address: cliente.address ?? '',
       document: cliente.document ?? '',
-      birthDate: null,
-      maritalStatus: null,
+      birthDate: cliente.birthDate,
+      maritalStatus: cliente.maritalStatus,
       personType: cliente.personType,
       createdAt: agora(),
       updatedAt: agora(),
     });
+    if (cliente.address) {
+      const quando = agora();
+      await this.users.substituirEnderecos(cliente.id, [
+        {
+          label: 'Principal',
+          address: cliente.address,
+          cep: '',
+          number: '',
+          reference: '',
+          isPrimary: 1,
+          createdAt: quando,
+          updatedAt: quando,
+        },
+      ]);
+    }
     await this.notifications?.notificarEquipe(
       { sub: cliente.id, name: cliente.name },
       {
@@ -420,9 +453,20 @@ export class AuthService {
   async meuPerfil(usuario: TokenPayload) {
     const registro = await this.users.buscarPorId(usuario.sub);
     if (!registro) throw new UnauthorizedError();
-    return usuarioDto(registro);
+    const enderecos = await this.users.enderecosDoUsuario(registro.id);
+    return usuarioDto({ ...registro, addresses: enderecos.map(enderecoDto) });
   }
 
+  /**
+   * Edita o próprio perfil. Regras (domain/perfil.ts):
+   * - nascimento (18+), estado civil e tipo de pessoa: definição única
+   *   pelo usuário; depois trava (CAMPO_TRAVADO) e só a adm corrige;
+   * - endereços: até 2, editáveis sempre; o principal espelha em
+   *   users.address (o pedido usa esse texto como padrão);
+   * - e-mail: NÃO troca por aqui (troca única com reverificação em
+   *   solicitarTrocaEmail); exceção: admin no próprio perfil confirma
+   *   manualmente, como no painel.
+   */
   async atualizarMeuPerfil(
     usuario: TokenPayload,
     dto: {
@@ -430,48 +474,226 @@ export class AuthService {
       email?: string;
       whatsapp?: string | null;
       address?: string | null;
+      addresses?: Partial<EnderecoUsuario>[];
       document?: string | null;
       birthDate?: string | null;
       maritalStatus?: string | null;
+      personType?: 'fisica' | 'juridica' | null;
     },
   ) {
     const registro = await this.users.buscarPorId(usuario.sub);
     if (!registro) throw new UnauthorizedError();
-    // E-mail: atendente/cliente não altera (só o admin, aqui no próprio
-    // perfil ou em PATCH /api/users/:id). Mesmo e-mail = ignora.
     const trocaEmail = dto.email !== undefined && dto.email !== registro.email;
     if (trocaEmail) {
-      if (registro.role !== 'admin') {
-        throw new ForbiddenError(undefined, 'EMAIL_SOMENTE_ADMIN');
+      // Atendente e administradora editam e-mail; cliente só adiciona
+      // a primeira vez, com código (fluxo de troca/confirmação).
+      if (registro.role === 'cliente') {
+        throw new ForbiddenError(
+          'Cliente só adiciona o e-mail uma única vez, com código de confirmação em Meu perfil. Depois disso, atendente ou administradora alteram.',
+          'EMAIL_SOMENTE_ADMIN',
+        );
       }
       await this.garantirEmailUnico(dto.email as string, registro.id);
     }
+    if (dto.birthDate && !maiorDeIdade(dto.birthDate)) throw new AppError('MENOR_DE_IDADE');
+    const travavel = (
+      campo: 'birthDate' | 'maritalStatus' | 'personType',
+      travadoEm: string | null | undefined,
+      rotulo: string,
+    ) => {
+      if (
+        dto[campo] !== undefined &&
+        !podeDefinirCampoTravavel({
+          travadoEm,
+          valorAtual: registro[campo],
+          valorNovo: dto[campo],
+        })
+      ) {
+        throw new AppError(
+          'CAMPO_TRAVADO',
+          `${rotulo} só pode ser definido(a) uma vez e já foi definido(a). Para corrigir, fale com a administradora da CardGraf.`,
+        );
+      }
+    };
+    travavel('birthDate', registro.birthDateLockedAt, 'A data de nascimento');
+    travavel('maritalStatus', registro.maritalStatusLockedAt, 'O estado civil');
+    travavel('personType', registro.personTypeLockedAt, 'O tipo de pessoa');
+
+    let enderecos: EnderecoUsuario[] | undefined;
+    let enderecoPrincipal: string | null | undefined;
+    if (dto.addresses !== undefined) {
+      enderecos = normalizarEnderecos(dto.addresses) ?? undefined;
+      if (!enderecos) throw new AppError('ENDERECOS_LIMITE');
+      const quando = agora();
+      await this.users.substituirEnderecos(
+        registro.id,
+        enderecos.map((e) => ({
+          label: e.rotulo,
+          address: e.endereco,
+          cep: e.cep,
+          number: e.numero,
+          reference: e.referencia,
+          isPrimary: e.principal ? 1 : 0,
+          createdAt: quando,
+          updatedAt: quando,
+        })),
+      );
+      enderecoPrincipal = enderecoPrincipalTexto(enderecos);
+    }
+
     const documento = dto.document ?? registro.document ?? '';
+    // Tipo de pessoa explícito (e travado) não é sobrescrito pelo
+    // documento; sem definição explícita, continua derivado dele.
+    const tipoPessoa =
+      dto.personType !== undefined
+        ? dto.personType
+        : registro.personTypeLockedAt
+          ? registro.personType
+          : tipoPessoaPorDocumento(documento);
+    const quando = agora();
     await this.users.atualizar(usuario.sub, {
       ...(dto.name ? { name: dto.name } : {}),
-      // Admin trocando o próprio e-mail = confirmação manual: marca
-      // verificado, limpa códigos e a sessão atual segue válida (sv igual).
-      ...(trocaEmail ? { email: dto.email, emailVerifiedAt: agora(), ...CODIGOS_LIMPOS } : {}),
-      ...(dto.whatsapp !== undefined ? { whatsapp: dto.whatsapp } : {}),
-      ...(dto.address !== undefined ? { address: dto.address } : {}),
+      ...(trocaEmail ? { email: dto.email, emailVerifiedAt: quando, ...CODIGOS_LIMPOS } : {}),
+      ...(dto.whatsapp !== undefined ? { whatsapp: normalizarWhatsappBr(dto.whatsapp) } : {}),
+      ...(enderecoPrincipal !== undefined
+        ? { address: enderecoPrincipal }
+        : dto.address !== undefined
+          ? { address: dto.address }
+          : {}),
       ...(dto.document !== undefined ? { document: dto.document } : {}),
-      ...(dto.birthDate !== undefined ? { birthDate: dto.birthDate } : {}),
-      ...(dto.maritalStatus !== undefined ? { maritalStatus: dto.maritalStatus } : {}),
-      personType: tipoPessoaPorDocumento(documento),
+      ...(dto.birthDate !== undefined
+        ? {
+            birthDate: dto.birthDate,
+            ...(dto.birthDate && !registro.birthDateLockedAt ? { birthDateLockedAt: quando } : {}),
+          }
+        : {}),
+      ...(dto.maritalStatus !== undefined
+        ? {
+            maritalStatus: dto.maritalStatus,
+            ...(dto.maritalStatus && !registro.maritalStatusLockedAt
+              ? { maritalStatusLockedAt: quando }
+              : {}),
+          }
+        : {}),
+      personType: tipoPessoa,
+      ...(dto.personType && !registro.personTypeLockedAt ? { personTypeLockedAt: quando } : {}),
+      lastEditedBy: registro.name,
+      lastEditedAt: quando,
     });
     const cliente = await this.config?.buscarClientePorUsuario(usuario.sub);
     if (cliente) {
       await this.config?.atualizarCliente(cliente.id, {
         ...(dto.name ? { name: dto.name } : {}),
         ...(dto.whatsapp !== undefined ? { whatsapp: dto.whatsapp ?? '' } : {}),
-        ...(dto.address !== undefined ? { address: dto.address ?? '' } : {}),
+        ...(enderecoPrincipal !== undefined
+          ? { address: enderecoPrincipal ?? '' }
+          : dto.address !== undefined
+            ? { address: dto.address ?? '' }
+            : {}),
         ...(dto.document !== undefined ? { document: dto.document ?? '' } : {}),
         ...(dto.birthDate !== undefined ? { birthDate: dto.birthDate } : {}),
         ...(dto.maritalStatus !== undefined ? { maritalStatus: dto.maritalStatus } : {}),
-        personType: tipoPessoaPorDocumento(documento),
-        updatedAt: agora(),
+        personType: tipoPessoa,
+        updatedAt: quando,
       });
     }
+    return this.meuPerfil(usuario);
+  }
+
+  /**
+   * Troca única de e-mail pelo próprio usuário, com reverificação: o
+   * código vai para o NOVO e-mail e o atual continua valendo até
+   * confirmar. Sem provedor de e-mail ativado, NADA é fingido: erro
+   * claro (EMAIL_NAO_CONFIGURADO) e a troca única NÃO é consumida —
+   * a administradora pode trocar/confirmar manualmente em Perfis.
+   */
+  async solicitarTrocaEmail(usuario: TokenPayload, novoEmailBruto: string) {
+    const registro = await this.users.buscarPorId(usuario.sub);
+    if (!registro) throw new UnauthorizedError();
+    const novoEmail = novoEmailBruto.trim().toLowerCase();
+    // Cliente: só adiciona e-mail se ainda não tem (primeira vez).
+    if (registro.role === 'cliente' && (registro.email || registro.emailChangeUsedAt)) {
+      throw new AppError('EMAIL_TROCA_JA_USADA');
+    }
+    if (novoEmail === registro.email) {
+      throw new AppError('VALIDACAO', 'Esse já é o seu e-mail atual. Informe um e-mail diferente.');
+    }
+    await this.garantirEmailUnico(novoEmail, registro.id);
+    if (!this.email.configurado) throw new AppError('EMAIL_NAO_CONFIGURADO');
+    if (!this.podeReenviar(registro.pendingEmailLastSentAt)) {
+      return {
+        ok: true,
+        emailDeliveryConfigured: true,
+        emailSent: false,
+        pendingEmail: registro.pendingEmail,
+        aguardarReenvio: true,
+      };
+    }
+    const codigo = gerarCodigo6Digitos();
+    await this.users.atualizar(registro.id, {
+      pendingEmail: novoEmail,
+      pendingEmailCodeHash: await hashCodigo(codigo, this.jwtSecret, registro.id, 'trocar-email'),
+      pendingEmailExpiresAt: new Date(Date.now() + VALIDADE_CODIGO_MS).toISOString(),
+      pendingEmailAttempts: 0,
+      pendingEmailLastSentAt: agora(),
+    });
+    let emailSent: boolean;
+    try {
+      emailSent = (await this.email.enviarCodigoTrocaEmail(novoEmail, registro.name, codigo))
+        .enviado;
+    } catch {
+      await this.users.atualizar(registro.id, { pendingEmailLastSentAt: null });
+      throw new AppError('EMAIL_ENVIO_FALHOU');
+    }
+    return { ok: true, emailDeliveryConfigured: true, emailSent, pendingEmail: novoEmail };
+  }
+
+  /** Confirma a troca com o código do novo e-mail; consome a troca única. */
+  async confirmarTrocaEmail(usuario: TokenPayload, codigo: string) {
+    const registro = await this.users.buscarPorId(usuario.sub);
+    if (!registro) throw new UnauthorizedError();
+    if (!registro.pendingEmail || !registro.pendingEmailCodeHash) {
+      throw new AppError('EMAIL_CODIGO_INVALIDO', 'Nenhuma troca de e-mail aguardando código.');
+    }
+    if (
+      !registro.pendingEmailExpiresAt ||
+      new Date(registro.pendingEmailExpiresAt).getTime() < Date.now()
+    ) {
+      throw new AppError('EMAIL_CODIGO_EXPIRADO');
+    }
+    if ((registro.pendingEmailAttempts ?? 0) >= MAX_TENTATIVAS_CODIGO) {
+      throw new AppError(
+        'EMAIL_CODIGO_INVALIDO',
+        'Muitas tentativas com código errado. Peça um novo código.',
+      );
+    }
+    const confere = await conferirCodigo(
+      codigo,
+      registro.pendingEmailCodeHash,
+      this.jwtSecret,
+      registro.id,
+      'trocar-email',
+    );
+    if (!confere) {
+      await this.users.atualizar(registro.id, {
+        pendingEmailAttempts: (registro.pendingEmailAttempts ?? 0) + 1,
+      });
+      throw new AppError('EMAIL_CODIGO_INVALIDO');
+    }
+    await this.garantirEmailUnico(registro.pendingEmail, registro.id);
+    const quando = agora();
+    await this.users.atualizar(registro.id, {
+      email: registro.pendingEmail,
+      emailVerifiedAt: quando,
+      emailChangeUsedAt: quando,
+      pendingEmail: null,
+      pendingEmailCodeHash: null,
+      pendingEmailExpiresAt: null,
+      pendingEmailAttempts: 0,
+      pendingEmailLastSentAt: null,
+      lastEditedBy: registro.name,
+      lastEditedAt: quando,
+    });
     return this.meuPerfil(usuario);
   }
 

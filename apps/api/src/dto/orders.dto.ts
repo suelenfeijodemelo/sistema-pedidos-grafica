@@ -1,7 +1,14 @@
 import { z } from 'zod';
 import type { orderFiles, orderItems, orders } from '../db/schema';
 import { formatarCep, normalizarCep } from '../domain/cep';
-import { fluxoPedido, statusEfetivo, type FluxoPedido } from '../domain/status';
+import {
+  estadoPrazo,
+  fluxoPedido,
+  pagamentoConfirmado,
+  statusEfetivo,
+  type EstadoPrazo,
+  type FluxoPedido,
+} from '../domain/status';
 import { dataPrevistaEntrega } from '../domain/pagamento';
 import { paginacaoSchema } from '../http/pagination';
 
@@ -48,12 +55,9 @@ export const criarPedidoSchema = z.object({
   paymentMethod: formaPagamento.optional().default('Pix'),
   items: z.array(itemPedidoSchema).min(1, 'Adicione pelo menos um produto ao pedido.').max(50),
   depositPercent: z.number().min(0).max(100).optional().default(50),
-  // 'manual' (estado da tela) é aceito e normalizado para '' (valor manual).
-  paidOption: z
-    .enum(['', 'manual', 'pago_50', 'pago'])
-    .optional()
-    .default('')
-    .transform((v) => (v === 'manual' ? '' : v)),
+  // 'manual' é mantido p/ o servidor recusar valor manual de cliente
+  // (só adm/atendente); para a equipe, vale como '' (manual zerado).
+  paidOption: z.enum(['', 'manual', 'pago_50', 'pago']).optional().default(''),
   // Duas entradas (Fase 2): valores manuais opcionais + forma/parcelas de cada uma.
   entry1AmountCents: z.number().int().min(0).nullable().optional(),
   entry2AmountCents: z.number().int().min(0).nullable().optional(),
@@ -66,7 +70,8 @@ export const criarPedidoSchema = z.object({
   pickupPointId: z.number().int().positive().nullable().optional(),
   artOption: z.enum(['', 'enviar', 'contratar']).optional().default(''),
   // Aceito por compatibilidade, mas IGNORADO na criação: o prazo de
-  // entrega só nasce quando a arte é aprovada (dias úteis a partir dela).
+  // produção só conta após a aprovação da arte e a confirmação de
+  // pagamento (dias úteis a partir da última das duas).
   dueDate: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -156,20 +161,22 @@ export function itemDto(i: typeof orderItems.$inferSelect): ItemPedidoDto {
     areaM2: i.areaM2X10000 != null ? i.areaM2X10000 / 10_000 : null,
   };
 }
-export type DeadlineState = 'aguardando_aprovacao_arte' | 'contando' | 'entregue' | 'cancelado';
+export type DeadlineState = EstadoPrazo;
 
 export interface PedidoDto extends Omit<typeof orders.$inferSelect, 'dueDate'> {
   effectiveStatus: string;
   /**
-   * Prazo de entrega: só existe DEPOIS da arte aprovada (nasce na
-   * aprovação, em dias úteis). Antes disso é null — inclusive em pedido
-   * antigo com dueDate gravado sem aprovação, para não mostrar uma data
-   * enganosa que ainda não está contando.
+   * Prazo de produção: só existe com arte aprovada E pagamento
+   * confirmado (mín. 50%). Antes disso é null — inclusive em pedido
+   * antigo com dueDate gravado sem as duas confirmações, para não
+   * mostrar uma data enganosa que ainda não está contando.
    */
   dueDate: string | null;
   /** Quando a arte foi aprovada (= approvedAt); null enquanto não aprovada. */
   artApprovedAt: string | null;
-  /** Estado do prazo: aguardando aprovação, contando, entregue ou cancelado. */
+  /** Pagamento (sinal) já confirmado pela equipe? */
+  paymentConfirmed: boolean;
+  /** Estado do prazo: aguardando arte/pagamento, contando, entregue ou cancelado. */
   deadlineState: DeadlineState;
   /** Fluxo do pedido: etapas (com/sem criação de arte) e etapa atual. */
   flow: FluxoPedido;
@@ -200,19 +207,14 @@ export function pedidoDto(
 ): PedidoDto {
   const criadoEm = new Date(pedido.createdAt);
   const arteContratada = pedido.artOption === 'contratar' && !Number.isNaN(criadoEm.getTime());
-  const deadlineState: DeadlineState =
-    pedido.status === 'cancelado'
-      ? 'cancelado'
-      : pedido.status === 'entregue'
-        ? 'entregue'
-        : pedido.approvedAt
-          ? 'contando'
-          : 'aguardando_aprovacao_arte';
+  const deadlineState: DeadlineState = estadoPrazo(pedido);
+  const confirmado = pagamentoConfirmado(pedido);
   return {
     ...pedido,
-    // Prazo só depois da arte aprovada (ver PedidoDto.dueDate).
-    dueDate: pedido.approvedAt ? pedido.dueDate : null,
+    // Prazo só com arte aprovada + pagamento confirmado (ver dueDate).
+    dueDate: deadlineState === 'contando' || deadlineState === 'entregue' ? pedido.dueDate : null,
     artApprovedAt: pedido.approvedAt ?? null,
+    paymentConfirmed: confirmado,
     deadlineState,
     flow: fluxoPedido(pedido),
     effectiveStatus: statusEfetivo(pedido),

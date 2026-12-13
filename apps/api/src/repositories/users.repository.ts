@@ -1,9 +1,20 @@
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, inArray } from 'drizzle-orm';
 import { schema, type Db } from '../db/client';
 
 export type UsuarioRegistro = typeof schema.users.$inferSelect;
 
+export type EnderecoRegistro = typeof schema.userAddresses.$inferSelect;
+
 export interface UsersRepository {
+  /** Endereços (até 2) de vários usuários em 1 consulta (sem N+1). */
+  enderecosDosUsuarios(ids: number[]): Promise<EnderecoRegistro[]>;
+  enderecosDoUsuario(userId: number): Promise<EnderecoRegistro[]>;
+  /** Substitui a lista inteira (máx. 2, já normalizada no service). */
+  substituirEnderecos(
+    userId: number,
+    enderecos: Omit<typeof schema.userAddresses.$inferInsert, 'id' | 'userId'>[],
+  ): Promise<EnderecoRegistro[]>;
+  registrarAuditoria(dados: typeof schema.userAuditLog.$inferInsert): Promise<void>;
   buscarPorId(id: number): Promise<UsuarioRegistro | undefined>;
   buscarPorUsername(username: string): Promise<UsuarioRegistro | undefined>;
   /** E-mail já normalizado (minúsculas); índice único parcial da V7. */
@@ -56,6 +67,35 @@ export class DrizzleUsersRepository implements UsersRepository {
     await this.db.update(schema.users).set(dados).where(eq(schema.users.id, id));
   }
   async excluir(id: number) {
+    await this.db.delete(schema.userAddresses).where(eq(schema.userAddresses.userId, id));
     await this.db.delete(schema.users).where(eq(schema.users.id, id));
+  }
+  enderecosDosUsuarios(ids: number[]) {
+    if (ids.length === 0) return Promise.resolve([]);
+    return this.db
+      .select()
+      .from(schema.userAddresses)
+      .where(inArray(schema.userAddresses.userId, ids))
+      .orderBy(asc(schema.userAddresses.id));
+  }
+  enderecosDoUsuario(userId: number) {
+    return this.db
+      .select()
+      .from(schema.userAddresses)
+      .where(eq(schema.userAddresses.userId, userId))
+      .orderBy(asc(schema.userAddresses.id));
+  }
+  async substituirEnderecos(
+    userId: number,
+    enderecos: Omit<typeof schema.userAddresses.$inferInsert, 'id' | 'userId'>[],
+  ) {
+    await this.db.delete(schema.userAddresses).where(eq(schema.userAddresses.userId, userId));
+    if (enderecos.length > 0) {
+      await this.db.insert(schema.userAddresses).values(enderecos.map((e) => ({ ...e, userId })));
+    }
+    return this.enderecosDoUsuario(userId);
+  }
+  async registrarAuditoria(dados: typeof schema.userAuditLog.$inferInsert) {
+    await this.db.insert(schema.userAuditLog).values(dados);
   }
 }

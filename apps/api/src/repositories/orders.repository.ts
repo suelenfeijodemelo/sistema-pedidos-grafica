@@ -80,10 +80,15 @@ export class DrizzleOrdersRepository implements OrdersRepository {
     }
     // Status efetivo resolvido no SQL com índice — antes buscávamos 1000
     // pedidos e filtrávamos em memória (gargalo com muitos usuários).
-    // "Atrasado" só existe depois da arte aprovada (o prazo nasce na
-    // aprovação): approved_at NOT NULL em todas as condições abaixo.
+    // "Atrasado" só existe com arte aprovada E pagamento confirmado
+    // (o prazo de produção conta após as duas confirmações).
+    const pagamentoConfirmadoSql = or(
+      isNotNull(schema.orders.paymentConfirmedAt),
+      sql`${schema.orders.status} IN ('pagamento_confirmado','em_producao','pronto','pagamento_confirmado_final','entregue')`,
+    );
     const naoAtrasado = or(
       isNull(schema.orders.approvedAt),
+      sql`NOT (${pagamentoConfirmadoSql})`,
       isNull(schema.orders.dueDate),
       sql`${schema.orders.dueDate} >= ${filtro.hoje ?? ''}`,
       eq(schema.orders.status, 'entregue'),
@@ -92,6 +97,7 @@ export class DrizzleOrdersRepository implements OrdersRepository {
     if (filtro.statusEfetivo === 'atrasado') {
       condicoes.push(
         isNotNull(schema.orders.approvedAt),
+        pagamentoConfirmadoSql,
         isNotNull(schema.orders.dueDate),
         lt(schema.orders.dueDate, filtro.hoje ?? ''),
         ne(schema.orders.status, 'entregue'),
@@ -131,8 +137,8 @@ export class DrizzleOrdersRepository implements OrdersRepository {
       .select({
         status: schema.orders.status,
         customStatusId: schema.orders.customStatusId,
-        // Atrasado só com arte aprovada (prazo nasce na aprovação).
-        atrasado: sql<number>`CASE WHEN ${schema.orders.approvedAt} IS NOT NULL AND ${schema.orders.dueDate} IS NOT NULL AND ${schema.orders.dueDate} < ${hoje} AND ${schema.orders.status} NOT IN ('entregue','cancelado') THEN 1 ELSE 0 END`,
+        // Atrasado só com arte aprovada + pagamento confirmado.
+        atrasado: sql<number>`CASE WHEN ${schema.orders.approvedAt} IS NOT NULL AND (${schema.orders.paymentConfirmedAt} IS NOT NULL OR ${schema.orders.status} IN ('pagamento_confirmado','em_producao','pronto','pagamento_confirmado_final','entregue')) AND ${schema.orders.dueDate} IS NOT NULL AND ${schema.orders.dueDate} < ${hoje} AND ${schema.orders.status} NOT IN ('entregue','cancelado') THEN 1 ELSE 0 END`,
         total: sql<number>`count(*)`,
         vendido: sql<number>`COALESCE(SUM(CASE WHEN ${schema.orders.status} <> 'cancelado' THEN ${schema.orders.totalCents} ELSE 0 END),0)`,
         receber: sql<number>`COALESCE(SUM(CASE WHEN ${schema.orders.status} = 'cancelado' THEN 0 WHEN ${schema.orders.entry2AmountCents} > 0 AND ${schema.orders.amountDueCents} > 0 THEN ${schema.orders.entry2AmountCents} + ${schema.orders.entry2InterestCents} WHEN ${schema.orders.entry1AmountCents} > 0 THEN CASE WHEN ${schema.orders.totalCents} > ${schema.orders.entry1AmountCents} THEN ${schema.orders.totalCents} - ${schema.orders.entry1AmountCents} ELSE 0 END WHEN ${schema.orders.paidOption} = 'pago' THEN 0 WHEN ${schema.orders.paidOption} = 'pago_50' THEN ${schema.orders.totalCents} - (${schema.orders.totalCents} / 2) ELSE ${schema.orders.totalCents} END),0)`,
@@ -200,8 +206,12 @@ export class DrizzleOrdersRepository implements OrdersRepository {
       .from(schema.orders)
       .where(
         and(
-          // Sem arte aprovada o prazo nem começou: nunca está atrasado.
+          // Sem arte aprovada + pagamento confirmado, nunca atrasado.
           isNotNull(schema.orders.approvedAt),
+          or(
+            isNotNull(schema.orders.paymentConfirmedAt),
+            sql`${schema.orders.status} IN ('pagamento_confirmado','em_producao','pronto','pagamento_confirmado_final','entregue')`,
+          ),
           isNotNull(schema.orders.dueDate),
           lt(schema.orders.dueDate, hoje),
           ne(schema.orders.status, 'entregue'),

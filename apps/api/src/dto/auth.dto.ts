@@ -1,5 +1,9 @@
 import { z } from 'zod';
+import { whatsappBrValido } from '../domain/whatsapp';
 import type { TokenPayload } from '../security/auth';
+import type { EnderecoUsuario } from '../domain/perfil';
+
+export type { EnderecoUsuario };
 
 /** DTOs de entrada (validados com Zod na borda da API). */
 /**
@@ -40,14 +44,31 @@ export const loginSchema = z.object({
     .transform((v) => v.toLowerCase()),
   password: z.string().min(1),
 });
+const nascimentoSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Informe a data de nascimento válida.');
+export const enderecoUsuarioSchema = z.object({
+  id: z.number().int().positive().optional(),
+  rotulo: z.string().trim().max(40).optional().default(''),
+  endereco: z.string().trim().max(300).optional().default(''),
+  cep: z.string().trim().max(9).optional().default(''),
+  numero: z.string().trim().max(20).optional().default(''),
+  referencia: z.string().trim().max(120).optional().default(''),
+  principal: z.boolean().optional().default(false),
+});
 export const registrarClienteSchema = z.object({
   ...credenciais,
   // Cadastro público exige e-mail: a conta só entra depois de confirmar
   // o código de 6 dígitos enviado para ele.
   email: emailSchema,
-  whatsapp: z.string().trim().max(30).optional(),
+  whatsapp: z.string().trim().max(30).refine(whatsappBrValido, 'Informe um WhatsApp válido com DDD, ex.: (81) 99999-9999.').optional(),
   address: z.string().trim().max(300).optional(),
   document: z.string().trim().max(30).optional(),
+  // Nascimento opcional no cadastro; se informado, precisa ser 18+
+  // (regra no service, com código MENOR_DE_IDADE) e já nasce travado.
+  birthDate: nascimentoSchema.nullable().optional(),
+  maritalStatus: z.string().trim().max(40).nullable().optional(),
+  personType: z.enum(['fisica', 'juridica']).nullable().optional(),
   lgpdAccepted: z.boolean().optional(),
 });
 export const verificarEmailSchema = z.object({ email: emailSchema, code: codigoSchema });
@@ -65,19 +86,26 @@ export const trocarSenhaSchema = z.object({
 export const aceitarLgpdSchema = z.object({ version: z.string().max(30).optional() });
 export const atualizarMeuPerfilSchema = z.object({
   name: z.string().trim().min(1).max(120).optional(),
-  // Só o administrador altera e-mail (o próprio ou o de outro perfil);
-  // atendente/cliente enviando e-mail diferente recebe EMAIL_SOMENTE_ADMIN.
+  // E-mail NÃO troca por aqui para cliente/atendente: a troca única com
+  // reverificação é POST /auth/me/email-change. Admin enviando o
+  // próprio e-mail aqui = confirmação manual (compatibilidade).
   email: emailSchema.optional(),
-  whatsapp: z.string().trim().max(30).nullable().optional(),
+  whatsapp: z.string().trim().max(30).refine(whatsappBrValido, 'Informe um WhatsApp válido com DDD, ex.: (81) 99999-9999.').nullable().optional(),
   address: z.string().trim().max(300).nullable().optional(),
-  document: z.string().trim().max(30).nullable().optional(),
-  birthDate: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .nullable()
+  // Até 2 endereços, editáveis sempre (regra/tetos no service).
+  addresses: z
+    .array(enderecoUsuarioSchema)
+    .max(2, 'Você pode ter no máximo 2 endereços cadastrados.')
     .optional(),
+  document: z.string().trim().max(30).nullable().optional(),
+  // Nascimento/estado civil/tipo de pessoa: 1ª definição trava
+  // (CAMPO_TRAVADO depois; nascimento exige 18+).
+  birthDate: nascimentoSchema.nullable().optional(),
   maritalStatus: z.string().trim().max(40).nullable().optional(),
+  personType: z.enum(['fisica', 'juridica']).nullable().optional(),
 });
+export const trocarEmailSchema = z.object({ email: emailSchema });
+export const confirmarTrocaEmailSchema = z.object({ code: codigoSchema });
 export type SetupDto = z.infer<typeof setupSchema>;
 export type LoginDto = z.infer<typeof loginSchema>;
 export type RegistrarClienteDto = z.infer<typeof registrarClienteSchema>;
@@ -106,6 +134,18 @@ export interface UsuarioDto {
   birthDate: string | null;
   maritalStatus: string | null;
   personType: string | null;
+  /** Até 2 endereços cadastrados (editáveis sempre). */
+  addresses: EnderecoUsuario[];
+  /** Campos de definição única já travados para o próprio usuário. */
+  birthDateLocked: boolean;
+  maritalStatusLocked: boolean;
+  personTypeLocked: boolean;
+  /** Troca única de e-mail ainda disponível? */
+  emailChangeAvailable: boolean;
+  /** Novo e-mail aguardando o código de reverificação, se houver. */
+  pendingEmail: string | null;
+  lastEditedBy: string | null;
+  lastEditedAt: string | null;
   lgpdAcceptedAt: string | null;
   createdAt?: string;
 }
@@ -123,6 +163,14 @@ export function usuarioDto(u: {
   birthDate?: string | null;
   maritalStatus?: string | null;
   personType?: string | null;
+  addresses?: EnderecoUsuario[];
+  birthDateLockedAt?: string | null;
+  maritalStatusLockedAt?: string | null;
+  personTypeLockedAt?: string | null;
+  emailChangeUsedAt?: string | null;
+  pendingEmail?: string | null;
+  lastEditedBy?: string | null;
+  lastEditedAt?: string | null;
   lgpdAcceptedAt?: string | null;
   createdAt?: string;
 }): UsuarioDto {
@@ -141,6 +189,14 @@ export function usuarioDto(u: {
     birthDate: u.birthDate ?? null,
     maritalStatus: u.maritalStatus ?? null,
     personType: u.personType ?? null,
+    addresses: u.addresses ?? [],
+    birthDateLocked: Boolean(u.birthDateLockedAt),
+    maritalStatusLocked: Boolean(u.maritalStatusLockedAt),
+    personTypeLocked: Boolean(u.personTypeLockedAt),
+    emailChangeAvailable: !u.email && !u.emailChangeUsedAt, // cliente só adiciona a 1ª vez
+    pendingEmail: u.pendingEmail ?? null,
+    lastEditedBy: u.lastEditedBy ?? null,
+    lastEditedAt: u.lastEditedAt ?? null,
     lgpdAcceptedAt: u.lgpdAcceptedAt ?? null,
     createdAt: u.createdAt,
   };

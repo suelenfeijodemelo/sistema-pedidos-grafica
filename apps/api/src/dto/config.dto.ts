@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { LIMITES_RODAPE, rodapePadrao, type RodapeConfig } from '../domain/rodape';
 import {
   ANIMACOES_VITRINE,
   ICONES_SELO_VITRINE,
@@ -11,6 +12,7 @@ import {
 
 // Tipos da vitrine moram no domínio puro; reexportados aqui porque é
 // deste DTO que o resto do backend lê a aparência completa.
+export type { LinkRodape, RodapeConfig } from '../domain/rodape';
 export type {
   AnimacaoVitrine,
   BannerVitrine,
@@ -162,6 +164,57 @@ export const vitrineSchema = z.object({
     .max(LIMITES_VITRINE.selos, `A vitrine aceita no máximo ${LIMITES_VITRINE.selos} selos.`),
 });
 
+// --- Rodapé editável ---------------------------------------------------
+// Igual à vitrine: opcional no PUT parcial (ausente = preserva o salvo),
+// presente = precisa vir completo e dentro dos tetos. Destinos de link
+// são fixos (rotas reais); a adm edita rótulo/visibilidade/textos/cores.
+const linkRodape = <D extends readonly [string, ...string[]]>(destinos: D) =>
+  z.object({
+    destino: z.enum(destinos),
+    rotulo: z
+      .string()
+      .trim()
+      .min(1, 'Informe o texto do link do rodapé.')
+      .max(LIMITES_RODAPE.rotuloCaracteres),
+    visivel: z.boolean(),
+  });
+export const rodapeSchema = z.object({
+  tituloInstitucional: z.string().trim().max(LIMITES_RODAPE.tituloCaracteres),
+  linksInstitucional: z
+    .array(linkRodape(['inicio', 'fale_conosco', 'politicas', 'balcoes'] as const))
+    .max(4),
+  tituloMinhaConta: z.string().trim().max(LIMITES_RODAPE.tituloCaracteres),
+  linksMinhaConta: z
+    .array(linkRodape(['meus_dados', 'pagamentos', 'meus_pedidos', 'carrinho'] as const))
+    .max(4),
+  tituloFale: z.string().trim().max(LIMITES_RODAPE.tituloCaracteres),
+  textoFale: z.string().trim().max(200),
+  endereco: z.string().trim().max(200),
+  horario: z.string().trim().max(120),
+  rotuloWhatsapp: z.string().trim().min(1).max(60),
+  instagram: z.string().trim().max(60),
+  mostrarInstagram: z.boolean(),
+  tituloPagamento: z.string().trim().max(LIMITES_RODAPE.tituloCaracteres),
+  formasPagamento: z
+    .array(z.string().trim().min(1).max(LIMITES_RODAPE.formaCaracteres))
+    .max(
+      LIMITES_RODAPE.formasPagamento,
+      `O rodapé aceita no máximo ${LIMITES_RODAPE.formasPagamento} formas de pagamento.`,
+    ),
+  tituloEntrega: z.string().trim().max(LIMITES_RODAPE.tituloCaracteres),
+  textoEntrega: z.string().trim().max(LIMITES_RODAPE.textoCaracteres),
+  textoPrazoEntrega: z.string().trim().max(LIMITES_RODAPE.textoCaracteres),
+  rotuloBalcoes: z.string().trim().max(LIMITES_RODAPE.rotuloCaracteres),
+  nomeMarca: z.string().trim().min(1).max(60),
+  avisoPrazo: z.string().trim().max(LIMITES_RODAPE.textoCaracteres),
+  avisoImpressao: z.string().trim().max(LIMITES_RODAPE.textoCaracteres),
+  textoDireitos: z.string().trim().max(120),
+  corFundo: cor,
+  corTexto: cor,
+  corTitulo: cor,
+  corLink: cor,
+});
+
 export const aparenciaSchema = z.object({
   corPrimaria: cor.optional(),
   corSecundaria: cor.optional(),
@@ -218,10 +271,12 @@ export const aparenciaSchema = z.object({
   // Vitrine da página inicial: opcional no PUT parcial (ausente =
   // preserva a salva); presente = precisa vir completa (vitrineSchema).
   vitrine: vitrineSchema.optional(),
+  rodape: rodapeSchema.optional(),
 });
 /** Aparência completa (saída): todos os campos sempre presentes. */
-export type AparenciaDto = Omit<Required<z.infer<typeof aparenciaSchema>>, 'vitrine'> & {
+export type AparenciaDto = Omit<Required<z.infer<typeof aparenciaSchema>>, 'vitrine' | 'rodape'> & {
   vitrine: VitrineConfig;
+  rodape: RodapeConfig;
 };
 export const APARENCIA_PADRAO: AparenciaDto = {
   corPrimaria: '#ff2e88',
@@ -249,6 +304,7 @@ export const APARENCIA_PADRAO: AparenciaDto = {
   rodapeHorario: '',
   rodapeTextoEntrega: '',
   vitrine: vitrinePadrao(),
+  rodape: rodapePadrao(),
 };
 
 /**

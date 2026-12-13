@@ -138,7 +138,7 @@ export function gerarCodigo6Digitos(): string {
 /**
  * Hash do código de 6 dígitos para guardar no banco: HMAC-SHA256 com o
  * JWT_SECRET como chave, amarrado ao usuário e à finalidade ('verificar'
- * ou 'reset') — um código de verificação não serve para resetar a senha
+ * 'reset' ou 'trocar-email') — um código de verificação não serve para resetar a senha
  * nem para outra conta, e vazar o banco não revela o código (sem a chave
  * não dá para testar os 1 milhão de combinações offline).
  */
@@ -146,7 +146,7 @@ export async function hashCodigo(
   codigo: string,
   segredo: string,
   usuarioId: number,
-  finalidade: 'verificar' | 'reset',
+  finalidade: 'verificar' | 'reset' | 'trocar-email',
 ): Promise<string> {
   const assinatura = await crypto.subtle.sign(
     'HMAC',
@@ -162,7 +162,7 @@ export async function conferirCodigo(
   guardado: string | null,
   segredo: string,
   usuarioId: number,
-  finalidade: 'verificar' | 'reset',
+  finalidade: 'verificar' | 'reset' | 'trocar-email',
 ): Promise<boolean> {
   if (!guardado) return false;
   const calculado = await hashCodigo(codigo, segredo, usuarioId, finalidade);
