@@ -82,6 +82,12 @@ export const orders = sqliteTable(
     clientName: text('client_name').notNull(),
     whatsapp: text('whatsapp').notNull().default(''),
     address: text('address').notNull().default(''),
+    // Endereço estruturado (migration V6): CEP formatado "00000-000" (ou ''
+    // quando não informado), número e ponto de referência separados do
+    // texto livre de `address` (rua/bairro/cidade/UF vindos do ViaCEP).
+    cep: text('cep').notNull().default(''),
+    addressNumber: text('address_number').notNull().default(''),
+    addressReference: text('address_reference').notNull().default(''),
     document: text('document').notNull().default(''),
     paymentMethod: text('payment_method').notNull().default('A combinar'),
     status: text('status').notNull().default('arte_em_aprovacao'),
