@@ -121,6 +121,8 @@ export class DrizzleOrdersRepository implements OrdersRepository {
   async resumoAgregado(hoje: string) {
     // Uma consulta agregada no banco em vez de carregar todos os pedidos:
     // com 100 pessoas abrindo o resumo, a diferença é enorme no D1.
+    // A receber: 2ª entrada planejada (manual/antigo) ou, com a 2ª zerada
+    // do "pago 50%" novo, o restante total − 1ª entrada (sem juros).
     const linhas = await this.db
       .select({
         status: schema.orders.status,
@@ -128,7 +130,7 @@ export class DrizzleOrdersRepository implements OrdersRepository {
         atrasado: sql<number>`CASE WHEN ${schema.orders.dueDate} IS NOT NULL AND ${schema.orders.dueDate} < ${hoje} AND ${schema.orders.status} NOT IN ('entregue','cancelado') THEN 1 ELSE 0 END`,
         total: sql<number>`count(*)`,
         vendido: sql<number>`COALESCE(SUM(CASE WHEN ${schema.orders.status} <> 'cancelado' THEN ${schema.orders.totalCents} ELSE 0 END),0)`,
-        receber: sql<number>`COALESCE(SUM(CASE WHEN ${schema.orders.status} = 'cancelado' THEN 0 WHEN ${schema.orders.entry2AmountCents} > 0 AND ${schema.orders.amountDueCents} > 0 THEN ${schema.orders.entry2AmountCents} + ${schema.orders.entry2InterestCents} WHEN ${schema.orders.entry1AmountCents} > 0 THEN MAX(0, ${schema.orders.totalCents} - ${schema.orders.entry1AmountCents} - ${schema.orders.entry1InterestCents}) WHEN ${schema.orders.paidOption} = 'pago' THEN 0 WHEN ${schema.orders.paidOption} = 'pago_50' THEN ${schema.orders.totalCents} - (${schema.orders.totalCents} / 2) ELSE ${schema.orders.totalCents} END),0)`,
+        receber: sql<number>`COALESCE(SUM(CASE WHEN ${schema.orders.status} = 'cancelado' THEN 0 WHEN ${schema.orders.entry2AmountCents} > 0 AND ${schema.orders.amountDueCents} > 0 THEN ${schema.orders.entry2AmountCents} + ${schema.orders.entry2InterestCents} WHEN ${schema.orders.entry1AmountCents} > 0 THEN CASE WHEN ${schema.orders.totalCents} > ${schema.orders.entry1AmountCents} THEN ${schema.orders.totalCents} - ${schema.orders.entry1AmountCents} ELSE 0 END WHEN ${schema.orders.paidOption} = 'pago' THEN 0 WHEN ${schema.orders.paidOption} = 'pago_50' THEN ${schema.orders.totalCents} - (${schema.orders.totalCents} / 2) ELSE ${schema.orders.totalCents} END),0)`,
       })
       .from(schema.orders)
       .groupBy(schema.orders.status, schema.orders.customStatusId, sql`3`);
@@ -154,7 +156,7 @@ export class DrizzleOrdersRepository implements OrdersRepository {
         whatsapp: schema.orders.whatsapp,
         orders: sql<number>`count(*)`,
         totalCents: sql<number>`COALESCE(SUM(${schema.orders.totalCents}),0)`,
-        receivableCents: sql<number>`COALESCE(SUM(CASE WHEN ${schema.orders.status} = 'cancelado' THEN 0 WHEN ${schema.orders.entry2AmountCents} > 0 AND ${schema.orders.amountDueCents} > 0 THEN ${schema.orders.entry2AmountCents} + ${schema.orders.entry2InterestCents} WHEN ${schema.orders.entry1AmountCents} > 0 THEN MAX(0, ${schema.orders.totalCents} - ${schema.orders.entry1AmountCents} - ${schema.orders.entry1InterestCents}) WHEN ${schema.orders.paidOption} = 'pago' THEN 0 WHEN ${schema.orders.paidOption} = 'pago_50' THEN ${schema.orders.totalCents} - (${schema.orders.totalCents} / 2) ELSE ${schema.orders.totalCents} END),0)`,
+        receivableCents: sql<number>`COALESCE(SUM(CASE WHEN ${schema.orders.status} = 'cancelado' THEN 0 WHEN ${schema.orders.entry2AmountCents} > 0 AND ${schema.orders.amountDueCents} > 0 THEN ${schema.orders.entry2AmountCents} + ${schema.orders.entry2InterestCents} WHEN ${schema.orders.entry1AmountCents} > 0 THEN CASE WHEN ${schema.orders.totalCents} > ${schema.orders.entry1AmountCents} THEN ${schema.orders.totalCents} - ${schema.orders.entry1AmountCents} ELSE 0 END WHEN ${schema.orders.paidOption} = 'pago' THEN 0 WHEN ${schema.orders.paidOption} = 'pago_50' THEN ${schema.orders.totalCents} - (${schema.orders.totalCents} / 2) ELSE ${schema.orders.totalCents} END),0)`,
         lastOrderAt: sql<string>`MAX(${schema.orders.createdAt})`,
       })
       .from(schema.orders)

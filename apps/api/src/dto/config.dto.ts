@@ -11,6 +11,14 @@ export const ANIMACOES_BANNER = [
   'brilho',
 ] as const;
 
+// Tema modular: cada área da tela (título, texto geral, descrição, card,
+// banner, rodapé e menu) tem cor própria, e título/descrição têm tamanho
+// de fonte próprio (px). Os campos são opcionais na ENTRADA de propósito:
+// o PUT de aparência é parcial (o service mescla com o que já estava
+// salvo), então um `.default()` aqui resetaria o tema a cada salvamento
+// parcial. Os padrões moram em APARENCIA_PADRAO e são aplicados na leitura
+// (ConfigService.aparencia), o que também mantém compatibilidade com o
+// JSON antigo salvo sem estes campos.
 export const aparenciaSchema = z.object({
   corPrimaria: cor.optional(),
   corSecundaria: cor.optional(),
@@ -22,19 +30,29 @@ export const aparenciaSchema = z.object({
   bannerImagemUrl: z.string().max(1000).optional(),
   bannerAnimacao: z.enum(ANIMACOES_BANNER).optional(),
   logoUrl: z.string().max(1000).optional(),
+  // Tema modular (cores em #RRGGBB; tamanhos em px, inteiros).
+  corFonteTitulo: cor.optional(),
+  corFonteGeral: cor.optional(),
+  corFonteDescricao: cor.optional(),
+  tamanhoTitulo: z
+    .number()
+    .int('Tamanho do título precisa ser um número inteiro.')
+    .min(14, 'Tamanho do título precisa ficar entre 14 e 40.')
+    .max(40, 'Tamanho do título precisa ficar entre 14 e 40.')
+    .optional(),
+  tamanhoDescricao: z
+    .number()
+    .int('Tamanho da descrição precisa ser um número inteiro.')
+    .min(11, 'Tamanho da descrição precisa ficar entre 11 e 24.')
+    .max(24, 'Tamanho da descrição precisa ficar entre 11 e 24.')
+    .optional(),
+  corCard: cor.optional(),
+  corBanner: cor.optional(),
+  corRodape: cor.optional(),
+  corMenu: cor.optional(),
 });
-export type AparenciaDto = z.infer<typeof aparenciaSchema> & {
-  corPrimaria: string;
-  corSecundaria: string;
-  corFundo: string;
-  corTopo: string;
-  aviso: string;
-  bannerTitulo: string;
-  bannerTexto: string;
-  bannerImagemUrl: string;
-  bannerAnimacao: string;
-  logoUrl: string;
-};
+/** Aparência completa (saída): todos os campos sempre presentes. */
+export type AparenciaDto = Required<z.infer<typeof aparenciaSchema>>;
 export const APARENCIA_PADRAO: AparenciaDto = {
   corPrimaria: '#ff2e88',
   corSecundaria: '#ffc400',
@@ -46,6 +64,15 @@ export const APARENCIA_PADRAO: AparenciaDto = {
   bannerImagemUrl: '',
   bannerAnimacao: 'deslizar',
   logoUrl: '',
+  corFonteTitulo: '#111111',
+  corFonteGeral: '#1c1c1c',
+  corFonteDescricao: '#525252',
+  tamanhoTitulo: 20,
+  tamanhoDescricao: 14,
+  corCard: '#ffffff',
+  corBanner: '#111111',
+  corRodape: '#111111',
+  corMenu: '#111111',
 };
 
 export const pontoRetiradaSchema = z.object({

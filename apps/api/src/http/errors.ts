@@ -74,6 +74,19 @@ export const CODIGOS_ERRO = {
     mensagem: 'Este produto não tem a opção com recorte.',
   },
   NOTIFICACAO_NAO_ENCONTRADA: { http: 404, mensagem: 'Notificação não encontrada.' },
+  CEP_INVALIDO: {
+    http: 400,
+    mensagem: 'CEP inválido. Informe os 8 dígitos do CEP (com ou sem hífen).',
+  },
+  CEP_NAO_ENCONTRADO: {
+    http: 404,
+    mensagem: 'CEP não encontrado. Confira os dígitos ou preencha o endereço manualmente.',
+  },
+  CEP_INDISPONIVEL: {
+    http: 502,
+    mensagem:
+      'A consulta de CEP está indisponível no momento. Preencha o endereço manualmente ou tente de novo em instantes.',
+  },
   MUITAS_REQUISICOES: {
     http: 429,
     mensagem: 'Muitas requisições em pouco tempo. Aguarde alguns segundos e tente de novo.',

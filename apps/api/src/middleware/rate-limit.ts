@@ -11,7 +11,8 @@ import type { AppEnv } from './auth';
  * - geral autenticado: 600 requisições/min por usuário;
  * - login/cadastro: 30/min por IP+usuário (força bruta numa conta),
  *   sem bloquear 100 pessoas da mesma rede logando juntas;
- * - polling de notificações: 120/min por usuário (a tela usa 2/min).
+ * - polling de notificações: 120/min por usuário (a tela usa 2/min);
+ * - consulta de CEP: 60/min por usuário (protege a cota do ViaCEP).
  *
  * Honestidade técnica: a memória é por isolate da Cloudflare, então o
  * limite é aproximado (não é um contador global). Para este tamanho é
@@ -60,6 +61,9 @@ export const rateLimit: MiddlewareHandler<AppEnv> = async (c, next) => {
   } else if (caminho.startsWith('/api/notifications')) {
     chave = `notif:${usuario?.sub ?? ip}`;
     limite = 120;
+  } else if (caminho.startsWith('/api/cep/')) {
+    chave = `cep:${usuario?.sub ?? ip}`;
+    limite = 60;
   } else {
     chave = `geral:${usuario?.sub ?? ip}`;
     limite = 600;

@@ -141,8 +141,18 @@ export function valorAReceberCentavos(pedido: {
   entry2InterestCents?: number;
   amountDueCents?: number;
 }): number {
-  if (typeof pedido.entry2AmountCents === 'number' && pedido.amountDueCents) {
+  if (
+    typeof pedido.entry2AmountCents === 'number' &&
+    pedido.entry2AmountCents > 0 &&
+    pedido.amountDueCents
+  ) {
+    // Manual/antigo: a 2ª entrada planejada é o que falta receber.
     return pedido.entry2AmountCents + (pedido.entry2InterestCents ?? 0);
+  }
+  if (typeof pedido.entry1AmountCents === 'number') {
+    // "Pago 50%" novo: 2ª zerada e o restante é a outra metade
+    // (total − 1ª entrada, sem juros) — ver domain/pagamento.ts.
+    return Math.max(0, pedido.totalCents - pedido.entry1AmountCents);
   }
   return Math.max(0, pedido.totalCents - valorPagoCentavos(pedido));
 }

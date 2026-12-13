@@ -1,7 +1,21 @@
 import { z } from 'zod';
 import type { orderFiles, orderItems, orders } from '../db/schema';
+import { formatarCep, normalizarCep } from '../domain/cep';
 import { statusEfetivo } from '../domain/status';
 import { paginacaoSchema } from '../http/pagination';
+
+/**
+ * CEP do pedido: opcional; quando informado precisa ter 8 dígitos (com ou
+ * sem hífen) e é normalizado para "00000-000" antes de gravar. String
+ * vazia = sem CEP (no PATCH, limpa o CEP salvo).
+ */
+const cepPedidoSchema = z
+  .string()
+  .trim()
+  .refine((valor) => valor === '' || normalizarCep(valor) !== null, {
+    message: 'CEP inválido. Informe os 8 dígitos do CEP (com ou sem hífen).',
+  })
+  .transform((valor) => (valor === '' ? '' : formatarCep(valor)));
 
 export const itemPedidoSchema = z.object({
   productId: z.number().int().positive(),
@@ -24,6 +38,11 @@ export const criarPedidoSchema = z.object({
   customerId: z.number().int().positive().nullable().optional(),
   whatsapp: z.string().trim().max(30).optional().default(''),
   address: z.string().trim().max(300).optional().default(''),
+  // Endereço estruturado (V6): CEP + número + referência, separados do
+  // texto livre de `address`.
+  cep: cepPedidoSchema.optional().default(''),
+  addressNumber: z.string().trim().max(20).optional().default(''),
+  addressReference: z.string().trim().max(120).optional().default(''),
   document: z.string().trim().max(30).optional().default(''),
   paymentMethod: formaPagamento.optional().default('Pix'),
   items: z.array(itemPedidoSchema).min(1, 'Adicione pelo menos um produto ao pedido.').max(50),
@@ -68,6 +87,10 @@ export const atualizarPedidoSchema = z.object({
   pickupPointId: z.number().int().positive().nullable().optional(),
   notes: z.string().max(1000).optional(),
   address: z.string().max(300).optional(),
+  // Ausente = não mexe; '' = limpa. CEP é normalizado p/ "00000-000".
+  cep: cepPedidoSchema.optional(),
+  addressNumber: z.string().trim().max(20).optional(),
+  addressReference: z.string().trim().max(120).optional(),
   whatsapp: z.string().max(30).optional(),
 });
 export const listarPedidosQuerySchema = paginacaoSchema.extend({
@@ -113,6 +136,15 @@ export function itemDto(i: typeof orderItems.$inferSelect): ItemPedidoDto {
 }
 export interface PedidoDto extends Omit<typeof orders.$inferSelect, never> {
   effectiveStatus: string;
+  /**
+   * Restante a pagar na retirada/antes da entrega, em centavos e SEM
+   * juros: total − 1ª entrada. No "pago 50%" é a outra metade (a 2ª
+   * entrada fica zerada); em "pago"/pagamento único é 0; sem opção de
+   * pagamento inclui a 2ª entrada planejada. Derivado na saída (sem
+   * coluna nova), então pedido antigo "pago 50%" com a metade gravada na
+   * 2ª entrada também mostra o restante certo.
+   */
+  remainingCents: number;
   items: ItemPedidoDto[];
   files: ArquivoPedidoDto[];
 }
@@ -124,6 +156,7 @@ export function pedidoDto(
   return {
     ...pedido,
     effectiveStatus: statusEfetivo(pedido),
+    remainingCents: Math.max(0, pedido.totalCents - pedido.entry1AmountCents),
     items: items.map(itemDto),
     files: files.map(arquivoDto),
   };

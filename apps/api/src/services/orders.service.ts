@@ -219,9 +219,17 @@ export class OrdersService {
     if (ehCliente && [forma1, forma2].some((f) => f.toLowerCase() === 'a combinar')) {
       throw badRequest('Escolha uma forma de pagamento (não pode ser "a combinar").');
     }
+    // Cliente sem opção e sem valor manual cai no sinal travado de 50%.
+    // Se ele informar um valor manual na 1ª entrada, vale o modo manual
+    // (pode pagar MAIS de 50%); o sinal mínimo é conferido logo abaixo.
+    // 'pago_50'/'pago'/pagamento único são travados e ignoram manual
+    // divergente (ver domain/pagamento.ts).
+    const paidOptionEfetiva =
+      dto.paidOption ||
+      (ehCliente && dto.entry1AmountCents == null && !dto.singlePayment ? 'pago_50' : '');
     const entradas = montarDuasEntradas({
       totalCents,
-      paidOption: ehCliente && !dto.paidOption ? 'pago_50' : dto.paidOption,
+      paidOption: paidOptionEfetiva,
       entry1AmountCents: dto.entry1AmountCents,
       entry2AmountCents: dto.entry2AmountCents,
       entry1Method: forma1,
@@ -311,7 +319,11 @@ export class OrdersService {
       customerId,
       clientName,
       whatsapp,
-      address: dto.deliveryType === 'retirada' ? address : address,
+      address,
+      // Endereço estruturado já normalizado pelo DTO (CEP "00000-000").
+      cep: dto.cep,
+      addressNumber: dto.addressNumber,
+      addressReference: dto.addressReference,
       document,
       paymentMethod: entradas.entry1.method || entradas.entry2.method || forma1,
       status: 'arte_em_aprovacao', // todo pedido nasce aguardando aprovação da arte
@@ -319,12 +331,13 @@ export class OrdersService {
       discountCents: calculado.discountCents,
       totalCents,
       depositPercent: entradas.depositPercent,
+      // Guarda a opção que realmente travou o cálculo (pagamento único e
+      // manual de 100% contam como 'pago'); manual parcial continua ''
+      // para não virar um "pago 50%" travado numa edição futura.
       paidOption:
-        entradas.entry1.amountCents >= totalCents && totalCents > 0
+        dto.singlePayment || (totalCents > 0 && entradas.entry1.amountCents >= totalCents)
           ? 'pago'
-          : entradas.entry1.amountCents > 0
-            ? 'pago_50'
-            : '',
+          : paidOptionEfetiva,
       entry1AmountCents: entradas.entry1.amountCents,
       entry1Method: entradas.entry1.method,
       entry1Installments: entradas.entry1.installments,
@@ -424,7 +437,11 @@ export class OrdersService {
       dto.entry2Installments ||
       dto.singlePayment !== undefined ||
       typeof dto.paidOption === 'string';
+    // Restante recalculado (p/ a notificação); null = pagamento não mexeu.
+    let restanteAtualizado: number | null = null;
     if (mexeuPagamento) {
+      // Precedência: pagamento único > 'pago'/'pago_50' travados (ignoram
+      // manual divergente) > manual. Ver domain/pagamento.ts.
       const entradas = montarDuasEntradas({
         totalCents: pedido.totalCents,
         paidOption: dto.paidOption ?? pedido.paidOption,
@@ -448,6 +465,10 @@ export class OrdersService {
       alteracoes.amountDueCents = entradas.amountDueCents;
       alteracoes.depositPercent = entradas.depositPercent;
       alteracoes.paymentMethod = entradas.entry1.method || entradas.entry2.method;
+      // Pagamento único vence paidOption: grava 'pago' p/ ficar coerente
+      // com a 1ª entrada de 100% e a 2ª zerada.
+      if (dto.singlePayment) alteracoes.paidOption = 'pago';
+      restanteAtualizado = entradas.remainingCents;
     }
     if (dto.deliveryType) alteracoes.deliveryType = dto.deliveryType;
     if (dto.pickupPointId !== undefined) {
@@ -459,6 +480,11 @@ export class OrdersService {
     }
     if (typeof dto.notes === 'string') alteracoes.notes = dto.notes;
     if (typeof dto.address === 'string') alteracoes.address = dto.address;
+    // Endereço estruturado: ausente não mexe, '' limpa (CEP já normalizado).
+    if (typeof dto.cep === 'string') alteracoes.cep = dto.cep;
+    if (typeof dto.addressNumber === 'string') alteracoes.addressNumber = dto.addressNumber;
+    if (typeof dto.addressReference === 'string')
+      alteracoes.addressReference = dto.addressReference;
     if (typeof dto.whatsapp === 'string') alteracoes.whatsapp = dto.whatsapp;
 
     const atualizado = await this.orders.atualizar(id, alteracoes);
@@ -492,7 +518,9 @@ export class OrdersService {
       await this.notifications?.notificarPedido(usuario, depois, {
         tipo: 'pagamento',
         titulo: `Pagamento atualizado: ${depois.code}`,
-        mensagem: `Entradas: ${formatarReais(depois.entry1AmountCents)} + ${formatarReais(depois.entry2AmountCents)}. Restante: ${formatarReais(depois.amountDueCents)}.`,
+        // Restante = o que falta pagar na retirada (remainingCents), não
+        // o amountDueCents (que é o total + juros do pedido inteiro).
+        mensagem: `Entradas: ${formatarReais(depois.entry1AmountCents)} + ${formatarReais(depois.entry2AmountCents)}. Restante: ${formatarReais(restanteAtualizado ?? Math.max(0, depois.totalCents - depois.entry1AmountCents))}.`,
         dedupe: `pagamento:${id}:${carimbo}`,
       });
     }

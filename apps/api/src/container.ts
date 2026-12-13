@@ -14,6 +14,7 @@ import { ProductsService } from './services/products.service';
 import { StatusesService } from './services/statuses.service';
 import { UsersService } from './services/users.service';
 import { NotificationsService } from './services/notifications.service';
+import { CepService } from './services/cep.service';
 
 /**
  * Injeção de dependências simples: monta repositories -> services.
@@ -47,6 +48,7 @@ export function criarServicos(env: Bindings) {
     products,
     statuses: new StatusesService(statusesRepo, ordersRepo),
     config: new ConfigService(configRepo, ordersRepo, notifications),
+    cep: new CepService(),
     notifications,
     armazenamentoDisponivel: Boolean(env.FILES),
     orders: new OrdersService(

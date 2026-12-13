@@ -91,7 +91,10 @@ function montarEntrada(
 
 export interface OpcoesEntradas {
   totalCents: number;
-  /** '' = não pagou (1ª entrada zerada) · 'pago_50' = metade · 'pago' = 100%. */
+  /**
+   * '' = sem opção travada (manual/duas entradas) · 'pago_50' = sinal de
+   * 50% travado · 'pago' = 100% travado. Ver montarDuasEntradas.
+   */
   paidOption: string;
   entry1AmountCents?: number | null;
   entry2AmountCents?: number | null;
@@ -99,7 +102,7 @@ export interface OpcoesEntradas {
   entry2Method?: string;
   entry1Installments?: number;
   entry2Installments?: number;
-  /** Parcela/pagamento único: uma forma só (tudo na 1ª entrada). */
+  /** Pagamento único: uma forma só (tudo na 1ª entrada). Vence paidOption. */
   singlePayment?: boolean;
 }
 
@@ -107,46 +110,75 @@ export interface DuasEntradas {
   entry1: EntradaPagamento;
   entry2: EntradaPagamento;
   interestCents: number;
+  /** Total a pagar do pedido: total + juros (nas opções travadas/única). */
   amountDueCents: number;
+  /**
+   * Restante a pagar na retirada/antes da entrega, em centavos e SEM
+   * juros. 'pago_50' = a outra metade; 'pago'/único = 0; manual/sem opção
+   * = total − 1ª entrada (inclui a 2ª entrada planejada).
+   */
+  remainingCents: number;
   depositPercent: number;
 }
 
 /**
- * Duas entradas de pagamento. A 1ª é o sinal:
- * - não pagou ('')  -> 1ª zerada, restante inteiro na 2ª;
- * - pago 50%        -> metade em cada;
- * - pago (100%)     -> tudo na 1ª, restante zerado.
- * Valores manuais (entry1/2AmountCents) têm prioridade e são limitados ao
- * total; se só um for manual, o outro completa o restante. Cada entrada tem
- * forma de pagamento própria; entrada zerada não tem forma (parcela única =
- * uma forma só).
+ * Duas entradas de pagamento — interpretação da Suelen:
+ *
+ * Precedência (da mais forte para a mais fraca):
+ * 1. singlePayment (pagamento único) vence tudo, inclusive paidOption:
+ *    tudo na 1ª entrada, 2ª zerada sem forma, remainingCents = 0.
+ * 2. paidOption 'pago': 1ª travada em 100% do total, 2ª zerada sem forma,
+ *    remainingCents = 0. Valor manual divergente é IGNORADO.
+ * 3. paidOption 'pago_50': 1ª travada em 50% do total (sinal), 2ª entrada
+ *    ZERADA e sem forma — a outra metade NÃO é uma "2ª entrada", é o
+ *    restante a pagar na retirada/antes da entrega (remainingCents).
+ *    Valor manual divergente é IGNORADO. Para editar valores na mão, a
+ *    tela precisa voltar paidOption para ''.
+ * 4. Sem paidOption e sem singlePayment: manual/duas entradas como antes —
+ *    valores manuais (entry1/2AmountCents) limitados ao total; se só um
+ *    for manual, o outro completa o restante; sem manual, 1ª zerada
+ *    (não pagou) e restante inteiro na 2ª. É neste modo que o cliente
+ *    pode pagar mais de 50% na 1ª entrada (regra do sinal mínimo).
+ *
+ * Nas opções travadas/única, amountDueCents continua sendo total + juros
+ * (juros só da 1ª entrada, ex.: sinal no cartão parcelado) mesmo com a 2ª
+ * zerada. No modo manual, amountDueCents é a soma das duas entradas com
+ * juros, como antes. Entrada zerada nunca tem forma de pagamento.
  */
 export function montarDuasEntradas(op: OpcoesEntradas): DuasEntradas {
   const total = Math.max(0, Math.round(op.totalCents));
   const metade = Math.round(total / 2);
-  let base1 = op.paidOption === 'pago' ? total : op.paidOption === 'pago_50' ? metade : 0;
-  let base2 = total - base1;
-  const manual1 =
-    typeof op.entry1AmountCents === 'number'
-      ? Math.min(total, Math.max(0, op.entry1AmountCents))
-      : null;
-  const manual2 =
-    typeof op.entry2AmountCents === 'number'
-      ? Math.min(total, Math.max(0, op.entry2AmountCents))
-      : null;
-  if (manual1 !== null && manual2 !== null) {
-    base1 = manual1;
-    base2 = manual2;
-  } else if (manual1 !== null) {
-    base1 = manual1;
-    base2 = total - base1;
-  } else if (manual2 !== null) {
-    base2 = manual2;
-    base1 = total - base2;
-  }
-  if (op.singlePayment) {
+  const travado =
+    Boolean(op.singlePayment) || op.paidOption === 'pago' || op.paidOption === 'pago_50';
+  let base1: number;
+  let base2: number;
+  if (op.singlePayment || op.paidOption === 'pago') {
     base1 = total;
     base2 = 0;
+  } else if (op.paidOption === 'pago_50') {
+    base1 = metade;
+    base2 = 0;
+  } else {
+    base1 = 0;
+    base2 = total;
+    const manual1 =
+      typeof op.entry1AmountCents === 'number'
+        ? Math.min(total, Math.max(0, Math.round(op.entry1AmountCents)))
+        : null;
+    const manual2 =
+      typeof op.entry2AmountCents === 'number'
+        ? Math.min(total, Math.max(0, Math.round(op.entry2AmountCents)))
+        : null;
+    if (manual1 !== null && manual2 !== null) {
+      base1 = manual1;
+      base2 = manual2;
+    } else if (manual1 !== null) {
+      base1 = manual1;
+      base2 = total - base1;
+    } else if (manual2 !== null) {
+      base2 = manual2;
+      base1 = total - base2;
+    }
   }
   const entry1 = montarEntrada(base1, op.entry1Method || 'Pix', op.entry1Installments ?? 1);
   const entry2 = montarEntrada(
@@ -154,11 +186,13 @@ export function montarDuasEntradas(op: OpcoesEntradas): DuasEntradas {
     op.entry2Method || op.entry1Method || 'Pix',
     op.entry2Installments ?? 1,
   );
+  const interestCents = entry1.interestCents + entry2.interestCents;
   return {
     entry1,
     entry2,
-    interestCents: entry1.interestCents + entry2.interestCents,
-    amountDueCents: entry1.totalCents + entry2.totalCents,
+    interestCents,
+    amountDueCents: travado ? total + interestCents : entry1.totalCents + entry2.totalCents,
+    remainingCents: Math.max(0, total - entry1.amountCents),
     depositPercent: total > 0 ? Math.round((entry1.amountCents / total) * 100) : 0,
   };
 }
