@@ -174,7 +174,7 @@ describe('imagem do aparelho — validação (domínio puro)', () => {
 describe('imagem do aparelho — service (guardar/servir/remover)', () => {
   it('admin salva: aparência aponta p/ rota pública versionada, base64 fora do JSON do tema', async () => {
     const { service, dados } = configEmMemoria();
-    const aparencia = await service.salvarImagemAparencia(
+    const { appearance: aparencia } = await service.salvarImagemAparencia(
       admin,
       'logo',
       dataUrl('image/png', PNG_1X1),
@@ -204,23 +204,23 @@ describe('imagem do aparelho — service (guardar/servir/remover)', () => {
   it('remover limpa a URL do aparelho, mas preserva URL externa cadastrada', async () => {
     const { service } = configEmMemoria();
     await service.salvarImagemAparencia(admin, 'banner', dataUrl('image/jpeg', JPEG_MINIMO));
-    const removida = await service.removerImagemAparencia(admin, 'banner');
+    const { appearance: removida } = await service.removerImagemAparencia(admin, 'banner');
     expect(removida.bannerImagemUrl).toBe('');
     expect(await service.lerImagemAparencia('banner')).toBeNull();
 
     await service.salvarAparencia(admin, { bannerImagemUrl: 'https://exemplo.com/b.jpg' });
-    const preservada = await service.removerImagemAparencia(admin, 'banner');
+    const { appearance: preservada } = await service.removerImagemAparencia(admin, 'banner');
     expect(preservada.bannerImagemUrl).toBe('https://exemplo.com/b.jpg');
   });
 
   it('trocar a imagem muda a versão da URL (cache quebra sozinho)', async () => {
     const { service } = configEmMemoria();
-    const primeira = await service.salvarImagemAparencia(
+    const { appearance: primeira } = await service.salvarImagemAparencia(
       admin,
       'logo',
       dataUrl('image/png', PNG_1X1),
     );
-    const segunda = await service.salvarImagemAparencia(
+    const { appearance: segunda } = await service.salvarImagemAparencia(
       admin,
       'logo',
       dataUrl('image/jpeg', JPEG_MINIMO),
@@ -236,6 +236,8 @@ describe('imagem do aparelho — rotas', () => {
     expect(ehRotaPublica('PUT', '/api/appearance/images/logo')).toBe(false);
     expect(ehRotaPublica('DELETE', '/api/appearance/images/logo')).toBe(false);
     expect(ehRotaPublica('GET', '/api/appearance/images/outra')).toBe(false);
+    expect(ehRotaPublica('GET', '/api/appearance/images/vitrine-banner-1')).toBe(true);
+    expect(ehRotaPublica('PUT', '/api/appearance/images/vitrine-banner-1')).toBe(false);
   });
 
   it('GET serve os bytes com tipo, nosniff e cache; sem imagem = 404 codificado', async () => {
