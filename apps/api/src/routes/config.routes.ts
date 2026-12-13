@@ -16,9 +16,11 @@ export function rotasConfig() {
     c.get('servicos');
   const app = new Hono<AppEnv>();
 
-  app.get('/appearance', async (c) =>
-    ok(c, { appearance: await servicosDe(c).config.aparencia() }),
-  );
+  app.get('/appearance', async (c) => {
+    // Aparência muda raramente: cache curto alivia o banco com muita gente.
+    c.header('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+    return ok(c, { appearance: await servicosDe(c).config.aparencia() });
+  });
   app.put('/appearance', async (c) =>
     ok(c, {
       appearance: await servicosDe(c).config.salvarAparencia(

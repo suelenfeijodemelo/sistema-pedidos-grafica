@@ -73,6 +73,15 @@ export const CODIGOS_ERRO = {
     http: 422,
     mensagem: 'Este produto não tem a opção com recorte.',
   },
+  NOTIFICACAO_NAO_ENCONTRADA: { http: 404, mensagem: 'Notificação não encontrada.' },
+  MUITAS_REQUISICOES: {
+    http: 429,
+    mensagem: 'Muitas requisições em pouco tempo. Aguarde alguns segundos e tente de novo.',
+  },
+  CORPO_MUITO_GRANDE: {
+    http: 413,
+    mensagem: 'O arquivo ou os dados enviados são grandes demais.',
+  },
   ERRO_INTERNO: { http: 500, mensagem: 'Algo deu errado. Tente novamente.' },
 } as const;
 
@@ -148,6 +157,7 @@ export function notFound(recurso = 'Recurso'): NotFoundError {
     Foto: 'ARQUIVO_NAO_ENCONTRADO',
     Gabarito: 'ARQUIVO_NAO_ENCONTRADO',
     Cliente: 'CLIENTE_NAO_ENCONTRADO',
+    'Notificação': 'NOTIFICACAO_NAO_ENCONTRADA',
   };
   return new NotFoundError(mapa[recurso] ?? 'NAO_ENCONTRADO', `${recurso} não encontrado.`);
 }

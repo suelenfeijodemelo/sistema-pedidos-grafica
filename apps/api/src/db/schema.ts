@@ -201,6 +201,27 @@ export const pickupPoints = sqliteTable('pickup_points', {
   active: integer('active').notNull().default(1),
   createdAt: text('created_at').notNull(),
 });
+export const notifications = sqliteTable(
+  'notifications',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    userId: integer('user_id').notNull(),
+    type: text('type').notNull(),
+    title: text('title').notNull(),
+    message: text('message').notNull(),
+    orderId: integer('order_id'),
+    actorName: text('actor_name').notNull().default(''),
+    dedupeKey: text('dedupe_key').notNull(),
+    isRead: integer('is_read').notNull().default(0),
+    createdAt: text('created_at').notNull(),
+    readAt: text('read_at'),
+  },
+  (t) => [
+    index('idx_notifications_user_read_created').on(t.userId, t.isRead, t.createdAt),
+    index('idx_notifications_order').on(t.orderId),
+  ],
+);
+
 export const lgpdAcceptances = sqliteTable('lgpd_acceptances', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   userId: integer('user_id'),

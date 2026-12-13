@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, like, or, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, isNull, like, lt, ne, or, sql } from 'drizzle-orm';
 import { schema, type Db } from '../db/client';
 
 export type PedidoRegistro = typeof schema.orders.$inferSelect;
@@ -8,13 +8,37 @@ export type ArquivoRegistro = typeof schema.orderFiles.$inferSelect;
 export interface FiltroPedidos {
   clientUserId?: number;
   busca?: string;
+  /** Status efetivo filtrado NO BANCO (fixo, custom:<id> ou atrasado). */
+  statusEfetivo?: string;
+  hoje?: string;
   limit: number;
   offset: number;
 }
 
+export interface AgregacaoCliente {
+  customerId: number | null;
+  clientUserId: number | null;
+  clientName: string;
+  whatsapp: string;
+  orders: number;
+  totalCents: number;
+  receivableCents: number;
+  lastOrderAt: string;
+}
+
 export interface OrdersRepository {
   listar(filtro: FiltroPedidos): Promise<{ pedidos: PedidoRegistro[]; total: number }>;
-  listarTodos(): Promise<PedidoRegistro[]>;
+  /** Agregação no banco (resumo/clientes sem carregar todos os pedidos). */
+  resumoAgregado(hoje: string): Promise<{
+    totalOrders: number;
+    totalSoldCents: number;
+    receivableCents: number;
+    overdue: number;
+    byStatus: Record<string, number>;
+  }>;
+  agregacaoPorCliente(): Promise<AgregacaoCliente[]>;
+  pedidosDoCliente(customerId: number, clientUserId: number | null, limit: number): Promise<PedidoRegistro[]>;
+  pedidosAtrasados(hoje: string, limit: number): Promise<PedidoRegistro[]>;
   buscarPorId(id: number): Promise<PedidoRegistro | undefined>;
   criar(dados: typeof schema.orders.$inferInsert): Promise<PedidoRegistro>;
   atualizar(
@@ -46,6 +70,39 @@ export class DrizzleOrdersRepository implements OrdersRepository {
       const termo = `%${filtro.busca}%`;
       condicoes.push(or(like(schema.orders.clientName, termo), like(schema.orders.code, termo)));
     }
+    // Status efetivo resolvido no SQL com índice — antes buscávamos 1000
+    // pedidos e filtrávamos em memória (gargalo com muitos usuários).
+    if (filtro.statusEfetivo === 'atrasado') {
+      condicoes.push(
+        isNotNull(schema.orders.dueDate),
+        lt(schema.orders.dueDate, filtro.hoje ?? ''),
+        ne(schema.orders.status, 'entregue'),
+        ne(schema.orders.status, 'cancelado'),
+      );
+    } else if (filtro.statusEfetivo?.startsWith('custom:')) {
+      const customId = Number(filtro.statusEfetivo.replace('custom:', ''));
+      condicoes.push(eq(schema.orders.customStatusId, customId));
+      // Pedido atrasado exibe "atrasado", não o personalizado.
+      condicoes.push(
+        or(
+          isNull(schema.orders.dueDate),
+          sql`${schema.orders.dueDate} >= ${filtro.hoje ?? ''}`,
+          eq(schema.orders.status, 'entregue'),
+          eq(schema.orders.status, 'cancelado'),
+        ),
+      );
+    } else if (filtro.statusEfetivo) {
+      condicoes.push(eq(schema.orders.status, filtro.statusEfetivo));
+      condicoes.push(isNull(schema.orders.customStatusId));
+      condicoes.push(
+        or(
+          isNull(schema.orders.dueDate),
+          sql`${schema.orders.dueDate} >= ${filtro.hoje ?? ''}`,
+          eq(schema.orders.status, 'entregue'),
+          eq(schema.orders.status, 'cancelado'),
+        ),
+      );
+    }
     const where = condicoes.length ? and(...condicoes) : undefined;
     const [totalLinha] = await this.db
       .select({ total: sql<number>`count(*)` })
@@ -61,8 +118,82 @@ export class DrizzleOrdersRepository implements OrdersRepository {
     return { pedidos, total: totalLinha?.total ?? 0 };
   }
 
-  listarTodos() {
-    return this.db.select().from(schema.orders).orderBy(desc(schema.orders.id));
+  async resumoAgregado(hoje: string) {
+    // Uma consulta agregada no banco em vez de carregar todos os pedidos:
+    // com 100 pessoas abrindo o resumo, a diferença é enorme no D1.
+    const linhas = await this.db
+      .select({
+        status: schema.orders.status,
+        customStatusId: schema.orders.customStatusId,
+        atrasado: sql<number>`CASE WHEN ${schema.orders.dueDate} IS NOT NULL AND ${schema.orders.dueDate} < ${hoje} AND ${schema.orders.status} NOT IN ('entregue','cancelado') THEN 1 ELSE 0 END`,
+        total: sql<number>`count(*)`,
+        vendido: sql<number>`COALESCE(SUM(CASE WHEN ${schema.orders.status} <> 'cancelado' THEN ${schema.orders.totalCents} ELSE 0 END),0)`,
+        receber: sql<number>`COALESCE(SUM(CASE WHEN ${schema.orders.status} = 'cancelado' THEN 0 WHEN ${schema.orders.entry2AmountCents} > 0 AND ${schema.orders.amountDueCents} > 0 THEN ${schema.orders.entry2AmountCents} + ${schema.orders.entry2InterestCents} WHEN ${schema.orders.entry1AmountCents} > 0 THEN MAX(0, ${schema.orders.totalCents} - ${schema.orders.entry1AmountCents} - ${schema.orders.entry1InterestCents}) WHEN ${schema.orders.paidOption} = 'pago' THEN 0 WHEN ${schema.orders.paidOption} = 'pago_50' THEN ${schema.orders.totalCents} - (${schema.orders.totalCents} / 2) ELSE ${schema.orders.totalCents} END),0)`,
+      })
+      .from(schema.orders)
+      .groupBy(schema.orders.status, schema.orders.customStatusId, sql`3`);
+    const byStatus: Record<string, number> = {};
+    let totalOrders = 0, totalSoldCents = 0, receivableCents = 0, overdue = 0;
+    for (const l of linhas) {
+      const efetivo = l.atrasado ? 'atrasado' : l.customStatusId ? `custom:${l.customStatusId}` : l.status;
+      byStatus[efetivo] = (byStatus[efetivo] ?? 0) + l.total;
+      totalOrders += l.total;
+      totalSoldCents += l.vendido;
+      receivableCents += l.receber;
+      if (l.atrasado) overdue += l.total;
+    }
+    return { totalOrders, totalSoldCents, receivableCents, overdue, byStatus };
+  }
+
+  async agregacaoPorCliente(): Promise<AgregacaoCliente[]> {
+    const linhas = await this.db
+      .select({
+        customerId: schema.orders.customerId,
+        clientUserId: schema.orders.clientUserId,
+        clientName: schema.orders.clientName,
+        whatsapp: schema.orders.whatsapp,
+        orders: sql<number>`count(*)`,
+        totalCents: sql<number>`COALESCE(SUM(${schema.orders.totalCents}),0)`,
+        receivableCents: sql<number>`COALESCE(SUM(CASE WHEN ${schema.orders.status} = 'cancelado' THEN 0 WHEN ${schema.orders.entry2AmountCents} > 0 AND ${schema.orders.amountDueCents} > 0 THEN ${schema.orders.entry2AmountCents} + ${schema.orders.entry2InterestCents} WHEN ${schema.orders.entry1AmountCents} > 0 THEN MAX(0, ${schema.orders.totalCents} - ${schema.orders.entry1AmountCents} - ${schema.orders.entry1InterestCents}) WHEN ${schema.orders.paidOption} = 'pago' THEN 0 WHEN ${schema.orders.paidOption} = 'pago_50' THEN ${schema.orders.totalCents} - (${schema.orders.totalCents} / 2) ELSE ${schema.orders.totalCents} END),0)`,
+        lastOrderAt: sql<string>`MAX(${schema.orders.createdAt})`,
+      })
+      .from(schema.orders)
+      .groupBy(
+        schema.orders.customerId,
+        schema.orders.clientUserId,
+        schema.orders.clientName,
+        schema.orders.whatsapp,
+      );
+    return linhas;
+  }
+
+  pedidosDoCliente(customerId: number, clientUserId: number | null, limit: number) {
+    const condicao =
+      clientUserId !== null
+        ? or(eq(schema.orders.customerId, customerId), eq(schema.orders.clientUserId, clientUserId))
+        : eq(schema.orders.customerId, customerId);
+    return this.db
+      .select()
+      .from(schema.orders)
+      .where(condicao)
+      .orderBy(desc(schema.orders.id))
+      .limit(limit);
+  }
+
+  pedidosAtrasados(hoje: string, limit: number) {
+    return this.db
+      .select()
+      .from(schema.orders)
+      .where(
+        and(
+          isNotNull(schema.orders.dueDate),
+          lt(schema.orders.dueDate, hoje),
+          ne(schema.orders.status, 'entregue'),
+          ne(schema.orders.status, 'cancelado'),
+        ),
+      )
+      .orderBy(schema.orders.dueDate)
+      .limit(limit);
   }
   async buscarPorId(id: number) {
     const [p] = await this.db.select().from(schema.orders).where(eq(schema.orders.id, id)).limit(1);

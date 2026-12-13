@@ -26,9 +26,26 @@ export class ProductsService {
     if (!podeGerenciarProdutos(usuario)) throw forbidden(`Só o administrador ${acao} produtos.`);
   }
 
+  // Cache por isolate do Worker: depois de confirmar que o catálogo
+  // existe, não consulta o banco a cada pedido/listagem (100 usuários!).
+  private static catalogoConfirmado = false;
+  private static semeando: Promise<void> | null = null;
+
   /** Cria a tabela simulada na primeira vez (idempotente). */
   async semearCatalogoSeVazio(): Promise<void> {
-    if (await this.products.existeAlgum()) return;
+    if (ProductsService.catalogoConfirmado) return;
+    if (ProductsService.semeando) return ProductsService.semeando;
+    ProductsService.semeando = this.semearCatalogo().finally(() => {
+      ProductsService.semeando = null;
+    });
+    return ProductsService.semeando;
+  }
+
+  private async semearCatalogo(): Promise<void> {
+    if (await this.products.existeAlgum()) {
+      ProductsService.catalogoConfirmado = true;
+      return;
+    }
     for (const item of CATALOGO_SIMULADO) {
       await this.products.criar({
         name: item.name,
@@ -47,6 +64,7 @@ export class ProductsService {
         createdAt: agora(),
       });
     }
+    ProductsService.catalogoConfirmado = true;
   }
 
   /** Mescla variações editadas preservando a foto já enviada de cada uma. */
