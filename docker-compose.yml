@@ -1,25 +1,48 @@
-# Desenvolvimento local com Docker — produção continua na Cloudflare gratuita.
+# Desenvolvimento/instalação LOCAL completa — produção continua na Cloudflare.
 # Uso:  cp .env.example .env   (troque o JWT_SECRET)
 #       docker compose up --build
 # Tela: http://localhost:5173   API: http://localhost:8787/api/health
+# Banco: PostgreSQL no serviço db (volume pg-data). Para SQLite local sem
+# Docker, veja o manual (npm run dev:local).
 services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: cardgraf
+      POSTGRES_USER: cardgraf
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cardgraf-local}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cardgraf -d cardgraf"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   api:
     build:
       context: .
       dockerfile: apps/api/Dockerfile
     environment:
-      # Segredo vem do arquivo .env (nunca do código). Ver .env.example.
       JWT_SECRET: ${JWT_SECRET:?Defina JWT_SECRET no arquivo .env}
+      DATABASE_URL: postgres://cardgraf:${POSTGRES_PASSWORD:-cardgraf-local}@db:5432/cardgraf
+      LOCAL_FILES_DIR: /app/apps/api/arquivos-locais
+      PORT: "8787"
     ports:
       - "8787:8787"
     volumes:
-      # Banco D1 local + arquivos R2 locais persistem entre reinícios.
-      - api-data:/app/apps/api/.wrangler/state
+      # Arquivos locais (fotos/artes) persistem entre reinícios.
+      - api-arquivos:/app/apps/api/arquivos-locais
+    depends_on:
+      db:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8787/api/health"]
       interval: 15s
       timeout: 5s
-      start_period: 40s
+      start_period: 20s
       retries: 5
 
   web:
@@ -33,4 +56,5 @@ services:
         condition: service_healthy
 
 volumes:
-  api-data:
+  pg-data:
+  api-arquivos:
