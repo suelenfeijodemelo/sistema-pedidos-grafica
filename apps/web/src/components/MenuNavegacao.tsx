@@ -16,7 +16,8 @@ export interface ItemNavegacao {
  * Acessível: aria-label/expanded/controls no botão, fecha ao escolher
  * item, ao tocar fora e com Esc (devolvendo o foco ao botão); ao abrir,
  * o foco vai para o primeiro item.
- * O sino e o "Fale conosco" ficam fora daqui, sempre visíveis no topo.
+ * O sino fica fora daqui, no canto do topo; o contato ("Fale por
+ * WhatsApp") fica no rodapé, um único por tela.
  */
 export function MenuNavegacao({ itens }: { itens: ItemNavegacao[] }) {
   const [aberto, setAberto] = useState(false);

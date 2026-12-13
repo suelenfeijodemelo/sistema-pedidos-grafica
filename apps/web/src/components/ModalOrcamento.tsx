@@ -6,7 +6,7 @@ import {
   descricaoItemPedido,
   linkWhatsApp,
   reais,
-  rotuloPrazoDiasUteis,
+  textoPrazoEntrega,
   temPixComValor,
   textoEntrada,
   textoFaltaPagar,
@@ -15,6 +15,7 @@ import {
 } from '../utils/format';
 import logoCardGraf from '../assets/logo-cardgraf.svg';
 import { Botao, classeModal, classeModalFundo } from './ui';
+import { FluxoPedido } from './FluxoPedido';
 import { useToasts } from './Toasts';
 
 /** Orçamento gerado: WhatsApp, PDF (imprimir), imagem e compartilhar. */
@@ -202,12 +203,10 @@ export function ModalOrcamento({ pedido, fechar }: { pedido: Pedido; fechar: () 
           {pedido.interestCents > 0 && (
             <p>Total com juros do cartão: {reais(pedido.amountDueCents)}</p>
           )}
-          {pedido.dueDate && (
-            <p>
-              Prazo de produção: {rotuloPrazoDiasUteis(pedido.productionDays)} • previsão:{' '}
-              {dataBR(pedido.dueDate)}
-            </p>
-          )}
+          <p className="font-semibold break-words">{textoPrazoEntrega(pedido)}</p>
+          <div className="mt-3">
+            <FluxoPedido pedido={pedido} compacto />
+          </div>
           <p>
             {pedido.deliveryType === 'retirada'
               ? `Retirada: ${pedido.pickupPointName || 'ponto a combinar'}`

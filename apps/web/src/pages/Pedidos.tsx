@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Botao, CaixaEntrega, Campo, SeloStatus, classeInput } from '../components/ui';
+import { FluxoPedido } from '../components/FluxoPedido';
 import { useToasts } from '../components/Toasts';
 import { ordersService } from '../services/cardgrafService';
 import type { Pedido, StatusPersonalizado, Usuario } from '../types';
@@ -11,7 +12,7 @@ import {
   faltaPagarCents,
   linkWhatsApp,
   reais,
-  rotuloPrazoDiasUteis,
+  textoPrazoEntrega,
   temPixComValor,
   textoEntrada,
   textoFaltaPagar,
@@ -58,7 +59,9 @@ function DetalhePedido({
     setErro('');
     try {
       await ordersService.aprovarArte(pedido.id);
-      setAviso('Arte aprovada! Pedido enviado para produção.');
+      setAviso(
+        'Arte aprovada! O prazo de entrega começa a contar agora. Quando começar a produzir, mude o status para “Em produção”.',
+      );
       recarregar();
     } catch (err) {
       toasts.erro(err);
@@ -94,6 +97,36 @@ function DetalhePedido({
 
   return (
     <div className="mt-3 space-y-3 border-t cg-borda pt-3">
+      <FluxoPedido pedido={pedido} />
+      <dl className="grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2 xl:grid-cols-3">
+        {[
+          { rotulo: 'Pedido', valor: pedido.code },
+          { rotulo: 'Cliente', valor: pedido.clientName },
+          { rotulo: 'WhatsApp', valor: pedido.whatsapp || 'não informado' },
+          { rotulo: 'Criado em', valor: dataBR(pedido.createdAt) },
+          {
+            rotulo: 'Arte',
+            valor:
+              pedido.artOption === 'contratar'
+                ? 'criação contratada (R$ 40,00)'
+                : pedido.artOption === 'enviar'
+                  ? 'arquivo enviado pelo cliente'
+                  : 'a definir',
+          },
+          {
+            rotulo: 'Aprovação da arte',
+            valor: pedido.approvedAt
+              ? `aprovada em ${dataBR(pedido.approvedAt)}${pedido.approvedBy ? ` por ${pedido.approvedBy}` : ''}`
+              : 'ainda não aprovada',
+          },
+          { rotulo: 'Atendente', valor: pedido.attendantName || '—' },
+        ].map((item) => (
+          <div key={item.rotulo} className="min-w-0">
+            <dt className="cg-descricao">{item.rotulo}</dt>
+            <dd className="font-semibold break-words">{item.valor}</dd>
+          </div>
+        ))}
+      </dl>
       <div>
         <p className="font-bold">Descrição do pedido</p>
         {pedido.items.map((i) => (
@@ -163,10 +196,8 @@ function DetalhePedido({
           {pedido.deliveryType === 'retirada'
             ? `Retirada: ${pedido.pickupPointName || 'ponto a combinar'}`
             : `Entrega${pedido.address ? ` em: ${pedido.address}` : ''}`}
-          {pedido.productionDays !== null
-            ? ` • prazo de produção: ${rotuloPrazoDiasUteis(pedido.productionDays)}`
-            : ''}
         </p>
+        <p className="text-sm font-semibold break-words">{textoPrazoEntrega(pedido)}</p>
         {(pedido.cep || pedido.addressNumber || pedido.addressReference) && (
           <p className="text-sm break-words">
             {[
@@ -250,16 +281,32 @@ function DetalhePedido({
             </select>
           </Campo>
 
-          {!pedido.approvedBy && (
-            <div className="rounded-2xl border-2 border-orange-300 bg-orange-50 p-3">
-              <p className="font-bold text-orange-900">Arte em aprovação</p>
-              <p className="text-sm text-orange-900">
-                {temLayout
-                  ? 'Layout anexado. Se a arte estiver ok, aprove abaixo: o pedido vai direto para produção.'
-                  : 'Anexe o layout da arte abaixo para poder aprovar. Sem layout anexado, a aprovação fica bloqueada.'}
-              </p>
-              <Botao className="mt-2 w-full" disabled={!temLayout} onClick={aprovarArte}>
-                Aprovar arte e enviar para produção
+          {!pedido.approvedBy &&
+            !['cancelado', 'entregue', 'arte_aprovada', 'em_producao', 'pronto'].includes(
+              pedido.status,
+            ) && (
+              <div className="rounded-2xl border-2 border-orange-300 bg-orange-50 p-3">
+                <p className="font-bold text-orange-900">Arte em aprovação</p>
+                <p className="text-sm text-orange-900">
+                  {temLayout
+                    ? 'Layout anexado. Se a arte estiver ok, aprove abaixo: o pedido vai para “Arte aprovada” e o prazo de entrega começa a contar. Depois, quando começar a produzir, mude o status para “Em produção”.'
+                    : 'Anexe o layout da arte abaixo para poder aprovar. Sem layout anexado, a aprovação fica bloqueada. Ao aprovar, o pedido vai para “Arte aprovada” e o prazo de entrega começa a contar.'}
+                </p>
+                <Botao className="mt-2 min-h-11 w-full" disabled={!temLayout} onClick={aprovarArte}>
+                  Aprovar arte
+                </Botao>
+              </div>
+            )}
+
+          {pedido.status === 'arte_aprovada' && (
+            <div className="rounded-2xl border-2 border-green-300 bg-green-50 p-3">
+              <p className="font-bold text-green-950">Arte aprovada — prazo contando</p>
+              <p className="text-sm break-words text-green-950">{textoPrazoEntrega(pedido)}</p>
+              <Botao
+                className="mt-2 min-h-11 w-full"
+                onClick={() => void mudarStatus('em_producao')}
+              >
+                Começar produção (mudar para “Em produção”)
               </Botao>
             </div>
           )}
@@ -329,7 +376,7 @@ function DetalhePedido({
           <p className="font-bold text-orange-900">Arte em aprovação</p>
           <p className="text-sm text-orange-900">
             Envie o arquivo da sua arte ou contrate a criação por R$ 40,00. Se o envio não estiver
-            disponível, mande pelo nosso WhatsApp (botão “Fale conosco” no topo da tela).
+            disponível, mande pelo nosso WhatsApp (botão “Fale por WhatsApp” no rodapé).
           </p>
           <div className="flex flex-wrap gap-2">
             <label className="cursor-pointer rounded-xl cg-primaria px-4 py-2.5 font-bold text-white">
@@ -434,10 +481,16 @@ export function ListaPedidos({
   usuario,
   personalizados,
   abrirOrcamento,
+  abrirPedidoId,
+  abrirPedidoNonce = 0,
 }: {
   usuario: Usuario;
   personalizados: StatusPersonalizado[];
   abrirOrcamento: (p: Pedido) => void;
+  /** Pedido p/ abrir direto (notificação ou clique num cliente). */
+  abrirPedidoId?: number | null;
+  /** Muda a cada clique, p/ reabrir mesmo o mesmo pedido. */
+  abrirPedidoNonce?: number;
 }) {
   const [pedidos, setPedidos] = useState<Pedido[]>([]);
   const [busca, setBusca] = useState('');
@@ -446,6 +499,9 @@ export function ListaPedidos({
   const [carregando, setCarregando] = useState(true);
   const toasts = useToasts();
 
+  // Ao abrir um pedido direto, a limpeza de busca/filtro não deve
+  // disparar uma segunda listagem concorrendo com a da abertura.
+  const suprimirRecargaRef = useRef(false);
   const recarregar = useCallback(async () => {
     const resposta = await ordersService.listar(busca, filtro);
     setPedidos(resposta.orders);
@@ -453,11 +509,47 @@ export function ListaPedidos({
   }, [busca, filtro]);
 
   useEffect(() => {
+    if (suprimirRecargaRef.current) {
+      suprimirRecargaRef.current = false;
+      return;
+    }
     recarregar().catch((erro) => {
       toasts.erro(erro, 'Não foi possível carregar os pedidos');
       setCarregando(false);
     });
   }, [recarregar]);
+
+  // Abertura direta (notificação/cliente): limpa busca/filtro p/ o
+  // pedido aparecer, abre o detalhe e rola até ele.
+  useEffect(() => {
+    if (!abrirPedidoId) return;
+    if (busca || filtro) suprimirRecargaRef.current = true;
+    setBusca('');
+    setFiltro('');
+    setAbertoId(abrirPedidoId);
+    setCarregando(true);
+    ordersService
+      .listar('', '', { limit: 100 })
+      .then((resposta) => {
+        setPedidos(resposta.orders);
+        setCarregando(false);
+        if (!resposta.orders.some((p) => p.id === abrirPedidoId)) {
+          toasts.erro(
+            new Error('Não encontramos esse pedido na lista. Ele pode ter sido excluído.'),
+            'Pedido não encontrado',
+          );
+        }
+        requestAnimationFrame(() => {
+          document
+            .getElementById(`pedido-${abrirPedidoId}`)
+            ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+      })
+      .catch((erro) => {
+        toasts.erro(erro, 'Não foi possível abrir o pedido');
+        setCarregando(false);
+      });
+  }, [abrirPedidoId, abrirPedidoNonce]);
 
   // Cliente vê só estes filtros; equipe vê todos + personalizados.
   const filtrosCliente = [
@@ -469,6 +561,7 @@ export function ListaPedidos({
     { valor: 'pago', rotulo: 'Pago' },
     { valor: 'aguardando_pagamento', rotulo: 'Aguardando pagamento' },
     { valor: 'arte_em_aprovacao', rotulo: 'Arte em aprovação' },
+    { valor: 'arte_aprovada', rotulo: 'Arte aprovada' },
     { valor: 'em_producao', rotulo: 'Em produção' },
     { valor: 'pronto', rotulo: 'Pronto' },
     { valor: 'entregue', rotulo: 'Entregue' },
@@ -496,7 +589,7 @@ export function ListaPedidos({
           <button
             key={f.valor || 'todos'}
             onClick={() => setFiltro(f.valor)}
-            className={`shrink-0 rounded-full px-3 py-1.5 text-sm font-semibold whitespace-nowrap ${
+            className={`min-h-11 shrink-0 rounded-full px-3 py-1.5 text-sm font-semibold whitespace-nowrap ${
               filtro === f.valor ? 'cg-menu' : 'cg-card border cg-borda'
             }`}
           >
@@ -517,10 +610,13 @@ export function ListaPedidos({
           return (
             <article
               key={pedido.id}
-              className={`cg-card min-w-0 rounded-3xl p-4 shadow sm:p-5 ${aberto ? 'cg-anel xl:col-span-2' : ''}`}
+              id={`pedido-${pedido.id}`}
+              className={`cg-card min-w-0 scroll-mt-28 rounded-3xl p-4 shadow sm:p-5 ${aberto ? 'cg-anel xl:col-span-2' : ''}`}
             >
               <button
-                className="w-full text-left"
+                className="min-h-11 w-full text-left"
+                aria-expanded={aberto}
+                aria-label={`${aberto ? 'Fechar' : 'Abrir'} detalhes do pedido ${pedido.code} de ${pedido.clientName}`}
                 onClick={() => setAbertoId(aberto ? null : pedido.id)}
               >
                 <div className="flex items-start justify-between gap-2">

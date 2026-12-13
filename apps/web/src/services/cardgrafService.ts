@@ -24,21 +24,59 @@ const jsonPatch = (dados: unknown): RequestInit => ({
   body: JSON.stringify(dados),
 });
 
+/** Sessão devolvida quando o login/cadastro já pode entrar. */
+export interface RespostaSessao {
+  token: string;
+  user: Usuario;
+  needsEmailVerification?: false;
+}
+/** Cadastro criado aguardando o código de verificação do e-mail. */
+export interface RespostaVerificacaoEmail {
+  needsEmailVerification: true;
+  email: string;
+  /** false = envio de e-mail ainda não configurado (não prometer código). */
+  emailDeliveryConfigured: boolean;
+  emailSent: boolean;
+}
+
 export const authService = {
   statusSetup: () => api<{ needsAdmin: boolean }>('/api/setup/status'),
-  setup: (dados: { name: string; username: string; password: string; lgpdAccepted?: boolean }) =>
-    api<{ token: string; user: Usuario }>('/api/setup', json(dados)),
-  login: (dados: { username: string; password: string; name?: string; whatsapp?: string }) =>
-    api<{ token: string; user: Usuario }>('/api/auth/login', json(dados)),
+  setup: (dados: {
+    name: string;
+    username: string;
+    email: string;
+    password: string;
+    lgpdAccepted?: boolean;
+  }) => api<RespostaSessao | RespostaVerificacaoEmail>('/api/setup', json(dados)),
+  /** username aceita usuário OU e-mail; erro EMAIL_NAO_VERIFICADO se pendente. */
+  login: (dados: { username: string; password: string }) =>
+    api<RespostaSessao>('/api/auth/login', json(dados)),
   registrarCliente: (dados: {
     name: string;
     username: string;
+    email: string;
     password: string;
     whatsapp?: string;
     address?: string;
     document?: string;
     lgpdAccepted?: boolean;
-  }) => api<{ token: string; user: Usuario }>('/api/auth/register-client', json(dados)),
+  }) => api<RespostaVerificacaoEmail>('/api/auth/register-client', json(dados)),
+  verificarEmail: (dados: { email: string; code: string }) =>
+    api<RespostaSessao>('/api/auth/verify-email', json(dados)),
+  reenviarVerificacao: (email: string) =>
+    api<{ ok: boolean; emailDeliveryConfigured: boolean }>(
+      '/api/auth/resend-verification',
+      json({ email }),
+    ),
+  esqueciSenha: (email: string) =>
+    api<{ ok: boolean; emailDeliveryConfigured: boolean }>(
+      '/api/auth/forgot-password',
+      json({ email }),
+    ),
+  redefinirSenha: (dados: { email: string; code: string; password: string }) =>
+    api<{ ok: boolean }>('/api/auth/reset-password', json(dados)),
+  alterarSenha: (dados: { currentPassword: string; newPassword: string }) =>
+    api<RespostaSessao>('/api/auth/change-password', json(dados)),
   meuPerfil: () => api<{ user: Usuario }>('/api/me'),
   atualizarMeuPerfil: (dados: unknown) => api<{ user: Usuario }>('/api/me', jsonPatch(dados)),
   aceitarLgpd: () => api('/api/me/lgpd-accept', json({})),
@@ -104,15 +142,30 @@ export interface NovoPedido {
   deliveryType?: string;
   pickupPointId?: number | null;
   artOption?: string;
-  dueDate: string;
+  /** Prazo nasce na aprovação da arte: na criação vai vazio/omitido. */
+  dueDate?: string;
   notes: string;
 }
 
 export const ordersService = {
-  listar: (busca: string, status: string) => {
-    const params = new URLSearchParams({ page: '1', limit: '50' });
+  /**
+   * Lista pedidos. Chamadas atuais (busca, status) seguem iguais; o
+   * objeto opcional filtra por cliente (customerId/clientUserId) e
+   * permite pedir uma página maior p/ achar um pedido específico.
+   */
+  listar: (
+    busca: string,
+    status: string,
+    filtros?: { customerId?: number | null; clientUserId?: number | null; limit?: number },
+  ) => {
+    const params = new URLSearchParams({
+      page: '1',
+      limit: String(Math.min(100, Math.max(1, filtros?.limit ?? 50))),
+    });
     if (busca) params.set('busca', busca);
     if (status) params.set('status', status);
+    if (filtros?.customerId != null) params.set('customerId', String(filtros.customerId));
+    if (filtros?.clientUserId != null) params.set('clientUserId', String(filtros.clientUserId));
     return api<{ orders: Pedido[] }>(`/api/orders?${params.toString()}`);
   },
   criar: (dados: NovoPedido) => api<{ order: Pedido }>('/api/orders', json(dados)),

@@ -13,7 +13,6 @@ import {
   montarEntradas,
   precoM2Aplicado,
   precoUnitario,
-  previsaoDiasUteis,
   reais,
   rotuloPrazoDiasUteis,
   rotuloPrecoProduto,
@@ -26,6 +25,7 @@ import {
 import { configService, ordersService } from '../services/cardgrafService';
 import { ApiError } from '../services/apiClient';
 import { Botao, Campo, classeInput, classeModal, classeModalFundo } from './ui';
+import { FluxoPedido } from './FluxoPedido';
 import { useToasts } from './Toasts';
 
 /**
@@ -131,7 +131,6 @@ export function FormularioPedido({
   const buscandoCepRef = useRef(false);
   const numeroEnderecoRef = useRef<HTMLInputElement | null>(null);
   const [documento, setDocumento] = useState(usuario.document ?? '');
-  const [prazoManual, setPrazoManual] = useState('');
   // Opções da caixa de sinal: Valor manual / Pago 50% / Pago.
   // Cliente começa em Pago 50%; equipe, em Valor manual (zerado).
   const [jaPagou, setJaPagou] = useState(ehCliente ? 'pago_50' : 'manual');
@@ -390,8 +389,6 @@ export function FormularioPedido({
     ],
   );
 
-  // Prazo em dias úteis: sábado e domingo não contam na previsão.
-  const previsao = useMemo(() => previsaoDiasUteis(calculo.maiorPrazo), [calculo.maiorPrazo]);
   const statusPrevisto = statusAoConcluir({
     artOption: arteOpcao,
     paidOption: jaPagou,
@@ -510,7 +507,8 @@ export function FormularioPedido({
         deliveryType: entregaTipo,
         pickupPointId: entregaTipo === 'retirada' ? pontoId : null,
         artOption: arteOpcao,
-        dueDate: ehCliente ? '' : prazoManual,
+        // Sem prazo manual: a data de entrega nasce na aprovação da arte.
+        dueDate: '',
         notes: obs,
       });
       const pedido = resposta.order;
@@ -527,7 +525,7 @@ export function FormularioPedido({
             toasts.erro(
               new ApiError(
                 err.codigo,
-                'Seu pedido foi criado, mas o envio de arquivos ainda não está ativado. Envie a arte pelo nosso WhatsApp (botão “Fale conosco” no topo da tela) ou contrate a criação de arte por R$ 40,00 dentro do pedido em "Meus pedidos".',
+                'Seu pedido foi criado, mas o envio de arquivos ainda não está ativado. Envie a arte pelo nosso WhatsApp (botão “Fale por WhatsApp” no rodapé) ou contrate a criação de arte por R$ 40,00 dentro do pedido em "Meus pedidos".',
                 err.status,
               ),
               'Pedido criado — arte não enviada',
@@ -643,16 +641,11 @@ export function FormularioPedido({
             onChange={(e) => setDocumento(e.target.value)}
           />
         </Campo>
-        {!ehCliente && (
-          <Campo rotulo="Prazo manual (opcional — senão vale o do produto)">
-            <input
-              type="date"
-              className={classeInput}
-              value={prazoManual}
-              onChange={(e) => setPrazoManual(e.target.value)}
-            />
-          </Campo>
-        )}
+        <div className="cg-painel min-w-0 rounded-xl px-3 py-2.5 text-sm break-words" role="note">
+          <strong>Prazo de entrega:</strong> começa a contar após a aprovação da arte (
+          {calculo.maiorPrazo} dias úteis). Não há data para escolher agora — ela nasce quando a
+          arte for aprovada.
+        </div>
       </div>
 
       <fieldset className="min-w-0 space-y-2 rounded-2xl border cg-borda p-3">
@@ -771,7 +764,7 @@ export function FormularioPedido({
         ) : (
           <p className="cg-descricao">
             Nenhum ponto de retirada cadastrado ainda — escolha entrega ou fale conosco no WhatsApp
-            pelo botão “Fale conosco” no topo da tela.
+            pelo botão “Fale por WhatsApp” no rodapé.
           </p>
         )}
       </fieldset>
@@ -1098,7 +1091,7 @@ export function FormularioPedido({
                 <strong>Vou enviar o arquivo da minha arte</strong>
                 <span className="block cg-descricao break-words">
                   {armazenamentoOk === false
-                    ? 'O envio de arquivos ainda não está ativado: você pode concluir o pedido e enviar a arte pelo nosso WhatsApp (botão “Fale conosco” no topo da tela).'
+                    ? 'O envio de arquivos ainda não está ativado: você pode concluir o pedido e enviar a arte pelo nosso WhatsApp (botão “Fale por WhatsApp” no rodapé).'
                     : 'JPG, PNG, PDF, CDR e outros formatos.'}
                 </span>
                 {arteOpcao === 'enviar' && (
@@ -1132,6 +1125,17 @@ export function FormularioPedido({
           </>
         )}
       </fieldset>
+
+      {/* Fluxo que o pedido vai seguir, conforme a arte escolhida,
+          mostrado antes de concluir p/ cliente e equipe. */}
+      <FluxoPedido
+        dados={{ status: statusPrevisto.chave, artOption: arteOpcao }}
+        titulo="Como seu pedido vai andar"
+      />
+      <p className="cg-descricao -mt-1 break-words">
+        Prazo de entrega: começa a contar após a aprovação da arte ({calculo.maiorPrazo} dias úteis,
+        sábado e domingo não contam).
+      </p>
 
       <fieldset className="min-w-0 space-y-3 rounded-2xl border cg-borda p-3 sm:p-4">
         <legend className="px-1 font-bold">Pagamento</legend>
@@ -1357,8 +1361,9 @@ export function FormularioPedido({
           </p>
         )}
         <p className="mt-1 text-sm break-words">
-          Prazo de produção: {rotuloPrazoDiasUteis(calculo.maiorPrazo)} • previsão de{' '}
-          {entregaTipo === 'retirada' ? 'retirada' : 'entrega'}: {previsao}
+          Prazo de entrega: começa a contar após a aprovação da arte ({calculo.maiorPrazo} dias
+          úteis) •{' '}
+          {entregaTipo === 'retirada' ? 'retirada no ponto escolhido' : 'entrega no endereço'}
         </p>
       </div>
 

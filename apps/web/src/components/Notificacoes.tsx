@@ -26,7 +26,14 @@ const ICONES: Record<string, string> = {
  * das 100 mil/dia, e a lista completa só carrega ao abrir o sininho.
  * A visibilidade por perfil é decidida no servidor; aqui só exibimos.
  */
-export function SinoNotificacoes({ aoAbrirPedidos }: { aoAbrirPedidos?: () => void }) {
+export function SinoNotificacoes({
+  aoAbrirPedidos,
+  aoAbrirPedido,
+}: {
+  aoAbrirPedidos?: () => void;
+  /** Toque numa notificação de pedido: abre aquele pedido (detalhe). */
+  aoAbrirPedido?: (pedidoId: number, notificacao: Notificacao) => void;
+}) {
   const toasts = useToasts();
   const [aberto, setAberto] = useState(false);
   const [naoLidas, setNaoLidas] = useState(0);
@@ -91,6 +98,16 @@ export function SinoNotificacoes({ aoAbrirPedidos }: { aoAbrirPedidos?: () => vo
     }
   }
 
+  /** ID do pedido da notificação: orderId ou extraído do link interno. */
+  function pedidoDaNotificacao(notificacao: Notificacao): number | null {
+    if (notificacao.orderId) return notificacao.orderId;
+    const encontrado = notificacao.link?.match(
+      /(?:pedidos?|orders?)[=/](\d+)|[?&](?:pedido|orderId)=(\d+)/i,
+    );
+    const id = Number(encontrado?.[1] ?? encontrado?.[2]);
+    return Number.isFinite(id) && id > 0 ? id : null;
+  }
+
   async function marcarLida(notificacao: Notificacao) {
     if (!notificacao.isRead) {
       try {
@@ -104,7 +121,11 @@ export function SinoNotificacoes({ aoAbrirPedidos }: { aoAbrirPedidos?: () => vo
         return;
       }
     }
-    if (notificacao.orderId && aoAbrirPedidos) {
+    const pedidoId = pedidoDaNotificacao(notificacao);
+    if (pedidoId && aoAbrirPedido) {
+      setAberto(false);
+      aoAbrirPedido(pedidoId, notificacao);
+    } else if ((pedidoId || notificacao.link) && aoAbrirPedidos) {
       setAberto(false);
       aoAbrirPedidos();
     }
@@ -174,7 +195,7 @@ export function SinoNotificacoes({ aoAbrirPedidos }: { aoAbrirPedidos?: () => vo
                   <button
                     type="button"
                     onClick={() => void marcarTodas()}
-                    className="text-sm font-bold cg-texto-primaria"
+                    className="min-h-11 text-sm font-bold cg-texto-primaria"
                   >
                     Marcar todas como lidas
                   </button>
@@ -183,7 +204,7 @@ export function SinoNotificacoes({ aoAbrirPedidos }: { aoAbrirPedidos?: () => vo
                   type="button"
                   onClick={() => setAberto(false)}
                   aria-label="Fechar notificações"
-                  className="grid h-8 w-8 place-items-center rounded-full cg-painel font-black"
+                  className="grid h-11 w-11 place-items-center rounded-full cg-painel font-black"
                 >
                   ×
                 </button>
@@ -194,33 +215,46 @@ export function SinoNotificacoes({ aoAbrirPedidos }: { aoAbrirPedidos?: () => vo
               {!carregando && lista.length === 0 && (
                 <p className="px-4 py-6 cg-descricao">Nenhuma notificação por aqui. 🎉</p>
               )}
-              {lista.map((n) => (
-                <button
-                  key={n.id}
-                  type="button"
-                  onClick={() => void marcarLida(n)}
-                  className={`block w-full border-b px-4 py-3 text-left last:border-b-0 hover:cg-painel ${
-                    n.isRead ? 'opacity-70' : 'cg-painel/60'
-                  }`}
-                >
-                  <span className="flex items-start gap-2">
-                    <span aria-hidden>{ICONES[n.type] ?? '🔔'}</span>
-                    <span className="min-w-0 flex-1">
-                      <span className="flex items-center gap-2 font-bold">
-                        <span className="min-w-0 truncate">{n.title}</span>
-                        {!n.isRead && (
-                          <span className="cg-primaria h-2 w-2 shrink-0 rounded-full" />
+              {lista.map((n) => {
+                const clicavel = Boolean(n.orderId || n.link);
+                return (
+                  <button
+                    key={n.id}
+                    type="button"
+                    onClick={() => void marcarLida(n)}
+                    aria-label={
+                      clicavel
+                        ? `${n.title}. ${n.message} Toque para abrir o pedido.`
+                        : `${n.title}. ${n.message}`
+                    }
+                    className={`block min-h-11 w-full border-b px-4 py-3 text-left last:border-b-0 ${
+                      clicavel ? 'cursor-pointer cg-hover' : ''
+                    } ${n.isRead ? 'opacity-70' : 'cg-painel/60'}`}
+                  >
+                    <span className="flex items-start gap-2">
+                      <span aria-hidden>{ICONES[n.type] ?? '🔔'}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center gap-2 font-bold">
+                          <span className="min-w-0 truncate">{n.title}</span>
+                          {!n.isRead && (
+                            <span className="cg-primaria h-2 w-2 shrink-0 rounded-full" />
+                          )}
+                        </span>
+                        <span className="block break-words cg-descricao">{n.message}</span>
+                        <span className="block text-xs cg-descricao">
+                          {new Date(n.createdAt).toLocaleString('pt-BR')}
+                          {n.actorName ? ` • ${n.actorName}` : ''}
+                        </span>
+                        {clicavel && (
+                          <span className="mt-0.5 block text-sm font-bold cg-texto-primaria">
+                            Toque para abrir o pedido →
+                          </span>
                         )}
                       </span>
-                      <span className="block break-words cg-descricao">{n.message}</span>
-                      <span className="block text-xs cg-descricao">
-                        {new Date(n.createdAt).toLocaleString('pt-BR')}
-                        {n.actorName ? ` • ${n.actorName}` : ''}
-                      </span>
                     </span>
-                  </span>
-                </button>
-              ))}
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Botao, Campo, classeInput } from '../components/ui';
 import { useToasts } from '../components/Toasts';
 import { configService, ordersService, usersService } from '../services/cardgrafService';
-import type { ClienteCadastrado, Perfil, Resumo, StatusPersonalizado } from '../types';
+import type { ClienteCadastrado, Pedido, Perfil, Resumo, StatusPersonalizado } from '../types';
 import { STATUS_ROTULOS, dataBR, linkWhatsApp, reais } from '../utils/format';
 
 /** Abas de clientes, resumo de valores e perfis de login. */
@@ -11,11 +11,18 @@ const ROTULO_TIPO: Record<string, string> = {
   juridica: 'Pessoa jurídica',
 };
 
-export function AbaClientes() {
+export function AbaClientes({
+  aoAbrirPedido,
+}: {
+  /** Abre o detalhe completo do pedido na aba Pedidos (App guarda o contexto). */
+  aoAbrirPedido?: (pedidoId: number) => void;
+} = {}) {
   const toasts = useToasts();
   const [clientes, setClientes] = useState<ClienteCadastrado[]>([]);
   const [abertoId, setAbertoId] = useState<number | null>(null);
   const [detalhe, setDetalhe] = useState<ClienteCadastrado | null>(null);
+  const [pedidosCliente, setPedidosCliente] = useState<Pedido[]>([]);
+  const [carregandoPedidos, setCarregandoPedidos] = useState(false);
   const [nascimento, setNascimento] = useState('');
   const [estadoCivil, setEstadoCivil] = useState('');
 
@@ -31,14 +38,41 @@ export function AbaClientes() {
     if (abertoId === cliente.id) {
       setAbertoId(null);
       setDetalhe(null);
+      setPedidosCliente([]);
       return;
     }
     setAbertoId(cliente.id);
+    setPedidosCliente([]);
     try {
       const r = await configService.cliente(cliente.id);
       setDetalhe(r.customer);
       setNascimento(r.customer.birthDate ?? '');
       setEstadoCivil(r.customer.maritalStatus ?? '');
+      // Pedidos deste cliente: busca pelo cadastro (customerId) e pelo
+      // usuário cliente (clientUserId), juntando sem duplicar — assim
+      // aparecem tanto os pedidos feitos pela equipe quanto os que o
+      // próprio cliente registrou logado.
+      const customerId = r.customer.customerId ?? r.customer.id;
+      const clientUserId = r.customer.clientUserId ?? r.customer.userId;
+      setCarregandoPedidos(true);
+      try {
+        const buscas = [ordersService.listar('', '', { customerId, limit: 100 })];
+        if (clientUserId != null)
+          buscas.push(ordersService.listar('', '', { clientUserId, limit: 100 }));
+        const respostas = await Promise.all(buscas);
+        const porId = new Map<number, Pedido>();
+        respostas.forEach((resposta) =>
+          resposta.orders.forEach((pedido) => porId.set(pedido.id, pedido)),
+        );
+        setPedidosCliente(
+          [...porId.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+        );
+      } catch {
+        // Sem a lista completa, os resumos do detalhe continuam clicáveis.
+        setPedidosCliente([]);
+      } finally {
+        setCarregandoPedidos(false);
+      }
     } catch (erro) {
       toasts.erro(erro, 'Não foi possível abrir o cliente');
     }
@@ -67,7 +101,12 @@ export function AbaClientes() {
       )}
       {clientes.map((cliente) => (
         <article key={cliente.id} className="cg-card min-w-0 rounded-3xl p-4 shadow sm:p-5">
-          <button className="w-full text-left" onClick={() => abrir(cliente)}>
+          <button
+            className="min-h-11 w-full text-left"
+            aria-expanded={abertoId === cliente.id}
+            aria-label={`Ver dados e pedidos de ${cliente.name}`}
+            onClick={() => void abrir(cliente)}
+          >
             <p className="font-bold">
               {cliente.name}{' '}
               <span className="text-sm font-semibold cg-descricao">
@@ -111,21 +150,54 @@ export function AbaClientes() {
               <p>
                 <strong>Estado civil:</strong> {detalhe.maritalStatus || 'não informado'}
               </p>
+              {detalhe.email && (
+                <p>
+                  <strong>E-mail:</strong> {detalhe.email}
+                </p>
+              )}
               <p>
                 <strong>Número de pedidos:</strong> {detalhe.orders}
               </p>
-              {detalhe.pedidos && detalhe.pedidos.length > 0 && (
-                <ul className="space-y-1">
-                  {detalhe.pedidos.map((pedido) => (
-                    <li key={pedido.id} className="flex justify-between gap-2">
-                      <span>
-                        {pedido.code} • {dataBR(pedido.createdAt)}
-                      </span>
-                      <strong>{reais(pedido.totalCents)}</strong>
+              <div>
+                <p className="font-bold">Pedidos deste cliente</p>
+                <p className="cg-descricao">
+                  Toque num pedido para abrir todas as informações dele.
+                </p>
+                {carregandoPedidos && <p className="cg-descricao">Carregando pedidos...</p>}
+                {!carregandoPedidos && pedidosCliente.length === 0 && !detalhe.pedidos?.length && (
+                  <p className="cg-descricao">Nenhum pedido deste cliente ainda.</p>
+                )}
+                <ul className="mt-1 space-y-1.5">
+                  {(pedidosCliente.length > 0
+                    ? pedidosCliente.map((p) => ({
+                        id: p.id,
+                        code: p.code,
+                        status: p.effectiveStatus || p.status,
+                        totalCents: p.totalCents,
+                        createdAt: p.createdAt,
+                      }))
+                    : (detalhe.pedidos ?? [])
+                  ).map((pedido) => (
+                    <li key={pedido.id}>
+                      <button
+                        type="button"
+                        onClick={() => aoAbrirPedido?.(pedido.id)}
+                        aria-label={`Abrir pedido ${pedido.code} de ${detalhe.name} com todas as informações`}
+                        className="cg-painel flex min-h-11 w-full flex-wrap items-center justify-between gap-x-3 gap-y-0.5 rounded-xl px-3 py-2 text-left font-semibold break-words transition hover:shadow focus-visible:outline-2 focus-visible:outline-offset-2"
+                      >
+                        <span className="min-w-0">
+                          {pedido.code} • {dataBR(pedido.createdAt)}
+                          <span className="block text-xs font-medium cg-descricao">
+                            {STATUS_ROTULOS[pedido.status]?.rotulo ?? pedido.status} • toque para
+                            ver o pedido completo →
+                          </span>
+                        </span>
+                        <strong>{reais(pedido.totalCents)}</strong>
+                      </button>
                     </li>
                   ))}
                 </ul>
-              )}
+              </div>
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 <Campo rotulo="Data de nascimento">
                   <input
@@ -227,10 +299,18 @@ export function AbaPerfis() {
   const [perfis, setPerfis] = useState<Perfil[]>([]);
   const [nome, setNome] = useState('');
   const [usuarioNovo, setUsuarioNovo] = useState('');
+  const [emailNovo, setEmailNovo] = useState('');
   const [senha, setSenha] = useState('');
   const [perfil, setPerfil] = useState('atendente');
   const [podeExcluir, setPodeExcluir] = useState(false);
-  const [erro, setErro] = useState('');
+  // Edição de um usuário (nome, e-mail, perfil, permissão e senha).
+  const [editandoId, setEditandoId] = useState<number | null>(null);
+  const [edNome, setEdNome] = useState('');
+  const [edEmail, setEdEmail] = useState('');
+  const [edPerfil, setEdPerfil] = useState('atendente');
+  const [edPodeExcluir, setEdPodeExcluir] = useState(false);
+  const [edSenha, setEdSenha] = useState('');
+  const [salvandoEdicao, setSalvandoEdicao] = useState(false);
 
   const recarregar = useCallback(async () => {
     const resposta = await usersService.listar();
@@ -241,23 +321,74 @@ export function AbaPerfis() {
     recarregar().catch((erro) => toasts.erro(erro, 'Não foi possível carregar os perfis'));
   }, [recarregar]);
 
+  const emailValido = (valor: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(valor.trim());
+
   async function criar(e: React.FormEvent) {
     e.preventDefault();
-    setErro('');
+    if (!emailValido(emailNovo)) {
+      toasts.erro(
+        new Error(
+          'Informe um e-mail válido: ele é obrigatório para verificar a conta e recuperar a senha.',
+        ),
+        'E-mail inválido',
+      );
+      return;
+    }
     try {
       await usersService.criar({
         name: nome,
         username: usuarioNovo,
+        email: emailNovo.trim(),
         password: senha,
         role: perfil,
         canDelete: podeExcluir,
       });
       setNome('');
       setUsuarioNovo('');
+      setEmailNovo('');
       setSenha('');
+      toasts.sucesso('Perfil criado!');
       recarregar();
     } catch (err) {
       toasts.erro(err, 'Erro ao criar perfil');
+    }
+  }
+
+  function abrirEdicao(p: Perfil) {
+    if (editandoId === p.id) {
+      setEditandoId(null);
+      return;
+    }
+    setEditandoId(p.id);
+    setEdNome(p.name);
+    setEdEmail(p.email ?? '');
+    setEdPerfil(p.role);
+    setEdPodeExcluir(p.canDelete);
+    setEdSenha('');
+  }
+
+  async function salvarEdicao(p: Perfil) {
+    if (edEmail.trim() && !emailValido(edEmail)) {
+      toasts.erro(new Error('Informe um e-mail válido.'), 'E-mail inválido');
+      return;
+    }
+    setSalvandoEdicao(true);
+    try {
+      await usersService.atualizar(p.id, {
+        name: edNome,
+        email: edEmail.trim() || null,
+        role: edPerfil,
+        canDelete: edPodeExcluir,
+        // Senha vazia = mantém a atual.
+        ...(edSenha ? { password: edSenha } : {}),
+      });
+      setEditandoId(null);
+      toasts.sucesso(`Perfil de ${edNome} atualizado!`);
+      recarregar();
+    } catch (err) {
+      toasts.erro(err, 'Erro ao salvar o perfil');
+    } finally {
+      setSalvandoEdicao(false);
     }
   }
 
@@ -274,6 +405,9 @@ export function AbaPerfis() {
         className="space-y-3 cg-card min-w-0 rounded-3xl p-4 shadow sm:p-5 lg:p-6"
       >
         <h3 className="cg-titulo">Criar perfil de login</h3>
+        <p className="cg-descricao">
+          O e-mail é obrigatório: a pessoa confirma a conta por ele e usa para recuperar a senha.
+        </p>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           <Campo rotulo="Nome">
             <input
@@ -291,6 +425,17 @@ export function AbaPerfis() {
               required
             />
           </Campo>
+          <Campo rotulo="E-mail (obrigatório)">
+            <input
+              type="email"
+              className={classeInput}
+              value={emailNovo}
+              onChange={(e) => setEmailNovo(e.target.value)}
+              required
+              inputMode="email"
+              placeholder="pessoa@exemplo.com"
+            />
+          </Campo>
           <Campo rotulo="Senha">
             <input
               type="password"
@@ -298,6 +443,7 @@ export function AbaPerfis() {
               value={senha}
               onChange={(e) => setSenha(e.target.value)}
               required
+              autoComplete="new-password"
             />
           </Campo>
           <Campo rotulo="Perfil">
@@ -313,63 +459,139 @@ export function AbaPerfis() {
           </Campo>
         </div>
         {perfil === 'atendente' && (
-          <label className="flex items-center gap-2 text-sm font-medium">
+          <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
             <input
               type="checkbox"
+              className="h-5 w-5"
               checked={podeExcluir}
               onChange={(e) => setPodeExcluir(e.target.checked)}
             />
             Permitir excluir pedidos cancelados
           </label>
         )}
-        {erro && (
-          <p className="rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700">{erro}</p>
-        )}
-        <Botao type="submit">Criar perfil</Botao>
+        <Botao type="submit" className="min-h-11">
+          Criar perfil
+        </Botao>
       </form>
 
       {perfis.map((p) => (
-        <article
-          key={p.id}
-          className="flex flex-wrap items-center gap-2 cg-card min-w-0 rounded-3xl p-4 shadow sm:p-5"
-        >
-          <div className="min-w-0 flex-1">
-            <p className="font-bold">{p.name}</p>
-            <p className="cg-descricao">
-              @{p.username} • {rotuloPerfil[p.role] ?? p.role}
-              {p.role === 'atendente'
-                ? p.canDelete
-                  ? ' • pode excluir cancelados'
-                  : ' • sem permissão de excluir'
-                : ''}
-            </p>
-          </div>
-          {p.role === 'atendente' && (
+        <article key={p.id} className="cg-card min-w-0 rounded-3xl p-4 shadow sm:p-5">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="min-w-0 flex-1">
+              <p className="font-bold break-words">{p.name}</p>
+              <p className="cg-descricao break-words">
+                @{p.username} • {rotuloPerfil[p.role] ?? p.role}
+                {p.role === 'atendente'
+                  ? p.canDelete
+                    ? ' • pode excluir cancelados'
+                    : ' • sem permissão de excluir'
+                  : ''}
+              </p>
+              <p className="cg-descricao break-words">
+                {p.email
+                  ? `E-mail: ${p.email} (${p.emailVerified ? 'verificado ✓' : 'não verificado'})`
+                  : 'E-mail: não cadastrado'}
+              </p>
+            </div>
             <Botao
               variante="claro"
+              className="min-h-11"
+              aria-expanded={editandoId === p.id}
+              onClick={() => abrirEdicao(p)}
+            >
+              {editandoId === p.id ? 'Fechar edição' : 'Editar'}
+            </Botao>
+            <Botao
+              variante="claro"
+              className="min-h-11 !text-red-600"
               onClick={async () => {
-                await usersService.atualizar(p.id, { canDelete: !p.canDelete });
-                recarregar();
+                if (!confirm(`Excluir o perfil de ${p.name}?`)) return;
+                try {
+                  await usersService.excluir(p.id);
+                  recarregar();
+                } catch (err) {
+                  toasts.erro(err, 'Erro ao excluir');
+                }
               }}
             >
-              {p.canDelete ? 'Tirar permissão de excluir' : 'Permitir excluir'}
+              Excluir
             </Botao>
+          </div>
+
+          {editandoId === p.id && (
+            <div className="mt-3 space-y-3 border-t cg-borda pt-3">
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                <Campo rotulo="Nome">
+                  <input
+                    className={classeInput}
+                    value={edNome}
+                    onChange={(e) => setEdNome(e.target.value)}
+                    required
+                  />
+                </Campo>
+                <Campo rotulo="E-mail (administradora pode alterar)">
+                  <input
+                    type="email"
+                    className={classeInput}
+                    value={edEmail}
+                    onChange={(e) => setEdEmail(e.target.value)}
+                    inputMode="email"
+                    placeholder="pessoa@exemplo.com"
+                  />
+                </Campo>
+                <Campo rotulo="Perfil">
+                  <select
+                    className={classeInput}
+                    value={edPerfil}
+                    onChange={(e) => setEdPerfil(e.target.value)}
+                  >
+                    <option value="atendente">Atendente</option>
+                    <option value="cliente">Cliente</option>
+                    <option value="admin">Administrador</option>
+                  </select>
+                </Campo>
+                <Campo rotulo="Nova senha (deixe vazio p/ manter)">
+                  <input
+                    type="password"
+                    className={classeInput}
+                    value={edSenha}
+                    onChange={(e) => setEdSenha(e.target.value)}
+                    autoComplete="new-password"
+                  />
+                </Campo>
+              </div>
+              <p className="cg-descricao">
+                {p.email
+                  ? p.emailVerified
+                    ? 'E-mail atual verificado. Ao trocar o e-mail, a pessoa pode precisar verificar o novo.'
+                    : 'E-mail atual ainda não verificado.'
+                  : 'Esta conta ainda não tem e-mail cadastrado.'}
+              </p>
+              {edPerfil === 'atendente' && (
+                <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
+                  <input
+                    type="checkbox"
+                    className="h-5 w-5"
+                    checked={edPodeExcluir}
+                    onChange={(e) => setEdPodeExcluir(e.target.checked)}
+                  />
+                  Permitir excluir pedidos cancelados
+                </label>
+              )}
+              <div className="flex flex-wrap gap-2">
+                <Botao
+                  className="min-h-11"
+                  disabled={salvandoEdicao}
+                  onClick={() => void salvarEdicao(p)}
+                >
+                  {salvandoEdicao ? 'Salvando...' : 'Salvar alterações'}
+                </Botao>
+                <Botao variante="claro" className="min-h-11" onClick={() => setEditandoId(null)}>
+                  Cancelar
+                </Botao>
+              </div>
+            </div>
           )}
-          <Botao
-            variante="claro"
-            className="!text-red-600"
-            onClick={async () => {
-              if (!confirm(`Excluir o perfil de ${p.name}?`)) return;
-              try {
-                await usersService.excluir(p.id);
-                recarregar();
-              } catch (err) {
-                toasts.erro(err, 'Erro ao excluir');
-              }
-            }}
-          >
-            Excluir
-          </Botao>
         </article>
       ))}
     </div>

@@ -487,3 +487,134 @@ video {
     max-width: min(46rem, calc(100vw - 5rem));
   }
 }
+
+/*
+ * Fluxo visual do pedido (stepper): só as 2 cores de destaque do tema
+ * (primária na etapa atual/concluídas, secundária no anel da atual).
+ * Celular: rola de lado com encaixe; tablet/PC/TV: distribui na largura.
+ */
+.cg-fluxo {
+  min-width: 0;
+  border: 1px solid color-mix(in srgb, var(--cg-fonte-geral) 22%, transparent);
+  border-radius: 1rem;
+  padding: 0.75rem;
+  background: color-mix(in srgb, var(--cg-card) 94%, var(--cg-fonte-geral) 6%);
+  color: var(--cg-fonte-geral);
+}
+.cg-fluxo-rolagem {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  padding-bottom: 0.25rem;
+}
+.cg-fluxo-rolagem:focus-visible {
+  outline: 2px solid var(--cg-primaria);
+  outline-offset: 2px;
+  border-radius: 0.5rem;
+}
+.cg-fluxo-lista {
+  display: flex;
+  min-width: max-content;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.cg-fluxo-etapa {
+  position: relative;
+  display: flex;
+  flex: 1 0 6.25rem;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  padding-inline: 0.25rem;
+  text-align: center;
+  scroll-snap-align: start;
+  color: var(--cg-fonte-descricao);
+}
+/* Linha ligando os marcadores (atrás dos círculos). */
+.cg-fluxo-etapa::before {
+  content: '';
+  position: absolute;
+  top: 1.375rem;
+  inset-inline-start: calc(-50% + 1.375rem);
+  width: calc(100% - 2.75rem);
+  height: 3px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--cg-fonte-geral) 22%, transparent);
+}
+.cg-fluxo-etapa:first-child::before {
+  display: none;
+}
+.cg-fluxo-concluida::before,
+.cg-fluxo-atual::before {
+  background: var(--cg-primaria);
+}
+.cg-fluxo-marcador {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  min-width: 2.75rem;
+  border-radius: 999px;
+  border: 2px solid color-mix(in srgb, var(--cg-fonte-geral) 30%, transparent);
+  background: var(--cg-card);
+  color: var(--cg-fonte-descricao);
+  font-weight: 800;
+}
+.cg-fluxo-concluida .cg-fluxo-marcador {
+  border-color: var(--cg-primaria);
+  background: var(--cg-primaria);
+  color: #ffffff;
+}
+.cg-fluxo-atual {
+  color: var(--cg-fonte-geral);
+}
+.cg-fluxo-atual .cg-fluxo-marcador {
+  border-color: var(--cg-primaria);
+  background: var(--cg-primaria);
+  color: #ffffff;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--cg-secundaria) 65%, transparent);
+}
+.cg-fluxo-rotulo {
+  font-size: 0.78rem;
+  line-height: 1.25;
+  font-weight: 600;
+  overflow-wrap: break-word;
+}
+.cg-fluxo-atual .cg-fluxo-rotulo {
+  font-weight: 900;
+}
+.cg-fluxo-compacto .cg-fluxo-etapa {
+  flex-basis: 5rem;
+}
+.cg-fluxo-compacto .cg-fluxo-marcador {
+  width: 2.25rem;
+  height: 2.25rem;
+  min-width: 2.25rem;
+  font-size: 0.85rem;
+}
+.cg-fluxo-compacto .cg-fluxo-etapa::before {
+  top: 1.125rem;
+  inset-inline-start: calc(-50% + 1.125rem);
+  width: calc(100% - 2.25rem);
+}
+.cg-fluxo-compacto .cg-fluxo-rotulo {
+  font-size: 0.7rem;
+}
+@media (min-width: 768px) {
+  .cg-fluxo-lista {
+    min-width: 0;
+    width: 100%;
+  }
+  .cg-fluxo-etapa {
+    flex-basis: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cg-fluxo-rolagem {
+    scroll-behavior: auto;
+  }
+}

@@ -12,7 +12,7 @@ import logoCardGraf from '../assets/logo-cardgraf.svg';
  *   levando à área do perfil; a equipe monta carrinho com vários itens
  *   e finaliza como equipe, sem gravar no carrinho do cliente.
  * - prévia da adm: ações bloqueadas com pop-up.
- * Sem botão "Fale conosco" aqui: o único da tela fica no topo (App).
+ * Sem botão de contato aqui: o único da tela fica no rodapé (App).
  */
 export function BoasVindas({
   produtos,
@@ -29,6 +29,9 @@ export function BoasVindas({
   abaControlada,
   aoMudarAbaControlada,
   aoMudarQuantidadeCarrinho,
+  abrirPedidoId,
+  abrirPedidoNonce = 0,
+  aoAtualizarUsuario,
 }: {
   produtos: Produto[];
   aparencia: Aparencia | null;
@@ -44,9 +47,12 @@ export function BoasVindas({
   aoEntrarSistema?: () => void;
   somentePrevia?: boolean;
   aoAcaoBloqueadaPrevia?: () => void;
-  abaControlada?: 'catalogo' | 'pedir' | 'meus';
-  aoMudarAbaControlada?: (aba: 'catalogo' | 'pedir' | 'meus') => void;
+  abaControlada?: 'catalogo' | 'pedir' | 'meus' | 'perfil';
+  aoMudarAbaControlada?: (aba: 'catalogo' | 'pedir' | 'meus' | 'perfil') => void;
   aoMudarQuantidadeCarrinho?: (quantidade: number) => void;
+  abrirPedidoId?: number | null;
+  abrirPedidoNonce?: number;
+  aoAtualizarUsuario?: (u: Usuario, token?: string) => void;
 }) {
   const titulo = aparencia?.bannerTitulo || 'Bem-vindo à CardGraf SG';
   const texto =
@@ -152,6 +158,9 @@ export function BoasVindas({
           abaControlada={abaControlada}
           aoMudarAbaControlada={aoMudarAbaControlada}
           aoMudarQuantidadeCarrinho={aoMudarQuantidadeCarrinho}
+          abrirPedidoId={abrirPedidoId}
+          abrirPedidoNonce={abrirPedidoNonce}
+          aoAtualizarUsuario={aoAtualizarUsuario}
         />
       </div>
     </div>

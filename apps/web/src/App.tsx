@@ -13,7 +13,7 @@ import { SinoNotificacoes } from './components/Notificacoes';
 import { ModalLgpd } from './components/Lgpd';
 import { configService, authService } from './services/cardgrafService';
 import { salvarSessao, lerSessao as lerSessaoAtual } from './services/apiClient';
-import { LINK_FALE_CONOSCO } from './utils/format';
+import { Rodape, type AcoesRodape } from './components/Rodape';
 import { lerCarrinhoSalvo, salvarCarrinho } from './utils/carrinho';
 import { aplicarTema, normalizarAparencia, variaveisTema } from './utils/tema';
 import logoCardGraf from './assets/logo-cardgraf.svg';
@@ -41,8 +41,9 @@ const AbaPersonalizar = lazy(() =>
 const BoasVindas = lazy(() =>
   import('./pages/BoasVindas').then((m) => ({ default: m.BoasVindas })),
 );
+const MeuPerfil = lazy(() => import('./pages/MeuPerfil').then((m) => ({ default: m.MeuPerfil })));
 
-type AbaCliente = 'catalogo' | 'pedir' | 'meus';
+type AbaCliente = 'catalogo' | 'pedir' | 'meus' | 'perfil';
 
 /**
  * Pré-visualização "ver como cliente" da administradora: mesma tela que
@@ -84,12 +85,33 @@ export default function App() {
   // finalizar (ou pelo botão Entrar), sem perder o carrinho guardado.
   const [telaVisitante, setTelaVisitante] = useState<'boas-vindas' | 'login'>('boas-vindas');
   const [carrinhoSalvo, setCarrinhoSalvo] = useState<number[]>(() => lerCarrinhoSalvo());
+  // Pedido p/ abrir direto no detalhe (notificação ou clique num cliente).
+  const [abrirPedido, setAbrirPedido] = useState<{ id: number; nonce: number } | null>(null);
+  // De onde veio a abertura: permite "voltar aos clientes" sem perder o contexto.
+  const [origemPedido, setOrigemPedido] = useState<'clientes' | null>(null);
+  // Clientes fica montada (oculta) depois da 1ª visita p/ preservar
+  // cliente aberto/pedidos ao ir ao detalhe e voltar.
+  const [clientesVisitada, setClientesVisitada] = useState(false);
   const aoMudarCarrinho = (ids: number[]) => {
     setCarrinhoSalvo(ids);
     salvarCarrinho(ids);
   };
   const pedirLogin = () => {
     setTelaVisitante('login');
+    window.scrollTo({ top: 0 });
+  };
+  /** Atualiza usuário/sessão (Meu perfil e troca de senha). */
+  const aoAtualizarUsuario = (u: Usuario, token?: string) => {
+    setUsuario(u);
+    const sessao = lerSessaoAtual();
+    salvarSessao(token ?? sessao?.token ?? '', u);
+  };
+  /** Abre um pedido no detalhe: equipe em Pedidos, cliente em Meus pedidos. */
+  const abrirPedidoPorId = (id: number, origem: 'clientes' | null = null) => {
+    setAbrirPedido({ id, nonce: Date.now() + Math.random() });
+    setOrigemPedido(origem);
+    if (usuario && usuario.role !== 'cliente') setAba('pedidos');
+    else setAbaCliente('meus');
     window.scrollTo({ top: 0 });
   };
   // Aparência em uso: na prévia vale a dela (salva ou ainda não salva).
@@ -119,20 +141,42 @@ export default function App() {
   }, [usuario?.id]);
 
   if (!usuario && telaVisitante === 'login') {
+    // Rodapé também no login: é ele que traz o único "Fale por WhatsApp"
+    // da tela (a TelaLogin não tem botão de contato próprio).
+    const acoesRodapeLogin: AcoesRodape = {
+      aoIrInicio: () => {
+        setTelaVisitante('boas-vindas');
+        window.scrollTo({ top: 0 });
+      },
+      // Já está na tela de entrar: dados/pagamentos/pedidos pedem login.
+      aoMeusDados: () => window.scrollTo({ top: 0, behavior: 'smooth' }),
+      aoPagamentos: () => window.scrollTo({ top: 0, behavior: 'smooth' }),
+      aoMeusPedidos: () => window.scrollTo({ top: 0, behavior: 'smooth' }),
+      aoCarrinho: () => {
+        setTelaVisitante('boas-vindas');
+        setTimeout(
+          () => document.getElementById('catalogo')?.scrollIntoView({ behavior: 'smooth' }),
+          80,
+        );
+      },
+    };
     return (
-      <div style={variaveisTema(aparencia)}>
-        <TelaLogin
-          aoEntrar={(u) => {
-            setUsuario(u);
-            setTelaVisitante('boas-vindas');
-            if (u.role !== 'cliente') setAba('inicio');
-            // Carrinho do visitante restaurado: cliente cai no finalizar.
-            if (u.role === 'cliente' && carrinhoSalvo.length > 0) setAbaCliente('pedir');
-          }}
-          aoVoltar={() => setTelaVisitante('boas-vindas')}
-          itensCarrinho={carrinhoSalvo.length}
-          logoUrl={aparencia?.logoUrl}
-        />
+      <div className="cg-container flex min-h-screen flex-col" style={variaveisTema(aparencia)}>
+        <div className="flex flex-1 flex-col justify-center">
+          <TelaLogin
+            aoEntrar={(u) => {
+              setUsuario(u);
+              setTelaVisitante('boas-vindas');
+              if (u.role !== 'cliente') setAba('inicio');
+              // Carrinho do visitante restaurado: cliente cai no finalizar.
+              if (u.role === 'cliente' && carrinhoSalvo.length > 0) setAbaCliente('pedir');
+            }}
+            aoVoltar={() => setTelaVisitante('boas-vindas')}
+            itensCarrinho={carrinhoSalvo.length}
+            logoUrl={aparencia?.logoUrl}
+          />
+        </div>
+        <Rodape aparencia={aparencia} acoes={acoesRodapeLogin} />
       </div>
     );
   }
@@ -145,6 +189,7 @@ export default function App() {
     { chave: 'clientes', rotulo: 'Clientes' },
     { chave: 'produtos', rotulo: 'Produtos / Tabela' },
     { chave: 'resumo', rotulo: 'Resumo' },
+    { chave: 'perfil', rotulo: 'Meu perfil' },
     ...(usuario?.role === 'admin'
       ? [
           { chave: 'perfis', rotulo: 'Perfis' },
@@ -216,6 +261,7 @@ export default function App() {
         },
         { chave: 'pedir', rotulo: 'Registrar pedido', aoEscolher: bloquearAcaoPrevia },
         { chave: 'meus', rotulo: 'Meus pedidos', aoEscolher: bloquearAcaoPrevia },
+        { chave: 'perfil', rotulo: 'Meu perfil', aoEscolher: bloquearAcaoPrevia },
         // "Voltar à visão adm" fica só na barra da prévia (sem duplicar).
       ]
     : !usuario
@@ -247,6 +293,12 @@ export default function App() {
               ativo: abaCliente === 'meus',
               aoEscolher: () => setAbaCliente('meus'),
             },
+            {
+              chave: 'perfil',
+              rotulo: 'Meu perfil',
+              ativo: abaCliente === 'perfil',
+              aoEscolher: () => setAbaCliente('perfil'),
+            },
             { chave: 'sair', rotulo: 'Sair', aoEscolher: sairDaConta },
           ]
         : [
@@ -254,7 +306,11 @@ export default function App() {
               chave: item.chave,
               rotulo: item.rotulo,
               ativo: aba === item.chave,
-              aoEscolher: () => setAba(item.chave),
+              aoEscolher: () => {
+                if (item.chave === 'clientes') setClientesVisitada(true);
+                if (item.chave !== 'pedidos') setOrigemPedido(null);
+                setAba(item.chave);
+              },
             })),
             ...(usuario.role === 'admin'
               ? [
@@ -276,6 +332,58 @@ export default function App() {
     canDelete: false,
     lgpdAcceptedAt: 'previa',
   };
+
+  // Links do rodapé por perfil (nenhum link morto):
+  // - prévia: início navega na prévia; o resto cai no pop-up de prévia
+  //   (nunca cria pedido nem mostra dado real);
+  // - visitante: conta/pedidos/pagamentos pedem login; carrinho vai ao
+  //   catálogo, onde o carrinho do visitante fica;
+  // - cliente: perfil, meus pedidos (pagamentos moram neles) e finalizar;
+  // - equipe: perfil, pedidos (pagamentos) e início (catálogo/carrinho).
+  const irParaAbaCliente = (abaDestino: AbaCliente) => () => {
+    setAbaCliente(abaDestino);
+    rolarParaTopo();
+  };
+  const irParaAbaEquipe = (abaDestino: string) => () => {
+    if (abaDestino === 'clientes') setClientesVisitada(true);
+    setOrigemPedido(null);
+    setAba(abaDestino);
+    rolarParaTopo();
+  };
+  const acoesRodape: AcoesRodape = previa
+    ? {
+        aoIrInicio: irParaInicio,
+        aoMeusDados: bloquearAcaoPrevia,
+        aoPagamentos: bloquearAcaoPrevia,
+        aoMeusPedidos: bloquearAcaoPrevia,
+        aoCarrinho: bloquearAcaoPrevia,
+      }
+    : !usuario
+      ? {
+          aoIrInicio: irParaInicio,
+          aoMeusDados: pedirLogin,
+          aoPagamentos: pedirLogin,
+          aoMeusPedidos: pedirLogin,
+          aoCarrinho: rolarParaCatalogo,
+        }
+      : !equipe
+        ? {
+            aoIrInicio: irParaInicio,
+            aoMeusDados: irParaAbaCliente('perfil'),
+            aoPagamentos: irParaAbaCliente('meus'),
+            aoMeusPedidos: irParaAbaCliente('meus'),
+            aoCarrinho: irParaAbaCliente('pedir'),
+          }
+        : {
+            aoIrInicio: irParaInicio,
+            aoMeusDados: irParaAbaEquipe('perfil'),
+            aoPagamentos: irParaAbaEquipe('pedidos'),
+            aoMeusPedidos: irParaAbaEquipe('pedidos'),
+            aoCarrinho: () => {
+              setAba('inicio');
+              setTimeout(rolarParaCatalogo, 80);
+            },
+          };
 
   const mostrarBannerTopo =
     (!!usuario &&
@@ -326,14 +434,8 @@ export default function App() {
                   : 'Gráfica Online • Recife/PE'}
             </p>
           </div>
-          <a
-            href={LINK_FALE_CONOSCO}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex min-h-11 shrink-0 items-center rounded-xl bg-[#1faa55] px-3 py-2 text-sm font-bold whitespace-nowrap text-white"
-          >
-            Fale conosco
-          </a>
+          {/* Sem botão de contato no topo: o único CTA "Fale por
+              WhatsApp" da tela fica no rodapé (components/Rodape). */}
           {/* Sino no canto direito do topo (só logado; fora da prévia,
               pois as notificações da adm são dados internos). */}
           {usuario && !previa && (
@@ -342,6 +444,7 @@ export default function App() {
                 if (equipe) setAba('pedidos');
                 else setAbaCliente('meus');
               }}
+              aoAbrirPedido={(pedidoId) => abrirPedidoPorId(pedidoId)}
             />
           )}
           <MenuNavegacao itens={itensNavegacao} />
@@ -449,6 +552,9 @@ export default function App() {
               abaControlada={abaCliente}
               aoMudarAbaControlada={setAbaCliente}
               aoMudarQuantidadeCarrinho={setQuantidadeCarrinhoCliente}
+              abrirPedidoId={abrirPedido?.id ?? null}
+              abrirPedidoNonce={abrirPedido?.nonce ?? 0}
+              aoAtualizarUsuario={aoAtualizarUsuario}
             />
           )}
 
@@ -473,6 +579,19 @@ export default function App() {
 
           {!previa && equipe && aba === 'pedidos' && (
             <div className="space-y-3">
+              {origemPedido === 'clientes' && (
+                <button
+                  type="button"
+                  className="cg-card min-h-11 rounded-full border cg-borda px-4 py-2 font-bold"
+                  onClick={() => {
+                    setOrigemPedido(null);
+                    setAba('clientes');
+                    window.scrollTo({ top: 0 });
+                  }}
+                >
+                  ← Voltar aos clientes
+                </button>
+              )}
               <GerenciarStatus
                 usuario={usuario}
                 personalizados={personalizados}
@@ -483,6 +602,8 @@ export default function App() {
                 usuario={usuario}
                 personalizados={personalizados}
                 abrirOrcamento={setOrcamento}
+                abrirPedidoId={abrirPedido?.id ?? null}
+                abrirPedidoNonce={abrirPedido?.nonce ?? 0}
               />
             </div>
           )}
@@ -499,7 +620,14 @@ export default function App() {
             />
           )}
 
-          {!previa && equipe && aba === 'clientes' && <AbaClientes />}
+          {!previa && equipe && (aba === 'clientes' || clientesVisitada) && (
+            <div className={aba === 'clientes' ? '' : 'hidden'}>
+              <AbaClientes aoAbrirPedido={(id) => abrirPedidoPorId(id, 'clientes')} />
+            </div>
+          )}
+          {!previa && usuario && equipe && aba === 'perfil' && (
+            <MeuPerfil usuario={usuario} aoAtualizarUsuario={aoAtualizarUsuario} />
+          )}
           {!previa && equipe && aba === 'produtos' && (
             <AbaProdutos usuario={usuario} produtos={produtos} recarregar={recarregar} />
           )}
@@ -515,16 +643,7 @@ export default function App() {
         </Suspense>
       </main>
 
-      <footer className="cg-rodape -mx-[clamp(0.75rem,2.5vw,2.5rem)] mt-auto px-[clamp(0.75rem,2.5vw,2.5rem)] py-5 text-sm sm:rounded-t-3xl">
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-          <p className="font-black">
-            CARD <span className="cg-texto-primaria">GRAF</span>{' '}
-            <span style={{ color: 'var(--cg-secundaria)' }}>SG</span>
-            <span className="ml-2 font-medium opacity-80">Gráfica Online • Recife/PE</span>
-          </p>
-          <p className="opacity-90">Instagram: @cardgrafsg</p>
-        </div>
-      </footer>
+      <Rodape aparencia={aparenciaEfetiva} acoes={acoesRodape} />
 
       {orcamento && <ModalOrcamento pedido={orcamento} fechar={() => setOrcamento(null)} />}
 

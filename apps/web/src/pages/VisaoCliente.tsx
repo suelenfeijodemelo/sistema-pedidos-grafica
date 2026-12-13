@@ -6,6 +6,7 @@ import { useToasts } from '../components/Toasts';
 import type { Pedido, Produto, StatusPersonalizado, Usuario } from '../types';
 import { rotuloPrazoDiasUteis, rotuloPrecoProduto } from '../utils/format';
 import { ListaPedidos } from './Pedidos';
+import { MeuPerfil } from './MeuPerfil';
 
 /**
  * Visão do cliente e vitrine do visitante (mesmo catálogo):
@@ -17,7 +18,7 @@ import { ListaPedidos } from './Pedidos';
  *   formulário — e acompanhar os seus (filtros reduzidos).
  * O formulário fica montado (oculto no catálogo) para "continuar
  * escolhendo" não perder os itens já configurados.
- * Sem botão "Fale conosco" aqui: o único da tela fica no topo (App).
+ * Sem botão de contato aqui: o único da tela fica no rodapé (App).
  */
 export function VisaoCliente({
   usuario,
@@ -33,6 +34,9 @@ export function VisaoCliente({
   abaControlada,
   aoMudarAbaControlada,
   aoMudarQuantidadeCarrinho,
+  abrirPedidoId,
+  abrirPedidoNonce = 0,
+  aoAtualizarUsuario,
 }: {
   /** null = visitante sem login (só vitrine; finalizar pede login). */
   usuario: Usuario | null;
@@ -54,21 +58,25 @@ export function VisaoCliente({
   somentePrevia?: boolean;
   aoAcaoBloqueadaPrevia?: () => void;
   /** Aba controlada pela navegação do topo (App): some a fileira interna. */
-  abaControlada?: 'catalogo' | 'pedir' | 'meus';
-  aoMudarAbaControlada?: (aba: 'catalogo' | 'pedir' | 'meus') => void;
+  abaControlada?: 'catalogo' | 'pedir' | 'meus' | 'perfil';
+  aoMudarAbaControlada?: (aba: 'catalogo' | 'pedir' | 'meus' | 'perfil') => void;
   /** Contador do carrinho p/ o rótulo na navegação do topo. */
   aoMudarQuantidadeCarrinho?: (quantidade: number) => void;
+  /** Pedido p/ abrir direto em "Meus pedidos" (notificação). */
+  abrirPedidoId?: number | null;
+  abrirPedidoNonce?: number;
+  aoAtualizarUsuario?: (u: Usuario, token?: string) => void;
 }) {
   const visitante = !usuario;
   // Equipe na página de início: mesmo catálogo/carrinho multi-itens,
   // finalizando no formulário como equipe (sem persistir no carrinho
   // do cliente — quem chama não passa aoMudarCarrinho).
   const equipe = !!usuario && usuario.role !== 'cliente';
-  const [abaInterna, setAbaInterna] = useState<'catalogo' | 'pedir' | 'meus'>(
+  const [abaInterna, setAbaInterna] = useState<'catalogo' | 'pedir' | 'meus' | 'perfil'>(
     !visitante && carrinhoInicial.length > 0 ? 'pedir' : 'catalogo',
   );
   const aba = abaControlada ?? abaInterna;
-  const setAba = (nova: 'catalogo' | 'pedir' | 'meus') => {
+  const setAba = (nova: 'catalogo' | 'pedir' | 'meus' | 'perfil') => {
     setAbaInterna(nova);
     aoMudarAbaControlada?.(nova);
   };
@@ -180,8 +188,13 @@ export function VisaoCliente({
                     ? `Ver carrinho / finalizar (${quantidadeCarrinho})`
                     : 'Registrar pedido',
               },
-              // Equipe acompanha em "Pedidos" no menu principal.
-              ...(equipe ? [] : [{ chave: 'meus', rotulo: 'Meus pedidos' }]),
+              // Equipe acompanha em "Pedidos"/"Meu perfil" no menu principal.
+              ...(equipe
+                ? []
+                : [
+                    { chave: 'meus', rotulo: 'Meus pedidos' },
+                    { chave: 'perfil', rotulo: 'Meu perfil' },
+                  ]),
             ].map((item) => (
               <button
                 key={item.chave}
@@ -203,8 +216,12 @@ export function VisaoCliente({
       {somentePrevia && aba !== 'catalogo' && (
         <p className="cg-card rounded-2xl p-5 cg-descricao shadow" role="status">
           Pré-visualização: aqui o cliente{' '}
-          {aba === 'pedir' ? 'registraria o pedido' : 'veria os pedidos dele'}. Na prévia nada é
-          criado nem mostrado de verdade — volte à visão adm para trabalhar.
+          {aba === 'pedir'
+            ? 'registraria o pedido'
+            : aba === 'perfil'
+              ? 'veria os dados do perfil dele'
+              : 'veria os pedidos dele'}
+          . Na prévia nada é criado nem mostrado de verdade — volte à visão adm para trabalhar.
         </p>
       )}
 
@@ -396,7 +413,13 @@ export function VisaoCliente({
           usuario={usuario}
           personalizados={personalizados}
           abrirOrcamento={abrirOrcamento}
+          abrirPedidoId={abrirPedidoId}
+          abrirPedidoNonce={abrirPedidoNonce}
         />
+      )}
+
+      {usuario && !equipe && !somentePrevia && aba === 'perfil' && (
+        <MeuPerfil usuario={usuario} aoAtualizarUsuario={aoAtualizarUsuario ?? (() => undefined)} />
       )}
 
       {imagemExpandida && (

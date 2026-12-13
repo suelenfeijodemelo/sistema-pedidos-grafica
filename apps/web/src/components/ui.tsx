@@ -1,6 +1,6 @@
 import type React from 'react';
 import type { Pedido, StatusPersonalizado } from '../types';
-import { STATUS_ROTULOS, dataBR } from '../utils/format';
+import { STATUS_ROTULOS, arteJaAprovada, dataBR, textoPrazoEntrega } from '../utils/format';
 
 /** Componentes pequenos e reutilizáveis da interface. */
 export function Botao(
@@ -73,27 +73,42 @@ export function SeloStatus({
   );
 }
 
-/** Caixa de entrega colorida: verde ok, amarelo perto, laranja hoje, vermelho atrasado. */
+/**
+ * Caixa do prazo de entrega: antes da aprovação da arte não há data
+ * (o prazo só começa a contar na aprovação); depois, data + dias úteis
+ * com cor conforme a proximidade (verde/amarelo/laranja/vermelho).
+ */
 export function CaixaEntrega({ pedido }: { pedido: Pedido }) {
-  if (!pedido.dueDate) return null;
+  if (pedido.status === 'cancelado' || pedido.deadlineState === 'cancelado') return null;
+  if (!arteJaAprovada(pedido) || !pedido.dueDate) {
+    return (
+      <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold break-words text-amber-950">
+        {textoPrazoEntrega(pedido)}
+      </div>
+    );
+  }
   const hoje = new Date().toISOString().slice(0, 10);
   const dias = Math.round((Date.parse(pedido.dueDate) - Date.parse(hoje)) / 86400000);
   const entregue = pedido.status === 'entregue';
+  const diasUteis =
+    pedido.productionDays != null ? ` • ${pedido.productionDays} dias úteis da aprovação` : '';
   let estilo = 'bg-green-100 text-green-900 border-green-300';
-  let texto = `Entrega em ${dataBR(pedido.dueDate)}`;
+  let texto = `Entrega em ${dataBR(pedido.dueDate)}${diasUteis}`;
   if (entregue) {
-    texto = `Entregue • prazo era ${dataBR(pedido.dueDate)}`;
+    texto = `Entregue • prazo era ${dataBR(pedido.dueDate)}${diasUteis}`;
   } else if (dias < 0) {
     estilo = 'bg-red-100 text-red-900 border-red-400';
-    texto = `⚠️ Atrasado há ${Math.abs(dias)} dia${Math.abs(dias) > 1 ? 's' : ''} • prazo era ${dataBR(pedido.dueDate)}`;
+    texto = `⚠️ Atrasado há ${Math.abs(dias)} dia${Math.abs(dias) > 1 ? 's' : ''} • prazo era ${dataBR(pedido.dueDate)}${diasUteis}`;
   } else if (dias === 0) {
     estilo = 'bg-orange-100 text-orange-900 border-orange-400';
-    texto = `Entrega HOJE (${dataBR(pedido.dueDate)})`;
+    texto = `Entrega HOJE (${dataBR(pedido.dueDate)})${diasUteis}`;
   } else if (dias <= 2) {
     estilo = 'bg-yellow-100 text-yellow-900 border-yellow-400';
-    texto = `Entrega em ${dias} dia${dias > 1 ? 's' : ''} (${dataBR(pedido.dueDate)})`;
+    texto = `Entrega em ${dias} dia${dias > 1 ? 's' : ''} (${dataBR(pedido.dueDate)})${diasUteis}`;
   }
   return (
-    <div className={`rounded-xl border px-3 py-2 text-sm font-semibold ${estilo}`}>{texto}</div>
+    <div className={`rounded-xl border px-3 py-2 text-sm font-semibold break-words ${estilo}`}>
+      {texto}
+    </div>
   );
 }

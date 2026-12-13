@@ -1,14 +1,23 @@
 import { useEffect, useState } from 'react';
 import { Botao, Campo, classeInput } from '../components/ui';
 import { useToasts } from '../components/Toasts';
-import { salvarSessao } from '../services/apiClient';
+import { ApiError, salvarSessao } from '../services/apiClient';
 import { authService } from '../services/cardgrafService';
 import type { Usuario } from '../types';
 import { ModalLgpd } from '../components/Lgpd';
-import { LINK_FALE_CONOSCO } from '../utils/format';
 import logoCardGraf from '../assets/logo-cardgraf.svg';
 
-/** Login, primeiro acesso (cria admin) e cadastro de cliente. */
+type Modo = 'login' | 'setup' | 'cliente' | 'verificar' | 'esqueci' | 'redefinir';
+
+const emailValido = (valor: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(valor.trim());
+
+/**
+ * Login (usuário ou e-mail), primeiro acesso (admin), cadastro de
+ * cliente com verificação de e-mail por código de 6 dígitos e
+ * "esqueci minha senha". Se o envio de e-mail ainda não estiver
+ * configurado, a tela diz isso com honestidade — nunca afirma que
+ * um código foi enviado.
+ */
 export function TelaLogin({
   aoEntrar,
   aoVoltar,
@@ -16,22 +25,29 @@ export function TelaLogin({
   logoUrl,
 }: {
   aoEntrar: (u: Usuario) => void;
-  /** Volta à vitrine (boas-vindas/catálogo) sem entrar. */
   aoVoltar?: () => void;
-  /** Itens guardados do visitante: avisa que o carrinho não se perde. */
   itensCarrinho?: number;
   logoUrl?: string;
 }) {
-  const [modo, setModo] = useState<'login' | 'setup' | 'cliente'>('login');
+  const [modo, setModo] = useState<Modo>('login');
   const [precisaAdmin, setPrecisaAdmin] = useState(false);
   const [nome, setNome] = useState('');
   const [usuario, setUsuario] = useState('');
+  const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
+  const [novaSenha, setNovaSenha] = useState('');
+  const [confirmarSenha, setConfirmarSenha] = useState('');
+  const [codigo, setCodigo] = useState('');
   const [whatsapp, setWhatsapp] = useState('');
-  const [erro, setErro] = useState('');
+  const [endereco, setEndereco] = useState('');
+  const [documento, setDocumento] = useState('');
   const [carregando, setCarregando] = useState(false);
   const [lgpdAceita, setLgpdAceita] = useState(false);
   const [mostrarLgpd, setMostrarLgpd] = useState(false);
+  const [aviso, setAviso] = useState('');
+  // null = ainda não sabemos; false = provedor de e-mail não configurado.
+  const [envioConfigurado, setEnvioConfigurado] = useState<boolean | null>(null);
+  const [cooldown, setCooldown] = useState(0);
   const toasts = useToasts();
 
   useEffect(() => {
@@ -44,31 +60,163 @@ export function TelaLogin({
       .catch((erro) => toasts.erro(erro, 'Não foi possível verificar o primeiro acesso'));
   }, []);
 
+  // Contagem visual p/ poder reenviar o código (60s).
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = setTimeout(() => setCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
+
+  function entrarComSessao(token: string, user: Usuario) {
+    salvarSessao(token, user);
+    aoEntrar(user);
+  }
+
+  function irParaVerificacao(emailConta: string, configurado: boolean, enviado: boolean) {
+    setEmail(emailConta);
+    setEnvioConfigurado(configurado);
+    setCodigo('');
+    setCooldown(configurado && enviado ? 60 : 0);
+    setAviso(
+      configurado
+        ? enviado
+          ? `Enviamos um código de 6 dígitos para ${emailConta}. Digite o código abaixo para confirmar seu e-mail e entrar.`
+          : `Digite o código de 6 dígitos do e-mail ${emailConta} ou peça um novo código abaixo.`
+        : '',
+    );
+    setModo('verificar');
+  }
+
   async function enviar(e: React.FormEvent) {
     e.preventDefault();
-    setErro('');
     setCarregando(true);
-    if (modo !== 'login' && !lgpdAceita) {
-      setMostrarLgpd(true);
-      setCarregando(false);
-      return;
-    }
     try {
-      const dados = {
-        name: nome,
-        username: usuario,
-        password: senha,
-        whatsapp,
-        lgpdAccepted: lgpdAceita,
-      };
-      const resposta =
-        modo === 'setup'
-          ? await authService.setup(dados)
-          : modo === 'cliente'
-            ? await authService.registrarCliente(dados)
-            : await authService.login(dados);
-      salvarSessao(resposta.token, resposta.user);
-      aoEntrar(resposta.user);
+      if (modo === 'login') {
+        setAviso('');
+        try {
+          const resposta = await authService.login({ username: usuario.trim(), password: senha });
+          entrarComSessao(resposta.token, resposta.user);
+        } catch (err) {
+          if (err instanceof ApiError && err.codigo === 'EMAIL_NAO_VERIFICADO') {
+            // Conta existe mas o e-mail não foi confirmado: abre a
+            // tela de verificação/reenvio (e-mail editável se a pessoa
+            // entrou com o usuário em vez do e-mail).
+            irParaVerificacao(emailValido(usuario) ? usuario.trim() : email, true, false);
+            setAviso(
+              'Seu e-mail ainda não foi verificado. Digite o código de 6 dígitos do seu e-mail ou peça um novo código abaixo.',
+            );
+            return;
+          }
+          throw err;
+        }
+        return;
+      }
+
+      if (modo === 'verificar') {
+        if (!emailValido(email)) {
+          toasts.erro(new Error('Informe o e-mail da conta para verificar.'), 'E-mail inválido');
+          return;
+        }
+        if (!/^\d{6}$/.test(codigo.trim())) {
+          toasts.erro(new Error('Digite o código de 6 dígitos.'), 'Código incompleto');
+          return;
+        }
+        const resposta = await authService.verificarEmail({
+          email: email.trim(),
+          code: codigo.trim(),
+        });
+        toasts.sucesso('E-mail verificado! Bem-vindo(a) à CardGraf SG.');
+        entrarComSessao(resposta.token, resposta.user);
+        return;
+      }
+
+      if (modo === 'esqueci') {
+        if (!emailValido(email)) {
+          toasts.erro(new Error('Informe um e-mail válido.'), 'E-mail inválido');
+          return;
+        }
+        const resposta = await authService.esqueciSenha(email.trim());
+        setEnvioConfigurado(resposta.emailDeliveryConfigured);
+        setCodigo('');
+        setNovaSenha('');
+        setConfirmarSenha('');
+        setCooldown(resposta.emailDeliveryConfigured ? 60 : 0);
+        // Mensagem genérica: não revela se o e-mail tem cadastro.
+        setAviso(
+          resposta.emailDeliveryConfigured
+            ? 'Se este e-mail estiver cadastrado, enviamos um código de 6 dígitos para ele. Digite o código e a nova senha abaixo.'
+            : '',
+        );
+        setModo('redefinir');
+        return;
+      }
+
+      if (modo === 'redefinir') {
+        if (!/^\d{6}$/.test(codigo.trim())) {
+          toasts.erro(new Error('Digite o código de 6 dígitos.'), 'Código incompleto');
+          return;
+        }
+        if (novaSenha !== confirmarSenha) {
+          toasts.erro(
+            new Error('A nova senha e a confirmação não são iguais.'),
+            'Senhas diferentes',
+          );
+          return;
+        }
+        await authService.redefinirSenha({
+          email: email.trim(),
+          code: codigo.trim(),
+          password: novaSenha,
+        });
+        setSenha('');
+        setNovaSenha('');
+        setConfirmarSenha('');
+        setCodigo('');
+        setModo('login');
+        setAviso('Senha alterada com sucesso! Agora entre com sua nova senha.');
+        return;
+      }
+
+      // setup / cadastro de cliente
+      if (!lgpdAceita) {
+        setMostrarLgpd(true);
+        return;
+      }
+      if (!emailValido(email)) {
+        toasts.erro(
+          new Error(
+            'Informe um e-mail válido: ele será usado para verificar sua conta e recuperar a senha.',
+          ),
+          'E-mail inválido',
+        );
+        return;
+      }
+      if (modo === 'setup') {
+        const resposta = await authService.setup({
+          name: nome,
+          username: usuario.trim(),
+          email: email.trim(),
+          password: senha,
+          lgpdAccepted: lgpdAceita,
+        });
+        if (resposta.needsEmailVerification) {
+          irParaVerificacao(resposta.email, resposta.emailDeliveryConfigured, resposta.emailSent);
+        } else {
+          entrarComSessao(resposta.token, resposta.user);
+        }
+      } else {
+        const resposta = await authService.registrarCliente({
+          name: nome,
+          username: usuario.trim(),
+          email: email.trim(),
+          password: senha,
+          whatsapp,
+          address: endereco,
+          document: documento,
+          lgpdAccepted: lgpdAceita,
+        });
+        irParaVerificacao(resposta.email, resposta.emailDeliveryConfigured, resposta.emailSent);
+      }
     } catch (err) {
       toasts.erro(err);
     } finally {
@@ -76,13 +224,76 @@ export function TelaLogin({
     }
   }
 
+  async function reenviarCodigo() {
+    if (cooldown > 0 || carregando) return;
+    if (!emailValido(email)) {
+      toasts.erro(
+        new Error('Informe o e-mail da conta para reenviar o código.'),
+        'E-mail inválido',
+      );
+      return;
+    }
+    setCarregando(true);
+    try {
+      const resposta =
+        modo === 'redefinir'
+          ? await authService.esqueciSenha(email.trim())
+          : await authService.reenviarVerificacao(email.trim());
+      setEnvioConfigurado(resposta.emailDeliveryConfigured);
+      if (resposta.emailDeliveryConfigured) {
+        setCooldown(60);
+        setAviso(
+          modo === 'redefinir'
+            ? 'Se este e-mail estiver cadastrado, enviamos um novo código de 6 dígitos para ele.'
+            : `Enviamos um novo código de 6 dígitos para ${email.trim()}.`,
+        );
+      } else {
+        setAviso('');
+      }
+    } catch (err) {
+      toasts.erro(err);
+    } finally {
+      setCarregando(false);
+    }
+  }
+
+  const titulo =
+    modo === 'setup'
+      ? 'Primeiro acesso: crie o perfil administrador'
+      : modo === 'cliente'
+        ? 'Criar minha conta de cliente'
+        : modo === 'verificar'
+          ? 'Verificar meu e-mail'
+          : modo === 'esqueci'
+            ? 'Esqueci minha senha'
+            : modo === 'redefinir'
+              ? 'Criar nova senha'
+              : 'Entrar no sistema';
+
+  const rotuloBotao = carregando
+    ? 'Aguarde...'
+    : modo === 'login'
+      ? 'Entrar'
+      : modo === 'verificar'
+        ? 'Verificar e-mail e entrar'
+        : modo === 'esqueci'
+          ? 'Enviar código para meu e-mail'
+          : modo === 'redefinir'
+            ? 'Salvar nova senha'
+            : modo === 'setup'
+              ? 'Criar perfil administrador'
+              : 'Criar conta';
+
+  const avisoSemEnvio =
+    envioConfigurado === false && (modo === 'verificar' || modo === 'redefinir');
+
   return (
-    <div className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center px-4 py-8 sm:max-w-lg lg:max-w-xl">
+    <div className="mx-auto flex w-full max-w-md flex-col justify-center py-8 sm:max-w-lg lg:max-w-xl">
       {aoVoltar && (
         <button
           type="button"
           onClick={aoVoltar}
-          className="mb-3 self-start font-bold cg-texto-primaria"
+          className="mb-3 min-h-11 self-start font-bold cg-texto-primaria"
         >
           ← Voltar ao catálogo
         </button>
@@ -111,64 +322,170 @@ export function TelaLogin({
         onSubmit={enviar}
         className="cg-card mt-4 min-w-0 space-y-3 rounded-3xl p-5 shadow sm:p-6 lg:p-8"
       >
-        {itensCarrinho > 0 && (
+        {itensCarrinho > 0 && modo !== 'verificar' && (
           <p className="cg-painel rounded-2xl px-4 py-3 text-sm font-semibold" role="status">
             Seu carrinho com {itensCarrinho}{' '}
             {itensCarrinho === 1 ? 'item está guardado' : 'itens estão guardados'}: ao entrar ou
             criar sua conta, você continua o pedido de onde parou.
           </p>
         )}
-        <h1 className="cg-titulo">
-          {modo === 'setup'
-            ? 'Primeiro acesso: crie o perfil administrador'
-            : modo === 'cliente'
-              ? 'Criar minha conta de cliente'
-              : 'Entrar no sistema'}
-        </h1>
-        {modo !== 'login' && (
+        <h1 className="cg-titulo">{titulo}</h1>
+
+        {aviso && (
+          <p
+            className="rounded-xl bg-green-50 px-3 py-2 text-sm font-medium break-words text-green-900"
+            role="status"
+          >
+            {aviso}
+          </p>
+        )}
+        {avisoSemEnvio && (
+          <p
+            className="rounded-xl bg-amber-50 px-3 py-2 text-sm font-medium break-words text-amber-950"
+            role="status"
+          >
+            {modo === 'verificar'
+              ? 'Sua conta foi criada e está aguardando a verificação do e-mail, mas o envio de e-mail ainda não foi configurado pela CardGraf — por isso nenhum código foi enviado agora. Fale conosco pelo botão “Fale por WhatsApp” no rodapé abaixo para liberarmos seu acesso.'
+              : 'O envio de e-mail ainda não foi configurado pela CardGraf, então não conseguimos enviar o código de recuperação agora. Fale conosco pelo botão “Fale por WhatsApp” no rodapé abaixo para ajudarmos você a entrar.'}
+          </p>
+        )}
+
+        {(modo === 'setup' || modo === 'cliente') && (
           <Campo rotulo="Seu nome">
             <input
               className={classeInput}
               value={nome}
               onChange={(e) => setNome(e.target.value)}
               required
+              autoComplete="name"
             />
           </Campo>
         )}
-        <Campo rotulo="Usuário">
-          <input
-            className={classeInput}
-            value={usuario}
-            onChange={(e) => setUsuario(e.target.value)}
-            required
-            autoComplete="username"
-          />
-        </Campo>
-        <Campo rotulo="Senha">
-          <input
-            type="password"
-            className={classeInput}
-            value={senha}
-            onChange={(e) => setSenha(e.target.value)}
-            required
-            autoComplete="current-password"
-          />
-        </Campo>
-        {modo === 'cliente' && (
-          <Campo rotulo="WhatsApp">
+
+        {(modo === 'login' || modo === 'setup' || modo === 'cliente') && (
+          <Campo rotulo={modo === 'login' ? 'Usuário ou e-mail' : 'Usuário (para entrar)'}>
             <input
               className={classeInput}
-              value={whatsapp}
-              onChange={(e) => setWhatsapp(e.target.value)}
-              placeholder="(81) 90000-0000"
+              value={usuario}
+              onChange={(e) => setUsuario(e.target.value)}
+              required
+              autoComplete="username"
             />
           </Campo>
         )}
-        {modo !== 'login' && (
+
+        {(modo === 'setup' ||
+          modo === 'cliente' ||
+          modo === 'verificar' ||
+          modo === 'esqueci' ||
+          modo === 'redefinir') && (
+          <Campo
+            rotulo={
+              modo === 'verificar' || modo === 'redefinir'
+                ? 'E-mail da conta'
+                : 'E-mail (verificação e recuperação de senha)'
+            }
+          >
+            <input
+              type="email"
+              className={classeInput}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+              autoComplete="email"
+              inputMode="email"
+              placeholder="voce@exemplo.com"
+            />
+          </Campo>
+        )}
+
+        {(modo === 'login' || modo === 'setup' || modo === 'cliente') && (
+          <Campo rotulo="Senha">
+            <input
+              type="password"
+              className={classeInput}
+              value={senha}
+              onChange={(e) => setSenha(e.target.value)}
+              required
+              autoComplete={modo === 'login' ? 'current-password' : 'new-password'}
+            />
+          </Campo>
+        )}
+
+        {modo === 'cliente' && (
+          <>
+            <Campo rotulo="WhatsApp">
+              <input
+                className={classeInput}
+                value={whatsapp}
+                onChange={(e) => setWhatsapp(e.target.value)}
+                placeholder="(81) 90000-0000"
+                autoComplete="tel"
+              />
+            </Campo>
+            <Campo rotulo="Endereço (opcional)">
+              <input
+                className={classeInput}
+                value={endereco}
+                onChange={(e) => setEndereco(e.target.value)}
+                autoComplete="street-address"
+              />
+            </Campo>
+            <Campo rotulo="CPF/CNPJ (opcional)">
+              <input
+                className={classeInput}
+                value={documento}
+                onChange={(e) => setDocumento(e.target.value)}
+              />
+            </Campo>
+          </>
+        )}
+
+        {(modo === 'verificar' || modo === 'redefinir') && (
+          <Campo rotulo="Código de 6 dígitos">
+            <input
+              className={`${classeInput} text-center text-2xl font-black tracking-[0.4em]`}
+              value={codigo}
+              onChange={(e) => setCodigo(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              required
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              placeholder="000000"
+              aria-label="Código de verificação de 6 dígitos"
+            />
+          </Campo>
+        )}
+
+        {modo === 'redefinir' && (
+          <>
+            <Campo rotulo="Nova senha">
+              <input
+                type="password"
+                className={classeInput}
+                value={novaSenha}
+                onChange={(e) => setNovaSenha(e.target.value)}
+                required
+                autoComplete="new-password"
+              />
+            </Campo>
+            <Campo rotulo="Confirmar nova senha">
+              <input
+                type="password"
+                className={classeInput}
+                value={confirmarSenha}
+                onChange={(e) => setConfirmarSenha(e.target.value)}
+                required
+                autoComplete="new-password"
+              />
+            </Campo>
+          </>
+        )}
+
+        {(modo === 'setup' || modo === 'cliente') && (
           <label className="flex cursor-pointer items-start gap-2 text-sm">
             <input
               type="checkbox"
-              className="mt-1"
+              className="mt-1 h-5 w-5 shrink-0"
               checked={lgpdAceita}
               onChange={(e) => setLgpdAceita(e.target.checked)}
             />
@@ -176,7 +493,7 @@ export function TelaLogin({
               Li e aceito os{' '}
               <button
                 type="button"
-                className="font-bold cg-texto-primaria underline"
+                className="min-h-11 font-bold cg-texto-primaria underline"
                 onClick={() => setMostrarLgpd(true)}
               >
                 Termos de Uso e a Política de Privacidade (LGPD)
@@ -185,41 +502,78 @@ export function TelaLogin({
             </span>
           </label>
         )}
-        {erro && (
-          <p className="rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700">{erro}</p>
-        )}
-        <Botao type="submit" className="w-full" disabled={carregando}>
-          {carregando ? 'Aguarde...' : modo === 'login' ? 'Entrar' : 'Criar conta e entrar'}
+
+        <Botao type="submit" className="min-h-11 w-full" disabled={carregando}>
+          {rotuloBotao}
         </Botao>
+
+        {(modo === 'verificar' || modo === 'redefinir') && (
+          <Botao
+            type="button"
+            variante="claro"
+            className="min-h-11 w-full"
+            disabled={carregando || cooldown > 0}
+            onClick={() => void reenviarCodigo()}
+            aria-live="polite"
+          >
+            {cooldown > 0 ? `Reenviar código em ${cooldown}s` : 'Reenviar código para meu e-mail'}
+          </Botao>
+        )}
+
         <div className="flex flex-wrap justify-between gap-2 pt-1 text-sm">
-          {modo !== 'login' && !precisaAdmin && (
-            <button
-              type="button"
-              className="font-semibold cg-texto-primaria"
-              onClick={() => setModo('login')}
-            >
-              Já tenho conta
-            </button>
-          )}
           {modo === 'login' && (
-            <button
-              type="button"
-              className="font-semibold cg-texto-primaria"
-              onClick={() => setModo('cliente')}
-            >
-              Sou cliente, criar conta
-            </button>
+            <>
+              <button
+                type="button"
+                className="min-h-11 font-semibold cg-texto-primaria"
+                onClick={() => {
+                  setAviso('');
+                  if (emailValido(usuario)) setEmail(usuario.trim());
+                  setModo('esqueci');
+                }}
+              >
+                Esqueci minha senha
+              </button>
+              <button
+                type="button"
+                className="min-h-11 font-semibold cg-texto-primaria"
+                onClick={() => {
+                  setAviso('');
+                  setModo('cliente');
+                }}
+              >
+                Sou cliente, criar conta
+              </button>
+            </>
+          )}
+          {modo !== 'login' &&
+            (!precisaAdmin ||
+              modo === 'verificar' ||
+              modo === 'esqueci' ||
+              modo === 'redefinir') && (
+              <button
+                type="button"
+                className="min-h-11 font-semibold cg-texto-primaria"
+                onClick={() => {
+                  setAviso('');
+                  setModo('login');
+                }}
+              >
+                {modo === 'verificar' || modo === 'esqueci' || modo === 'redefinir'
+                  ? '← Voltar para entrar'
+                  : 'Já tenho conta'}
+              </button>
+            )}
+          {modo === 'esqueci' && (
+            <span className="cg-descricao self-center">
+              Enviaremos um código para o seu e-mail.
+            </span>
           )}
         </div>
       </form>
-      <a
-        href={LINK_FALE_CONOSCO}
-        target="_blank"
-        rel="noreferrer"
-        className="mt-4 rounded-full bg-[#1faa55] px-4 py-2.5 text-center font-bold text-white"
-      >
-        Fale conosco no WhatsApp
-      </a>
+
+      {/* Sem botão de contato aqui: o único "Fale por WhatsApp" da tela
+          fica no rodapé (App renderiza o Rodape abaixo do login). */}
       {mostrarLgpd && (
         <ModalLgpd
           aoAceitar={() => {

@@ -82,6 +82,17 @@ export interface ArquivoPedido {
   createdAt: string;
 }
 
+/** Etapa do fluxo visual do pedido (vem da API ou é derivada na tela). */
+export interface EtapaFluxoPedido {
+  status: string;
+  label: string;
+}
+export interface FluxoPedidoInfo {
+  comCriacaoArte: boolean;
+  steps: EtapaFluxoPedido[];
+  currentStep: number | null;
+}
+
 export interface Pedido {
   id: number;
   code: string;
@@ -103,6 +114,8 @@ export interface Pedido {
   depositPercent: number;
   paidOption: string;
   customerId: number | null;
+  /** Usuário cliente dono do pedido (quando veio de conta de cliente). */
+  clientUserId?: number | null;
   entry1AmountCents: number;
   entry1Method: string;
   entry1Installments: number;
@@ -125,7 +138,11 @@ export interface Pedido {
   artOption: string;
   artFeeCents: number;
   productionDays: number | null;
+  /** Nulo até a arte ser aprovada: o prazo só nasce na aprovação. */
   dueDate: string | null;
+  deadlineState?:
+    'aguardando_aprovacao_arte' | 'contando' | 'entregue' | 'cancelado' | string | null;
+  flow?: FluxoPedidoInfo | null;
   notes: string;
   attendantName: string;
   approvedBy: string | null;
@@ -139,6 +156,9 @@ export interface Perfil {
   id: number;
   name: string;
   username: string;
+  email: string | null;
+  emailVerified: boolean;
+  emailVerifiedAt: string | null;
   role: string;
   canDelete: boolean;
   whatsapp: string | null;
@@ -147,14 +167,20 @@ export interface Perfil {
   birthDate?: string | null;
   maritalStatus?: string | null;
   personType?: string | null;
+  lgpdAcceptedAt?: string | null;
+  createdAt?: string | null;
 }
 
 export interface Usuario {
   id: number;
   name: string;
   username?: string;
+  email?: string | null;
+  emailVerified?: boolean;
+  emailVerifiedAt?: string | null;
   role: 'admin' | 'atendente' | 'cliente';
   canDelete: boolean;
+  createdAt?: string | null;
   whatsapp?: string | null;
   address?: string | null;
   document?: string | null;
@@ -166,6 +192,10 @@ export interface Usuario {
 export interface ClienteCadastrado {
   id: number;
   userId: number | null;
+  /** IDs p/ filtrar pedidos: cadastro de cliente e/ou usuário cliente. */
+  customerId?: number | null;
+  clientUserId?: number | null;
+  email?: string | null;
   name: string;
   whatsapp: string;
   address: string;
@@ -213,10 +243,16 @@ export interface Aparencia {
   bannerAlturaPx: number;
   /** Largura do banner em % da área (60–100); no celular fica total. */
   bannerLarguraPercentual: number;
+  /** Textos do rodapé editáveis pela adm; vazio = sem endereço/horário inventado. */
+  rodapeEndereco: string;
+  rodapeHorario: string;
+  rodapeTextoEntrega: string;
 }
 
 export interface ClienteResumo {
   id?: number;
+  customerId?: number | null;
+  clientUserId?: number | null;
   name: string;
   whatsapp: string;
   orders: number;
@@ -231,6 +267,8 @@ export interface Notificacao {
   title: string;
   message: string;
   orderId: number | null;
+  /** Destino interno ao tocar (ex.: pedido); pode vir nulo. */
+  link: string | null;
   actorName: string;
   isRead: boolean;
   createdAt: string;

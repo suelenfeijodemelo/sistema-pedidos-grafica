@@ -1,4 +1,4 @@
-import type { ItemPedido, Pedido, Produto } from '../types';
+import type { FluxoPedidoInfo, ItemPedido, Pedido, Produto } from '../types';
 
 /** Constantes e formatações compartilhadas pelas telas. */
 export const STATUS_ROTULOS: Record<string, { rotulo: string; cor: string }> = {
@@ -9,6 +9,7 @@ export const STATUS_ROTULOS: Record<string, { rotulo: string; cor: string }> = {
   pago: { rotulo: 'Pago', cor: '#16a34a' },
   pedido_em_verificacao: { rotulo: 'Pedido em verificação', cor: '#b45309' },
   arte_em_criacao: { rotulo: 'Arte em processo de criação', cor: '#9333ea' },
+  arte_aprovada: { rotulo: 'Arte aprovada', cor: '#15803d' },
   pagamento_pendente_aprovacao: { rotulo: 'Pagamento pendente de aprovação', cor: '#a16207' },
   em_producao: { rotulo: 'Em produção', cor: '#ff2e88' },
   pronto: { rotulo: 'Pronto', cor: '#7c3aed' },
@@ -61,6 +62,126 @@ export function previsaoDiasUteis(diasUteis: number, base = new Date()): string 
 /** "3 dia(s) úteis (sábado e domingo não contam)" */
 export function rotuloPrazoDiasUteis(dias: number | null | undefined): string {
   return `${dias ?? '—'} dia(s) úteis (sábado e domingo não contam)`;
+}
+
+/** Fluxos visuais exatos do pedido (com e sem criação de arte). */
+export const FLUXO_SEM_CRIACAO_ARTE = [
+  { status: 'aguardando_pagamento', label: 'Aguardando pagamento' },
+  { status: 'pago_50', label: 'Pago 50%' },
+  { status: 'pedido_em_verificacao', label: 'Pedido em verificação' },
+  { status: 'em_producao', label: 'Em produção' },
+  { status: 'pronto', label: 'Pronto' },
+  { status: 'pago', label: 'Pago' },
+  { status: 'entregue', label: 'Entregue' },
+] as const;
+export const FLUXO_COM_CRIACAO_ARTE = [
+  { status: 'aguardando_pagamento', label: 'Aguardando pagamento' },
+  { status: 'pago_50', label: 'Pago 50%' },
+  { status: 'arte_em_criacao', label: 'Arte em processo de criação' },
+  { status: 'arte_em_aprovacao', label: 'Arte em aprovação' },
+  { status: 'arte_aprovada', label: 'Arte aprovada' },
+  { status: 'em_producao', label: 'Em produção' },
+  { status: 'pronto', label: 'Pronto' },
+  { status: 'pago', label: 'Pago' },
+  { status: 'entregue', label: 'Entregue' },
+] as const;
+
+export interface DadosFluxoPedido {
+  status?: string | null;
+  effectiveStatus?: string | null;
+  artOption?: string | null;
+  artFeeCents?: number | null;
+  approvedAt?: string | null;
+  flow?: FluxoPedidoInfo | null;
+}
+
+/**
+ * Fluxo do pedido: usa o que a API mandou (pedido.flow) e, p/ pedidos
+ * antigos sem flow, deriva localmente do status + opção de arte.
+ * "Pago" no começo (pagou tudo antes da arte) não pula p/ a etapa final:
+ * sem arte aprovada ele fica na etapa de verificação/criação.
+ */
+export function derivarFluxoPedido(dados: DadosFluxoPedido): FluxoPedidoInfo {
+  if (dados.flow && Array.isArray(dados.flow.steps) && dados.flow.steps.length > 0) {
+    return dados.flow;
+  }
+  const statusReal = dados.status ?? '';
+  const status =
+    statusReal && statusReal !== 'atrasado' ? statusReal : (dados.effectiveStatus ?? statusReal);
+  const comCriacaoArte =
+    dados.artOption === 'contratar' || (dados.artFeeCents ?? 0) > 0 || status === 'arte_em_criacao';
+  const steps = (comCriacaoArte ? FLUXO_COM_CRIACAO_ARTE : FLUXO_SEM_CRIACAO_ARTE).map((e) => ({
+    ...e,
+  }));
+  const indice = (chave: string) => {
+    const i = steps.findIndex((e) => e.status === chave);
+    return i >= 0 ? i : null;
+  };
+  let currentStep: number | null;
+  switch (status) {
+    case 'cancelado':
+      currentStep = null;
+      break;
+    case 'orcamento_enviado':
+    case 'pagamento_pendente_aprovacao':
+    case 'aguardando_pagamento':
+      currentStep = indice('aguardando_pagamento');
+      break;
+    case 'pago_50':
+      currentStep = indice('pago_50');
+      break;
+    case 'pago':
+      // Pago tudo no início: a arte ainda precisa andar. Só é a etapa
+      // "Pago" (perto da entrega) se a arte já foi aprovada.
+      currentStep = dados.approvedAt
+        ? indice('pago')
+        : indice(comCriacaoArte ? 'arte_em_criacao' : 'pedido_em_verificacao');
+      break;
+    case 'arte_em_aprovacao':
+    case 'arte_aprovada':
+      // Sem criação, aprovação da arte enviada fica dentro da verificação.
+      currentStep = comCriacaoArte ? indice(status) : indice('pedido_em_verificacao');
+      break;
+    default:
+      currentStep = indice(status);
+  }
+  return { comCriacaoArte, steps, currentStep };
+}
+
+/** A arte já foi aprovada? (prazo de entrega já está contando) */
+export function arteJaAprovada(pedido: {
+  approvedAt?: string | null;
+  deadlineState?: string | null;
+  status?: string | null;
+}): boolean {
+  if (pedido.approvedAt) return true;
+  if (pedido.deadlineState === 'contando' || pedido.deadlineState === 'entregue') return true;
+  return ['arte_aprovada', 'em_producao', 'pronto', 'entregue'].includes(pedido.status ?? '');
+}
+
+/**
+ * Texto do prazo de entrega em todo lugar (detalhe, orçamento, prévia):
+ * antes da aprovação NÃO mostra data — o prazo nasce na aprovação.
+ */
+export function textoPrazoEntrega(pedido: {
+  dueDate?: string | null;
+  productionDays?: number | null;
+  approvedAt?: string | null;
+  deadlineState?: string | null;
+  status?: string | null;
+}): string {
+  const dias = pedido.productionDays;
+  const rotuloDias = dias != null ? `${dias} dias úteis` : 'dias úteis do produto';
+  if (pedido.status === 'cancelado' || pedido.deadlineState === 'cancelado')
+    return 'Prazo de entrega: pedido cancelado.';
+  if (arteJaAprovada(pedido)) {
+    if (pedido.dueDate)
+      return pedido.status === 'entregue'
+        ? `Prazo de entrega: ${dataBR(pedido.dueDate)} (${rotuloDias}, contados da aprovação da arte) • entregue`
+        : `Prazo de entrega: ${dataBR(pedido.dueDate)} (${rotuloDias}, contados da aprovação da arte)`;
+    return `Prazo de entrega: ${rotuloDias} contados da aprovação da arte.`;
+  }
+  return `Prazo de entrega: começa a contar após a aprovação da arte (${rotuloDias})`;
 }
 
 /** Quanto ainda falta pagar: remainingCents do servidor (total − 1ª entrada). */
@@ -119,7 +240,7 @@ export const ehPix = (forma: string) => forma.toLowerCase().includes('pix');
 
 /** Aviso do comprovante Pix (formulário, detalhe do pedido e orçamento). */
 export const AVISO_COMPROVANTE_PIX =
-  'Pagamento via Pix: envie o comprovante Pix pelo WhatsApp (botão “Fale conosco”) ' +
+  'Pagamento via Pix: envie o comprovante Pix pelo WhatsApp (botão “Fale por WhatsApp” no rodapé) ' +
   'ou anexe a imagem do comprovante no pedido.';
 
 /** Há alguma entrada via Pix com valor? (dispara o aviso do comprovante) */
@@ -141,10 +262,18 @@ export function statusAoConcluir(op: {
   singlePayment?: boolean;
 }): { chave: string; rotulo: string } {
   let chave: string;
-  if (op.artOption === 'contratar') chave = 'arte_em_criacao';
+  // Sem nenhum pagamento o pedido nasce aguardando pagamento (1ª etapa
+  // do fluxo), mesmo com criação de arte contratada.
+  if (
+    op.entry1AmountCents <= 0 &&
+    op.paidOption !== 'pago' &&
+    op.paidOption !== 'pago_50' &&
+    !op.singlePayment
+  )
+    chave = 'aguardando_pagamento';
+  else if (op.artOption === 'contratar') chave = 'arte_em_criacao';
   else if (op.singlePayment || op.paidOption === 'pago') chave = 'pago';
   else if (op.paidOption === 'pago_50') chave = 'pago_50';
-  else if (op.entry1AmountCents <= 0) chave = 'pagamento_pendente_aprovacao';
   else if (op.totalCents > 0 && op.entry1AmountCents >= op.totalCents) chave = 'pago';
   else chave = 'pedido_em_verificacao';
   return { chave, rotulo: STATUS_ROTULOS[chave]?.rotulo ?? chave };
@@ -309,10 +438,14 @@ export function textoOrcamento(pedido: Pedido): string {
   }
   if (pedido.interestCents > 0)
     linhas.push(`Total com juros do cartão: ${reais(pedido.amountDueCents)}`);
-  if (pedido.dueDate)
-    linhas.push(
-      `Prazo de produção: ${rotuloPrazoDiasUteis(pedido.productionDays)} • previsão: ${dataBR(pedido.dueDate)}`,
-    );
+  linhas.push(textoPrazoEntrega(pedido));
+  const fluxo = derivarFluxoPedido(pedido);
+  linhas.push(
+    `Fluxo do pedido: ${fluxo.steps.map((e) => e.label).join(' → ')}` +
+      (fluxo.currentStep != null && fluxo.steps[fluxo.currentStep]
+        ? ` (etapa atual: ${fluxo.steps[fluxo.currentStep].label})`
+        : ''),
+  );
   if (pedido.deliveryType === 'retirada')
     linhas.push(`Retirada: ${pedido.pickupPointName || 'ponto a combinar'}`);
   else if (pedido.address) linhas.push(`Entrega no endereço: ${pedido.address}`);
