@@ -10,6 +10,7 @@ import { dataBR, maiorDeIdade } from '../utils/format';
 const ROTULO_PERFIL: Record<string, string> = {
   admin: 'Administradora',
   atendente: 'Atendente',
+  designer: 'Designer gráfico',
   cliente: 'Cliente',
 };
 
@@ -234,7 +235,7 @@ export function MeuPerfil({
   const permissaoExcluir =
     perfil.role === 'admin'
       ? 'Pode excluir pedidos em qualquer status'
-      : perfil.role === 'atendente'
+      : perfil.role === 'atendente' || perfil.role === 'designer'
         ? perfil.canDelete
           ? 'Pode excluir pedidos cancelados'
           : 'Sem permissão para excluir pedidos'
@@ -547,8 +548,8 @@ export function MeuPerfil({
           <p className="cg-descricao">
             {ehAdmin
               ? 'Como administradora, você altera e-mails (o seu e o das outras contas) no painel de Perfis, incluindo confirmar manualmente um e-mail não verificado.'
-              : perfil.role === 'atendente'
-                ? 'Como atendente, você pode editar e-mail (o seu em Meu perfil e o de clientes/atendentes pelo painel).'
+              : perfil.role === 'atendente' || perfil.role === 'designer'
+                ? 'Como funcionário(a) da equipe, você pode editar e-mail (o seu em Meu perfil e o de clientes/funcionários pelo painel).'
                 : 'O e-mail já foi cadastrado e não pode ser alterado por você. Se precisar trocar, atendente ou administradora alteram — fale conosco pelo botão de WhatsApp no rodapé.'}
           </p>
         )}

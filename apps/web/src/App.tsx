@@ -615,7 +615,9 @@ export default function App() {
                     ? 'Administrador'
                     : usuario.role === 'atendente'
                       ? 'Atendente'
-                      : 'Cliente'}{' '}
+                      : usuario.role === 'designer'
+                        ? 'Designer gráfico'
+                        : 'Cliente'}{' '}
                 • meu perfil
               </span>
             </button>

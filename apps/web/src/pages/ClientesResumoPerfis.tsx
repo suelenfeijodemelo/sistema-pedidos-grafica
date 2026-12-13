@@ -488,8 +488,26 @@ export function AbaPerfis() {
   const rotuloPerfil: Record<string, string> = {
     admin: 'Administrador',
     atendente: 'Atendente',
+    designer: 'Designer gráfico',
     cliente: 'Cliente',
   };
+  // Funcionários separados de clientes: funcionário trabalha na CardGraf
+  // (admin/atendente/designer); cliente é quem compra.
+  const ehFuncionario = (p: Perfil) => (p.grupo ? p.grupo === 'funcionario' : p.role !== 'cliente');
+  const funcionarios = perfis.filter(ehFuncionario);
+  const clientes = perfis.filter((p) => !ehFuncionario(p));
+  const opcoesPerfil = (
+    <>
+      <optgroup label="Funcionários">
+        <option value="atendente">Atendente</option>
+        <option value="designer">Designer gráfico</option>
+        <option value="admin">Administrador</option>
+      </optgroup>
+      <optgroup label="Clientes">
+        <option value="cliente">Cliente</option>
+      </optgroup>
+    </>
+  );
 
   return (
     <div className="space-y-3">
@@ -545,13 +563,15 @@ export function AbaPerfis() {
               value={perfil}
               onChange={(e) => setPerfil(e.target.value)}
             >
-              <option value="atendente">Atendente</option>
-              <option value="cliente">Cliente</option>
-              <option value="admin">Administrador</option>
+              {opcoesPerfil}
             </select>
           </Campo>
         </div>
-        {perfil === 'atendente' && (
+        <p className="cg-descricao">
+          Funcionários (atendente, designer gráfico e administrador) ficam separados dos clientes. O
+          designer gráfico tem as mesmas permissões do atendente.
+        </p>
+        {(perfil === 'atendente' || perfil === 'designer') && (
           <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
             <input
               type="checkbox"
@@ -567,215 +587,250 @@ export function AbaPerfis() {
         </Botao>
       </form>
 
-      {perfis.map((p) => (
-        <article key={p.id} className="cg-card min-w-0 rounded-3xl p-4 shadow sm:p-5">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="min-w-0 flex-1">
-              <p className="font-bold break-words">{p.name}</p>
-              <p className="cg-descricao break-words">
-                @{p.username} • {rotuloPerfil[p.role] ?? p.role}
-                {p.role === 'atendente'
-                  ? p.canDelete
-                    ? ' • pode excluir cancelados'
-                    : ' • sem permissão de excluir'
-                  : ''}
-              </p>
-              <p className="cg-descricao break-words">
-                {p.email
-                  ? `E-mail: ${p.email} (${p.emailVerified ? 'verificado ✓' : 'não verificado'})`
-                  : 'E-mail: não cadastrado'}
-                {p.pendingEmail ? ` • aguardando confirmação: ${p.pendingEmail}` : ''}
-              </p>
-              {p.lastEditedAt && (
-                <p className="cg-descricao break-words">
-                  Última edição{p.lastEditedBy ? ` por ${p.lastEditedBy}` : ''} em{' '}
-                  {dataBR(p.lastEditedAt)}
-                </p>
-              )}
-            </div>
-            <Botao
-              variante="claro"
-              className="min-h-11"
-              aria-expanded={editandoId === p.id}
-              onClick={() => abrirEdicao(p)}
-            >
-              {editandoId === p.id ? 'Fechar edição' : 'Editar'}
-            </Botao>
-            <Botao
-              variante="claro"
-              className="min-h-11 !text-red-600"
-              onClick={async () => {
-                if (!confirm(`Excluir o perfil de ${p.name}?`)) return;
-                try {
-                  await usersService.excluir(p.id);
-                  recarregar();
-                } catch (err) {
-                  toasts.erro(err, 'Erro ao excluir');
-                }
-              }}
-            >
-              Excluir
-            </Botao>
+      {(
+        [
+          {
+            titulo: 'Funcionários',
+            descricao:
+              'Quem trabalha na CardGraf: administradora, atendentes e designers gráficos.',
+            lista: funcionarios,
+            vazio: 'Nenhum funcionário cadastrado ainda.',
+          },
+          {
+            titulo: 'Clientes',
+            descricao: 'Quem compra na CardGraf (contas de acesso de clientes).',
+            lista: clientes,
+            vazio: 'Nenhum cliente com conta de acesso ainda.',
+          },
+        ] as const
+      ).map((secao) => (
+        <section key={secao.titulo} aria-label={secao.titulo} className="space-y-3">
+          <div>
+            <h3 className="cg-titulo">
+              {secao.titulo} ({secao.lista.length})
+            </h3>
+            <p className="cg-descricao">{secao.descricao}</p>
           </div>
-
-          {editandoId === p.id && (
-            <div className="mt-3 space-y-3 border-t cg-borda pt-3">
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                <Campo rotulo="Nome">
-                  <input
-                    className={classeInput}
-                    value={edNome}
-                    onChange={(e) => setEdNome(e.target.value)}
-                    required
-                  />
-                </Campo>
-                <Campo rotulo="Usuário (para entrar)">
-                  <input
-                    className={classeInput}
-                    value={edUsuario}
-                    onChange={(e) => setEdUsuario(e.target.value)}
-                    required
-                    autoComplete="off"
-                  />
-                </Campo>
-                <Campo rotulo="E-mail (administradora pode alterar)">
-                  <input
-                    type="email"
-                    className={classeInput}
-                    value={edEmail}
-                    onChange={(e) => setEdEmail(e.target.value)}
-                    inputMode="email"
-                    placeholder="pessoa@exemplo.com"
-                  />
-                </Campo>
-                <Campo rotulo="WhatsApp">
-                  <input
-                    className={classeInput}
-                    value={edWhatsapp}
-                    onChange={(e) => setEdWhatsapp(e.target.value)}
-                    placeholder="(81) 90000-0000"
-                    autoComplete="off"
-                  />
-                </Campo>
-                <Campo rotulo="CPF/CNPJ">
-                  <input
-                    className={classeInput}
-                    value={edDocumento}
-                    onChange={(e) => setEdDocumento(e.target.value)}
-                  />
-                </Campo>
-                <Campo rotulo="Data de nascimento (18+)">
-                  <input
-                    type="date"
-                    className={classeInput}
-                    value={edNascimento}
-                    max={new Date().toISOString().slice(0, 10)}
-                    onChange={(e) => setEdNascimento(e.target.value)}
-                  />
-                </Campo>
-                <Campo rotulo="Estado civil">
-                  <select
-                    className={classeInput}
-                    value={edEstadoCivil}
-                    onChange={(e) => setEdEstadoCivil(e.target.value)}
-                  >
-                    <option value="">Não informado</option>
-                    {['Solteiro(a)', 'Casado(a)', 'Divorciado(a)', 'Viúvo(a)', 'União estável'].map(
-                      (op) => (
-                        <option key={op}>{op}</option>
-                      ),
-                    )}
-                  </select>
-                </Campo>
-                <Campo rotulo="Tipo de pessoa">
-                  <select
-                    className={classeInput}
-                    value={edTipoPessoa}
-                    onChange={(e) => setEdTipoPessoa(e.target.value)}
-                  >
-                    <option value="">Não informado</option>
-                    <option value="fisica">Pessoa física</option>
-                    <option value="juridica">Pessoa jurídica</option>
-                  </select>
-                </Campo>
-                <Campo rotulo="Perfil">
-                  <select
-                    className={classeInput}
-                    value={edPerfil}
-                    onChange={(e) => setEdPerfil(e.target.value)}
-                  >
-                    <option value="atendente">Atendente</option>
-                    <option value="cliente">Cliente</option>
-                    <option value="admin">Administrador</option>
-                  </select>
-                </Campo>
-                <Campo rotulo="Nova senha (deixe vazio p/ manter)">
-                  <input
-                    type="password"
-                    className={classeInput}
-                    value={edSenha}
-                    onChange={(e) => setEdSenha(e.target.value)}
-                    autoComplete="new-password"
-                  />
-                </Campo>
+          {secao.lista.length === 0 && (
+            <p className="cg-card rounded-2xl p-5 cg-descricao shadow">{secao.vazio}</p>
+          )}
+          {secao.lista.map((p) => (
+            <article key={p.id} className="cg-card min-w-0 rounded-3xl p-4 shadow sm:p-5">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="min-w-0 flex-1">
+                  <p className="font-bold break-words">{p.name}</p>
+                  <p className="cg-descricao break-words">
+                    @{p.username} • {rotuloPerfil[p.role] ?? p.role}
+                    {p.role === 'atendente' || p.role === 'designer'
+                      ? p.canDelete
+                        ? ' • pode excluir cancelados'
+                        : ' • sem permissão de excluir'
+                      : ''}
+                  </p>
+                  <p className="cg-descricao break-words">
+                    {p.email
+                      ? `E-mail: ${p.email} (${p.emailVerified ? 'verificado ✓' : 'não verificado'})`
+                      : 'E-mail: não cadastrado'}
+                    {p.pendingEmail ? ` • aguardando confirmação: ${p.pendingEmail}` : ''}
+                  </p>
+                  {p.lastEditedAt && (
+                    <p className="cg-descricao break-words">
+                      Última edição{p.lastEditedBy ? ` por ${p.lastEditedBy}` : ''} em{' '}
+                      {dataBR(p.lastEditedAt)}
+                    </p>
+                  )}
+                </div>
+                <Botao
+                  variante="claro"
+                  className="min-h-11"
+                  aria-expanded={editandoId === p.id}
+                  onClick={() => abrirEdicao(p)}
+                >
+                  {editandoId === p.id ? 'Fechar edição' : 'Editar'}
+                </Botao>
+                <Botao
+                  variante="claro"
+                  className="min-h-11 !text-red-600"
+                  onClick={async () => {
+                    if (!confirm(`Excluir o perfil de ${p.name}?`)) return;
+                    try {
+                      await usersService.excluir(p.id);
+                      recarregar();
+                    } catch (err) {
+                      toasts.erro(err, 'Erro ao excluir');
+                    }
+                  }}
+                >
+                  Excluir
+                </Botao>
               </div>
-              <p className="cg-descricao">
-                {p.email
-                  ? p.emailVerified
-                    ? 'E-mail atual verificado. Ao trocar o e-mail, a pessoa pode precisar verificar o novo.'
-                    : 'E-mail atual ainda não verificado. Se o código não chega (envio de e-mail não ativado), confirme manualmente no botão abaixo.'
-                  : 'Esta conta ainda não tem e-mail cadastrado.'}
-                {p.pendingEmail
-                  ? ` Há uma troca aguardando confirmação para ${p.pendingEmail}.`
-                  : ''}
-                {p.lastEditedAt
-                  ? ` Última edição${p.lastEditedBy ? ` por ${p.lastEditedBy}` : ''} em ${dataBR(p.lastEditedAt)}.`
-                  : ''}
-              </p>
-              {!p.emailVerified && (
-                <div>
-                  <Botao
-                    type="button"
-                    variante="claro"
-                    className="min-h-11"
-                    disabled={salvandoEdicao}
-                    onClick={() => void confirmarEmailManual(p)}
-                  >
-                    Confirmar e-mail manualmente (sem código)
-                  </Botao>
+
+              {editandoId === p.id && (
+                <div className="mt-3 space-y-3 border-t cg-borda pt-3">
+                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                    <Campo rotulo="Nome">
+                      <input
+                        className={classeInput}
+                        value={edNome}
+                        onChange={(e) => setEdNome(e.target.value)}
+                        required
+                      />
+                    </Campo>
+                    <Campo rotulo="Usuário (para entrar)">
+                      <input
+                        className={classeInput}
+                        value={edUsuario}
+                        onChange={(e) => setEdUsuario(e.target.value)}
+                        required
+                        autoComplete="off"
+                      />
+                    </Campo>
+                    <Campo rotulo="E-mail (administradora pode alterar)">
+                      <input
+                        type="email"
+                        className={classeInput}
+                        value={edEmail}
+                        onChange={(e) => setEdEmail(e.target.value)}
+                        inputMode="email"
+                        placeholder="pessoa@exemplo.com"
+                      />
+                    </Campo>
+                    <Campo rotulo="WhatsApp">
+                      <input
+                        className={classeInput}
+                        value={edWhatsapp}
+                        onChange={(e) => setEdWhatsapp(e.target.value)}
+                        placeholder="(81) 90000-0000"
+                        autoComplete="off"
+                      />
+                    </Campo>
+                    <Campo rotulo="CPF/CNPJ">
+                      <input
+                        className={classeInput}
+                        value={edDocumento}
+                        onChange={(e) => setEdDocumento(e.target.value)}
+                      />
+                    </Campo>
+                    <Campo rotulo="Data de nascimento (18+)">
+                      <input
+                        type="date"
+                        className={classeInput}
+                        value={edNascimento}
+                        max={new Date().toISOString().slice(0, 10)}
+                        onChange={(e) => setEdNascimento(e.target.value)}
+                      />
+                    </Campo>
+                    <Campo rotulo="Estado civil">
+                      <select
+                        className={classeInput}
+                        value={edEstadoCivil}
+                        onChange={(e) => setEdEstadoCivil(e.target.value)}
+                      >
+                        <option value="">Não informado</option>
+                        {[
+                          'Solteiro(a)',
+                          'Casado(a)',
+                          'Divorciado(a)',
+                          'Viúvo(a)',
+                          'União estável',
+                        ].map((op) => (
+                          <option key={op}>{op}</option>
+                        ))}
+                      </select>
+                    </Campo>
+                    <Campo rotulo="Tipo de pessoa">
+                      <select
+                        className={classeInput}
+                        value={edTipoPessoa}
+                        onChange={(e) => setEdTipoPessoa(e.target.value)}
+                      >
+                        <option value="">Não informado</option>
+                        <option value="fisica">Pessoa física</option>
+                        <option value="juridica">Pessoa jurídica</option>
+                      </select>
+                    </Campo>
+                    <Campo rotulo="Perfil">
+                      <select
+                        className={classeInput}
+                        value={edPerfil}
+                        onChange={(e) => setEdPerfil(e.target.value)}
+                      >
+                        {opcoesPerfil}
+                      </select>
+                    </Campo>
+                    <Campo rotulo="Nova senha (deixe vazio p/ manter)">
+                      <input
+                        type="password"
+                        className={classeInput}
+                        value={edSenha}
+                        onChange={(e) => setEdSenha(e.target.value)}
+                        autoComplete="new-password"
+                      />
+                    </Campo>
+                  </div>
+                  <p className="cg-descricao">
+                    {p.email
+                      ? p.emailVerified
+                        ? 'E-mail atual verificado. Ao trocar o e-mail, a pessoa pode precisar verificar o novo.'
+                        : 'E-mail atual ainda não verificado. Se o código não chega (envio de e-mail não ativado), confirme manualmente no botão abaixo.'
+                      : 'Esta conta ainda não tem e-mail cadastrado.'}
+                    {p.pendingEmail
+                      ? ` Há uma troca aguardando confirmação para ${p.pendingEmail}.`
+                      : ''}
+                    {p.lastEditedAt
+                      ? ` Última edição${p.lastEditedBy ? ` por ${p.lastEditedBy}` : ''} em ${dataBR(p.lastEditedAt)}.`
+                      : ''}
+                  </p>
+                  {!p.emailVerified && (
+                    <div>
+                      <Botao
+                        type="button"
+                        variante="claro"
+                        className="min-h-11"
+                        disabled={salvandoEdicao}
+                        onClick={() => void confirmarEmailManual(p)}
+                      >
+                        Confirmar e-mail manualmente (sem código)
+                      </Botao>
+                    </div>
+                  )}
+                  <EditorEnderecos
+                    enderecos={edEnderecos}
+                    aoMudar={setEdEnderecos}
+                    rotuloDono={p.name}
+                  />
+                  {(edPerfil === 'atendente' || edPerfil === 'designer') && (
+                    <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
+                      <input
+                        type="checkbox"
+                        className="h-5 w-5"
+                        checked={edPodeExcluir}
+                        onChange={(e) => setEdPodeExcluir(e.target.checked)}
+                      />
+                      Permitir excluir pedidos cancelados
+                    </label>
+                  )}
+                  <div className="flex flex-wrap gap-2">
+                    <Botao
+                      className="min-h-11"
+                      disabled={salvandoEdicao}
+                      onClick={() => void salvarEdicao(p)}
+                    >
+                      {salvandoEdicao ? 'Salvando...' : 'Salvar alterações'}
+                    </Botao>
+                    <Botao
+                      variante="claro"
+                      className="min-h-11"
+                      onClick={() => setEditandoId(null)}
+                    >
+                      Cancelar
+                    </Botao>
+                  </div>
                 </div>
               )}
-              <EditorEnderecos
-                enderecos={edEnderecos}
-                aoMudar={setEdEnderecos}
-                rotuloDono={p.name}
-              />
-              {edPerfil === 'atendente' && (
-                <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
-                  <input
-                    type="checkbox"
-                    className="h-5 w-5"
-                    checked={edPodeExcluir}
-                    onChange={(e) => setEdPodeExcluir(e.target.checked)}
-                  />
-                  Permitir excluir pedidos cancelados
-                </label>
-              )}
-              <div className="flex flex-wrap gap-2">
-                <Botao
-                  className="min-h-11"
-                  disabled={salvandoEdicao}
-                  onClick={() => void salvarEdicao(p)}
-                >
-                  {salvandoEdicao ? 'Salvando...' : 'Salvar alterações'}
-                </Botao>
-                <Botao variante="claro" className="min-h-11" onClick={() => setEditandoId(null)}>
-                  Cancelar
-                </Botao>
-              </div>
-            </div>
-          )}
-        </article>
+            </article>
+          ))}
+        </section>
       ))}
     </div>
   );

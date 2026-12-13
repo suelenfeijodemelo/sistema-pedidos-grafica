@@ -489,7 +489,7 @@ function DetalhePedido({
         )}
       </div>
       {equipe &&
-        usuario.role === 'atendente' &&
+        (usuario.role === 'atendente' || usuario.role === 'designer') &&
         usuario.canDelete &&
         pedido.status !== 'cancelado' && (
           <p className="cg-descricao">

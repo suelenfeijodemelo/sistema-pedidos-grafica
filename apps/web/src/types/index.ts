@@ -182,6 +182,9 @@ export interface Perfil {
   emailVerified: boolean;
   emailVerifiedAt: string | null;
   role: string;
+  /** Funcionários (admin/atendente/designer) separados de clientes. */
+  grupo?: 'funcionario' | 'cliente';
+  rotuloPerfil?: string;
   canDelete: boolean;
   whatsapp: string | null;
   document?: string | null;
@@ -210,7 +213,7 @@ export interface Usuario {
   email?: string | null;
   emailVerified?: boolean;
   emailVerifiedAt?: string | null;
-  role: 'admin' | 'atendente' | 'cliente';
+  role: 'admin' | 'atendente' | 'designer' | 'cliente';
   canDelete: boolean;
   createdAt?: string | null;
   whatsapp?: string | null;
