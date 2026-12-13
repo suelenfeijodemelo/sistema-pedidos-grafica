@@ -11,9 +11,26 @@ import {
   type ClienteInput,
   type PontoRetiradaDtoInput,
 } from '../dto/config.dto';
+import {
+  decodificarBase64,
+  validarImagemAparencia,
+  type DestinoImagemAparencia,
+} from '../domain/imagem-aparencia';
 
 const agora = () => new Date().toISOString();
 const CHAVE_APARENCIA = 'aparencia_fase2';
+// Imagens do aparelho ficam em chaves próprias de `settings` (fora do JSON
+// da aparência, p/ GET /api/appearance continuar leve). Sem R2 por ora —
+// limites e segurança em domain/imagem-aparencia.ts.
+const chaveImagem = (destino: DestinoImagemAparencia) => `aparencia_imagem_${destino}`;
+const campoImagem = (destino: DestinoImagemAparencia) =>
+  destino === 'logo' ? ('logoUrl' as const) : ('bannerImagemUrl' as const);
+
+export interface ImagemAparenciaGuardada {
+  contentType: string;
+  bytes: Uint8Array;
+  versao: string;
+}
 
 /** Personalização (admin), pontos de retirada e clientes cadastrados. */
 export class ConfigService {
@@ -39,6 +56,70 @@ export class ConfigService {
     const nova = { ...(await this.aparencia()), ...dto };
     await this.config.gravarConfig(CHAVE_APARENCIA, JSON.stringify(nova));
     return nova;
+  }
+
+  /**
+   * Guarda a imagem escolhida do aparelho (já otimizada na tela) e aponta
+   * logoUrl/bannerImagemUrl para a rota pública dela, com versão p/ cache.
+   * Salva na hora (não espera o botão Salvar da personalização).
+   */
+  async salvarImagemAparencia(
+    usuario: TokenPayload,
+    destino: DestinoImagemAparencia,
+    dataUrl: string,
+  ): Promise<AparenciaDto> {
+    if (usuario.role !== 'admin')
+      throw forbidden('Só o administrador troca a logomarca e a imagem do banner.');
+    const imagem = validarImagemAparencia(dataUrl);
+    await this.config.gravarConfig(
+      chaveImagem(destino),
+      JSON.stringify({
+        contentType: imagem.contentType,
+        dataBase64: imagem.dataBase64,
+        sizeBytes: imagem.sizeBytes,
+        versao: imagem.versao,
+        updatedAt: agora(),
+      }),
+    );
+    return this.salvarAparencia(usuario, {
+      [campoImagem(destino)]: `/api/appearance/images/${destino}?v=${imagem.versao}`,
+    });
+  }
+
+  /** Remove a imagem enviada; URL externa cadastrada à mão não é apagada. */
+  async removerImagemAparencia(
+    usuario: TokenPayload,
+    destino: DestinoImagemAparencia,
+  ): Promise<AparenciaDto> {
+    if (usuario.role !== 'admin')
+      throw forbidden('Só o administrador troca a logomarca e a imagem do banner.');
+    await this.config.gravarConfig(chaveImagem(destino), '');
+    const atual = await this.aparencia();
+    if (atual[campoImagem(destino)].startsWith(`/api/appearance/images/${destino}`)) {
+      return this.salvarAparencia(usuario, { [campoImagem(destino)]: '' });
+    }
+    return atual;
+  }
+
+  /** Leitura pública da imagem da vitrine (logo/banner). */
+  async lerImagemAparencia(
+    destino: DestinoImagemAparencia,
+  ): Promise<ImagemAparenciaGuardada | null> {
+    const bruto = await this.config.lerConfig(chaveImagem(destino));
+    if (!bruto) return null;
+    try {
+      const guardada = JSON.parse(bruto) as {
+        contentType?: string;
+        dataBase64?: string;
+        versao?: string;
+      };
+      if (!guardada.contentType || !guardada.dataBase64) return null;
+      const bytes = decodificarBase64(guardada.dataBase64);
+      if (!bytes || bytes.length === 0) return null;
+      return { contentType: guardada.contentType, bytes, versao: guardada.versao ?? '' };
+    } catch {
+      return null;
+    }
   }
 
   async listarPontosRetirada(somenteAtivos = true) {
@@ -107,7 +188,10 @@ export class ConfigService {
         totalCents: dele.reduce((s, a) => s + a.totalCents, 0),
         receivableCents: dele.reduce((s, a) => s + a.receivableCents, 0),
         lastOrderAt:
-          dele.map((a) => a.lastOrderAt).sort().at(-1) ?? null,
+          dele
+            .map((a) => a.lastOrderAt)
+            .sort()
+            .at(-1) ?? null,
       };
     });
   }

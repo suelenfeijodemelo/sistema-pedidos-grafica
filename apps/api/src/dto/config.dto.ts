@@ -19,6 +19,23 @@ export const ANIMACOES_BANNER = [
 // parcial. Os padrões moram em APARENCIA_PADRAO e são aplicados na leitura
 // (ConfigService.aparencia), o que também mantém compatibilidade com o
 // JSON antigo salvo sem estes campos.
+/**
+ * URL de imagem da aparência: vazia, pública (http/https) ou a rota da
+ * imagem enviada do aparelho (/api/appearance/images/...). Nada de
+ * javascript:/data: solto guardado no tema.
+ */
+const urlImagem = z
+  .string()
+  .trim()
+  .max(1000)
+  .refine(
+    (valor) =>
+      valor === '' ||
+      /^https?:\/\/\S+$/.test(valor) ||
+      /^\/api\/appearance\/images\/(logo|banner)(\?v=[A-Za-z0-9]+)?$/.test(valor),
+    'Informe uma URL pública começando com https:// ou escolha uma imagem do aparelho.',
+  );
+
 export const aparenciaSchema = z.object({
   corPrimaria: cor.optional(),
   corSecundaria: cor.optional(),
@@ -27,9 +44,25 @@ export const aparenciaSchema = z.object({
   aviso: z.string().max(300).optional(),
   bannerTitulo: z.string().max(120).optional(),
   bannerTexto: z.string().max(300).optional(),
-  bannerImagemUrl: z.string().max(1000).optional(),
+  bannerImagemUrl: urlImagem.optional(),
   bannerAnimacao: z.enum(ANIMACOES_BANNER).optional(),
-  logoUrl: z.string().max(1000).optional(),
+  logoUrl: urlImagem.optional(),
+  // Tamanho do banner: altura em px (0 = automática, o padrão de sempre;
+  // a tela reduz proporcionalmente no celular via clamp) e largura em %
+  // da área (100 = total; no celular fica sempre total p/ não apertar).
+  bannerAlturaPx: z
+    .number()
+    .int('Altura do banner precisa ser um número inteiro.')
+    .refine((valor) => valor === 0 || (valor >= 120 && valor <= 560), {
+      message: 'Altura do banner: automática (0) ou entre 120 e 560 pixels.',
+    })
+    .optional(),
+  bannerLarguraPercentual: z
+    .number()
+    .int('Largura do banner precisa ser um número inteiro.')
+    .min(60, 'Largura do banner precisa ficar entre 60% e 100%.')
+    .max(100, 'Largura do banner precisa ficar entre 60% e 100%.')
+    .optional(),
   // Tema modular (cores em #RRGGBB; tamanhos em px, inteiros).
   corFonteTitulo: cor.optional(),
   corFonteGeral: cor.optional(),
@@ -64,6 +97,8 @@ export const APARENCIA_PADRAO: AparenciaDto = {
   bannerImagemUrl: '',
   bannerAnimacao: 'deslizar',
   logoUrl: '',
+  bannerAlturaPx: 0,
+  bannerLarguraPercentual: 100,
   corFonteTitulo: '#111111',
   corFonteGeral: '#1c1c1c',
   corFonteDescricao: '#525252',
@@ -74,6 +109,19 @@ export const APARENCIA_PADRAO: AparenciaDto = {
   corRodape: '#111111',
   corMenu: '#111111',
 };
+
+/**
+ * Imagem do aparelho já otimizada na tela (data URL). O teto de tamanho
+ * aqui só limita o corpo da requisição; tipo/tamanho reais são conferidos
+ * em domain/imagem-aparencia.ts (magic bytes + 180 KiB).
+ */
+export const imagemAparenciaSchema = z.object({
+  dataUrl: z
+    .string()
+    .min(1, 'Escolha uma imagem do aparelho.')
+    .max(260_000, 'A imagem ficou grande demais. Escolha uma imagem menor ou use uma URL.'),
+});
+export type ImagemAparenciaInput = z.infer<typeof imagemAparenciaSchema>;
 
 export const pontoRetiradaSchema = z.object({
   name: z.string().trim().min(1, 'Informe o nome do ponto de retirada.').max(120),

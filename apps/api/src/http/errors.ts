@@ -95,6 +95,20 @@ export const CODIGOS_ERRO = {
     http: 413,
     mensagem: 'O arquivo ou os dados enviados são grandes demais.',
   },
+  IMAGEM_TIPO_INVALIDO: {
+    http: 400,
+    mensagem: 'Escolha uma imagem JPG, PNG ou WebP.',
+  },
+  IMAGEM_INVALIDA: {
+    http: 400,
+    mensagem: 'Não foi possível ler essa imagem. Escolha outra foto ou use uma URL pública.',
+  },
+  IMAGEM_MUITO_GRANDE: {
+    http: 413,
+    mensagem:
+      'A imagem ficou grande demais mesmo otimizada. Escolha uma imagem menor ou use uma URL pública.',
+  },
+  IMAGEM_NAO_ENCONTRADA: { http: 404, mensagem: 'Imagem não encontrada.' },
   ERRO_INTERNO: { http: 500, mensagem: 'Algo deu errado. Tente novamente.' },
 } as const;
 
@@ -170,7 +184,7 @@ export function notFound(recurso = 'Recurso'): NotFoundError {
     Foto: 'ARQUIVO_NAO_ENCONTRADO',
     Gabarito: 'ARQUIVO_NAO_ENCONTRADO',
     Cliente: 'CLIENTE_NAO_ENCONTRADO',
-    'Notificação': 'NOTIFICACAO_NAO_ENCONTRADA',
+    Notificação: 'NOTIFICACAO_NAO_ENCONTRADA',
   };
   return new NotFoundError(mapa[recurso] ?? 'NAO_ENCONTRADO', `${recurso} não encontrado.`);
 }

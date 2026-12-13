@@ -1,0 +1,114 @@
+import { AppError } from '../http/errors';
+
+/**
+ * Imagem do banner/logomarca escolhida do aparelho (galeria/arquivos).
+ *
+ * O R2 ainda não foi ativado em produção, então a imagem OTIMIZADA no
+ * aparelho (canvas: redimensiona + comprime) é guardada no banco, na
+ * tabela `settings` que já existe — sem migration nova. Para isso ser
+ * seguro e não pesar no plano gratuito, valem limites rígidos:
+ * - só JPEG, PNG ou WebP (SVG/HTML nunca: poderiam carregar script);
+ * - no máximo 180 KiB por imagem já comprimida (logo e banner: até
+ *   ~360 KiB no total, em base64 ~480 KiB de texto no banco);
+ * - o tipo é conferido pelos bytes iniciais ("magic bytes"), não só
+ *   pelo que o navegador declarou;
+ * - só a administradora grava/remove; a leitura é pública (é a vitrine)
+ *   com `nosniff` e cache longo, pois a URL leva versão (?v=hash).
+ * Quando o R2 for ativado, dá para migrar estas duas imagens para lá
+ * sem mudar as URLs públicas nem a tela.
+ */
+export const TAMANHO_MAXIMO_IMAGEM_APARENCIA_BYTES = 180 * 1024;
+export const TIPOS_IMAGEM_APARENCIA = ['image/jpeg', 'image/png', 'image/webp'] as const;
+export type TipoImagemAparencia = (typeof TIPOS_IMAGEM_APARENCIA)[number];
+export type DestinoImagemAparencia = 'logo' | 'banner';
+
+export interface ImagemAparenciaValidada {
+  contentType: TipoImagemAparencia;
+  /** Base64 puro (sem o prefixo data:), como fica guardado no banco. */
+  dataBase64: string;
+  sizeBytes: number;
+  /** Versão curta p/ quebrar o cache da URL pública quando troca a imagem. */
+  versao: string;
+}
+
+const erroTipo = () =>
+  new AppError(
+    'IMAGEM_TIPO_INVALIDO',
+    'Escolha uma imagem JPG, PNG ou WebP. Outros formatos (como SVG) não são aceitos aqui.',
+  );
+const erroInvalida = () =>
+  new AppError(
+    'IMAGEM_INVALIDA',
+    'Não foi possível ler essa imagem. Escolha outra foto do aparelho ou use uma URL pública.',
+  );
+
+/** Detecta o tipo real pelos primeiros bytes do arquivo. */
+export function detectarTipoImagem(bytes: Uint8Array): TipoImagemAparencia | null {
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff)
+    return 'image/jpeg';
+  const png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  if (bytes.length >= png.length && png.every((b, i) => bytes[i] === b)) return 'image/png';
+  const texto = (inicio: number, fim: number) => String.fromCharCode(...bytes.slice(inicio, fim));
+  if (bytes.length >= 12 && texto(0, 4) === 'RIFF' && texto(8, 12) === 'WEBP') return 'image/webp';
+  return null;
+}
+
+/** Decodifica base64 estrito; devolve null se qualquer caractere fugir do padrão. */
+export function decodificarBase64(dataBase64: string): Uint8Array | null {
+  if (!dataBase64 || dataBase64.length % 4 !== 0) return null;
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(dataBase64)) return null;
+  try {
+    const binario = atob(dataBase64);
+    const bytes = new Uint8Array(binario.length);
+    for (let i = 0; i < binario.length; i++) bytes[i] = binario.charCodeAt(i);
+    return bytes;
+  } catch {
+    return null;
+  }
+}
+
+/** Hash curto (FNV-1a) só para versionar a URL e o ETag — não é segurança. */
+export function versaoDaImagem(dataBase64: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < dataBase64.length; i++) {
+    hash ^= dataBase64.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
+/**
+ * Valida a data URL enviada pela tela (já comprimida no aparelho) e
+ * devolve o que será guardado. Lança AppError com código estável.
+ */
+export function validarImagemAparencia(dataUrl: string): ImagemAparenciaValidada {
+  const casamento = /^data:([a-z]+\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl.trim());
+  if (!casamento) throw erroInvalida();
+  const [, tipoDeclarado, dataBase64] = casamento;
+  if (!(TIPOS_IMAGEM_APARENCIA as readonly string[]).includes(tipoDeclarado)) throw erroTipo();
+
+  // Teto antes de decodificar: base64 cresce ~33% sobre os bytes.
+  const tamanhoEstimado = Math.floor((dataBase64.length * 3) / 4);
+  if (tamanhoEstimado > TAMANHO_MAXIMO_IMAGEM_APARENCIA_BYTES + 3) {
+    throw new AppError(
+      'IMAGEM_MUITO_GRANDE',
+      `A imagem ficou maior que ${Math.round(TAMANHO_MAXIMO_IMAGEM_APARENCIA_BYTES / 1024)} KB mesmo otimizada. Escolha uma imagem menor ou use uma URL pública.`,
+    );
+  }
+  const bytes = decodificarBase64(dataBase64);
+  if (!bytes || bytes.length === 0) throw erroInvalida();
+  if (bytes.length > TAMANHO_MAXIMO_IMAGEM_APARENCIA_BYTES) {
+    throw new AppError(
+      'IMAGEM_MUITO_GRANDE',
+      `A imagem ficou maior que ${Math.round(TAMANHO_MAXIMO_IMAGEM_APARENCIA_BYTES / 1024)} KB mesmo otimizada. Escolha uma imagem menor ou use uma URL pública.`,
+    );
+  }
+  // O conteúdo manda: declarado PNG mas bytes de outra coisa = recusa.
+  if (detectarTipoImagem(bytes) !== tipoDeclarado) throw erroTipo();
+  return {
+    contentType: tipoDeclarado as TipoImagemAparencia,
+    dataBase64,
+    sizeBytes: bytes.length,
+    versao: versaoDaImagem(dataBase64),
+  };
+}

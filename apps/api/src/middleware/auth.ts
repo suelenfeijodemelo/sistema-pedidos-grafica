@@ -22,6 +22,8 @@ const ROTAS_PUBLICAS = new Set([
   'POST /api/auth/register-client',
   // Vitrine do visitante (somente leitura):
   'GET /api/appearance',
+  'GET /api/appearance/images/logo',
+  'GET /api/appearance/images/banner',
   'GET /api/products',
 ]);
 

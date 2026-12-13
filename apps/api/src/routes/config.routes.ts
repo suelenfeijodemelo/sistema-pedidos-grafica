@@ -4,8 +4,11 @@ import {
   atualizarClienteSchema,
   clienteSchema,
   atualizarPontoRetiradaSchema,
+  imagemAparenciaSchema,
   pontoRetiradaSchema,
 } from '../dto/config.dto';
+import { AppError } from '../http/errors';
+import type { DestinoImagemAparencia } from '../domain/imagem-aparencia';
 import { ok } from '../http/responses';
 import { idDaRota, validarCorpo } from '../http/validate';
 import type { AppEnv } from '../middleware/auth';
@@ -26,6 +29,49 @@ export function rotasConfig() {
       appearance: await servicosDe(c).config.salvarAparencia(
         c.get('user'),
         await validarCorpo(c, aparenciaSchema),
+      ),
+    }),
+  );
+
+  // Imagem do aparelho (logo/banner) sem R2: leitura pública da vitrine,
+  // escrita/remoção só administradora (conferido no service).
+  const destinoDaRota = (valor: string): DestinoImagemAparencia => {
+    if (valor === 'logo' || valor === 'banner') return valor;
+    throw new AppError('IMAGEM_NAO_ENCONTRADA');
+  };
+  app.get('/appearance/images/:destino', async (c) => {
+    const imagem = await servicosDe(c).config.lerImagemAparencia(
+      destinoDaRota(c.req.param('destino')),
+    );
+    if (!imagem) throw new AppError('IMAGEM_NAO_ENCONTRADA');
+    const etag = imagem.versao ? `"${imagem.versao}"` : '';
+    if (etag && c.req.header('If-None-Match') === etag) return c.body(null, 304);
+    // URL leva ?v=hash: com versão pode cachear forte; sem, cache curto.
+    c.header(
+      'Cache-Control',
+      c.req.query('v')
+        ? 'public, max-age=31536000, immutable'
+        : 'public, max-age=300, stale-while-revalidate=86400',
+    );
+    c.header('Content-Type', imagem.contentType);
+    c.header('X-Content-Type-Options', 'nosniff');
+    if (etag) c.header('ETag', etag);
+    return c.body(imagem.bytes as unknown as ArrayBuffer);
+  });
+  app.put('/appearance/images/:destino', async (c) =>
+    ok(c, {
+      appearance: await servicosDe(c).config.salvarImagemAparencia(
+        c.get('user'),
+        destinoDaRota(c.req.param('destino')),
+        (await validarCorpo(c, imagemAparenciaSchema)).dataUrl,
+      ),
+    }),
+  );
+  app.delete('/appearance/images/:destino', async (c) =>
+    ok(c, {
+      appearance: await servicosDe(c).config.removerImagemAparencia(
+        c.get('user'),
+        destinoDaRota(c.req.param('destino')),
       ),
     }),
   );
