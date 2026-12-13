@@ -1,11 +1,25 @@
 import { z } from 'zod';
 import type { products } from '../db/schema';
-import type { ColorOption, SizeOption } from '../domain/catalogo';
+import type { ColorOption, ProductVariation, SizeOption } from '../domain/catalogo';
 
-const sizeOption = z.object({ label: z.string().min(1), factor: z.number().positive() });
+const sizeOption = z.object({
+  label: z.string().min(1).max(40),
+  factor: z.number().positive().max(100),
+  description: z.string().max(500).optional(),
+  productionDays: z.number().int().min(0).max(365).nullable().optional(),
+});
 const colorOption = z.object({
   colors: z.number().int().min(1).max(4),
-  factor: z.number().positive(),
+  factor: z.number().positive().max(100),
+  description: z.string().max(500).optional(),
+  productionDays: z.number().int().min(0).max(365).nullable().optional(),
+});
+export const variationSchema = z.object({
+  id: z.string().min(1).max(60),
+  label: z.string().trim().min(1, 'Informe o nome da variação.').max(80),
+  description: z.string().max(500).optional().default(''),
+  productionDays: z.number().int().min(0).max(365).nullable().optional(),
+  factor: z.number().positive().max(100).optional(),
 });
 
 export const criarProdutoSchema = z.object({
@@ -15,12 +29,32 @@ export const criarProdutoSchema = z.object({
   basePriceCents: z.number().int().min(0).default(0),
   sizes: z.array(sizeOption).max(20).optional(),
   colorOptions: z.array(colorOption).max(4).optional(),
+  productionDays: z.number().int().min(0).max(365).optional(),
+  variations: z.array(variationSchema).max(50).optional(),
 });
-export const atualizarProdutoSchema = criarProdutoSchema.partial().extend({
+// Sem .default() aqui: editar um campo não pode zerar os outros.
+export const atualizarProdutoSchema = z.object({
+  name: z.string().trim().min(1).optional(),
+  category: z.string().trim().max(80).optional(),
+  description: z.string().max(500).optional(),
+  basePriceCents: z.number().int().min(0).optional(),
+  sizes: z.array(sizeOption).max(20).optional(),
+  colorOptions: z.array(colorOption).max(4).optional(),
+  productionDays: z.number().int().min(0).max(365).optional(),
+  variations: z.array(variationSchema).max(50).optional(),
   active: z.boolean().optional(),
 });
 export type CriarProdutoDto = z.infer<typeof criarProdutoSchema>;
 export type AtualizarProdutoDto = z.infer<typeof atualizarProdutoSchema>;
+
+export interface VariacaoDto {
+  id: string;
+  label: string;
+  description: string;
+  photoUrl: string | null;
+  productionDays: number | null;
+  factor: number;
+}
 
 /** DTO de saída: sem chaves internas do R2 (photoKey/templateKey). */
 export interface ProdutoDto {
@@ -31,6 +65,8 @@ export interface ProdutoDto {
   basePriceCents: number;
   sizes: SizeOption[];
   colorOptions: ColorOption[];
+  productionDays: number;
+  variations: VariacaoDto[];
   photoUrl: string | null;
   hasTemplate: boolean;
   templateName: string | null;
@@ -38,6 +74,16 @@ export interface ProdutoDto {
   simulated: boolean;
   createdAt: string;
 }
+
+export function parseVariations(raw: string | null | undefined): ProductVariation[] {
+  try {
+    const lista = JSON.parse(raw || '[]') as ProductVariation[];
+    return Array.isArray(lista) ? lista : [];
+  } catch {
+    return [];
+  }
+}
+
 export function produtoDto(p: typeof products.$inferSelect): ProdutoDto {
   return {
     id: p.id,
@@ -47,11 +93,20 @@ export function produtoDto(p: typeof products.$inferSelect): ProdutoDto {
     basePriceCents: p.basePriceCents,
     sizes: JSON.parse(p.sizes) as SizeOption[],
     colorOptions: JSON.parse(p.colorOptions) as ColorOption[],
+    productionDays: p.productionDays ?? 7,
+    variations: parseVariations(p.variations).map((v) => ({
+      id: v.id,
+      label: v.label,
+      description: v.description ?? '',
+      photoUrl: v.photoKey ? `/api/products/${p.id}/variations/${v.id}/photo` : null,
+      productionDays: v.productionDays ?? null,
+      factor: v.factor ?? 1,
+    })),
     photoUrl: p.photoKey ? `/api/products/${p.id}/photo` : null,
     hasTemplate: Boolean(p.templateKey),
     templateName: p.templateName,
     active: p.active === 1,
-    simulated: p.simulated === 1,
+    simulated: false, // tarja "simulado" retirada na Fase 2
     createdAt: p.createdAt,
   };
 }

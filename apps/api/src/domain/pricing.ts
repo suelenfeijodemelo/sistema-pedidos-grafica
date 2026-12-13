@@ -38,7 +38,32 @@ export function valorPagoCentavos(pedido: {
   totalCents: number;
   depositPercent: number;
   paidOption: string;
+  entry1AmountCents?: number;
+  entry1InterestCents?: number;
 }): number {
+  // Fase 2: a 1ª entrada (sinal) é o que já foi pago; pedidos antigos caem
+  // na regra anterior (opção "já pagou" / percentual do sinal).
+  if (typeof pedido.entry1AmountCents === 'number' && pedido.entry1AmountCents > 0) {
+    return pedido.entry1AmountCents + (pedido.entry1InterestCents ?? 0);
+  }
   if (pedido.paidOption === 'pago') return pedido.totalCents;
-  return Math.round((pedido.totalCents * pedido.depositPercent) / 100);
+  if (pedido.paidOption === 'pago_50') return Math.round(pedido.totalCents / 2);
+  return 0;
+}
+
+/** Quanto ainda falta receber (com juros do cartão, quando houver). */
+export function valorAReceberCentavos(pedido: {
+  totalCents: number;
+  depositPercent: number;
+  paidOption: string;
+  entry1AmountCents?: number;
+  entry1InterestCents?: number;
+  entry2AmountCents?: number;
+  entry2InterestCents?: number;
+  amountDueCents?: number;
+}): number {
+  if (typeof pedido.entry2AmountCents === 'number' && pedido.amountDueCents) {
+    return pedido.entry2AmountCents + (pedido.entry2InterestCents ?? 0);
+  }
+  return Math.max(0, pedido.totalCents - valorPagoCentavos(pedido));
 }

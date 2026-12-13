@@ -1,10 +1,11 @@
 import { forbidden, notFound, ValidationError } from '../http/errors';
-import { CATALOGO_SIMULADO } from '../domain/catalogo';
+import { CATALOGO_SIMULADO, type ProductVariation } from '../domain/catalogo';
 import { podeGerenciarProdutos } from '../domain/permissions';
 import type { ProductsRepository } from '../repositories/products.repository';
 import type { Storage } from '../repositories/storage';
 import type { TokenPayload } from '../security/auth';
 import {
+  parseVariations,
   produtoDto,
   type AtualizarProdutoDto,
   type CriarProdutoDto,
@@ -35,10 +36,33 @@ export class ProductsService {
         basePriceCents: item.basePriceCents,
         sizes: JSON.stringify(item.sizes),
         colorOptions: JSON.stringify(item.colorOptions),
-        simulated: 1,
+        productionDays: item.productionDays ?? 7,
+        variations: '[]',
+        simulated: 0,
         createdAt: agora(),
       });
     }
+  }
+
+  /** Mescla variações editadas preservando a foto já enviada de cada uma. */
+  private mesclarVariacoes(
+    atuais: ProductVariation[],
+    novas: {
+      id: string;
+      label: string;
+      description?: string;
+      productionDays?: number | null;
+      factor?: number;
+    }[],
+  ): ProductVariation[] {
+    return novas.map((v) => ({
+      id: v.id,
+      label: v.label,
+      description: v.description ?? '',
+      productionDays: v.productionDays ?? null,
+      factor: v.factor ?? 1,
+      photoKey: atuais.find((a) => a.id === v.id)?.photoKey ?? null,
+    }));
   }
 
   async listar(): Promise<ProdutoDto[]> {
@@ -56,6 +80,8 @@ export class ProductsService {
       basePriceCents: dto.basePriceCents,
       sizes: JSON.stringify(dto.sizes ?? []),
       colorOptions: JSON.stringify(dto.colorOptions ?? [{ colors: 1, factor: 1 }]),
+      productionDays: dto.productionDays ?? 7,
+      variations: JSON.stringify(this.mesclarVariacoes([], dto.variations ?? [])),
       simulated: 0,
       createdAt: agora(),
     });
@@ -75,6 +101,14 @@ export class ProductsService {
     if (typeof dto.basePriceCents === 'number') alteracoes.basePriceCents = dto.basePriceCents;
     if (dto.sizes) alteracoes.sizes = JSON.stringify(dto.sizes);
     if (dto.colorOptions) alteracoes.colorOptions = JSON.stringify(dto.colorOptions);
+    if (typeof dto.productionDays === 'number') alteracoes.productionDays = dto.productionDays;
+    if (dto.variations) {
+      const atual = await this.products.buscarPorId(id);
+      if (!atual) throw notFound('Produto');
+      alteracoes.variations = JSON.stringify(
+        this.mesclarVariacoes(parseVariations(atual.variations), dto.variations),
+      );
+    }
     if (typeof dto.active === 'boolean') alteracoes.active = dto.active ? 1 : 0;
     const atualizado = await this.products.atualizar(id, alteracoes);
     if (!atualizado) throw notFound('Produto');
@@ -108,6 +142,34 @@ export class ProductsService {
       tipo === 'photo' ? { photoKey: chave } : { templateKey: chave, templateName: arquivo.name },
     );
     return produtoDto(atualizado!);
+  }
+
+  /** Foto própria de uma variação (cor/tamanho/modelo). */
+  async enviarFotoVariacao(usuario: TokenPayload, id: number, variationId: string, arquivo: File) {
+    this.exigirAdmin(usuario, 'altera foto de variação de');
+    const produto = await this.products.buscarPorId(id);
+    if (!produto) throw notFound('Produto');
+    const variacoes = parseVariations(produto.variations);
+    if (!variacoes.some((v) => v.id === variationId)) throw notFound('Produto');
+    const chave = `produtos/${id}/variacao-${variationId}-${Date.now()}-${arquivo.name}`;
+    await this.storage.put(chave, arquivo.stream(), arquivo.type || 'application/octet-stream');
+    const atualizado = await this.products.atualizar(id, {
+      variations: JSON.stringify(
+        variacoes.map((v) => (v.id === variationId ? { ...v, photoKey: chave } : v)),
+      ),
+    });
+    return produtoDto(atualizado!);
+  }
+
+  async baixarFotoVariacao(id: number, variationId: string) {
+    const produto = await this.products.buscarPorId(id);
+    const variacao = produto
+      ? parseVariations(produto.variations).find((v) => v.id === variationId)
+      : undefined;
+    if (!variacao?.photoKey) throw notFound('Foto');
+    const objeto = await this.storage.get(variacao.photoKey);
+    if (!objeto) throw notFound('Foto');
+    return objeto;
   }
 
   async baixarFoto(id: number) {

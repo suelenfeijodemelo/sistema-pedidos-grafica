@@ -61,6 +61,25 @@ export function rotasProducts() {
     }),
   );
 
+  app.post('/products/:id/variations/:variationId/photo', async (c) =>
+    ok(c, {
+      product: await servicosDe(c).products.enviarFotoVariacao(
+        c.get('user'),
+        idDaRota(c),
+        c.req.param('variationId'),
+        await arquivoDoFormulario(c),
+      ),
+    }),
+  );
+  app.get('/products/:id/variations/:variationId/photo', async (c) => {
+    const objeto = await servicosDe(c).products.baixarFotoVariacao(
+      idDaRota(c),
+      c.req.param('variationId'),
+    );
+    return new Response(objeto.body, {
+      headers: { 'Content-Type': objeto.contentType, 'Cache-Control': 'public, max-age=86400' },
+    });
+  });
   app.get('/products/:id/photo', async (c) => {
     const objeto = await servicosDe(c).products.baixarFoto(idDaRota(c));
     return new Response(objeto.body, {

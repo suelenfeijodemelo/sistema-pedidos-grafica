@@ -2,10 +2,352 @@ import { useState } from 'react';
 import { Botao, Campo, classeInput } from '../components/ui';
 import { useToasts } from '../components/Toasts';
 import { productsService } from '../services/cardgrafService';
-import type { Produto, Usuario } from '../types';
-import { reais } from '../utils/format';
+import type { Produto, Usuario, VariacaoProduto } from '../types';
+import { precoUnitario, reais } from '../utils/format';
 
-/** Produtos / tabela de preços (foto e gabarito ficam no produto). */
+/**
+ * Produtos / tabela de preços (admin edita tudo).
+ * Fase 2: opção alterar/editar produto completa, variações (cor/tamanho/
+ * modelo) com foto e descrição próprias, prazo de produção por produto e
+ * por variação, cálculo valor unitário × quantidade. Sem tarja "simulado".
+ */
+const paraCentavos = (texto: string) =>
+  Math.round((parseFloat(texto.replace(/\./g, '').replace(',', '.')) || 0) * 100);
+const paraTexto = (centavos: number) => (centavos / 100).toFixed(2).replace('.', ',');
+
+function EditorProduto({
+  produto,
+  recarregar,
+  fechar,
+}: {
+  produto: Produto;
+  recarregar: () => void;
+  fechar: () => void;
+}) {
+  const toasts = useToasts();
+  const [nome, setNome] = useState(produto.name);
+  const [categoria, setCategoria] = useState(produto.category);
+  const [descricao, setDescricao] = useState(produto.description);
+  const [preco, setPreco] = useState(paraTexto(produto.basePriceCents));
+  const [prazo, setPrazo] = useState(produto.productionDays);
+  const [tamanhos, setTamanhos] = useState(
+    produto.sizes.map((s) => ({ ...s, description: s.description ?? '' })),
+  );
+  const [cores, setCores] = useState(
+    produto.colorOptions.map((c) => ({ ...c, description: c.description ?? '' })),
+  );
+  const [variacoes, setVariacoes] = useState<VariacaoProduto[]>(produto.variations);
+  const [qtdSimulacao, setQtdSimulacao] = useState(100);
+  const [salvando, setSalvando] = useState(false);
+
+  const unitarioSimulacao = Math.round(
+    paraCentavos(preco) *
+      (tamanhos[1]?.factor ?? tamanhos[0]?.factor ?? 1) *
+      (cores[0]?.factor ?? 1),
+  );
+
+  async function salvar(e: React.FormEvent) {
+    e.preventDefault();
+    setSalvando(true);
+    try {
+      await productsService.atualizar(produto.id, {
+        name: nome,
+        category: categoria,
+        description: descricao,
+        basePriceCents: paraCentavos(preco),
+        productionDays: prazo,
+        sizes: tamanhos,
+        colorOptions: cores,
+        variations: variacoes.map((v) => ({
+          id: v.id,
+          label: v.label,
+          description: v.description,
+          productionDays: v.productionDays,
+          factor: v.factor,
+        })),
+      });
+      toasts.sucesso(`Produto ${nome} atualizado!`);
+      recarregar();
+      fechar();
+    } catch (err) {
+      toasts.erro(err, 'Erro ao editar produto');
+    } finally {
+      setSalvando(false);
+    }
+  }
+
+  async function fotoVariacao(variacao: VariacaoProduto, arquivo: File | null) {
+    if (!arquivo) return;
+    const formulario = new FormData();
+    formulario.append('arquivo', arquivo);
+    try {
+      await productsService.enviarFotoVariacao(produto.id, variacao.id, formulario);
+      toasts.sucesso(`Foto da variação ${variacao.label} salva!`);
+      recarregar();
+    } catch (err) {
+      toasts.erro(err, 'Erro ao enviar foto da variação');
+    }
+  }
+
+  return (
+    <form onSubmit={salvar} className="mt-3 space-y-3 rounded-2xl border-2 border-[#ff2e88] p-3">
+      <p className="font-black">Alterar / editar produto</p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Campo rotulo="Nome">
+          <input
+            className={classeInput}
+            value={nome}
+            onChange={(e) => setNome(e.target.value)}
+            required
+          />
+        </Campo>
+        <Campo rotulo="Categoria">
+          <input
+            className={classeInput}
+            value={categoria}
+            onChange={(e) => setCategoria(e.target.value)}
+          />
+        </Campo>
+        <Campo rotulo="Descrição">
+          <input
+            className={classeInput}
+            value={descricao}
+            onChange={(e) => setDescricao(e.target.value)}
+          />
+        </Campo>
+        <Campo rotulo="Preço-base unitário (R$)">
+          <input
+            className={classeInput}
+            inputMode="decimal"
+            value={preco}
+            onChange={(e) => setPreco(e.target.value)}
+          />
+        </Campo>
+        <Campo rotulo="Prazo de produção do produto (dias)">
+          <input
+            type="number"
+            min={0}
+            max={365}
+            className={classeInput}
+            value={prazo}
+            onChange={(e) => setPrazo(Number(e.target.value))}
+          />
+        </Campo>
+        <Campo rotulo="Simular cálculo: quantidade">
+          <input
+            type="number"
+            min={1}
+            className={classeInput}
+            value={qtdSimulacao}
+            onChange={(e) => setQtdSimulacao(Math.max(1, Number(e.target.value) || 1))}
+          />
+        </Campo>
+      </div>
+      <p className="rounded-xl bg-neutral-50 px-3 py-2 text-sm">
+        Cálculo: <strong>{reais(unitarioSimulacao)}</strong> (unitário) ×{' '}
+        <strong>{qtdSimulacao}</strong> = <strong>{reais(unitarioSimulacao * qtdSimulacao)}</strong>
+      </p>
+
+      <div>
+        <p className="font-bold">Tamanhos (fator de preço e descrição)</p>
+        {tamanhos.map((t, i) => (
+          <div key={i} className="mt-2 grid grid-cols-3 gap-2">
+            <input
+              className={classeInput}
+              value={t.label}
+              aria-label="Tamanho"
+              onChange={(e) =>
+                setTamanhos(tamanhos.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))
+              }
+            />
+            <input
+              className={classeInput}
+              type="number"
+              step="0.01"
+              min="0.01"
+              value={t.factor}
+              aria-label="Fator"
+              onChange={(e) =>
+                setTamanhos(
+                  tamanhos.map((x, j) => (j === i ? { ...x, factor: Number(e.target.value) } : x)),
+                )
+              }
+            />
+            <input
+              className={classeInput}
+              value={t.description}
+              placeholder="Descrição do tamanho"
+              onChange={(e) =>
+                setTamanhos(
+                  tamanhos.map((x, j) => (j === i ? { ...x, description: e.target.value } : x)),
+                )
+              }
+            />
+          </div>
+        ))}
+        <Botao
+          type="button"
+          variante="claro"
+          className="mt-2"
+          onClick={() => setTamanhos([...tamanhos, { label: 'Novo', factor: 1, description: '' }])}
+        >
+          + Tamanho
+        </Botao>
+      </div>
+
+      <div>
+        <p className="font-bold">Cores de impressão (fator de preço)</p>
+        {cores.map((c, i) => (
+          <div key={i} className="mt-2 grid grid-cols-3 gap-2">
+            <span className="self-center text-sm font-semibold">{c.colors} cor(es)</span>
+            <input
+              className={classeInput}
+              type="number"
+              step="0.01"
+              min="0.01"
+              value={c.factor}
+              aria-label="Fator das cores"
+              onChange={(e) =>
+                setCores(
+                  cores.map((x, j) => (j === i ? { ...x, factor: Number(e.target.value) } : x)),
+                )
+              }
+            />
+            <input
+              className={classeInput}
+              value={c.description}
+              placeholder="Descrição"
+              onChange={(e) =>
+                setCores(cores.map((x, j) => (j === i ? { ...x, description: e.target.value } : x)))
+              }
+            />
+          </div>
+        ))}
+      </div>
+
+      <div>
+        <p className="font-bold">Variações (cor / tamanho / modelo) — foto e descrição próprias</p>
+        {variacoes.map((v, i) => (
+          <div key={v.id} className="mt-2 space-y-2 rounded-xl border border-neutral-200 p-3">
+            <div className="flex gap-3">
+              {v.photoUrl ? (
+                <img
+                  src={v.photoUrl}
+                  alt={v.label}
+                  loading="lazy"
+                  className="h-16 w-16 rounded-xl object-cover"
+                />
+              ) : (
+                <div className="flex h-16 w-16 items-center justify-center rounded-xl bg-neutral-100 text-xl">
+                  📦
+                </div>
+              )}
+              <div className="grid flex-1 gap-2 sm:grid-cols-2">
+                <Campo rotulo="Nome da variação">
+                  <input
+                    className={classeInput}
+                    value={v.label}
+                    onChange={(e) =>
+                      setVariacoes(
+                        variacoes.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)),
+                      )
+                    }
+                  />
+                </Campo>
+                <Campo rotulo="Prazo desta variação (dias; vazio = produto)">
+                  <input
+                    type="number"
+                    min={0}
+                    max={365}
+                    className={classeInput}
+                    value={v.productionDays ?? ''}
+                    placeholder={String(prazo)}
+                    onChange={(e) =>
+                      setVariacoes(
+                        variacoes.map((x, j) =>
+                          j === i
+                            ? {
+                                ...x,
+                                productionDays:
+                                  e.target.value === '' ? null : Number(e.target.value),
+                              }
+                            : x,
+                        ),
+                      )
+                    }
+                  />
+                </Campo>
+              </div>
+            </div>
+            <Campo rotulo="Descrição da variação">
+              <input
+                className={classeInput}
+                value={v.description}
+                onChange={(e) =>
+                  setVariacoes(
+                    variacoes.map((x, j) => (j === i ? { ...x, description: e.target.value } : x)),
+                  )
+                }
+              />
+            </Campo>
+            <div className="flex flex-wrap gap-2">
+              <label className="cursor-pointer rounded-xl bg-[#ff2e88] px-3 py-2 text-sm font-bold text-white">
+                Foto da variação
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => fotoVariacao(v, e.target.files?.[0] ?? null)}
+                />
+              </label>
+              <Botao
+                type="button"
+                variante="claro"
+                className="!text-red-600"
+                onClick={() => setVariacoes(variacoes.filter((_, j) => j !== i))}
+              >
+                Remover variação
+              </Botao>
+            </div>
+          </div>
+        ))}
+        <Botao
+          type="button"
+          variante="claro"
+          className="mt-2"
+          onClick={() =>
+            setVariacoes([
+              ...variacoes,
+              {
+                id: `var-${Date.now().toString(36)}`,
+                label: 'Nova variação',
+                description: '',
+                photoUrl: null,
+                productionDays: null,
+                factor: 1,
+              },
+            ])
+          }
+        >
+          + Adicionar variação
+        </Botao>
+        <p className="mt-1 text-xs text-neutral-500">
+          Salve o produto antes de enviar a foto de uma variação nova.
+        </p>
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        <Botao type="submit" disabled={salvando}>
+          {salvando ? 'Salvando...' : 'Salvar alterações do produto'}
+        </Botao>
+        <Botao type="button" variante="claro" onClick={fechar}>
+          Cancelar
+        </Botao>
+      </div>
+    </form>
+  );
+}
+
 export function AbaProdutos({
   usuario,
   produtos,
@@ -16,28 +358,22 @@ export function AbaProdutos({
   recarregar: () => void;
 }) {
   const admin = usuario.role === 'admin';
-  const [erro, setErro] = useState('');
-  const [aviso, setAviso] = useState('');
+  const [editandoId, setEditandoId] = useState<number | null>(null);
   const [novoNome, setNovoNome] = useState('');
+  const [novaCategoria, setNovaCategoria] = useState('Geral');
+  const [novaDescricao, setNovaDescricao] = useState('');
   const [novoPreco, setNovoPreco] = useState('');
+  const [novoPrazo, setNovoPrazo] = useState(7);
+  const [novaQtd, setNovaQtd] = useState(100);
   const toasts = useToasts();
-
-  async function salvarPreco(produto: Produto, valor: string) {
-    const centavos = Math.round(parseFloat(valor.replace(',', '.')) * 100);
-    if (Number.isNaN(centavos)) return;
-    await productsService.atualizar(produto.id, { basePriceCents: centavos });
-    setAviso(`Preço de ${produto.name} atualizado.`);
-    recarregar();
-  }
 
   async function enviarArquivo(produto: Produto, tipo: 'photo' | 'template', arquivo: File | null) {
     if (!arquivo) return;
-    setErro('');
     const formulario = new FormData();
     formulario.append('arquivo', arquivo);
     try {
       await productsService.enviarArquivo(produto.id, tipo, formulario);
-      setAviso(tipo === 'photo' ? 'Foto do produto salva!' : 'Gabarito salvo!');
+      toasts.sucesso(tipo === 'photo' ? 'Foto do produto salva!' : 'Gabarito salvo!');
       recarregar();
     } catch (err) {
       toasts.erro(err, 'Erro ao enviar arquivo');
@@ -46,11 +382,13 @@ export function AbaProdutos({
 
   async function criarProduto(e: React.FormEvent) {
     e.preventDefault();
-    setErro('');
     try {
       await productsService.criar({
         name: novoNome,
-        basePriceCents: Math.round(parseFloat(novoPreco.replace(',', '.')) * 100) || 0,
+        category: novaCategoria,
+        description: novaDescricao,
+        basePriceCents: paraCentavos(novoPreco),
+        productionDays: novoPrazo,
         sizes: [
           { label: 'PP', factor: 0.85 },
           { label: 'P', factor: 1 },
@@ -63,9 +401,12 @@ export function AbaProdutos({
           { colors: 3, factor: 1.5 },
           { colors: 4, factor: 1.8 },
         ],
+        variations: [],
       });
       setNovoNome('');
       setNovoPreco('');
+      setNovaDescricao('');
+      toasts.sucesso('Produto criado! Use "Alterar / editar" para variações e foto.');
       recarregar();
     } catch (err) {
       toasts.erro(err, 'Erro ao criar produto');
@@ -74,20 +415,11 @@ export function AbaProdutos({
 
   return (
     <div className="space-y-3">
-      <p className="rounded-2xl bg-yellow-50 px-4 py-3 text-sm text-yellow-900">
-        Os preços marcados como <strong>simulado</strong> são valores de exemplo. Edite o preço-base
-        de cada produto para usar seus valores reais — o cálculo por tamanho, cores e quantidade é
-        automático.
+      <p className="rounded-2xl bg-white px-4 py-3 text-sm text-neutral-700 shadow">
+        Tabela de preços da CardGraf SG. O cálculo por tamanho, cores, variação e quantidade é
+        automático no pedido.
         {!admin && ' Somente o administrador cadastra e edita produtos.'}
       </p>
-      {erro && (
-        <p className="rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700">{erro}</p>
-      )}
-      {aviso && (
-        <p className="rounded-xl bg-green-50 px-3 py-2 text-sm font-medium text-green-800">
-          {aviso}
-        </p>
-      )}
 
       {produtos.map((produto) => (
         <article key={produto.id} className="rounded-3xl bg-white p-4 shadow">
@@ -106,37 +438,52 @@ export function AbaProdutos({
               </div>
             )}
             <div className="min-w-0 flex-1">
-              <p className="font-bold">
-                {produto.name}{' '}
-                {produto.simulated && (
-                  <span className="rounded-full bg-yellow-200 px-2 py-0.5 text-xs font-bold text-yellow-900">
-                    simulado
-                  </span>
-                )}
-              </p>
+              <p className="font-bold">{produto.name}</p>
               <p className="text-xs text-neutral-500">{produto.category}</p>
               <p className="text-sm text-neutral-600">{produto.description}</p>
               <p className="mt-1 text-sm">
-                Preço-base: <strong>{reais(produto.basePriceCents)}</strong>
+                Preço-base: <strong>{reais(produto.basePriceCents)}</strong> • prazo de produção:{' '}
+                <strong>{produto.productionDays} dia(s)</strong>
                 {produto.sizes.length > 0 &&
                   ` • tamanhos ${produto.sizes.map((s) => s.label).join('/')}`}
                 {produto.colorOptions.length > 1 &&
                   ` • ${produto.colorOptions.map((c) => c.colors).join(', ')} cores`}
               </p>
+              <p className="text-sm text-neutral-600">
+                Exemplo: {reais(precoUnitario(produto, produto.sizes[1]?.label ?? '', 1))} × 100 ={' '}
+                {reais(precoUnitario(produto, produto.sizes[1]?.label ?? '', 1) * 100)}
+              </p>
+              {produto.variations.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {produto.variations.map((v) => (
+                    <span
+                      key={v.id}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-neutral-100 px-2.5 py-1 text-xs font-semibold"
+                      title={v.description}
+                    >
+                      {v.photoUrl && (
+                        <img
+                          src={v.photoUrl}
+                          alt=""
+                          loading="lazy"
+                          className="h-5 w-5 rounded-full object-cover"
+                        />
+                      )}
+                      {v.label}
+                      {v.productionDays !== null ? ` • ${v.productionDays} dia(s)` : ''}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 
           {admin && (
-            <div className="mt-3 flex flex-wrap items-end gap-2">
-              <Campo rotulo="Novo preço-base (R$)">
-                <input
-                  className={`${classeInput} !w-36`}
-                  placeholder={(produto.basePriceCents / 100).toFixed(2).replace('.', ',')}
-                  onBlur={(e) => e.target.value && salvarPreco(produto, e.target.value)}
-                  inputMode="decimal"
-                />
-              </Campo>
-              <label className="cursor-pointer rounded-xl bg-[#ff2e88] px-4 py-2.5 font-bold text-white">
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Botao onClick={() => setEditandoId(editandoId === produto.id ? null : produto.id)}>
+                Alterar / editar produto
+              </Botao>
+              <label className="cursor-pointer rounded-xl border border-neutral-300 bg-white px-4 py-2.5 font-bold">
                 Foto do produto
                 <input
                   type="file"
@@ -171,13 +518,24 @@ export function AbaProdutos({
                 className="!text-red-600"
                 onClick={async () => {
                   if (!confirm(`Excluir o produto ${produto.name}?`)) return;
-                  await productsService.excluir(produto.id);
-                  recarregar();
+                  try {
+                    await productsService.excluir(produto.id);
+                    recarregar();
+                  } catch (err) {
+                    toasts.erro(err, 'Erro ao excluir produto');
+                  }
                 }}
               >
                 Excluir
               </Botao>
             </div>
+          )}
+          {admin && editandoId === produto.id && (
+            <EditorProduto
+              produto={produto}
+              recarregar={recarregar}
+              fechar={() => setEditandoId(null)}
+            />
           )}
         </article>
       ))}
@@ -194,7 +552,21 @@ export function AbaProdutos({
                 required
               />
             </Campo>
-            <Campo rotulo="Preço-base (R$)">
+            <Campo rotulo="Categoria">
+              <input
+                className={classeInput}
+                value={novaCategoria}
+                onChange={(e) => setNovaCategoria(e.target.value)}
+              />
+            </Campo>
+            <Campo rotulo="Descrição">
+              <input
+                className={classeInput}
+                value={novaDescricao}
+                onChange={(e) => setNovaDescricao(e.target.value)}
+              />
+            </Campo>
+            <Campo rotulo="Preço-base unitário (R$)">
               <input
                 className={classeInput}
                 value={novoPreco}
@@ -203,10 +575,33 @@ export function AbaProdutos({
                 inputMode="decimal"
               />
             </Campo>
+            <Campo rotulo="Prazo de produção (dias)">
+              <input
+                type="number"
+                min={0}
+                max={365}
+                className={classeInput}
+                value={novoPrazo}
+                onChange={(e) => setNovoPrazo(Number(e.target.value))}
+              />
+            </Campo>
+            <Campo rotulo="Simular quantidade">
+              <input
+                type="number"
+                min={1}
+                className={classeInput}
+                value={novaQtd}
+                onChange={(e) => setNovaQtd(Math.max(1, Number(e.target.value) || 1))}
+              />
+            </Campo>
           </div>
+          <p className="text-sm">
+            Cálculo: <strong>{reais(paraCentavos(novoPreco))}</strong> × <strong>{novaQtd}</strong>{' '}
+            = <strong>{reais(paraCentavos(novoPreco) * novaQtd)}</strong>
+          </p>
           <p className="text-xs text-neutral-500">
             O produto novo nasce com tamanhos PP/P/M/G e impressão em 1–4 cores. Depois de criar,
-            adicione foto e gabarito na lista acima.
+            use “Alterar / editar produto” para variações com foto/descrição e gabarito.
           </p>
           <Botao type="submit">Adicionar produto</Botao>
         </form>

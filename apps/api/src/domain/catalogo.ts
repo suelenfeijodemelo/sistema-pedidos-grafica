@@ -1,10 +1,8 @@
 /**
- * catalogo.ts — tabela de preços SIMULADA inicial.
+ * catalogo.ts — tabela de preços inicial.
  *
- * A Suelen ainda não tem tabela de preços própria, então o sistema nasce com
- * valores de exemplo de produtos gráficos. Tudo é editável na aba
- * "Produtos / Tabela" (somente administrador) e o selo "simulado" some
- * quando o preço é alterado.
+ * Valores iniciais editáveis na aba "Produtos / Tabela" (somente
+ * administrador). A tarja "simulado" foi retirada na Fase 2.
  *
  * Regras de produto confirmadas pela Suelen:
  * - Sacola camiseta: só fundo branco.
@@ -17,10 +15,26 @@
 export interface SizeOption {
   label: string;
   factor: number;
+  description?: string;
+  productionDays?: number | null;
 }
 export interface ColorOption {
   colors: number;
   factor: number;
+  description?: string;
+  productionDays?: number | null;
+}
+
+/** Variação do produto (cor/tamanho/modelo) com foto e descrição próprias. */
+export interface ProductVariation {
+  id: string;
+  label: string;
+  description: string;
+  /** Chave interna no R2 — nunca sai no DTO (vira photoUrl). */
+  photoKey?: string | null;
+  /** Prazo próprio da variação; null/ausente usa o prazo do produto. */
+  productionDays?: number | null;
+  factor?: number;
 }
 
 export interface SeedProduct {
@@ -30,6 +44,7 @@ export interface SeedProduct {
   basePriceCents: number;
   sizes: SizeOption[];
   colorOptions: ColorOption[];
+  productionDays?: number;
 }
 
 const TAMANHOS_SACOLA_PAPEL: SizeOption[] = [
