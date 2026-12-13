@@ -27,6 +27,8 @@
   --cg-primaria: #ff2e88;
   --cg-secundaria: #ffc400;
   --cg-topo: #111111;
+  --cg-banner-altura: auto;
+  --cg-banner-largura: 100%;
 }
 
 html,
@@ -161,6 +163,78 @@ video {
 }
 .cg-abas::-webkit-scrollbar {
   display: none;
+}
+
+/*
+ * Tamanho do banner escolhido pela administradora (Personalizar):
+ * - largura em % só a partir de tablet (no celular o banner fica total,
+ *   para não apertar o texto);
+ * - altura em px vira min-height com clamp: no celular encolhe ~28% e
+ *   nunca passa de 72dvh; em telas maiores vale o valor escolhido
+ *   (teto 80dvh na TV). Altura "automática" = sem esta classe.
+ */
+.cg-banner-dimensionado {
+  width: 100%;
+  margin-inline: auto;
+}
+@media (min-width: 640px) {
+  .cg-banner-dimensionado {
+    width: var(--cg-banner-largura, 100%);
+  }
+}
+.cg-banner-altura {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: clamp(120px, calc(var(--cg-banner-altura) * 0.72), 72dvh);
+}
+@media (min-width: 768px) {
+  .cg-banner-altura {
+    min-height: clamp(140px, var(--cg-banner-altura), 80dvh);
+  }
+}
+
+/*
+ * Navegação principal (um único conjunto de itens no DOM):
+ * - celular (<768px): itens escondidos atrás do botão hambúrguer (☰);
+ *   abertos, viram painel suspenso em coluna sob o topo;
+ * - tablet/notebook/PC/TV: itens visíveis em linha, rolando de lado se
+ *   faltar espaço. O botão hambúrguer some nessas telas.
+ */
+.cg-nav-principal {
+  display: none;
+}
+.cg-nav-principal.cg-nav-aberta {
+  display: flex;
+  flex-direction: column;
+  position: absolute;
+  inset-inline: 0.75rem;
+  top: calc(100% + 0.5rem);
+  max-height: calc(100dvh - 7rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.75rem;
+  border-radius: 1.25rem;
+  background: var(--cg-menu);
+  color: #ffffff;
+  box-shadow: 0 18px 40px rgb(0 0 0 / 0.35);
+  z-index: 50;
+}
+@media (min-width: 768px) {
+  .cg-nav-principal,
+  .cg-nav-principal.cg-nav-aberta {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    position: static;
+    max-height: none;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
 }
 /*
  * Resumo escuro do pedido: SÓ duas cores de fonte — branco e o amarelo

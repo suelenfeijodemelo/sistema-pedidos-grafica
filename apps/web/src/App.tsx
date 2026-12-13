@@ -1,7 +1,9 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { FormularioPedido } from './components/FormularioPedido';
 import { GerenciarStatus } from './components/GerenciarStatus';
+import { MenuNavegacao, type ItemNavegacao } from './components/MenuNavegacao';
 import { ModalOrcamento } from './components/ModalOrcamento';
+import { classeModal, classeModalFundo } from './components/ui';
 import { useProdutosEStatus } from './hooks/useProdutosEStatus';
 import { TelaLogin } from './pages/TelaLogin';
 import { lerSessao, sair } from './services/apiClient';
@@ -43,6 +45,22 @@ const BoasVindas = lazy(() =>
   import('./pages/BoasVindas').then((m) => ({ default: m.BoasVindas })),
 );
 
+type AbaCliente = 'catalogo' | 'pedir' | 'meus';
+
+/**
+ * Pré-visualização "ver como cliente" da administradora: mesma tela que
+ * visitante/cliente vê (tema, banner, boas-vindas, catálogo), sem sair
+ * da conta adm e sem nenhuma ação de cliente acontecer de verdade.
+ */
+interface PreviaCliente {
+  aparencia: Aparencia;
+  /** true quando veio do formulário de Personalizar ainda não salvo. */
+  naoSalva: boolean;
+  modo: 'visitante' | 'cliente';
+  /** Aba adm para onde o botão "Voltar à visão adm" retorna. */
+  voltarAba: string;
+}
+
 /**
  * Componente principal: decide a tela conforme o perfil logado.
  * As telas em si ficam em pages/ e components/ (ver AGENTS.md).
@@ -52,8 +70,15 @@ export default function App() {
   const { produtos, personalizados, recarregar } = useProdutosEStatus(usuario);
   const [orcamento, setOrcamento] = useState<Pedido | null>(null);
   const [aba, setAba] = useState('pedidos');
+  const [abaCliente, setAbaCliente] = useState<AbaCliente>(() =>
+    lerSessao()?.user.role === 'cliente' && lerCarrinhoSalvo().length > 0 ? 'pedir' : 'catalogo',
+  );
+  const [abaPreviaCliente, setAbaPreviaCliente] = useState<AbaCliente>('catalogo');
+  const [quantidadeCarrinhoCliente, setQuantidadeCarrinhoCliente] = useState(0);
   const [versaoLista, setVersaoLista] = useState(0);
   const [aparencia, setAparencia] = useState<Aparencia | null>(null);
+  const [previa, setPrevia] = useState<PreviaCliente | null>(null);
+  const [avisoPrevia, setAvisoPrevia] = useState(false);
   const [aceitandoLgpd, setAceitandoLgpd] = useState(false);
   // Visitante sem login: boas-vindas/catálogo primeiro; login só ao
   // finalizar (ou pelo botão Entrar), sem perder o carrinho guardado.
@@ -67,6 +92,8 @@ export default function App() {
     setTelaVisitante('login');
     window.scrollTo({ top: 0 });
   };
+  // Aparência em uso: na prévia vale a dela (salva ou ainda não salva).
+  const aparenciaEfetiva = previa?.aparencia ?? aparencia;
 
   useEffect(() => {
     configService
@@ -76,8 +103,8 @@ export default function App() {
   }, []);
   // Tema modular: variáveis --cg-* na página inteira a partir da aparência.
   useEffect(() => {
-    aplicarTema(aparencia);
-  }, [aparencia]);
+    aplicarTema(aparenciaEfetiva);
+  }, [aparenciaEfetiva]);
   // Perfil completo (dados do cliente logado + aceite LGPD registrado).
   useEffect(() => {
     if (!usuario) return;
@@ -98,6 +125,8 @@ export default function App() {
           aoEntrar={(u) => {
             setUsuario(u);
             setTelaVisitante('boas-vindas');
+            // Carrinho do visitante restaurado: cliente cai no finalizar.
+            if (u.role === 'cliente' && carrinhoSalvo.length > 0) setAbaCliente('pedir');
           }}
           aoVoltar={() => setTelaVisitante('boas-vindas')}
           itensCarrinho={carrinhoSalvo.length}
@@ -122,16 +151,150 @@ export default function App() {
       : []),
   ];
 
+  const rolarParaTopo = () => window.scrollTo({ top: 0, behavior: 'smooth' });
+  const rolarParaCatalogo = () =>
+    document.getElementById('catalogo')?.scrollIntoView({ behavior: 'smooth' });
+
+  /**
+   * Clique na logomarca = página inicial de cada perfil, sem perder a
+   * sessão: visitante volta às boas-vindas, cliente ao catálogo e a
+   * equipe à tela inicial dela (Pedidos). Na prévia, volta ao início
+   * da prévia (continua "como cliente").
+   */
+  const irParaInicio = () => {
+    if (previa) {
+      setAbaPreviaCliente('catalogo');
+    } else if (!usuario) {
+      setTelaVisitante('boas-vindas');
+    } else if (!equipe) {
+      setAbaCliente('catalogo');
+    } else {
+      setAba('pedidos');
+    }
+    rolarParaTopo();
+  };
+
+  const entrarPrevia = (aparenciaPrevia: Aparencia, naoSalva: boolean) => {
+    setPrevia({
+      aparencia: normalizarAparencia(aparenciaPrevia),
+      naoSalva,
+      modo: 'visitante',
+      voltarAba: aba,
+    });
+    setAbaPreviaCliente('catalogo');
+    window.scrollTo({ top: 0 });
+  };
+  const sairPrevia = () => {
+    if (previa) setAba(previa.voltarAba);
+    setPrevia(null);
+    window.scrollTo({ top: 0 });
+  };
+  const bloquearAcaoPrevia = () => setAvisoPrevia(true);
+
+  const sairDaConta = () => {
+    sair();
+    setUsuario(null);
+    setPrevia(null);
+    setTelaVisitante('boas-vindas');
+  };
+
+  // Um único conjunto de itens de navegação por perfil: no celular eles
+  // ficam atrás do hambúrguer; em telas maiores, visíveis em linha.
+  const itensNavegacao: ItemNavegacao[] = previa
+    ? [
+        { chave: 'inicio', rotulo: 'Início', aoEscolher: irParaInicio },
+        {
+          chave: 'catalogo',
+          rotulo: 'Catálogo',
+          ativo: abaPreviaCliente === 'catalogo',
+          aoEscolher: () => {
+            setAbaPreviaCliente('catalogo');
+            if (previa.modo === 'visitante') rolarParaCatalogo();
+          },
+        },
+        { chave: 'pedir', rotulo: 'Registrar pedido', aoEscolher: bloquearAcaoPrevia },
+        { chave: 'meus', rotulo: 'Meus pedidos', aoEscolher: bloquearAcaoPrevia },
+        // "Voltar à visão adm" fica só na barra da prévia (sem duplicar).
+      ]
+    : !usuario
+      ? [
+          { chave: 'inicio', rotulo: 'Início', aoEscolher: irParaInicio },
+          { chave: 'catalogo', rotulo: 'Catálogo', aoEscolher: rolarParaCatalogo },
+          { chave: 'entrar', rotulo: 'Entrar', aoEscolher: pedirLogin },
+        ]
+      : !equipe
+        ? [
+            {
+              chave: 'catalogo',
+              rotulo: 'Catálogo',
+              ativo: abaCliente === 'catalogo',
+              aoEscolher: () => setAbaCliente('catalogo'),
+            },
+            {
+              chave: 'pedir',
+              rotulo:
+                quantidadeCarrinhoCliente > 0
+                  ? `Ver carrinho / finalizar (${quantidadeCarrinhoCliente})`
+                  : 'Registrar pedido',
+              ativo: abaCliente === 'pedir',
+              aoEscolher: () => setAbaCliente('pedir'),
+            },
+            {
+              chave: 'meus',
+              rotulo: 'Meus pedidos',
+              ativo: abaCliente === 'meus',
+              aoEscolher: () => setAbaCliente('meus'),
+            },
+            { chave: 'sair', rotulo: 'Sair', aoEscolher: sairDaConta },
+          ]
+        : [
+            ...abasEquipe.map((item) => ({
+              chave: item.chave,
+              rotulo: item.rotulo,
+              ativo: aba === item.chave,
+              aoEscolher: () => setAba(item.chave),
+            })),
+            ...(usuario.role === 'admin'
+              ? [
+                  {
+                    chave: 'ver-como-cliente',
+                    rotulo: 'Ver como cliente',
+                    aoEscolher: () => entrarPrevia(aparencia ?? normalizarAparencia(null), false),
+                  },
+                ]
+              : []),
+            { chave: 'sair', rotulo: 'Sair', aoEscolher: sairDaConta },
+          ];
+
+  // Cliente fictício da prévia: nunca carrega pedidos/dados internos.
+  const clientePrevia: Usuario = {
+    id: 0,
+    name: 'Cliente (pré-visualização)',
+    role: 'cliente',
+    canDelete: false,
+    lgpdAcceptedAt: 'previa',
+  };
+
   return (
-    <div className="cg-container flex min-h-screen flex-col" style={variaveisTema(aparencia)}>
-      <header className="cg-menu sticky top-0 z-40 -mx-[clamp(0.75rem,2.5vw,2.5rem)] px-[clamp(0.75rem,2.5vw,2.5rem)] py-3 shadow sm:rounded-b-3xl">
+    <div
+      className="cg-container flex min-h-screen flex-col"
+      style={variaveisTema(aparenciaEfetiva)}
+    >
+      <header className="cg-menu relative sticky top-0 z-40 -mx-[clamp(0.75rem,2.5vw,2.5rem)] px-[clamp(0.75rem,2.5vw,2.5rem)] py-3 shadow sm:rounded-b-3xl">
         <div className="flex flex-wrap items-center gap-3">
-          {/* Área do letreiro do topo para a logomarca */}
-          <img
-            src={aparencia?.logoUrl || logoCardGraf}
-            alt="Logomarca CardGraf SG"
-            className="h-11 w-11 shrink-0 rounded-2xl object-cover sm:h-14 sm:w-14"
-          />
+          {/* Logomarca clicável: volta à página inicial do perfil. */}
+          <button
+            type="button"
+            onClick={irParaInicio}
+            aria-label="CardGraf SG — ir para a página inicial"
+            className="shrink-0 rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          >
+            <img
+              src={aparenciaEfetiva?.logoUrl || logoCardGraf}
+              alt="Logomarca CardGraf SG"
+              className="h-11 w-11 rounded-2xl object-cover sm:h-14 sm:w-14"
+            />
+          </button>
           <div className="min-w-0 flex-1">
             <p className="truncate text-base font-black sm:text-lg lg:text-xl">
               CARD <span className="cg-texto-primaria">GRAF</span>{' '}
@@ -141,77 +304,121 @@ export default function App() {
               </span>
             </p>
             <p className="text-xs opacity-70">
-              {usuario
-                ? `${usuario.name} • ${
-                    usuario.role === 'admin'
-                      ? 'Administrador'
-                      : usuario.role === 'atendente'
-                        ? 'Atendente'
-                        : 'Cliente'
-                  }`
-                : 'Gráfica Online • Recife/PE'}
+              {previa
+                ? 'Pré-visualização como cliente'
+                : usuario
+                  ? `${usuario.name} • ${
+                      usuario.role === 'admin'
+                        ? 'Administrador'
+                        : usuario.role === 'atendente'
+                          ? 'Atendente'
+                          : 'Cliente'
+                    }`
+                  : 'Gráfica Online • Recife/PE'}
             </p>
           </div>
           <a
             href={LINK_FALE_CONOSCO}
             target="_blank"
             rel="noreferrer"
-            className="shrink-0 rounded-xl bg-[#1faa55] px-3 py-2 text-sm font-bold whitespace-nowrap text-white"
+            className="inline-flex min-h-11 shrink-0 items-center rounded-xl bg-[#1faa55] px-3 py-2 text-sm font-bold whitespace-nowrap text-white"
           >
             Fale conosco
           </a>
-          {usuario ? (
-            <button
-              className="shrink-0 rounded-xl bg-white/10 px-3 py-2 text-sm font-bold whitespace-nowrap"
-              onClick={() => {
-                sair();
-                setUsuario(null);
-                setTelaVisitante('boas-vindas');
-              }}
-            >
-              Sair
-            </button>
-          ) : (
-            <button
-              className="cg-primaria shrink-0 rounded-xl px-3 py-2 text-sm font-bold whitespace-nowrap"
-              onClick={pedirLogin}
-            >
-              Entrar
-            </button>
-          )}
-          {/* Sino no canto direito do topo (só logado). */}
-          {usuario && (
+          {/* Sino no canto direito do topo (só logado; fora da prévia,
+              pois as notificações da adm são dados internos). */}
+          {usuario && !previa && (
             <SinoNotificacoes
               aoAbrirPedidos={() => {
                 if (equipe) setAba('pedidos');
+                else setAbaCliente('meus');
               }}
             />
           )}
-        </div>
-        {equipe && (
-          <nav
-            className="cg-abas mt-3 flex flex-nowrap gap-2 overflow-x-auto pb-1"
-            aria-label="Abas do sistema"
-          >
-            {abasEquipe.map((item) => (
-              <button
-                key={item.chave}
-                onClick={() => setAba(item.chave)}
-                className={`shrink-0 rounded-full px-3.5 py-1.5 text-sm font-bold whitespace-nowrap ${
-                  aba === item.chave ? 'cg-primaria' : 'bg-white/10 text-white'
-                }`}
+          <MenuNavegacao itens={itensNavegacao} />
+
+          {previa && (
+            <div
+              role="status"
+              className="flex basis-full flex-wrap items-center gap-2 rounded-2xl px-3 py-2 text-sm font-bold text-black"
+              style={{ background: 'var(--cg-secundaria)' }}
+            >
+              <span className="min-w-0 flex-1">
+                Pré-visualização: você está vendo como o cliente vê
+                {previa.naoSalva ? ' (com alterações ainda não salvas)' : ''}. Sua conta adm
+                continua logada e nada aqui cria pedido de verdade.
+              </span>
+              <span
+                className="flex shrink-0 flex-wrap gap-1"
+                role="group"
+                aria-label="Modo da prévia"
               >
-                {item.rotulo}
+                {(
+                  [
+                    { modo: 'visitante', rotulo: 'Visitante' },
+                    { modo: 'cliente', rotulo: 'Cliente logado' },
+                  ] as const
+                ).map((opcao) => (
+                  <button
+                    key={opcao.modo}
+                    type="button"
+                    aria-pressed={previa.modo === opcao.modo}
+                    onClick={() => {
+                      setPrevia({ ...previa, modo: opcao.modo });
+                      setAbaPreviaCliente('catalogo');
+                      window.scrollTo({ top: 0 });
+                    }}
+                    className={`min-h-11 rounded-full px-3 py-1.5 font-bold ${
+                      previa.modo === opcao.modo ? 'bg-black text-white' : 'bg-black/10'
+                    }`}
+                  >
+                    {opcao.rotulo}
+                  </button>
+                ))}
+              </span>
+              <button
+                type="button"
+                onClick={sairPrevia}
+                className="min-h-11 shrink-0 rounded-full bg-black px-4 py-1.5 font-bold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black"
+              >
+                Voltar à visão adm
               </button>
-            ))}
-          </nav>
-        )}
+            </div>
+          )}
+        </div>
       </header>
 
       <main className="min-w-0 flex-1 space-y-3 pt-4 pb-8">
-        {usuario && <BannerTopo aparencia={aparencia} />}
+        {((usuario && !previa) || previa?.modo === 'cliente') && (
+          <BannerTopo aparencia={aparenciaEfetiva} />
+        )}
         <Suspense fallback={<p className="cg-descricao">Carregando...</p>}>
-          {!usuario && (
+          {previa?.modo === 'visitante' && (
+            <BoasVindas
+              produtos={produtos}
+              aparencia={previa.aparencia}
+              carrinhoInicial={[]}
+              aoMudarCarrinho={() => undefined}
+              aoPedirLogin={bloquearAcaoPrevia}
+              somentePrevia
+              aoAcaoBloqueadaPrevia={bloquearAcaoPrevia}
+            />
+          )}
+          {previa?.modo === 'cliente' && (
+            <VisaoCliente
+              usuario={clientePrevia}
+              produtos={produtos}
+              personalizados={[]}
+              abrirOrcamento={() => undefined}
+              carrinhoInicial={[]}
+              somentePrevia
+              aoAcaoBloqueadaPrevia={bloquearAcaoPrevia}
+              abaControlada={abaPreviaCliente}
+              aoMudarAbaControlada={setAbaPreviaCliente}
+            />
+          )}
+
+          {!previa && !usuario && (
             <BoasVindas
               produtos={produtos}
               aparencia={aparencia}
@@ -221,7 +428,7 @@ export default function App() {
             />
           )}
 
-          {usuario && !equipe && (
+          {!previa && usuario && !equipe && (
             <VisaoCliente
               usuario={usuario}
               produtos={produtos}
@@ -229,10 +436,13 @@ export default function App() {
               abrirOrcamento={setOrcamento}
               carrinhoInicial={carrinhoSalvo}
               aoMudarCarrinho={aoMudarCarrinho}
+              abaControlada={abaCliente}
+              aoMudarAbaControlada={setAbaCliente}
+              aoMudarQuantidadeCarrinho={setQuantidadeCarrinhoCliente}
             />
           )}
 
-          {equipe && aba === 'pedidos' && (
+          {!previa && equipe && aba === 'pedidos' && (
             <div className="space-y-3">
               <GerenciarStatus
                 usuario={usuario}
@@ -248,7 +458,7 @@ export default function App() {
             </div>
           )}
 
-          {usuario && equipe && aba === 'novo' && (
+          {!previa && usuario && equipe && aba === 'novo' && (
             <FormularioPedido
               produtos={produtos}
               usuario={usuario}
@@ -260,16 +470,17 @@ export default function App() {
             />
           )}
 
-          {equipe && aba === 'clientes' && <AbaClientes />}
-          {equipe && aba === 'produtos' && (
+          {!previa && equipe && aba === 'clientes' && <AbaClientes />}
+          {!previa && equipe && aba === 'produtos' && (
             <AbaProdutos usuario={usuario} produtos={produtos} recarregar={recarregar} />
           )}
-          {equipe && aba === 'resumo' && <AbaResumo personalizados={personalizados} />}
-          {usuario?.role === 'admin' && aba === 'perfis' && <AbaPerfis />}
-          {usuario?.role === 'admin' && aba === 'personalizar' && (
+          {!previa && equipe && aba === 'resumo' && <AbaResumo personalizados={personalizados} />}
+          {!previa && usuario?.role === 'admin' && aba === 'perfis' && <AbaPerfis />}
+          {!previa && usuario?.role === 'admin' && aba === 'personalizar' && (
             <AbaPersonalizar
               aparencia={aparencia}
               aoSalvarAparencia={(a) => setAparencia(normalizarAparencia(a))}
+              aoVerComoCliente={(a) => entrarPrevia(a, true)}
             />
           )}
         </Suspense>
@@ -287,7 +498,37 @@ export default function App() {
       </footer>
 
       {orcamento && <ModalOrcamento pedido={orcamento} fechar={() => setOrcamento(null)} />}
-      {usuario && !usuario.lgpdAcceptedAt && (
+
+      {/* Pop-up da prévia: ação de cliente não acontece de verdade aqui. */}
+      {avisoPrevia && (
+        <div
+          className={`${classeModalFundo} z-[70] items-center bg-black/60`}
+          role="alertdialog"
+          aria-modal="true"
+          aria-label="Pré-visualização como cliente"
+        >
+          <div
+            className={`${classeModal('sm')} cg-card rounded-3xl p-5 text-center shadow-xl sm:p-6`}
+          >
+            <h2 className="cg-titulo">Isto é só uma pré-visualização</h2>
+            <p className="cg-descricao mt-1">
+              Você está vendo o site como o cliente vê, mas continua na sua conta de administradora.
+              Carrinho, pedido e dados do cliente não são criados nem mostrados aqui. Para trabalhar
+              de verdade, toque em “Voltar à visão adm”.
+            </p>
+            <button
+              type="button"
+              autoFocus
+              className="cg-primaria mt-4 min-h-11 w-full rounded-xl px-4 py-3 font-bold"
+              onClick={() => setAvisoPrevia(false)}
+            >
+              Entendi, continuar vendo
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!previa && usuario && !usuario.lgpdAcceptedAt && (
         <ModalLgpd
           aceitando={aceitandoLgpd}
           aoAceitar={async () => {

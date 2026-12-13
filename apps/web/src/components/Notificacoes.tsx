@@ -128,7 +128,7 @@ export function SinoNotificacoes({ aoAbrirPedidos }: { aoAbrirPedidos?: () => vo
         aria-haspopup="dialog"
         aria-expanded={aberto}
         onClick={() => void abrir()}
-        className="relative grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/10 text-white transition hover:bg-white/20"
+        className="relative grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white/10 text-white transition hover:bg-white/20"
       >
         {/* Sino vetorizado (SVG inline), branco sobre o topo escuro. */}
         <svg

@@ -36,6 +36,9 @@ const CODIGOS_MODAL = new Set([
   'ARTE_OPCAO_OBRIGATORIA',
   'LGPD_NAO_ACEITA',
   'PONTO_RETIRADA_INVALIDO',
+  'IMAGEM_TIPO_INVALIDO',
+  'IMAGEM_INVALIDA',
+  'IMAGEM_MUITO_GRANDE',
 ]);
 
 export function ToastsProvider({ children }: { children: ReactNode }) {
