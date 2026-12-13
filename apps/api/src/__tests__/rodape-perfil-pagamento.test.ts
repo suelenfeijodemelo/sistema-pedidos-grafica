@@ -347,6 +347,7 @@ describe('fluxo com pagamento confirmado e prazo', () => {
       'aguardando_pagamento',
       'pago_50',
       'pagamento_confirmado',
+      'pedido_em_verificacao',
       'arte_em_criacao',
       'arte_em_aprovacao',
       'arte_aprovada',
@@ -361,9 +362,10 @@ describe('fluxo com pagamento confirmado e prazo', () => {
       customStatusId: null,
       artOption: 'contratar',
     });
-    expect(fluxo.currentStep).toBe(4);
+    expect(fluxo.currentStep).toBe(5);
     expect(fluxo.steps[2].label).toBe('Pagamento confirmado');
-    expect(etapaFluxo('pagamento_confirmado_final', 'contratar', true)).toBe(9);
+    expect(etapaFluxo('pagamento_confirmado_final', 'contratar', true)).toBe(10);
+    expect(fluxo.steps[3].label).toBe('Pedido em verificação');
   });
 
   it('prazo só conta com arte aprovada E pagamento confirmado', () => {

@@ -623,6 +623,7 @@ describe('fluxo do pedido e prazo após aprovação', () => {
       'aguardando_pagamento',
       'pago_50',
       'pagamento_confirmado',
+      'pedido_em_verificacao',
       'arte_em_criacao',
       'arte_em_aprovacao',
       'arte_aprovada',
@@ -635,7 +636,8 @@ describe('fluxo do pedido e prazo após aprovação', () => {
     expect(etapasFluxo('contratar').map((e) => e.label)).toContain('Arte aprovada');
     expect(etapaFluxo('pagamento_pendente_aprovacao', '')).toBe(0);
     expect(etapaFluxo('orcamento_enviado', 'contratar')).toBe(0);
-    expect(etapaFluxo('arte_aprovada', 'contratar')).toBe(5);
+    expect(etapaFluxo('arte_aprovada', 'contratar')).toBe(6);
+    expect(etapaFluxo('pedido_em_verificacao', 'contratar')).toBe(3);
     expect(etapaFluxo('pago', '', true)).toBe(6);
     // Pago tudo no início, sem arte aprovada: fica na verificação.
     expect(etapaFluxo('pago', '')).toBe(3);
@@ -704,7 +706,7 @@ describe('fluxo do pedido e prazo após aprovação', () => {
     expect(dto.deadlineState).toBe('aguardando_aprovacao_arte');
     expect(dto.effectiveStatus).toBe('aguardando_pagamento');
     expect(dto.flow).toMatchObject({ comCriacaoArte: true, currentStep: 0 });
-    expect(dto.flow.steps).toHaveLength(11);
+    expect(dto.flow.steps).toHaveLength(12);
 
     const entregue = pedidoDto(
       pedidoBase({ status: 'entregue', approvedAt: '2026-12-01T00:00:00Z', dueDate: '2026-12-10' }),
@@ -713,7 +715,7 @@ describe('fluxo do pedido e prazo após aprovação', () => {
     );
     expect(entregue.deadlineState).toBe('entregue');
     expect(entregue.dueDate).toBe('2026-12-10');
-    expect(entregue.flow.currentStep).toBe(10);
+    expect(entregue.flow.currentStep).toBe(11);
     expect(pedidoDto(pedidoBase({ status: 'cancelado' }), [], []).deadlineState).toBe('cancelado');
     expect(pedidoDto(pedidoBase({ status: 'cancelado' }), [], []).flow.currentStep).toBeNull();
   });
