@@ -1217,7 +1217,7 @@ export function FormularioPedido({
         )}
         {jaPagou === 'manual' && !pagamentoUnico && (
           <p className="cg-painel rounded-xl px-3 py-2.5 font-medium break-words" role="status">
-            Valor manual: digite quanto foi pago em cada entrada (começa zerado, sem completar
+            Valor manual: digite quanto foi pago em cada entrada (começa em R$ 0,00, sem completar
             sozinho). {faltaPagar || 'Nada falta pagar.'}
           </p>
         )}
@@ -1230,31 +1230,39 @@ export function FormularioPedido({
           </p>
         )}
 
-        <div className={`grid gap-4 ${pagamentoUnico ? '' : 'lg:grid-cols-2'}`}>
-          <div className="min-w-0 space-y-2 rounded-xl cg-painel p-3">
-            <p className="font-bold">
-              {pagamentoUnico ? 'Pagamento único' : '1ª entrada (sinal)'}:{' '}
-              {reais(entradas.entry1.totalCents)}
+        {/* Caixas do pagamento: total, 1ª e 2ª entrada lado a lado,
+            cada metade setada na sua caixa e o texto embaixo dela. */}
+        <div className={`grid grid-cols-2 gap-3 ${pagamentoUnico ? '' : 'lg:grid-cols-3'}`}>
+          <div className="cg-painel col-span-2 min-w-0 rounded-xl p-3 lg:col-span-1">
+            <p className="text-xl font-black break-words sm:text-2xl">{reais(calculo.total)}</p>
+            <p className="mt-1 text-sm font-medium break-words">Valor total do pedido</p>
+            {entradas.interestCents > 0 && (
+              <p className="mt-1 text-sm break-words">
+                Com juros do cartão: {reais(entradas.amountDueCents)}
+              </p>
+            )}
+          </div>
+
+          <div className="cg-painel min-w-0 space-y-2 rounded-xl p-3">
+            <input
+              aria-label={pagamentoUnico ? 'Valor do pagamento único' : 'Valor da 1ª entrada'}
+              className={`${classeInput} text-lg font-bold`}
+              inputMode="decimal"
+              disabled={valoresBloqueados}
+              placeholder={paraTexto(entradas.entry1.amountCents)}
+              value={valoresBloqueados ? paraTexto(entradas.entry1.amountCents) : manual1}
+              onFocus={(e) => e.target.select()}
+              onChange={(e) => setManual1(e.target.value)}
+            />
+            <p className="text-sm font-medium break-words">
+              {pagamentoUnico
+                ? 'Pagamento único (total do pedido)'
+                : travado50
+                  ? '1ª entrada (sinal) — metade do total, paga agora'
+                  : travadoTotal
+                    ? '1ª entrada — total do pedido, pago agora'
+                    : '1ª entrada (sinal) — digite quanto foi pago'}
             </p>
-            <Campo
-              rotulo={
-                valoresBloqueados
-                  ? travado50
-                    ? 'Valor da 1ª entrada (fixo: 50% do total)'
-                    : 'Valor do pagamento (fixo: total do pedido)'
-                  : 'Valor manual da 1ª entrada (R$)'
-              }
-            >
-              <input
-                className={classeInput}
-                inputMode="decimal"
-                disabled={valoresBloqueados}
-                placeholder={paraTexto(entradas.entry1.amountCents)}
-                value={valoresBloqueados ? paraTexto(entradas.entry1.amountCents) : manual1}
-                onFocus={(e) => e.target.select()}
-                onChange={(e) => setManual1(e.target.value)}
-              />
-            </Campo>
             {(entradas.entry1.amountCents > 0 || pagamentoUnico || jaPagou === 'manual') &&
               seletorForma(
                 pagamentoUnico ? 'Forma de pagamento' : 'Forma da 1ª entrada',
@@ -1268,36 +1276,26 @@ export function FormularioPedido({
 
           {/* Parcela única: a 2ª entrada/forma some — fica uma forma só. */}
           {!pagamentoUnico && (
-            <div className="min-w-0 space-y-2 rounded-xl cg-painel p-3">
-              <p className="font-bold">
-                A pagar na 2ª entrada (restante):{' '}
-                {reais(
-                  valoresBloqueados
-                    ? entradas.remainingCents
-                    : Math.max(entradas.entry2.totalCents, entradas.remainingCents),
+            <div className="cg-painel min-w-0 space-y-2 rounded-xl p-3">
+              <input
+                aria-label="Valor da 2ª entrada"
+                className={`${classeInput} text-lg font-bold`}
+                inputMode="decimal"
+                disabled={valoresBloqueados}
+                placeholder={paraTexto(
+                  valoresBloqueados ? entradas.remainingCents : entradas.entry2.amountCents,
                 )}
+                value={valoresBloqueados ? paraTexto(entradas.remainingCents) : manual2}
+                onFocus={(e) => e.target.select()}
+                onChange={(e) => setManual2(e.target.value)}
+              />
+              <p className="text-sm font-medium break-words">
+                {valoresBloqueados
+                  ? travado50
+                    ? '2ª entrada — a pagar na retirada ou antes da entrega (ainda não pago)'
+                    : '2ª entrada — nada a pagar, já está pago'
+                  : '2ª entrada — digite quanto foi pago'}
               </p>
-              <Campo
-                rotulo={
-                  valoresBloqueados
-                    ? travado50
-                      ? 'A pagar na 2ª entrada (na retirada ou antes da entrega — ainda não pago)'
-                      : 'A pagar na 2ª entrada (nada: já está pago)'
-                    : 'Valor manual da 2ª entrada (R$)'
-                }
-              >
-                <input
-                  className={classeInput}
-                  inputMode="decimal"
-                  disabled={valoresBloqueados}
-                  placeholder={paraTexto(
-                    valoresBloqueados ? entradas.remainingCents : entradas.entry2.amountCents,
-                  )}
-                  value={valoresBloqueados ? paraTexto(entradas.remainingCents) : manual2}
-                  onFocus={(e) => e.target.select()}
-                  onChange={(e) => setManual2(e.target.value)}
-                />
-              </Campo>
               {(entradas.entry2.amountCents > 0 || jaPagou === 'manual') &&
                 seletorForma(
                   'Forma da 2ª entrada',
