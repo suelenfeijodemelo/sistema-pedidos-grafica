@@ -55,8 +55,13 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/health",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "health"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "health"
+              ]
             },
             "description": "",
             "auth": {
@@ -71,8 +76,14 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/setup/status",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "setup", "status"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "setup",
+                "status"
+              ]
             },
             "description": "",
             "auth": {
@@ -92,8 +103,13 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/setup",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "setup"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "setup"
+              ]
             },
             "description": "Só funciona uma vez. Salva o token automaticamente.",
             "body": {
@@ -137,8 +153,14 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/auth/login",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "auth", "login"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
             },
             "description": "Salva o token automaticamente na variável {{token}}.",
             "body": {
@@ -182,8 +204,14 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/auth/register-client",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "auth", "register-client"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "register-client"
+              ]
             },
             "description": "",
             "body": {
@@ -217,8 +245,13 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/me",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "me"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "me"
+              ]
             },
             "description": ""
           }
@@ -235,8 +268,13 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/users",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "users"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users"
+              ]
             },
             "description": ""
           }
@@ -253,13 +291,50 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/users",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "users"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users"
+              ]
             },
             "description": "",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"name\": \"Atendente\",\n  \"username\": \"atendente\",\n  \"password\": \"123456\",\n  \"role\": \"atendente\",\n  \"canDelete\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Criar designer gráfico",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Designer gráfico\",\n  \"username\": \"designer\",\n  \"password\": \"123456\",\n  \"role\": \"designer\",\n  \"canDelete\": false\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -280,8 +355,14 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/users/{{userId}}",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "users", "{{userId}}"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "{{userId}}"
+              ]
             },
             "description": "",
             "body": {
@@ -302,8 +383,14 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/users/{{userId}}",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "users", "{{userId}}"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "{{userId}}"
+              ]
             },
             "description": ""
           }
@@ -320,8 +407,13 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/products",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "products"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "products"
+              ]
             },
             "description": ""
           }
@@ -338,8 +430,13 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/products",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "products"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "products"
+              ]
             },
             "description": "",
             "body": {
@@ -365,8 +462,14 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/products/{{productId}}",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "products", "{{productId}}"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "products",
+                "{{productId}}"
+              ]
             },
             "description": "",
             "body": {
@@ -387,8 +490,14 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/products/{{productId}}",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "products", "{{productId}}"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "products",
+                "{{productId}}"
+              ]
             },
             "description": ""
           }
@@ -409,8 +518,15 @@
             },
             "url": {
               "raw": "{{baseUrl}}/api/products/{{productId}}/photo",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "products", "{{productId}}", "photo"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "products",
+                "{{productId}}",
+                "photo"
+              ]
             },
             "description": "Campo form-data: arquivo (imagem)."
           }
@@ -431,8 +547,15 @@
             },
             "url": {
               "raw": "{{baseUrl}}/api/products/{{productId}}/template",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "products", "{{productId}}", "template"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "products",
+                "{{productId}}",
+                "template"
+              ]
             },
             "description": "Campo form-data: arquivo (.cdr ou .pdf)."
           }
@@ -444,8 +567,15 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/products/{{productId}}/photo",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "products", "{{productId}}", "photo"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "products",
+                "{{productId}}",
+                "photo"
+              ]
             },
             "description": "",
             "auth": {
@@ -460,8 +590,15 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/products/{{productId}}/template",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "products", "{{productId}}", "template"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "products",
+                "{{productId}}",
+                "template"
+              ]
             },
             "description": ""
           }
@@ -478,8 +615,13 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/statuses",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "statuses"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "statuses"
+              ]
             },
             "description": ""
           }
@@ -496,8 +638,13 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/statuses",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "statuses"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "statuses"
+              ]
             },
             "description": "",
             "body": {
@@ -523,8 +670,14 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/statuses/{{statusId}}",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "statuses", "{{statusId}}"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "statuses",
+                "{{statusId}}"
+              ]
             },
             "description": "",
             "body": {
@@ -545,8 +698,14 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/statuses/{{statusId}}",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "statuses", "{{statusId}}"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "statuses",
+                "{{statusId}}"
+              ]
             },
             "description": ""
           }
@@ -563,8 +722,13 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/orders?page=1&limit=50&busca=&status=",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "orders?page=1&limit=50&busca=&status="]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders?page=1&limit=50&busca=&status="
+              ]
             },
             "description": ""
           }
@@ -581,8 +745,13 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/orders",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "orders"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders"
+              ]
             },
             "description": "Nasce em arte_em_aprovacao. Valores em centavos na resposta.",
             "body": {
@@ -598,8 +767,14 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/orders/{{orderId}}",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "orders", "{{orderId}}"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "{{orderId}}"
+              ]
             },
             "description": ""
           }
@@ -616,8 +791,14 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/orders/{{orderId}}",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "orders", "{{orderId}}"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "{{orderId}}"
+              ]
             },
             "description": "Status fixo ou custom:<id>. Ir para em_producao exige arte aprovada.",
             "body": {
@@ -643,8 +824,15 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/orders/{{orderId}}/approve",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "orders", "{{orderId}}", "approve"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "{{orderId}}",
+                "approve"
+              ]
             },
             "description": "Sem layout: 422 ARTE_SEM_LAYOUT. Com layout: vai para em_producao e registra quem aprovou.",
             "body": {
@@ -679,8 +867,15 @@
             },
             "url": {
               "raw": "{{baseUrl}}/api/orders/{{orderId}}/files",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "orders", "{{orderId}}", "files"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "{{orderId}}",
+                "files"
+              ]
             },
             "description": "kind: layout_aprovacao | producao | comprovante. Layout aceita JPG/PNG/PDF/CDR e outros."
           }
@@ -692,8 +887,17 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/orders/{{orderId}}/files/{{fileId}}/download",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "orders", "{{orderId}}", "files", "{{fileId}}", "download"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "{{orderId}}",
+                "files",
+                "{{fileId}}",
+                "download"
+              ]
             },
             "description": ""
           }
@@ -705,8 +909,16 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/orders/{{orderId}}/files/{{fileId}}",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "orders", "{{orderId}}", "files", "{{fileId}}"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "{{orderId}}",
+                "files",
+                "{{fileId}}"
+              ]
             },
             "description": ""
           }
@@ -718,8 +930,14 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/orders/{{orderId}}",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "orders", "{{orderId}}"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "{{orderId}}"
+              ]
             },
             "description": ""
           }
@@ -736,8 +954,13 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/orders",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "orders"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders"
+              ]
             },
             "description": "Status inicial pago_50; falta pagar (remainingCents) é devido na 2ª entrada. Valor manual: paidOption \"\" com entry1/2AmountCents 0 nasce pagamento_pendente_aprovacao; manual parcial nasce pedido_em_verificacao; artOption contratar nasce arte_em_criacao. Prazo em dias úteis.",
             "body": {
@@ -758,8 +981,13 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/clients",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "clients"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "clients"
+              ]
             },
             "description": ""
           }
@@ -771,8 +999,13 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/summary",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "summary"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "summary"
+              ]
             },
             "description": ""
           }
@@ -794,8 +1027,13 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/appearance",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "appearance"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "appearance"
+              ]
             }
           }
         },
@@ -815,8 +1053,13 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/appearance",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "appearance"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "appearance"
+              ]
             },
             "body": {
               "mode": "raw",
@@ -836,8 +1079,13 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/pickup-points",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "pickup-points"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "pickup-points"
+              ]
             }
           }
         },
@@ -857,8 +1105,13 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/pickup-points",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "pickup-points"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "pickup-points"
+              ]
             },
             "body": {
               "mode": "raw",
@@ -878,8 +1131,13 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/customers",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "customers"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "customers"
+              ]
             }
           }
         },
@@ -895,8 +1153,14 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/customers/1",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "customers", "1"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "customers",
+                "1"
+              ]
             }
           }
         },
@@ -916,8 +1180,14 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/customers/1",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "customers", "1"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "customers",
+                "1"
+              ]
             },
             "body": {
               "mode": "raw",
@@ -937,8 +1207,13 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/me",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "me"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "me"
+              ]
             }
           }
         },
@@ -958,8 +1233,14 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/me/lgpd-accept",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "me", "lgpd-accept"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "me",
+                "lgpd-accept"
+              ]
             },
             "body": {
               "mode": "raw",
@@ -979,8 +1260,14 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/storage/status",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "storage", "status"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "storage",
+                "status"
+              ]
             }
           }
         },
@@ -1000,8 +1287,15 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/orders/1/art-service",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "orders", "1", "art-service"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "1",
+                "art-service"
+              ]
             },
             "body": {
               "mode": "raw",
@@ -1021,8 +1315,17 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/products/1/variations/azul/photo",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "products", "1", "variations", "azul", "photo"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "products",
+                "1",
+                "variations",
+                "azul",
+                "photo"
+              ]
             }
           }
         }
@@ -1044,8 +1347,14 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/products/{{productId}}",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "products", "{{productId}}"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "products",
+                "{{productId}}"
+              ]
             },
             "description": "Exemplo adesivo: R$ 80,00/m² sem recorte; com recorte +R$ 20,00/m² = R$ 100,00/m². Para banner: pricePerM2Cents 6000 (R$ 60,00/m²) e supportsCut false.",
             "body": {
@@ -1071,8 +1380,13 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/orders",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "orders"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders"
+              ]
             },
             "description": "Troque productId pelos IDs reais de Banner e Adesivo (GET /api/products). Banner 1,20×0,80 m = 0,96 m² × R$ 60,00/m² = R$ 57,60/peça × 2. Adesivo com recorte 1,00×0,50 m = 0,50 m² × R$ 100,00/m² (80+20) = R$ 50,00. A resposta traz widthMeters/heightMeters/areaM2 e o snapshot de preços no item.",
             "body": {
@@ -1098,8 +1412,13 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/orders",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "orders"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders"
+              ]
             },
             "description": "Esperado: 422 { codigo: 'MEDIDAS_OBRIGATORIAS', mensagem: ... } — produto por m² exige largura e altura.",
             "body": {
@@ -1131,8 +1450,13 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/notifications?page=1&limit=50",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "notifications?page=1&limit=50"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "notifications?page=1&limit=50"
+              ]
             },
             "description": "Paginada. naoLidas=1 filtra só não lidas."
           }
@@ -1149,8 +1473,14 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/notifications/unread-count",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "notifications", "unread-count"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "notifications",
+                "unread-count"
+              ]
             },
             "description": "Leve; a tela chama a cada 30s com aba visível."
           }
@@ -1167,8 +1497,15 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/notifications/1/read",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "notifications", "1", "read"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "notifications",
+                "1",
+                "read"
+              ]
             },
             "description": "Troque 1 pelo id. De outro usuário: 404 NOTIFICACAO_NAO_ENCONTRADA."
           }
@@ -1185,8 +1522,14 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/notifications/read-all",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "notifications", "read-all"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "notifications",
+                "read-all"
+              ]
             },
             "description": "Marca todas as do usuário logado."
           }
@@ -1209,8 +1552,14 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/cep/50000-000",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "cep", "50000-000"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "cep",
+                "50000-000"
+              ]
             },
             "description": "ViaCEP no servidor com fallback BrasilAPI; erros CEP_INVALIDO/CEP_NAO_ENCONTRADO/CEP_INDISPONIVEL."
           },
@@ -1228,8 +1577,13 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/appearance",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "appearance"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "appearance"
+              ]
             },
             "description": "Sempre retorna o tema completo (defaults aplicados)."
           },
@@ -1247,8 +1601,13 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/appearance",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "appearance"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "appearance"
+              ]
             },
             "description": "Só admin. Envie só o que mudou; o resto é preservado.",
             "body": {
@@ -1270,8 +1629,13 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/orders",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "orders"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders"
+              ]
             },
             "description": "pago_50: 1ª entrada travada em 50%, 2ª zerada, remainingCents = restante p/ retirada/entrega.",
             "body": {
@@ -1293,8 +1657,13 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/products",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "products"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "products"
+              ]
             }
           },
           "description": "Visitante: foto/nome/preço/variações, sem gabarito nem campos internos."
@@ -1306,8 +1675,13 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/appearance",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "appearance"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "appearance"
+              ]
             }
           },
           "description": "Tema e personalização do adm para a tela de boas-vindas."
@@ -1324,8 +1698,13 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/orders",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "orders"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders"
+              ]
             },
             "body": {
               "mode": "raw",
@@ -1355,8 +1734,15 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/appearance/images/logo",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "appearance", "images", "logo"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "appearance",
+                "images",
+                "logo"
+              ]
             },
             "body": {
               "mode": "raw",
@@ -1381,8 +1767,15 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/appearance/images/banner",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "appearance", "images", "banner"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "appearance",
+                "images",
+                "banner"
+              ]
             },
             "body": {
               "mode": "raw",
@@ -1398,8 +1791,15 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/appearance/images/logo",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "appearance", "images", "logo"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "appearance",
+                "images",
+                "logo"
+              ]
             }
           },
           "description": "Leitura publica com cache/ETag; 404 IMAGEM_NAO_ENCONTRADA se nao houver."
@@ -1416,8 +1816,15 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/appearance/images/logo",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "appearance", "images", "logo"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "appearance",
+                "images",
+                "logo"
+              ]
             }
           },
           "description": ""
@@ -1438,8 +1845,13 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/appearance",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "appearance"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "appearance"
+              ]
             },
             "body": {
               "mode": "raw",
@@ -1464,8 +1876,13 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/appearance",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "appearance"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "appearance"
+              ]
             },
             "body": {
               "mode": "raw",
@@ -1490,8 +1907,15 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/appearance/images/vitrine-banner-1",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "appearance", "images", "vitrine-banner-1"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "appearance",
+                "images",
+                "vitrine-banner-1"
+              ]
             },
             "body": {
               "mode": "raw",
@@ -1512,8 +1936,15 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/appearance/images/vitrine-banner-1",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "appearance", "images", "vitrine-banner-1"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "appearance",
+                "images",
+                "vitrine-banner-1"
+              ]
             }
           },
           "description": "Leitura publica com cache/ETag; 404 IMAGEM_NAO_ENCONTRADA se nao houver."
@@ -1534,8 +1965,15 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/appearance/images/vitrine-banner-1",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "appearance", "images", "vitrine-banner-1"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "appearance",
+                "images",
+                "vitrine-banner-1"
+              ]
             }
           },
           "description": "Resposta {appearance, imageUrl: ''}."
@@ -1557,8 +1995,14 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/auth/register-client",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "auth", "register-client"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "register-client"
+              ]
             },
             "body": {
               "mode": "raw",
@@ -1578,8 +2022,14 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/auth/verify-email",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "auth", "verify-email"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "verify-email"
+              ]
             },
             "body": {
               "mode": "raw",
@@ -1599,8 +2049,14 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/auth/resend-verification",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "auth", "resend-verification"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "resend-verification"
+              ]
             },
             "body": {
               "mode": "raw",
@@ -1620,8 +2076,14 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/auth/login",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "auth", "login"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
             },
             "body": {
               "mode": "raw",
@@ -1641,8 +2103,14 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/auth/forgot-password",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "auth", "forgot-password"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "forgot-password"
+              ]
             },
             "body": {
               "mode": "raw",
@@ -1662,8 +2130,14 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/auth/reset-password",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "auth", "reset-password"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "reset-password"
+              ]
             },
             "body": {
               "mode": "raw",
@@ -1683,8 +2157,13 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/me",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "me"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "me"
+              ]
             },
             "auth": {
               "type": "bearer",
@@ -1710,8 +2189,14 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/auth/change-password",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "auth", "change-password"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "change-password"
+              ]
             },
             "auth": {
               "type": "bearer",
@@ -1741,8 +2226,13 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/orders?customerId=1",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "orders?customerId=1"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders?customerId=1"
+              ]
             },
             "auth": {
               "type": "bearer",
@@ -1773,8 +2263,15 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/auth/me/email-change",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "auth", "me", "email-change"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "me",
+                "email-change"
+              ]
             },
             "description": "Sem provedor: EMAIL_NAO_CONFIGURADO, sem fingir envio nem consumir a troca.",
             "body": {
@@ -1795,8 +2292,16 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/auth/me/email-change/confirm",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "auth", "me", "email-change", "confirm"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "me",
+                "email-change",
+                "confirm"
+              ]
             },
             "description": "",
             "body": {
@@ -1817,8 +2322,13 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/me",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "me"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "me"
+              ]
             },
             "description": ""
           }
@@ -1835,8 +2345,13 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/me",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "me"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "me"
+              ]
             },
             "description": "",
             "body": {
@@ -1857,8 +2372,14 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/users/2",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "users", "2"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "2"
+              ]
             },
             "description": "Painel da adm: qualquer campo + auditoria.",
             "body": {
@@ -1879,8 +2400,14 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/orders/1",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "orders", "1"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "1"
+              ]
             },
             "description": "Exige mínimo de 50% registrado; prazo conta após arte aprovada + esta confirmação.",
             "body": {
@@ -1901,8 +2428,14 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/orders/1",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "orders", "1"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "1"
+              ]
             },
             "description": "",
             "body": {
@@ -1923,8 +2456,13 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/appearance",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "appearance"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "appearance"
+              ]
             },
             "description": "Rodapé completo validado na borda (ver domain/rodape.ts); PUT parcial sem rodape preserva o salvo.",
             "body": {

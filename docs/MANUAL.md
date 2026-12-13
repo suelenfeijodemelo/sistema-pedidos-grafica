@@ -1631,3 +1631,42 @@ para o **n8n**, que chamaria o **WAHA** para avisar o cliente no WhatsApp
 cadastrado; e o **gateway de pagamento/cartão** entraria na confirmação
 do sinal/total (webhook do gateway marcando `pagamento_confirmado`),
 sem mudar as regras de fluxo/prazo. Nada disso está ligado hoje.
+
+## 24. Funcionários separados de clientes e perfil designer gráfico
+
+Pedido da Suelen: *"Precisamos dividir funcionários de clientes"* e um
+perfil novo de **designer gráfico** com as **mesmas permissões do
+atendente**.
+
+- **Funcionário** é quem trabalha na CardGraf: **administradora**,
+  **atendente** e **designer gráfico**. **Cliente** é quem compra.
+- No painel **Perfis** (só administradora), as contas aparecem em duas
+  seções separadas, com contagem: **Funcionários** e **Clientes**. Ao
+  criar ou editar uma conta, o seletor de perfil vem agrupado do mesmo
+  jeito (Funcionários: atendente, designer gráfico, administrador;
+  Clientes: cliente). Trocar o perfil de alguém move a conta de seção.
+- **Designer gráfico** (`role = 'designer'`): mesmas permissões do
+  atendente — vê e registra pedidos de todos os clientes, mexe no fluxo
+  da arte (em criação, em aprovação, aprovada com layout anexado),
+  edita e-mail de clientes/funcionários (exceto administradora), recebe
+  as notificações da equipe (pedido novo, mudança de status etc.) e só
+  exclui pedido cancelado se a administradora liberar a permissão.
+  O que muda é a função e o rótulo ("Designer gráfico" no topo, em Meu
+  perfil, no painel e na auditoria). Não cadastra produto, não
+  personaliza e não gerencia perfis — igual ao atendente.
+- A **lista de Clientes** (fichas de quem compra) nunca mistura
+  funcionário: ficha ligada a uma conta de funcionário não aparece
+  nela, e cliente não vê dados de funcionário além do necessário.
+  Ficha de cliente (cadastro de compra) e conta de acesso continuam
+  sendo coisas distintas, ligadas quando a pessoa tem login.
+- **Migration V10** (`V10__perfil_designer_funcionarios_clientes.sql`):
+  amplia o `CHECK` de `users.role` para aceitar `designer`. No
+  SQLite/D1 a tabela é recriada copiando todas as linhas e colunas
+  (ids preservados, nenhum dado apagado); no PostgreSQL local é só
+  trocar a constraint. Contas existentes não mudam e ninguém é
+  deslogado. Rode `npm run db:migrate:remote` antes do deploy, como
+  nas outras migrations.
+- Na API, `GET /api/users` (só admin) devolve também `grupo`
+  (`funcionario` ou `cliente`) e `rotuloPerfil` em cada perfil;
+  `POST/PATCH /api/users` aceitam `role: "designer"`. Coleção do
+  Postman tem o exemplo "Criar designer gráfico".

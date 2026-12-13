@@ -10,7 +10,7 @@ Ao registrar um pedido, o sistema calcula o valor automaticamente (inclusive
 **banner e adesivo por m²**, a partir de largura × altura), gera o orçamento
 pronto para enviar no WhatsApp do cliente ou baixar em PDF/imagem, controla a
 produção por status, exige layout anexado para aprovar a arte e separa o que
-administrador, atendente e cliente podem fazer.
+funcionários (administradora, atendente e designer gráfico) e clientes podem fazer.
 
 ![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?logo=node.js&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)
@@ -301,7 +301,7 @@ O sistema organiza esse fluxo de ponta a ponta:
   pedido, arte em aprovação/aprovada, pagamento, status, orçamento,
   atrasado, cliente novo, entrega/retirada e arquivo enviado — com
   **visibilidade por perfil** decidida no servidor: pedido novo de
-  cliente notifica **administradora e todos os atendentes**; mudança de
+  cliente notifica **administradora e todos os funcionários** (atendentes e designers); mudança de
   status notifica equipe + cliente dono, sem autonotificar quem agiu.
   Tocar na notificação abre o pedido (DTO com `orderId`/`link`). Polling
   leve de 30s, pausado com a aba escondida, e chave anti-duplicação no
@@ -314,7 +314,12 @@ O sistema organiza esse fluxo de ponta a ponta:
 
 ### Perfis e permissões
 
-| Ação                              | Administrador | Atendente                        | Cliente                 |
+Funcionários (quem trabalha na CardGraf) ficam **separados de clientes**
+(quem compra) no painel de Perfis e nas listagens. O **designer gráfico**
+tem as **mesmas permissões do atendente** — muda a função/rótulo, não o
+acesso (migration V10; manual, seção 24).
+
+| Ação                              | Administrador | Atendente / Designer gráfico     | Cliente                 |
 | --------------------------------- | ------------- | -------------------------------- | ----------------------- |
 | Cadastrar/editar/excluir produtos | ✅            | ❌                               | ❌                      |
 | Excluir status personalizado      | ✅            | ❌                               | ❌                      |

@@ -311,3 +311,13 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     Clicar no carrinho (topo ou rodapé) abre o carrinho/pedido em
     montagem também p/ adm/atendente; visitante com itens vai ao login
     sem perder o carrinho, sem itens vai ao catálogo.
+
+25. **Funcionários × clientes + designer gráfico** (manual §24, migration
+    V10): funcionário = `admin`/`atendente`/`designer` (`ehFuncionario`/
+    `grupoDoPerfil`/`rotuloPerfil` em `domain/permissions.ts`); cliente é
+    quem compra. Designer tem **exatamente** as permissões do atendente
+    (equipe em pedidos/arte/notificações, excluir só cancelado com
+    permissão, editar e-mail de não-admin) — nunca trate designer como
+    cliente nem como admin. Painel Perfis lista Funcionários e Clientes
+    em seções separadas; `GET /api/customers` exclui ficha ligada a
+    conta de funcionário. `PerfilDto` expõe `grupo`/`rotuloPerfil`.
