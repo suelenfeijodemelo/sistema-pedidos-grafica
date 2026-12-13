@@ -92,8 +92,10 @@ Abas pesadas são carregadas com `React.lazy` (code splitting).
 8. Produtos: sacola camiseta **só fundo branco**; kraft com **1–4 cores**;
    tags **sem cordinha/ilhós, cantos arredondados**; sacolas de papel
    PP/P/M/G; **nenhuma tela menciona quantidade mínima**.
-9. Contatos nos orçamentos: WhatsApps (81) 99658-7414 e (81) 99624-3106,
-   Instagram @cardgrafsg. "Fale conosco" = wa.me/5581996587414.
+9. Contato **sem exibir número**: botões dizem só "Fale conosco" (link
+   wa.me/5581996587414) e orçamento/rodapé/login/termos **não mostram**
+   número de WhatsApp; Instagram @cardgrafsg pode aparecer. Um único
+   botão de contato por tela, sem duplicados.
 10. Fase 2 — pagamento em **duas entradas** (1ª = sinal: não pago zerada,
     50% metade, pago 100%/restante zerado), forma própria e valor manual em
     cada uma; parcela única = uma forma só. Cartão parcelado: juros simulado
@@ -194,4 +196,11 @@ chore: migration V3 da Fase 2
 
 Exemplo de prompt: "Leia o AGENTS.md e o README. Revise meu diff procurando
 quebra das regras de negócio, vazamento em DTO, erro sem código/toast e
-N+1. Rode `npm run check` e corrija o que falhar, explicando em pt-BR."
+N+1. Rode `npm run check` e corrija o que falhar, explicando em pt-BR." 18. **Visitante só conclui logado**: boas-vindas + carrossel + catálogo
+públicos (somente leitura, DTO público sem gabarito/campos internos,
+rotas por método+caminho exato em `middleware/auth.ts`); carrinho do
+visitante persiste no aparelho e é restaurado após login do cliente.
+Criar pedido sem login = 401 sempre. Sino de notificações é SVG
+branco no canto direito do topo. **Todo** pop-up/modal usa a classe
+compartilhada `.cg-modal*` (largura/altura máximas em vw/dvh, rolagem
+interna) — nunca `fixed inset-0` solto sem limite de altura.

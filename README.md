@@ -19,14 +19,14 @@ administrador, atendente e cliente podem fazer.
 ![Cloudflare](https://img.shields.io/badge/Cloudflare-Workers%20%2B%20D1%20%2B%20R2-F38020?logo=cloudflare&logoColor=white)
 ![Testes](https://img.shields.io/badge/testes-Vitest-6E9F18?logo=vitest&logoColor=white)
 
-|                     |                                                                                                  |
-| ------------------- | ------------------------------------------------------------------------------------------------ |
-| **Demonstração**    | https://cardgraf-sistema.cardgraf-sg.workers.dev (login necessário; catálogo/pedidos do cliente) |
-| **Repositório**     | https://github.com/suelenfeijodemelo/sistema-pedidos-grafica                                     |
-| **Manual completo** | [docs/MANUAL.md](docs/MANUAL.md) — instalar, rodar, migrations, Postman, deploy, erros comuns    |
-| **API no Postman**  | [docs/postman/](docs/postman/) — coleção + ambientes local/produção                              |
-| **Guia p/ IA**      | [AGENTS.md](AGENTS.md) — regras de negócio e checklist para assistente de código (Codex etc.)    |
-| **Screenshots**     | [docs/screenshots/](docs/screenshots/README.md) — prints do sistema (sem dados reais)            |
+|                     |                                                                                                                     |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| **Demonstração**    | https://cardgraf-sistema.cardgraf-sg.workers.dev (visitante vê boas-vindas e catálogo; concluir pedido exige login) |
+| **Repositório**     | https://github.com/suelenfeijodemelo/sistema-pedidos-grafica                                                        |
+| **Manual completo** | [docs/MANUAL.md](docs/MANUAL.md) — instalar, rodar, migrations, Postman, deploy, erros comuns                       |
+| **API no Postman**  | [docs/postman/](docs/postman/) — coleção + ambientes local/produção                                                 |
+| **Guia p/ IA**      | [AGENTS.md](AGENTS.md) — regras de negócio e checklist para assistente de código (Codex etc.)                       |
+| **Screenshots**     | [docs/screenshots/](docs/screenshots/README.md) — prints do sistema (sem dados reais)                               |
 
 > 📘 **Começando agora?** Leia o [Manual de inicialização](docs/MANUAL.md).
 > Este README é a visão de portfólio/arquitetura; o manual é o passo a passo
@@ -147,6 +147,22 @@ O sistema organiza esse fluxo de ponta a ponta:
   limit e erros codificados `CEP_INVALIDO`/`CEP_NAO_ENCONTRADO`/
   `CEP_INDISPONIVEL`) e preenche o endereço; número e referência são
   campos próprios (migration V6), com preenchimento manual como reserva.
+- **Boas-vindas do visitante + carrossel**: sem login, a página abre com
+  apresentação (logo/banner/cores do admin), produtos deslizando em
+  carrossel lateral (foto/nome/preço, pausa em hover/toque,
+  `prefers-reduced-motion` respeitado) e o catálogo completo. O visitante
+  monta o carrinho (guardado no aparelho) e só **conclui logado**: ao
+  finalizar é levado ao login/cadastro e volta com os itens restaurados.
+  Rotas públicas são somente leitura com DTO público sem gabarito/campos
+  internos; criar pedido sem login retorna 401.
+- **WhatsApp sem número exibido e sem botão duplicado**: um único
+  "Fale conosco" por tela; o número não aparece em tela, rodapé, login,
+  termos nem orçamento impresso.
+- **Sino SVG branco no canto do topo** e **modais responsivos**: todos os
+  pop-ups (notificações, erros, orçamento, termos, imagem) usam classe
+  compartilhada com largura/altura máximas relativas à tela (vw/dvh),
+  rolagem interna e breakpoints de celular a TV — correção de erro real
+  relatado (pop-up maior que a tela no notebook/PC).
 - **Carrinho um item por vez**: o cliente adiciona produto a produto no
   catálogo, continua escolhendo sem perder os itens e finaliza quando
   quiser; o resumo do pedido é escuro com fontes brancas e um único
@@ -465,7 +481,7 @@ mesmo tempo**, dentro do plano gratuito da Cloudflare.
 - **Rate limiting** por janela: 600 req/min por usuário, 30/min por
   IP+usuário no login (força bruta barrada sem bloquear 100 pessoas da
   mesma rede), 120/min no sininho — excesso vira `429
-  MUITAS_REQUISICOES` com pop-up, não queda.
+MUITAS_REQUISICOES` com pop-up, não queda.
 - **Cliente resiliente**: timeout de 15s, retry com backoff só em
   leitura (GET); escrita nunca repete sozinha (não duplica pedido).
 - Código temporário do pedido com **UUID** (sem colisão sob
@@ -493,7 +509,7 @@ surpresa) e o passo seguinte é o plano pago de US$ 5/mês.
 ## Testes e qualidade
 
 ```bash
-npm test               # testes unitários (Vitest) — 72 testes
+npm test               # testes unitários (Vitest) — 101 testes
 npm run test:carga     # carga local: 10/20/50/100 usuários simultâneos
 npm run test:coverage  # cobertura (domínio perto de 100%)
 npm run check          # typecheck + lint + testes + build — antes de entregar
@@ -550,7 +566,7 @@ Passo a passo completo na seção 9 do [manual](docs/MANUAL.md). Resumo:
 `npm run deploy` no mesmo link.
 
 > **Publicado:** https://cardgraf-sistema.cardgraf-sg.workers.dev
-> (Worker `cardgraf-sistema`, D1 `cardgraf-db` com migrations V1–V4,
+> (Worker `cardgraf-sistema`, D1 `cardgraf-db` com migrations V1–V6,
 > `JWT_SECRET` como secret). **Pendente:** ativar o R2 no painel da
 > Cloudflare e criar o bucket `cardgraf-arquivos` — até lá, anexos
 > respondem `ARMAZENAMENTO_INDISPONIVEL` com pop-up explicando e saída pelo
@@ -563,20 +579,20 @@ Passo a passo completo na seção 9 do [manual](docs/MANUAL.md). Resumo:
 
 ## Decisões técnicas e trade-offs
 
-| Decisão                                        | Alternativa considerada               | Por quê / custo aceito                                                                                                                                                                  |
-| ---------------------------------------------- | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Hono** na API                                | Express / NestJS                      | Hono roda nativo no Worker e é leve de ler; perde-se o ecossistema/middleware do Express e a estrutura opinativa do Nest — compensado pelas camadas próprias.                           |
-| **D1 (SQLite) em produção**                    | PostgreSQL gerenciado                 | Custo zero e operação simples na Cloudflare; SQLite limita concorrência de escrita — aceitável no volume de uma gráfica. O modo local com Postgres mantém a porta aberta.               |
-| **Camadas + interfaces de repositório**        | Rotas chamando o banco direto         | Mais arquivos, mas regras testáveis com mock e troca de banco (D1/SQLite/Postgres) sem tocar nos services.                                                                              |
-| **JSON em colunas** (tamanhos/cores/variações) | Tabelas filhas normalizadas           | Listas pequenas sempre lidas com o produto; perde-se consulta relacional sobre elas (não é necessária hoje).                                                                            |
-| **Centavos / milímetros inteiros**             | `float`/`decimal`                     | Elimina erro de arredondamento em dinheiro e área; exige converter na borda (DTO/tela).                                                                                                 |
-| **Snapshot de preço no item**                  | Recalcular a partir do produto        | Orçamento antigo não muda com reajuste de tabela; ocupa mais colunas e duplica dado de propósito.                                                                                       |
-| **Cálculo espelhado no frontend**              | Só o servidor calcula                 | Prévia instantânea na tela; o servidor continua sendo a fonte oficial e recalcula tudo ao salvar. Constantes espelhadas (juros, recorte) precisam mudar nos dois lugares — documentado. |
-| **JWT próprio + PBKDF2 (Web Crypto)**          | Biblioteca de auth / provedor externo | Sem dependência nem custo e funciona no Worker; a contrapartida é não ter recuperação de senha por e-mail nem refresh token (limitação conhecida).                                      |
+| Decisão                                        | Alternativa considerada               | Por quê / custo aceito                                                                                                                                                                     |
+| ---------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Hono** na API                                | Express / NestJS                      | Hono roda nativo no Worker e é leve de ler; perde-se o ecossistema/middleware do Express e a estrutura opinativa do Nest — compensado pelas camadas próprias.                              |
+| **D1 (SQLite) em produção**                    | PostgreSQL gerenciado                 | Custo zero e operação simples na Cloudflare; SQLite limita concorrência de escrita — aceitável no volume de uma gráfica. O modo local com Postgres mantém a porta aberta.                  |
+| **Camadas + interfaces de repositório**        | Rotas chamando o banco direto         | Mais arquivos, mas regras testáveis com mock e troca de banco (D1/SQLite/Postgres) sem tocar nos services.                                                                                 |
+| **JSON em colunas** (tamanhos/cores/variações) | Tabelas filhas normalizadas           | Listas pequenas sempre lidas com o produto; perde-se consulta relacional sobre elas (não é necessária hoje).                                                                               |
+| **Centavos / milímetros inteiros**             | `float`/`decimal`                     | Elimina erro de arredondamento em dinheiro e área; exige converter na borda (DTO/tela).                                                                                                    |
+| **Snapshot de preço no item**                  | Recalcular a partir do produto        | Orçamento antigo não muda com reajuste de tabela; ocupa mais colunas e duplica dado de propósito.                                                                                          |
+| **Cálculo espelhado no frontend**              | Só o servidor calcula                 | Prévia instantânea na tela; o servidor continua sendo a fonte oficial e recalcula tudo ao salvar. Constantes espelhadas (juros, recorte) precisam mudar nos dois lugares — documentado.    |
+| **JWT próprio + PBKDF2 (Web Crypto)**          | Biblioteca de auth / provedor externo | Sem dependência nem custo e funciona no Worker; a contrapartida é não ter recuperação de senha por e-mail nem refresh token (limitação conhecida).                                         |
 | **Status “atrasado” calculado**                | Job gravando o status                 | Sempre correto na leitura, sem tarefa agendada; filtro por status efetivo resolvido no SQL com índices. A notificação de atraso é gerada na leitura da central, com chave anti-duplicação. |
-| **Notificações por polling (30s)**             | WebSocket / Durable Objects           | Polling pausado com aba escondida e backoff cabe no gratuito e é simples de depurar; perde-se o "instantâneo" (até 30s de atraso no sininho). |
-| **Rate limit em memória do isolate**          | Rate Limiting da Cloudflare / KV      | Zero custo/configuração e protege contra loop/força bruta; o contador é aproximado por isolate, não global — suficiente neste tamanho. |
-| **Monorepo com npm workspaces**                | Repositórios separados                | Um `npm run check` valida os dois lados e o deploy é um comando; para times grandes, repos separados poderiam fazer mais sentido.                                                       |
+| **Notificações por polling (30s)**             | WebSocket / Durable Objects           | Polling pausado com aba escondida e backoff cabe no gratuito e é simples de depurar; perde-se o "instantâneo" (até 30s de atraso no sininho).                                              |
+| **Rate limit em memória do isolate**           | Rate Limiting da Cloudflare / KV      | Zero custo/configuração e protege contra loop/força bruta; o contador é aproximado por isolate, não global — suficiente neste tamanho.                                                     |
+| **Monorepo com npm workspaces**                | Repositórios separados                | Um `npm run check` valida os dois lados e o deploy é um comando; para times grandes, repos separados poderiam fazer mais sentido.                                                          |
 
 ## Limitações conhecidas
 

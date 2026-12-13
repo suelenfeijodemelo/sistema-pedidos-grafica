@@ -715,11 +715,11 @@ pedido **atrasado**, cliente novo, entrega/retirada e arquivo enviado
 
 **Quem vê o quê (visibilidade por perfil, decidida no servidor):**
 
-| Perfil | Recebe |
-|---|---|
-| Administrador | Tudo |
-| Atendente | Pedidos que ele atende + pedidos sem atendente (ex.: criado pelo cliente) + avisos da equipe (cliente novo) |
-| Cliente | Só os próprios pedidos |
+| Perfil        | Recebe                                                                                                      |
+| ------------- | ----------------------------------------------------------------------------------------------------------- |
+| Administrador | Tudo                                                                                                        |
+| Atendente     | Pedidos que ele atende + pedidos sem atendente (ex.: criado pelo cliente) + avisos da equipe (cliente novo) |
+| Cliente       | Só os próprios pedidos                                                                                      |
 
 Quem fez a ação não se autonotifica. A mesma notificação nunca duplica:
 cada evento tem uma chave anti-duplicação no banco
@@ -797,7 +797,7 @@ assistente — o seu número varia):
 > Erro real encontrado por este teste: na primeira versão, o limite de
 > login era **por IP** e 50/100 usuários do mesmo IP tomaram 429. A
 > correção foi limitar por **IP+usuário**. Se você vir `429
-> MUITAS_REQUISICOES` em uso normal, é esse limite — aguarde 1 minuto;
+MUITAS_REQUISICOES` em uso normal, é esse limite — aguarde 1 minuto;
 > se persistir, confira se alguma tela ficou em loop de requisições.
 
 ### 15.4 Limites honestos do plano gratuito (Cloudflare)
@@ -900,3 +900,59 @@ orçamento/WhatsApp. No Postman, a pasta "CEP e tema" traz os exemplos.
 > nova zera a 2ª e expõe o restante separado; pedidos antigos com
 > metade na 2ª continuam mostrando o restante certo
 > (`remainingCents = total − 1ª entrada`).
+
+## 17. Boas-vindas do visitante, login para concluir, WhatsApp sem número e modais
+
+### 17.1 Visitante vê a vitrine; só conclui logado
+
+Quem abre o link **sem login** vê a tela de **boas-vindas** (logo, banner
+e cores personalizados pela administradora), um **carrossel lateral** com
+foto, nome e preço dos produtos deslizando (pausa ao passar o mouse/tocar;
+botão pausar/retomar; quem prefere menos movimento no aparelho vê rolagem
+manual) e o catálogo completo com busca e categorias. O visitante pode
+**montar o carrinho** normalmente: ele fica guardado no aparelho
+(`localStorage`, só os códigos dos produtos). Ao tocar em **finalizar**, o
+sistema pede **login ou cadastro** — sem perder o carrinho: depois de
+entrar como cliente, o formulário abre direto com os itens restaurados.
+Pedido salvo limpa o carrinho. Equipe logada mantém o fluxo de sempre.
+
+Por baixo: rotas públicas são só leitura e por método+caminho exato
+(`GET /api/products`, `GET /api/appearance`, foto de produto/variação,
+health, entrar/cadastrar). O visitante recebe um DTO público **sem**
+gabarito nem campos internos; criar pedido, escrever produto e baixar
+gabarito continuam exigindo login (401 `NAO_AUTENTICADO`). A vitrine tem
+limite próprio de 600 requisições/min por IP. No Postman, a pasta
+"Vitrine pública (visitante)" traz os exemplos (catálogo/aparência sem
+token e a tentativa de criar pedido sem login, que deve dar 401).
+
+### 17.2 WhatsApp sem exibir o número e sem botão duplicado
+
+Os botões dizem só **"Fale conosco"** (ou "Fale conosco no WhatsApp" no
+orçamento impresso); o número **não aparece** em tela, rodapé, login,
+termos nem orçamento — o link continua abrindo o WhatsApp comercial. Cada
+tela tem **um único** botão de contato (no topo), sem duplicados.
+
+### 17.3 Sino de notificações
+
+O sino é um ícone **vetorizado (SVG) branco** no **canto direito do topo**,
+com contador de não lidas. Ao tocar, abre a central de notificações como
+pop-up centralizado (fecha no fundo ou no ×).
+
+### 17.4 Erro real: pop-ups maiores que a tela no notebook/PC
+
+> Relato da dona testando: ao abrir um pop-up, ele ficava **maior que a
+> tela** — só aparecia direito no celular; no notebook/PC estourava.
+> Causa: alguns modais (termos/LGPD, imagem expandida) não tinham altura
+> máxima, e o painel de notificações era posicionado de forma absoluta e
+> vazava para o lado em telas baixas/estreitas.
+>
+> Correção: classe compartilhada de modal (`index.css`: `.cg-modal-fundo`,
+> `.cg-modal` e tamanhos sm/md/lg/xl) aplicada em **todos** os pop-ups
+> (notificações, erros, arte, orçamento, termos, imagem). Largura máxima
+> relativa à tela (`min(tamanho, 100vw − margens seguras)`), altura
+> máxima `100dvh − margens` com **rolagem interna**, e breakpoints para
+> celular, tablet, notebook, PC e TV (na TV o modal cresce um pouco, sem
+> virar tela cheia). Conferido nos tamanhos 360, 768, 1024, 1366 e
+> 1920px: o painel sempre cabe na tela. Para testar no Linux Mint ou no
+> Windows: F12 → modo responsivo → alternar esses tamanhos e abrir
+> notificações, termos e um orçamento.
