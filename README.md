@@ -144,13 +144,15 @@ O sistema organiza esse fluxo de ponta a ponta:
 - Orçamento gerado ao salvar, com logo e contatos da gráfica: enviar no
   **WhatsApp do cliente**, baixar **PDF/imagem**, compartilhar ou copiar o
   texto.
-- **Pagamento em duas entradas**: 1ª = sinal. **Pago 50%** trava a 1ª
-  entrada em metade do total e **zera a 2ª** — o restante
+- **Pagamento em duas entradas**: 1ª = sinal, em **três caixas** (valor
+  total do pedido, 1ª e 2ª entrada, cada metade setada na sua caixa com o
+  texto embaixo). **Pago 50%** trava a 1ª entrada em metade do total — o restante
   (`remainingCents` = falta pagar) é devido na 2ª entrada, na retirada ou
   antes da entrega, exibido em palavras simples ("Falta pagar: R$ 171,00 —
   deverá pagar na 2ª entrada: R$ 171,00"), nunca como já pago. **Pago**
-  trava 100% na 1ª e zera a 2ª. **Parcela única** deixa uma forma só
-  visível. **Valor manual** zera as duas entradas para digitar quanto foi
+  trava 100% na 1ª e a caixa da 2ª mostra R$ 0,00 (nada a pagar).
+  **Parcela única** deixa uma forma só visível. **Valor manual** começa as
+  duas entradas em R$ 0,00 para digitar quanto foi
   pago em cada uma (sem auto-completar), cada entrada com **forma própria**.
   **Cartão de crédito parcelado** com juros simulado de **2,99% a.m.** (1x
   sem juros) e resumo de parcelas. Aviso claro em pedido/resumo/orçamento:

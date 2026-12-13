@@ -1580,13 +1580,18 @@ aviso do comprovante Pix iguais. A única diferença: o cliente **não tem a
 opção "Valor manual"** — valor manual é só adm/atendente, e o servidor
 recusa valor manual vindo de cliente (`VALOR_MANUAL_SOMENTE_EQUIPE`).
 
-### 23.6 Bloco da 2ª entrada mostra o valor devido
+### 23.6 Caixas do pagamento: total, 1ª e 2ª entrada
 
-Em todos os perfis, o bloco **"A pagar na 2ª entrada (restante)"** mostra
-o valor devido (ex.: R$ 85,50 no pago 50%), não 0,00 — bloqueado quando
-pago 50%/pago, com o rótulo deixando claro que é para pagar **na retirada
-ou antes da entrega, ainda não pago**. No registro a 2ª entrada continua
-zerada (não consta como paga); quem carrega o devido é o restante
+Em todos os perfis (adm, atendente e cliente), o pagamento aparece em
+**três caixas lado a lado**: **valor total do pedido**, **1ª entrada** e
+**2ª entrada** — no pago 50%, cada metade do total já vem setada na sua
+caixa, com o texto explicativo **embaixo** de cada uma ("1ª entrada
+(sinal) — metade do total, paga agora"; "2ª entrada — a pagar na retirada
+ou antes da entrega (ainda não pago)"). A caixa da 2ª entrada mostra o
+valor devido (ex.: R$ 85,50), nunca 0,00 no pago 50%, e nenhum texto diz
+"zerado". Valores bloqueados no pago 50%/pago; no valor manual (só
+equipe) as caixas das entradas são editáveis. No registro a 2ª entrada
+continua sem constar como paga; quem carrega o devido é o restante
 (`remainingCents`). Resumo, orçamento, detalhe e WhatsApp mostram a linha
 "A pagar na 2ª entrada…" e o "Falta pagar" sem duplicar o mesmo valor.
 
