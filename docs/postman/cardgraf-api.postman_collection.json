@@ -1476,6 +1476,117 @@
           }
         }
       ]
+    },
+    {
+      "name": "CEP e tema",
+      "description": "Busca de CEP (ViaCEP no servidor) e tema modular personalizável pelo admin.",
+      "item": [
+        {
+          "name": "Buscar endereço pelo CEP",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/cep/50000-000",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "cep",
+                "50000-000"
+              ]
+            },
+            "description": "Autenticado. 200: {cep,logradouro,bairro,cidade,uf,complemento}. Erros: CEP_INVALIDO 400, CEP_NAO_ENCONTRADO 404, CEP_INDISPONIVEL 502."
+          },
+          "response": []
+        },
+        {
+          "name": "Ver tema/aparência",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/appearance",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "appearance"
+              ]
+            },
+            "description": "Sempre retorna o tema completo (defaults aplicados)."
+          },
+          "response": []
+        },
+        {
+          "name": "Salvar tema (admin, parcial)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/appearance",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "appearance"
+              ]
+            },
+            "description": "Só admin. Envie só o que mudou; o resto é preservado.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"corFonteTitulo\": \"#111111\",\n  \"corFonteGeral\": \"#1c1c1c\",\n  \"corFonteDescricao\": \"#525252\",\n  \"tamanhoTitulo\": 20,\n  \"tamanhoDescricao\": 14,\n  \"corCard\": \"#ffffff\",\n  \"corBanner\": \"#111111\",\n  \"corRodape\": \"#111111\",\n  \"corMenu\": \"#111111\",\n  \"corFundo\": \"#f6f3ef\"\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Criar pedido com CEP e pago 50% travado",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/orders",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders"
+              ]
+            },
+            "description": "pago_50: 1ª entrada travada em 50%, 2ª zerada, remainingCents = restante p/ retirada/entrega.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clientName\": \"Maria\",\n  \"whatsapp\": \"(81) 99999-0000\",\n  \"cep\": \"50000-000\",\n  \"address\": \"Rua Exemplo, Centro, Recife/PE\",\n  \"addressNumber\": \"123\",\n  \"addressReference\": \"Perto da praça\",\n  \"paidOption\": \"pago_50\",\n  \"entry1Method\": \"Pix\",\n  \"items\": [\n    {\n      \"productId\": 1,\n      \"quantity\": 100\n    }\n  ]\n}"
+            }
+          },
+          "response": []
+        }
+      ]
     }
   ]
 }

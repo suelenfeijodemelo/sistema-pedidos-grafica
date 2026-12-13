@@ -825,3 +825,78 @@ usando normalmente cabem** no plano gratuito, com folga. O teto não é
 borda; (3) fila para notificações/relatórios; (4) separar leitura
 pesada (relatórios) do fluxo de pedidos. Nada disso exige reescrever o
 sistema: as camadas já isolam onde mexer.
+
+## 16. Tema modular, responsividade, carrinho, pagamento travado e CEP
+
+### 16.1 Personalizar o visual (só administradora)
+
+Em **Personalizar**, a administradora ajusta o tema inteiro do sistema,
+com prévia ao vivo antes de salvar: cor da fonte do **título**, do texto
+**geral** e da **descrição**; **tamanho** dos títulos (14–40) e das
+descrições (11–24); cores dos **cards**, do **banner do topo**, do
+**menu**, do **rodapé** e do **fundo**; além das cores principal e
+secundária, aviso, banner e logomarca. O botão **Restaurar padrão
+CardGraf** volta aos valores originais na prévia (só grava ao salvar).
+O resumo do pedido é escuro com fontes **brancas** e um único destaque
+(amarelo) — só 2 cores, para não poluir.
+
+Por baixo: o tema é um JSON na tabela de configurações
+(`GET/PUT /api/appearance`, PUT parcial e só admin) e a tela aplica
+**CSS variables** (`--cg-*`, em `apps/web/src/utils/tema.ts` +
+`index.css`). Tema antigo salvo sem os campos novos ganha os padrões na
+leitura — nada quebra ao atualizar.
+
+### 16.2 Responsividade (celular, tablet, notebook, PC e TV)
+
+O container é fluido e cresce por faixa de tela (celular → notebook
+~1216px → PC → TV até 1600px), com fonte escalando por `clamp`, grades
+adaptativas (catálogo 1→2→3→4 colunas) e menu/filtros com rolagem
+lateral em vez de quebrar no notebook. Para conferir: abra as
+ferramentas do navegador (F12), alterne os tamanhos 360, 768, 1024,
+1366, 1920 e veja que não aparece rolagem horizontal. No Linux Mint e
+no Windows o caminho é o mesmo (Chrome/Edge/Firefox, F12 → modo
+responsivo).
+
+### 16.3 Carrinho: um item por vez, continuar escolhendo
+
+No catálogo do cliente, **Adicionar ao carrinho** coloca **um** produto
+por vez e fica no catálogo; a barra **Ver carrinho / finalizar (n)**
+mostra quantos já foram. No formulário, **Continuar escolhendo** volta
+ao catálogo **sem perder** os itens nem as configurações — o formulário
+fica guardado. Cada item pode ser removido da lista do carrinho.
+Carrinho vazio não salva (pop-up explica).
+
+### 16.4 Pagamento: 50%, pago e parcela única (valores travados)
+
+- **Pago 50%**: a 1ª entrada é preenchida com metade do total e
+  **bloqueada**; a 2ª fica **zerada**. O restante aparece como valor a
+  ser pago **na retirada ou antes da entrega do material**
+  (`remainingCents` na API).
+- **Pago**: 1ª entrada com 100% bloqueada, 2ª zerada.
+- **Parcela única** (marque se o pagamento for de uma vez só, em uma
+  única forma de pagamento): a 2ª entrada/forma some da tela, fica só
+  **uma** forma visível.
+- Para a equipe editar valores na mão, volte a opção para "ainda não
+  pagou": aí as duas entradas manuais voltam. O servidor impõe a mesma
+  regra (`domain/pagamento.ts`) — valor manual divergente com opção
+  travada é ignorado, não é só a tela.
+
+### 16.5 CEP puxando o endereço
+
+No registro do pedido (entrega), digite o **CEP**: ao completar 8
+dígitos o sistema consulta `GET /api/cep/:cep` (o servidor consulta o
+ViaCEP com timeout de 5s; limite de 60 buscas/min por usuário) e
+preenche logradouro, bairro, cidade/UF e complemento. Complete com
+**número** e **ponto de referência**. Erros com código e pop-up:
+`CEP_INVALIDO` (não são 8 dígitos), `CEP_NAO_ENCONTRADO`,
+`CEP_INDISPONIVEL` (rede/serviço fora) — nesses casos o endereço
+continua editável para preencher na mão. Os campos `cep`,
+`addressNumber` e `addressReference` ficam gravados no pedido
+(migration **V6**); o endereço composto segue em `address` para
+orçamento/WhatsApp. No Postman, a pasta "CEP e tema" traz os exemplos.
+
+> Erro real desta rodada: a regra antiga de "pago 50%" deixava a outra
+> metade como 2ª entrada, o que confundia com valor já pago. A regra
+> nova zera a 2ª e expõe o restante separado; pedidos antigos com
+> metade na 2ª continuam mostrando o restante certo
+> (`remainingCents = total − 1ª entrada`).

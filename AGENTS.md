@@ -126,7 +126,19 @@ Abas pesadas são carregadas com `React.lazy` (code splitting).
     os próprios). `dedupe_key` único por usuário — polling/retry nunca
     duplica. Falha ao notificar **não** derruba a ação principal.
     Polling da tela: 30s, pausado com aba escondida, backoff em erro.
-16. **Concorrência**: listagem sempre paginada (teto 100) e filtrada no
+16. **Tema modular + responsividade**: aparência é JSON em configurações
+    (`dto/config.dto.ts`, defaults na leitura, PUT parcial só admin) e a
+    tela aplica CSS variables `--cg-*` (`utils/tema.ts`). Resumo do
+    pedido escuro = fontes brancas + 1 destaque (2 cores). Layout sem
+    rolagem horizontal de celular a TV (container até 1600px).
+17. **Carrinho/pagamento/CEP**: cliente adiciona um item por vez e
+    continua escolhendo sem perder o formulário. `pago_50` trava a 1ª
+    entrada em 50% e zera a 2ª (`remainingCents` = restante p/ retirada
+    ou antes da entrega); `pago`/parcela única trava 100% e zera a 2ª —
+    regra no servidor e espelhada em `utils/format.ts`. CEP via
+    `GET /api/cep/:cep` (ViaCEP no servidor, erros `CEP_*`), campos
+    `cep/addressNumber/addressReference` no pedido (migration V6).
+18. **Concorrência**: listagem sempre paginada (teto 100) e filtrada no
     SQL; resumo/clientes agregados no banco; nada de `listarTodos`.
     Rate limit em `middleware/rate-limit.ts` (login por IP+usuário —
     nunca só por IP, senão 100 pessoas da mesma rede se bloqueiam).

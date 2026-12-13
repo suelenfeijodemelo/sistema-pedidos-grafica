@@ -134,11 +134,23 @@ O sistema organiza esse fluxo de ponta a ponta:
 - Orçamento gerado ao salvar, com logo e contatos da gráfica: enviar no
   **WhatsApp do cliente**, baixar **PDF/imagem**, compartilhar ou copiar o
   texto.
-- **Pagamento em duas entradas**: 1ª = sinal (não pago = zerada; 50% =
-  metade; pago = 100% e restante zerado), cada uma com **forma própria** e
-  **valor manual editável**; parcela única = uma forma só. **Cartão de
-  crédito parcelado** com juros simulado de **2,99% a.m.** (1x sem juros) e
-  resumo de parcelas.
+- **Pagamento em duas entradas**: 1ª = sinal. **Pago 50%** trava a 1ª
+  entrada em metade do total e **zera a 2ª** — o restante
+  (`remainingCents`) é pago na retirada ou antes da entrega. **Pago**
+  trava 100% na 1ª e zera a 2ª. **Parcela única** deixa uma forma só
+  visível. Sem opção travada, a equipe edita os valores na mão, cada
+  entrada com **forma própria**. **Cartão de crédito parcelado** com
+  juros simulado de **2,99% a.m.** (1x sem juros) e resumo de parcelas.
+  A regra é imposta no servidor (`domain/pagamento.ts`), não só na tela.
+- **CEP automático**: campo de CEP no pedido consulta
+  `GET /api/cep/:cep` (ViaCEP consultado no servidor, com timeout, rate
+  limit e erros codificados `CEP_INVALIDO`/`CEP_NAO_ENCONTRADO`/
+  `CEP_INDISPONIVEL`) e preenche o endereço; número e referência são
+  campos próprios (migration V6), com preenchimento manual como reserva.
+- **Carrinho um item por vez**: o cliente adiciona produto a produto no
+  catálogo, continua escolhendo sem perder os itens e finaliza quando
+  quiser; o resumo do pedido é escuro com fontes brancas e um único
+  destaque (2 cores).
 - **Arte**: cliente envia o arquivo **ou** contrata a criação por
   **R$ 40,00** (somado ao total). Se o armazenamento de arquivos estiver
   indisponível, um pop-up claro oferece a saída (contratar a arte ou enviar
@@ -170,8 +182,14 @@ O sistema organiza esse fluxo de ponta a ponta:
   comprovante) e aprovação só ao abrir o pedido.
 - **Clientes cadastrados** selecionáveis no novo pedido, com dados, nº de
   pedidos e valores; resumo de vendas e a receber para a equipe.
-- **Personalização (admin)**: cores do dashboard, avisos, banner do topo
-  com animações pré-definidas, logomarca e pontos de retirada.
+- **Personalização (admin) — tema modular**: cor da fonte (título, geral
+  e descrição), tamanho de títulos/descrições, cores de cards, banner do
+  topo, menu, rodapé e fundo, com prévia ao vivo e restaurar padrão;
+  avisos, banner com animações pré-definidas, logomarca e pontos de
+  retirada. Por baixo, **CSS variables** aplicadas a partir do JSON de
+  aparência (`GET/PUT /api/appearance`, defaults na leitura). Layout
+  **responsivo** de celular a TV (container fluido até 1600px, grades
+  adaptativas, sem rolagem horizontal).
 - **Central de notificações interna** (sininho com não lidas): novo
   pedido, arte em aprovação/aprovada, pagamento, status, orçamento,
   atrasado, cliente novo, entrega/retirada e arquivo enviado — com
