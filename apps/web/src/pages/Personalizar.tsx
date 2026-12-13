@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BannerTopo } from '../components/BannerTopo';
+import { EditorVitrine } from '../components/EditorVitrine';
 import { Rodape } from '../components/Rodape';
 import { Botao, Campo, classeInput } from '../components/ui';
 import { useToasts } from '../components/Toasts';
-import { configService } from '../services/cardgrafService';
-import type { Aparencia, PontoRetirada } from '../types';
+import { configService, productsService } from '../services/cardgrafService';
+import type { Aparencia, PontoRetirada, Produto } from '../types';
 import logoCardGraf from '../assets/logo-cardgraf.svg';
 import { TEMA_PADRAO, normalizarAparencia, variaveisTema } from '../utils/tema';
 import { reais } from '../utils/format';
@@ -13,7 +14,10 @@ import { comprimirImagemDoAparelho } from '../utils/imagem';
 /**
  * Personalizar (só administradora): tema modular inteiro (cores de fonte,
  * card, banner, menu, rodapé e fundo + tamanhos de título/descrição, com
- * prévia ao vivo), aviso, banner do topo com animações, logomarca e
+ * prévia ao vivo), aviso, banner do topo com animações, logomarca, vitrine
+ * da página inicial (EditorVitrine: faixa, banners, seções rolantes,
+ * categorias redondas e selos — tudo no formulário local, salvo pelo botão
+ * "Salvar personalização" e pré-visualizável no "Ver como cliente") e
  * cadastro de pontos de retirada.
  */
 export function AbaPersonalizar({
@@ -32,6 +36,20 @@ export function AbaPersonalizar({
   );
   const [pontos, setPontos] = useState<PontoRetirada[]>([]);
   const [novoPonto, setNovoPonto] = useState({ name: '', address: '', notes: '' });
+  // Produtos só para o editor da vitrine (marcar nas seções e listar as
+  // categorias reais). É a mesma listagem pública do catálogo, sem rota nova.
+  const [produtos, setProdutos] = useState<Produto[]>([]);
+  useEffect(() => {
+    productsService
+      .listar()
+      .then((r) => setProdutos(r.products))
+      .catch((erro) =>
+        toasts.erro(
+          erro,
+          'Erro ao carregar produtos para a vitrine (o resto da personalização continua)',
+        ),
+      );
+  }, []);
 
   const formPreenchidoRef = useRef(form !== null);
   useEffect(() => {
@@ -50,9 +68,30 @@ export function AbaPersonalizar({
   }, [recarregarPontos]);
 
   if (!form) return <p className="cg-descricao">Carregando personalização...</p>;
-  type ChaveTexto = {
-    [K in keyof Aparencia]: Aparencia[K] extends string ? K : never;
-  }[keyof Aparencia];
+  // Só as chaves de texto de verdade da aparência: números (tamanhos do
+  // banner/fontes) e o objeto `vitrine` ficam fora — a vitrine é editada
+  // pelo EditorVitrine, nunca por um input de texto comum.
+  type ChaveTexto =
+    | 'corPrimaria'
+    | 'corSecundaria'
+    | 'corFundo'
+    | 'corTopo'
+    | 'corFonteTitulo'
+    | 'corFonteGeral'
+    | 'corFonteDescricao'
+    | 'corCard'
+    | 'corBanner'
+    | 'corRodape'
+    | 'corMenu'
+    | 'aviso'
+    | 'bannerTitulo'
+    | 'bannerTexto'
+    | 'bannerImagemUrl'
+    | 'bannerAnimacao'
+    | 'logoUrl'
+    | 'rodapeEndereco'
+    | 'rodapeHorario'
+    | 'rodapeTextoEntrega';
   const campo = (chave: ChaveTexto) => ({
     value: form[chave],
     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
@@ -421,6 +460,11 @@ export function AbaPersonalizar({
             {seletorImagem('logo', 'Escolher logomarca do aparelho')}
           </div>
         </div>
+
+        {/* Vitrine da página inicial: mexe só no formulário local; o
+            "Ver como cliente" (topo) pré-visualiza sem salvar e o botão
+            "Salvar personalização" (fim) é quem grava. */}
+        <EditorVitrine form={form} setForm={setForm} produtos={produtos} />
 
         <div>
           <p className="cg-descricao mb-2 font-bold">
