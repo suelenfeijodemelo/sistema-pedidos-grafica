@@ -962,7 +962,7 @@
                 "orders"
               ]
             },
-            "description": "Status inicial pago_50; falta pagar (remainingCents) é devido na 2ª entrada. Valor manual: paidOption \"\" com entry1/2AmountCents 0 nasce pagamento_pendente_aprovacao; manual parcial nasce pedido_em_verificacao; artOption contratar nasce arte_em_criacao. Prazo em dias úteis.",
+            "description": "Status inicial pago_50; falta pagar (remainingCents) é devido na 2ª entrada. Valor manual: paidOption \"\" com entry1/2AmountCents 0 nasce pagamento_pendente_aprovacao; manual parcial nasce pedido_em_verificacao; artOption contratar nasce pedido_em_verificacao (independente do valor pago). Prazo em dias úteis.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"clientName\": \"Cliente Exemplo\",\n  \"whatsapp\": \"81999990000\",\n  \"paymentMethod\": \"Pix\",\n  \"items\": [\n    {\n      \"productId\": 1,\n      \"size\": \"P\",\n      \"colors\": 1,\n      \"quantity\": 100\n    },\n    {\n      \"productId\": 10,\n      \"size\": \"\",\n      \"colors\": 1,\n      \"quantity\": 1,\n      \"widthMeters\": 1.2,\n      \"heightMeters\": 0.8,\n      \"cutOption\": \"\"\n    }\n  ],\n  \"paidOption\": \"pago_50\",\n  \"entry1Method\": \"Pix\",\n  \"deliveryType\": \"entrega\",\n  \"artOption\": \"enviar\",\n  \"cep\": \"54440000\",\n  \"addressNumber\": \"10\",\n  \"addressReference\": \"perto da praça\"\n}"

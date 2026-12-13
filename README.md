@@ -213,7 +213,8 @@ O sistema organiza esse fluxo de ponta a ponta:
   compras** também para administradora/atendente (não o catálogo).
 - **Arte**: cliente envia o arquivo **ou** contrata a criação por
   **R$ 40,00** (somado ao total). Ao contratar, some para o cliente a opção
-  de enviar arquivo e vale o fluxo **Arte em processo de criação**: envio
+  de enviar arquivo e o pedido entra em **Pedido em verificação**
+  (independente do valor pago): envio
   para aprovação em até **4 dias úteis** e designer contatando no WhatsApp
   em até **1 dia útil** (datas derivadas no DTO). Se o armazenamento de
   arquivos estiver indisponível, um pop-up claro oferece a saída (contratar
@@ -234,7 +235,8 @@ O sistema organiza esse fluxo de ponta a ponta:
   → Pago 50% → **Pagamento confirmado** → Pedido em verificação → Em
   produção → Pronto → Pago → **Pagamento confirmado** → Entregue; com
   criação, Aguardando pagamento → Pago 50% → **Pagamento confirmado** →
-  Arte em processo de criação → Arte em aprovação → Arte aprovada → Em
+  **Pedido em verificação** → Arte em processo de criação → Arte em
+  aprovação → Arte aprovada → Em
   produção → Pronto → Pago → **Pagamento confirmado** → Entregue. O DTO
   expõe `flow`/`deadlineState`/`paymentConfirmed` do servidor.
 
@@ -269,9 +271,9 @@ O sistema organiza esse fluxo de ponta a ponta:
   cancelado e o legado pagamento pendente de aprovação) + **status
   personalizados** (nome/cor) no seletor, filtros e resumo. Ao concluir,
   o status inicial segue o fluxo no servidor (`statusInicialPedido`):
-  sem sinal de 50% → aguardando pagamento; arte contratada com sinal →
-  arte em criação; manual ≥50% → pedido em verificação; pago total →
-  pago (com arte contratada, arte em criação).
+  arte contratada → pedido em verificação (independente do valor pago,
+  em todos os perfis); sem arte: sem sinal de 50% → aguardando
+  pagamento; manual ≥50% → pedido em verificação; pago total → pago.
 - **Atrasado automático** ao passar do prazo sem entregar, com caixa de
   entrega colorida de alerta (o status real não é apagado).
 - Lista de pedidos compacta; anexos (layout de aprovação, produção,

@@ -1046,7 +1046,8 @@ blocos da arte foram corrigidos para não estourar no celular (perfil adm).
 ### 19.4 Status ao concluir o pedido
 
 Precedência (regra no servidor, `statusInicialPedido`): contratou criação de
-arte → **Arte em processo de criação**; pago/parcela única → **Pago**;
+arte → **Pedido em verificação** (sempre, independente do valor pago;
+atualizado na seção 25); pago/parcela única → **Pago**;
 pago 50% → **Pago 50%**; valor manual zerado (ainda não pagou) →
 **Pagamento pendente de aprovação**; valor manual parcial → **Pedido em
 verificação** (a equipe confere valor/comprovante). Os status novos aparecem
@@ -1062,7 +1063,7 @@ semana seguinte. Vale para a data gravada no pedido e para a prévia na tela.
 
 Ao marcar **Contratar criação de arte**, para o cliente some a opção de enviar
 arquivo (no formulário e no detalhe do pedido) e aparece o informativo:
-status **Arte em processo de criação**, envio para aprovação em **até 4 dias
+status **Pedido em verificação** (seção 25), envio para aprovação em **até 4 dias
 úteis** e o designer responsável entra em contato no **WhatsApp em até 1 dia
 útil** para receber os dados da arte. As datas vêm no pedido
 (`artApprovalDueDate`/`designerContactDueDate`). A equipe continua podendo
@@ -1143,21 +1144,21 @@ tempo visual** com a etapa atual destacada:
   3 Pagamento confirmado → 4 Pedido em verificação → 5 Em produção →
   6 Pronto → 7 Pago → 8 Pagamento confirmado → 9 Entregue.
 - **Com criação de arte:** 1 Aguardando pagamento → 2 Pago 50% →
-  3 Pagamento confirmado → 4 Arte em processo de criação →
-  5 Arte em aprovação → 6 Arte aprovada → 7 Em produção → 8 Pronto →
-  9 Pago → 10 Pagamento confirmado → 11 Entregue.
+  3 Pagamento confirmado → 4 Pedido em verificação →
+  5 Arte em processo de criação → 6 Arte em aprovação →
+  7 Arte aprovada → 8 Em produção → 9 Pronto → 10 Pago →
+  11 Pagamento confirmado → 12 Entregue. (Etapa 4 incluída na seção 25.)
 
 (Atualizado na seção 23: entraram as etapas **Pagamento confirmado** e,
 no carrinho/registro, o fluxo começa do zero — nenhuma etapa marcada
 antes de registrar o pedido.)
 
 Status antigos continuam válidos (ex.: "pagamento pendente de aprovação"
-conta como Aguardando pagamento na linha do tempo). Pedido sem sinal de
-50% nasce em **Aguardando pagamento**; com sinal e arte contratada nasce em
-**Arte em processo de criação**; valor manual de 50% ou mais sem arte vai
-para **Pedido em verificação**; pago total nasce **Pago** (mas, com arte
-contratada, nasce em criação de arte, porque a arte precisa ser feita e
-aprovada antes da produção).
+conta como Aguardando pagamento na linha do tempo). Com **criação de arte
+contratada**, o pedido nasce em **Pedido em verificação**, independente do
+valor pago (seção 25). Sem arte contratada: sem sinal de 50% nasce em
+**Aguardando pagamento**; valor manual de 50% ou mais vai para **Pedido em
+verificação**; pago total nasce **Pago**.
 
 ### 21.2 Prazo de produção (atualizado na seção 23)
 
@@ -1529,9 +1530,9 @@ concluída/atual/a seguir):
   **Pagamento confirmado** → Pedido em verificação → Em produção →
   Pronto → Pago → **Pagamento confirmado** → Entregue.
 - **Com criação de arte:** Aguardando pagamento → Pago 50% →
-  **Pagamento confirmado** → Arte em processo de criação → Arte em
-  aprovação → Arte aprovada → Em produção → Pronto → Pago →
-  **Pagamento confirmado** → Entregue.
+  **Pagamento confirmado** → **Pedido em verificação** → Arte em
+  processo de criação → Arte em aprovação → Arte aprovada → Em
+  produção → Pronto → Pago → **Pagamento confirmado** → Entregue.
 
 No carrinho/registro, o fluxo **começa do zero**: nenhuma etapa concluída
 ou atual marcada antes de registrar; só depois do registro o status/etapa
@@ -1670,3 +1671,31 @@ atendente**.
   (`funcionario` ou `cliente`) e `rotuloPerfil` em cada perfil;
   `POST/PATCH /api/users` aceitam `role: "designer"`. Coleção do
   Postman tem o exemplo "Criar designer gráfico".
+
+## 25. Criação de arte: pedido entra em verificação
+
+Pedido da Suelen: *"no fluxo de trabalho em todos os perfis, na opção
+contratar criação de artes, independente do valor pago no pedido, entra
+em pedidos com o status 'pedido em verificação', ficando depois da etapa
+3 'pagamento confirmado'."*
+
+- **Fluxo com criação de arte (12 etapas):** 1 Aguardando pagamento →
+  2 Pago 50% → 3 Pagamento confirmado → **4 Pedido em verificação** →
+  5 Arte em processo de criação → 6 Arte em aprovação → 7 Arte
+  aprovada → 8 Em produção → 9 Pronto → 10 Pago → 11 Pagamento
+  confirmado → 12 Entregue.
+- Ao registrar um pedido com **contratar criação de arte** — em qualquer
+  perfil (cliente, atendente, designer gráfico ou administradora) e
+  **independente do valor pago** (pago 50%, pago total/parcela única,
+  valor manual parcial ou zerado) — o status inicial é **Pedido em
+  verificação**, a etapa atual destacada na linha do tempo. Contratar a
+  arte depois, num pedido já criado, também leva a **Pedido em
+  verificação** (pedido com arte já aprovada não volta de etapa).
+- A equipe avança manualmente para **Arte em processo de criação**
+  quando o designer começar. Notificações de pedido novo/verificação
+  citam o status e os prazos do designer (contato em até 1 dia útil,
+  arte para aprovação em até 4 dias úteis).
+- O fluxo **sem** criação de arte não muda. Pedidos antigos não são
+  reescritos: quem já estava em arte em criação/aprovação continua na
+  sua etapa. Prazo de produção continua contando só após arte aprovada
+  **e** pagamento confirmado.

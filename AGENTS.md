@@ -80,7 +80,9 @@ Abas pesadas são carregadas com `React.lazy` (code splitting).
 3. Cliente só vê/cria os próprios pedidos; nome e atendente são forçados
    pelo login quando o cliente registra.
 4. Pedido nasce com status inicial por precedência (`statusInicialPedido`:
-   arte contratada → `arte_em_criacao`; pago/única → `pago`; `pago_50`;
+   arte contratada → `pedido_em_verificacao` SEMPRE, independente do
+   valor pago e do perfil (etapa 4 do fluxo com arte, após a etapa 3
+   `pagamento_confirmado`; manual §25); pago/única → `pago`; `pago_50`;
    valor manual zerado → `pagamento_pendente_aprovacao`; manual parcial →
    `pedido_em_verificacao`); a arte **só aprova com layout de
    aprovação anexado**, registrando quem aprovou e quando, e vai para
