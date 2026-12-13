@@ -1561,6 +1561,54 @@
             },
             "description": "Marca todas as do usuário logado."
           }
+        },
+        {
+          "name": "Limpar notificações lidas",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/notifications/read",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "notifications",
+                "read"
+              ]
+            },
+            "description": "Apaga só as já lidas do usuário logado; não lidas ficam. Retorna removidas e unreadCount."
+          }
+        },
+        {
+          "name": "Remover uma notificação lida",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/notifications/1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "notifications",
+                "1"
+              ]
+            },
+            "description": "Troque 1 pelo id. Não lida: 422 NOTIFICACAO_NAO_LIDA. De outro usuário: 404."
+          }
         }
       ]
     },

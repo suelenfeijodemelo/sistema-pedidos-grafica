@@ -334,3 +334,13 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     `?ordenar=data_desc|data_asc|nome_asc|nome_desc` no SQL com desempate
     por id. Cards compactos (1/2/3 colunas); caixinhas só p/ quem pode
     excluir algum pedido.
+
+27. **Limpar carrinho / limpar notificações lidas** (manual §27): botão
+    "Limpar carrinho" com confirmação no formulário (todos os perfis) e
+    no catálogo do visitante zera itens, contador/total do topo e o
+    carrinho guardado (`limparCarrinhoSalvo`), sem tocar pedidos
+    registrados. Sininho: "Limpar lidas" + remover individual só de
+    **já lida do próprio usuário** — regra no servidor
+    (`DELETE /api/notifications/read`, `DELETE /api/notifications/:id`;
+    não lida ⇒ `NOTIFICACAO_NAO_LIDA`, alheia ⇒ 404), não lidas e
+    contador preservados.

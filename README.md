@@ -307,7 +307,14 @@ O sistema organiza esse fluxo de ponta a ponta:
   status notifica equipe + cliente dono, sem autonotificar quem agiu.
   Tocar na notificação abre o pedido (DTO com `orderId`/`link`). Polling
   leve de 30s, pausado com a aba escondida, e chave anti-duplicação no
-  banco (retry/polling nunca duplica aviso).
+  banco (retry/polling nunca duplica aviso). Depois de ler, dá para
+  **limpar as lidas** (todas de uma vez ou uma a uma) — regra no
+  servidor por usuário, não lidas ficam (`DELETE /api/notifications/read`,
+  `DELETE /api/notifications/:id`).
+- **Limpar carrinho:** botão com confirmação no formulário (todos os
+  perfis) e no catálogo do visitante remove todos os itens de uma vez,
+  zerando contador/total do topo e o carrinho guardado no aparelho, sem
+  afetar pedidos já registrados.
 - **Clientes → pedidos → detalhe**: tocar num cliente lista os pedidos
   dele (`GET /api/orders?customerId=&clientUserId=`); tocar num pedido
   abre o detalhe completo, com retorno sem perder contexto.

@@ -1731,3 +1731,25 @@ página"*.
   maiores (1 no celular, 2 do tablet/notebook, 3 em telas bem largas),
   cabendo mais pedidos por página sem perder código, cliente, itens,
   total, falta pagar, status e data. Detalhe ao clicar continua igual.
+
+## 27. Limpar carrinho e limpar notificações lidas
+
+Pedido da Suelen: *"precisamos adicionar a opção de limpar pedidos do
+carrinho e notificação do sininho após ler mensagem"*.
+
+- **Limpar carrinho:** botão **"Limpar carrinho"** ao lado de
+  "Seu carrinho / Itens do pedido" no formulário (cliente, atendente,
+  designer e administradora) e também para o visitante no catálogo.
+  Pede confirmação, remove **todos os itens de uma vez**, zera o
+  contador e o total do topo e apaga o carrinho guardado no aparelho.
+  **Pedidos já registrados não são afetados** — é só o pedido em
+  montagem.
+- **Limpar notificações lidas:** na central do sininho, **"Limpar
+  lidas (N)"** apaga de uma vez as já lidas e a lixeira em cada
+  notificação lida remove só aquela. **Não lidas ficam** e o contador
+  continua conferido pelo servidor. Cada pessoa limpa **só as suas**:
+  a regra é no servidor (`DELETE /api/notifications/read` e
+  `DELETE /api/notifications/:id`, sempre filtrando pelo dono e por
+  já lida) — tentar remover uma ainda não lida devolve
+  `NOTIFICACAO_NAO_LIDA` ("Leia a notificação antes de removê-la") e a
+  de outra pessoa devolve 404, sem apagar nada alheio.
