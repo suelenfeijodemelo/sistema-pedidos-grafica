@@ -3,7 +3,8 @@ import { ok } from '../http/responses';
 import type { AppEnv } from '../middleware/auth';
 
 /**
- * GET /api/cep/:cep — endereço pelo CEP (ViaCEP consultado no servidor).
+ * GET /api/cep/:cep — endereço pelo CEP (ViaCEP no servidor, com
+ * BrasilAPI de reserva se o ViaCEP falhar; ver services/cep.service).
  * Autenticada pelo middleware global de app.ts (não está nas rotas
  * públicas) e com rate limit próprio por usuário (middleware/rate-limit).
  * Sucesso: { data: { cep, logradouro, bairro, cidade, uf, complemento } }.

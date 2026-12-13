@@ -1,6 +1,7 @@
 /**
  * cep.ts — regras puras de CEP (sem rede, sem banco): normalizar, formatar
- * e traduzir a resposta do ViaCEP para o formato da nossa API.
+ * e traduzir a resposta do ViaCEP (principal) e da BrasilAPI (reserva,
+ * quando o ViaCEP falha a partir do Worker) para o formato da nossa API.
  * Quem chama a rede é services/cep.service.ts; aqui só entra/sai dado,
  * então dá para testar tudo sem internet (ver __tests__/tema-cep-pagamento).
  */
@@ -69,5 +70,28 @@ export function mapearViaCep(payload: unknown): EnderecoCep | null {
     cidade,
     uf,
     complemento: texto(bruto.complemento),
+  };
+}
+
+/**
+ * Traduz o JSON da BrasilAPI v2 ({ cep, state, city, neighborhood,
+ * street, ... }) para o nosso EnderecoCep — lá os nomes são em inglês
+ * e não há complemento (vai ''). Devolve null se malformado (sem CEP
+ * válido/cidade/UF), igual ao mapeador do ViaCEP.
+ */
+export function mapearBrasilApi(payload: unknown): EnderecoCep | null {
+  if (typeof payload !== 'object' || payload === null) return null;
+  const bruto = payload as Record<string, unknown>;
+  const cep = normalizarCep(bruto.cep);
+  const cidade = texto(bruto.city);
+  const uf = texto(bruto.state).toUpperCase();
+  if (!cep || !cidade || !/^[A-Z]{2}$/.test(uf)) return null;
+  return {
+    cep: formatarCep(cep),
+    logradouro: texto(bruto.street),
+    bairro: texto(bruto.neighborhood),
+    cidade,
+    uf,
+    complemento: '',
   };
 }

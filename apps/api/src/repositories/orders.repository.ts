@@ -37,7 +37,11 @@ export interface OrdersRepository {
     byStatus: Record<string, number>;
   }>;
   agregacaoPorCliente(): Promise<AgregacaoCliente[]>;
-  pedidosDoCliente(customerId: number, clientUserId: number | null, limit: number): Promise<PedidoRegistro[]>;
+  pedidosDoCliente(
+    customerId: number,
+    clientUserId: number | null,
+    limit: number,
+  ): Promise<PedidoRegistro[]>;
   pedidosAtrasados(hoje: string, limit: number): Promise<PedidoRegistro[]>;
   buscarPorId(id: number): Promise<PedidoRegistro | undefined>;
   criar(dados: typeof schema.orders.$inferInsert): Promise<PedidoRegistro>;
@@ -135,9 +139,16 @@ export class DrizzleOrdersRepository implements OrdersRepository {
       .from(schema.orders)
       .groupBy(schema.orders.status, schema.orders.customStatusId, sql`3`);
     const byStatus: Record<string, number> = {};
-    let totalOrders = 0, totalSoldCents = 0, receivableCents = 0, overdue = 0;
+    let totalOrders = 0,
+      totalSoldCents = 0,
+      receivableCents = 0,
+      overdue = 0;
     for (const l of linhas) {
-      const efetivo = l.atrasado ? 'atrasado' : l.customStatusId ? `custom:${l.customStatusId}` : l.status;
+      const efetivo = l.atrasado
+        ? 'atrasado'
+        : l.customStatusId
+          ? `custom:${l.customStatusId}`
+          : l.status;
       byStatus[efetivo] = (byStatus[efetivo] ?? 0) + l.total;
       totalOrders += l.total;
       totalSoldCents += l.vendido;
@@ -219,7 +230,15 @@ export class DrizzleOrdersRepository implements OrdersRepository {
     await this.db.delete(schema.orders).where(eq(schema.orders.id, id));
   }
   async inserirItens(itens: (typeof schema.orderItems.$inferInsert)[]) {
-    if (itens.length) await this.db.insert(schema.orderItems).values(itens);
+    // Lotes pequenos e sequenciais: o D1 limita as variáveis ligadas
+    // (bound parameters) por consulta (~100) e cada item tem 16
+    // colunas — um insert único com 7+ itens estoura o limite e o
+    // pedido inteiro falha em produção (no SQLite local não há esse
+    // teto, por isso lá salvava). 4 itens/lote = 64 variáveis, folgado.
+    const ITENS_POR_LOTE = 4;
+    for (let i = 0; i < itens.length; i += ITENS_POR_LOTE) {
+      await this.db.insert(schema.orderItems).values(itens.slice(i, i + ITENS_POR_LOTE));
+    }
   }
   itensDosPedidos(orderIds: number[]) {
     return orderIds.length
