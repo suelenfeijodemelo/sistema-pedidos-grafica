@@ -1,0 +1,99 @@
+import { Hono } from 'hono';
+import {
+  atualizarPedidoSchema,
+  criarPedidoSchema,
+  listarPedidosQuerySchema,
+  TIPOS_ARQUIVO_PEDIDO,
+  type TipoArquivoPedido,
+} from '../dto/orders.dto';
+import { ValidationError } from '../http/errors';
+import { ok } from '../http/responses';
+import { idDaRota, validarCorpo, validarQuery } from '../http/validate';
+import type { AppEnv } from '../middleware/auth';
+
+export function rotasOrders() {
+  const servicosDe = (c: { get: (k: 'servicos') => import('../container').Servicos }) =>
+    c.get('servicos');
+  const app = new Hono<AppEnv>();
+
+  app.get('/orders', async (c) => {
+    const { pedidos, meta } = await servicosDe(c).orders.listar(
+      c.get('user'),
+      validarQuery(c, listarPedidosQuerySchema),
+    );
+    return ok(c, { orders: pedidos }, 200, meta);
+  });
+  app.post('/orders', async (c) =>
+    ok(
+      c,
+      {
+        order: await servicosDe(c).orders.criar(
+          c.get('user'),
+          await validarCorpo(c, criarPedidoSchema),
+        ),
+      },
+      201,
+    ),
+  );
+  app.get('/orders/:id', async (c) =>
+    ok(c, { order: await servicosDe(c).orders.obter(c.get('user'), idDaRota(c)) }),
+  );
+  app.patch('/orders/:id', async (c) =>
+    ok(c, {
+      order: await servicosDe(c).orders.atualizar(
+        c.get('user'),
+        idDaRota(c),
+        await validarCorpo(c, atualizarPedidoSchema),
+      ),
+    }),
+  );
+  app.delete('/orders/:id', async (c) => {
+    await servicosDe(c).orders.excluir(c.get('user'), idDaRota(c));
+    return ok(c, { ok: true });
+  });
+
+  // Ação de domínio: aprovar a arte (só com layout anexado) -> em produção.
+  app.post('/orders/:id/approve', async (c) =>
+    ok(c, { order: await servicosDe(c).orders.aprovarArte(c.get('user'), idDaRota(c)) }),
+  );
+
+  app.post('/orders/:id/files', async (c) => {
+    const formulario = await c.req.formData().catch(() => null);
+    const kind = String(formulario?.get('kind') ?? '') as TipoArquivoPedido;
+    if (!TIPOS_ARQUIVO_PEDIDO.includes(kind))
+      throw new ValidationError(undefined, undefined, 'TIPO_ARQUIVO_INVALIDO');
+    const arquivoBruto = formulario?.get('arquivo');
+    if (!arquivoBruto || typeof arquivoBruto === 'string')
+      throw new ValidationError(undefined, undefined, 'ARQUIVO_AUSENTE');
+    const file = await servicosDe(c).orders.anexarArquivo(
+      c.get('user'),
+      idDaRota(c),
+      kind,
+      arquivoBruto,
+    );
+    return ok(c, { file }, 201);
+  });
+  app.get('/orders/:id/files/:fileId/download', async (c) => {
+    const objeto = await servicosDe(c).orders.baixarArquivo(
+      c.get('user'),
+      idDaRota(c),
+      idDaRota(c, 'fileId'),
+    );
+    return new Response(objeto.body, {
+      headers: {
+        'Content-Type': objeto.contentType,
+        'Content-Disposition': `attachment; filename="${objeto.fileName}"`,
+      },
+    });
+  });
+  app.delete('/orders/:id/files/:fileId', async (c) => {
+    await servicosDe(c).orders.excluirArquivo(c.get('user'), idDaRota(c), idDaRota(c, 'fileId'));
+    return ok(c, { ok: true });
+  });
+
+  app.get('/clients', async (c) =>
+    ok(c, { clients: await servicosDe(c).orders.clientes(c.get('user')) }),
+  );
+  app.get('/summary', async (c) => ok(c, await servicosDe(c).orders.resumo(c.get('user'))));
+  return app;
+}

@@ -1,0 +1,3 @@
+# Copie para .dev.vars (nunca suba o .dev.vars para o GitHub)
+# Gere um segredo forte, por exemplo: openssl rand -hex 32
+JWT_SECRET=troque-por-um-segredo-bem-grande-e-aleatorio

@@ -1,0 +1,25 @@
+{
+  "dependencies": {
+    "drizzle-orm": "^0.45.2",
+    "hono": "^4.10.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20251101.0",
+    "typescript": "^5.6.3",
+    "wrangler": "^4.45.0"
+  },
+  "name": "@cardgraf/api",
+  "private": true,
+  "scripts": {
+    "build": "tsc --noEmit",
+    "db:migrate:local": "wrangler d1 migrations apply cardgraf-db --local",
+    "db:migrate:remote": "wrangler d1 migrations apply cardgraf-db --remote",
+    "db:seed:local": "wrangler d1 execute cardgraf-db --local --file=./db/seed.sql",
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev",
+    "typecheck": "tsc --noEmit"
+  },
+  "type": "module",
+  "version": "1.0.0"
+}

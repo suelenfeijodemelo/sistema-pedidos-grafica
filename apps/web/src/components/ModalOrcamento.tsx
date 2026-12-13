@@ -1,0 +1,150 @@
+import { useState } from 'react';
+import type { Pedido } from '../types';
+import { dataBR, linkWhatsApp, reais, textoOrcamento } from '../utils/format';
+import { Botao } from './ui';
+import { useToasts } from './Toasts';
+
+/** Orçamento gerado: WhatsApp, PDF (imprimir), imagem e compartilhar. */
+export function ModalOrcamento({ pedido, fechar }: { pedido: Pedido; fechar: () => void }) {
+  const texto = textoOrcamento(pedido);
+  const sinal = Math.round((pedido.totalCents * pedido.depositPercent) / 100);
+  const [aviso, setAviso] = useState('');
+  const toasts = useToasts();
+
+  async function copiar() {
+    await navigator.clipboard
+      .writeText(texto)
+      .catch((erro) => toasts.erro(erro, 'Não foi possível copiar'));
+    setAviso('Texto do orçamento copiado!');
+  }
+
+  /** Gera uma imagem do orçamento desenhando num canvas (sem biblioteca extra). */
+  function baixarImagem() {
+    const linhas = texto.replace(/\*/g, '').split('\n');
+    const canvas = document.createElement('canvas');
+    canvas.width = 800;
+    canvas.height = 120 + linhas.length * 34;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#111111';
+    ctx.fillRect(0, 0, canvas.width, 90);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 40px Arial';
+    ctx.fillText('CARD GRAF SG', 40, 58);
+    ctx.fillStyle = '#111111';
+    ctx.font = '24px Arial';
+    linhas.forEach((linha, i) => ctx.fillText(linha, 40, 140 + i * 34));
+    const link = document.createElement('a');
+    link.href = canvas.toDataURL('image/png');
+    link.download = `orcamento-${pedido.code}.png`;
+    link.click();
+    setAviso('Imagem do orçamento baixada!');
+  }
+
+  async function compartilhar() {
+    if (navigator.share) {
+      await navigator
+        .share({ title: `Orçamento ${pedido.code} — CardGraf SG`, text: texto })
+        .catch(() => undefined); // cancelar o compartilhamento não é erro
+    } else {
+      await copiar();
+    }
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 sm:items-center sm:p-4"
+      onClick={fechar}
+    >
+      <div
+        className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white p-5 sm:rounded-3xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div id="orcamento-imprimir" className="rounded-2xl border-2 border-neutral-900 p-5">
+          <div className="text-center">
+            <div className="text-2xl font-black">
+              CARD <span className="text-[#ff2e88]">GRAF</span>{' '}
+              <span className="text-[#b58900]">SG</span>
+            </div>
+            <div className="text-sm font-semibold text-[#ff2e88]">Gráfica Online • Recife</div>
+            <div className="text-sm text-neutral-500">@cardgrafsg</div>
+          </div>
+          <hr className="my-4" />
+          <p className="font-bold">ORÇAMENTO {pedido.code}</p>
+          <p>
+            Cliente: <strong>{pedido.clientName}</strong>
+          </p>
+          {pedido.document && <p>CPF/CNPJ: {pedido.document}</p>}
+          {pedido.address && <p>Endereço: {pedido.address}</p>}
+          <div className="mt-3 space-y-1">
+            {pedido.items.map((i) => (
+              <div key={i.id} className="flex justify-between gap-2">
+                <span>
+                  {i.quantity}× {i.productName}
+                  {i.size ? ` (${i.size} · ${i.colors} cor${i.colors > 1 ? 'es' : ''})` : ''}
+                </span>
+                <strong>{reais(i.totalCents)}</strong>
+              </div>
+            ))}
+          </div>
+          <hr className="my-3" />
+          <div className="flex justify-between">
+            <span>Subtotal</span>
+            <span>{reais(pedido.subtotalCents)}</span>
+          </div>
+          {pedido.discountCents > 0 && (
+            <div className="flex justify-between text-green-700">
+              <span>Desconto por quantidade</span>
+              <span>-{reais(pedido.discountCents)}</span>
+            </div>
+          )}
+          <div className="mt-2 flex justify-between text-xl">
+            <span className="font-black">TOTAL</span>
+            <strong>{reais(pedido.totalCents)}</strong>
+          </div>
+          <p className="mt-1">
+            Sinal ({pedido.depositPercent}%): {reais(sinal)} • Restante:{' '}
+            {reais(pedido.totalCents - sinal)}
+          </p>
+          <p>Forma de pagamento: {pedido.paymentMethod}</p>
+          {pedido.dueDate && <p>Prazo de entrega: {dataBR(pedido.dueDate)}</p>}
+          <p className="mt-3 text-center text-sm text-neutral-500">
+            WhatsApp: (81) 99658-7414 • (81) 99624-3106
+          </p>
+        </div>
+
+        {aviso && (
+          <p className="mt-3 rounded-xl bg-green-50 px-3 py-2 text-sm font-medium text-green-800">
+            {aviso}
+          </p>
+        )}
+        <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <a
+            href={linkWhatsApp(pedido.whatsapp, texto)}
+            target="_blank"
+            rel="noreferrer"
+            className="rounded-xl bg-[#1faa55] px-4 py-3 text-center font-bold text-white"
+          >
+            Enviar no WhatsApp do cliente
+          </a>
+          <Botao variante="preto" onClick={() => window.print()}>
+            Baixar PDF
+          </Botao>
+          <Botao variante="claro" onClick={baixarImagem}>
+            Baixar imagem
+          </Botao>
+          <Botao variante="claro" onClick={compartilhar}>
+            Compartilhar
+          </Botao>
+          <Botao variante="claro" onClick={copiar}>
+            Copiar texto
+          </Botao>
+          <Botao variante="claro" onClick={fechar}>
+            Fechar
+          </Botao>
+        </div>
+      </div>
+    </div>
+  );
+}

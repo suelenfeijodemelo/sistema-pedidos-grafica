@@ -1,0 +1,129 @@
+import { forbidden, notFound, ValidationError } from '../http/errors';
+import { CATALOGO_SIMULADO } from '../domain/catalogo';
+import { podeGerenciarProdutos } from '../domain/permissions';
+import type { ProductsRepository } from '../repositories/products.repository';
+import type { Storage } from '../repositories/storage';
+import type { TokenPayload } from '../security/auth';
+import {
+  produtoDto,
+  type AtualizarProdutoDto,
+  type CriarProdutoDto,
+  type ProdutoDto,
+} from '../dto/products.dto';
+
+const agora = () => new Date().toISOString();
+
+/** Produtos/tabela de preços, foto e gabarito (no cadastro do produto). */
+export class ProductsService {
+  constructor(
+    private products: ProductsRepository,
+    private storage: Storage,
+  ) {}
+
+  private exigirAdmin(usuario: TokenPayload, acao: string) {
+    if (!podeGerenciarProdutos(usuario)) throw forbidden(`Só o administrador ${acao} produtos.`);
+  }
+
+  /** Cria a tabela simulada na primeira vez (idempotente). */
+  async semearCatalogoSeVazio(): Promise<void> {
+    if (await this.products.existeAlgum()) return;
+    for (const item of CATALOGO_SIMULADO) {
+      await this.products.criar({
+        name: item.name,
+        category: item.category,
+        description: item.description,
+        basePriceCents: item.basePriceCents,
+        sizes: JSON.stringify(item.sizes),
+        colorOptions: JSON.stringify(item.colorOptions),
+        simulated: 1,
+        createdAt: agora(),
+      });
+    }
+  }
+
+  async listar(): Promise<ProdutoDto[]> {
+    await this.semearCatalogoSeVazio();
+    const lista = await this.products.listarAtivos();
+    return lista.map(produtoDto);
+  }
+
+  async criar(usuario: TokenPayload, dto: CriarProdutoDto): Promise<ProdutoDto> {
+    this.exigirAdmin(usuario, 'cadastra');
+    const novo = await this.products.criar({
+      name: dto.name,
+      category: dto.category || 'Geral',
+      description: dto.description ?? '',
+      basePriceCents: dto.basePriceCents,
+      sizes: JSON.stringify(dto.sizes ?? []),
+      colorOptions: JSON.stringify(dto.colorOptions ?? [{ colors: 1, factor: 1 }]),
+      simulated: 0,
+      createdAt: agora(),
+    });
+    return produtoDto(novo);
+  }
+
+  async atualizar(
+    usuario: TokenPayload,
+    id: number,
+    dto: AtualizarProdutoDto,
+  ): Promise<ProdutoDto> {
+    this.exigirAdmin(usuario, 'edita');
+    const alteracoes: Record<string, unknown> = { simulated: 0 };
+    if (dto.name) alteracoes.name = dto.name;
+    if (dto.category) alteracoes.category = dto.category;
+    if (typeof dto.description === 'string') alteracoes.description = dto.description;
+    if (typeof dto.basePriceCents === 'number') alteracoes.basePriceCents = dto.basePriceCents;
+    if (dto.sizes) alteracoes.sizes = JSON.stringify(dto.sizes);
+    if (dto.colorOptions) alteracoes.colorOptions = JSON.stringify(dto.colorOptions);
+    if (typeof dto.active === 'boolean') alteracoes.active = dto.active ? 1 : 0;
+    const atualizado = await this.products.atualizar(id, alteracoes);
+    if (!atualizado) throw notFound('Produto');
+    return produtoDto(atualizado);
+  }
+
+  async excluir(usuario: TokenPayload, id: number): Promise<void> {
+    this.exigirAdmin(usuario, 'exclui');
+    const produto = await this.products.buscarPorId(id);
+    if (!produto) throw notFound('Produto');
+    if (produto.photoKey) await this.storage.delete(produto.photoKey);
+    if (produto.templateKey) await this.storage.delete(produto.templateKey);
+    await this.products.excluir(id);
+  }
+
+  async enviarFotoOuGabarito(
+    usuario: TokenPayload,
+    id: number,
+    tipo: 'photo' | 'template',
+    arquivo: File,
+  ): Promise<ProdutoDto> {
+    this.exigirAdmin(usuario, 'altera foto/gabarito de');
+    if (tipo === 'template' && !/\.(cdr|pdf)$/i.test(arquivo.name)) {
+      throw new ValidationError(undefined, undefined, 'GABARITO_FORMATO_INVALIDO');
+    }
+    if (!(await this.products.buscarPorId(id))) throw notFound('Produto');
+    const chave = `produtos/${id}/${tipo}-${Date.now()}-${arquivo.name}`;
+    await this.storage.put(chave, arquivo.stream(), arquivo.type || 'application/octet-stream');
+    const atualizado = await this.products.atualizar(
+      id,
+      tipo === 'photo' ? { photoKey: chave } : { templateKey: chave, templateName: arquivo.name },
+    );
+    return produtoDto(atualizado!);
+  }
+
+  async baixarFoto(id: number) {
+    const produto = await this.products.buscarPorId(id);
+    if (!produto?.photoKey) throw notFound('Foto');
+    const objeto = await this.storage.get(produto.photoKey);
+    if (!objeto) throw notFound('Foto');
+    return objeto;
+  }
+
+  async baixarGabarito(usuario: TokenPayload, id: number) {
+    if (usuario.role === 'cliente') throw forbidden();
+    const produto = await this.products.buscarPorId(id);
+    if (!produto?.templateKey) throw notFound('Gabarito');
+    const objeto = await this.storage.get(produto.templateKey);
+    if (!objeto) throw notFound('Arquivo');
+    return { ...objeto, fileName: produto.templateName ?? 'gabarito' };
+  }
+}

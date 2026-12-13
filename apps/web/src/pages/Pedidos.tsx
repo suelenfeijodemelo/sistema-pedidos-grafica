@@ -1,0 +1,375 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Botao, CaixaEntrega, Campo, SeloStatus, classeInput } from '../components/ui';
+import { useToasts } from '../components/Toasts';
+import { ordersService } from '../services/cardgrafService';
+import type { Pedido, StatusPersonalizado, Usuario } from '../types';
+import { STATUS_ROTULOS, dataBR, linkWhatsApp, reais } from '../utils/format';
+
+/** Lista de pedidos compacta + detalhe ao clicar (anexos e aprovação). */
+const ROTULOS_ARQUIVO: Record<string, string> = {
+  layout_aprovacao: 'Layout da arte para aprovação',
+  producao: 'Arquivo para produção',
+  comprovante: 'Comprovante de pagamento',
+};
+
+function DetalhePedido({
+  pedido,
+  usuario,
+  personalizados,
+  recarregar,
+  abrirOrcamento,
+}: {
+  pedido: Pedido;
+  usuario: Usuario;
+  personalizados: StatusPersonalizado[];
+  recarregar: () => void;
+  abrirOrcamento: (p: Pedido) => void;
+}) {
+  const equipe = usuario.role !== 'cliente';
+  const [erro, setErro] = useState('');
+  const [aviso, setAviso] = useState('');
+  const temLayout = pedido.files.some((f) => f.kind === 'layout_aprovacao');
+  const toasts = useToasts();
+
+  async function mudarStatus(status: string) {
+    setErro('');
+    try {
+      await ordersService.atualizarStatus(pedido.id, status);
+      recarregar();
+    } catch (err) {
+      toasts.erro(err);
+    }
+  }
+
+  async function aprovarArte() {
+    setErro('');
+    try {
+      await ordersService.aprovarArte(pedido.id);
+      setAviso('Arte aprovada! Pedido enviado para produção.');
+      recarregar();
+    } catch (err) {
+      toasts.erro(err);
+    }
+  }
+
+  async function anexar(kind: string, arquivo: File | null) {
+    if (!arquivo) return;
+    setErro('');
+    const formulario = new FormData();
+    formulario.append('arquivo', arquivo);
+    formulario.append('kind', kind);
+    try {
+      await ordersService.anexarArquivo(pedido.id, formulario);
+      setAviso('Arquivo anexado!');
+      recarregar();
+    } catch (err) {
+      toasts.erro(err);
+    }
+  }
+
+  async function excluirPedido() {
+    if (!confirm(`Excluir o pedido ${pedido.code}? Essa ação não tem volta.`)) return;
+    try {
+      await ordersService.excluir(pedido.id);
+      recarregar();
+    } catch (err) {
+      toasts.erro(err);
+    }
+  }
+
+  const valorStatus = pedido.customStatusId ? `custom:${pedido.customStatusId}` : pedido.status;
+
+  return (
+    <div className="mt-3 space-y-3 border-t border-neutral-200 pt-3">
+      <div>
+        <p className="font-bold">Descrição do pedido</p>
+        {pedido.items.map((i) => (
+          <div key={i.id} className="flex justify-between gap-2 text-sm">
+            <span>
+              {i.quantity}× {i.productName}
+              {i.size ? ` (${i.size} · ${i.colors} cor${i.colors > 1 ? 'es' : ''})` : ''}
+            </span>
+            <strong>{reais(i.totalCents)}</strong>
+          </div>
+        ))}
+        <p className="mt-1 text-sm">
+          Total {reais(pedido.totalCents)} • sinal ({pedido.depositPercent}%){' '}
+          {reais(Math.round((pedido.totalCents * pedido.depositPercent) / 100))} •{' '}
+          {pedido.paymentMethod}
+          {pedido.paidOption === 'pago'
+            ? ' • PAGO'
+            : pedido.paidOption === 'pago_50'
+              ? ' • Pago 50%'
+              : ''}
+        </p>
+        {pedido.address && <p className="text-sm">Endereço: {pedido.address}</p>}
+        {pedido.document && <p className="text-sm">CPF/CNPJ: {pedido.document}</p>}
+        {pedido.notes && <p className="text-sm">Obs.: {pedido.notes}</p>}
+        {pedido.attendantName && (
+          <p className="text-sm text-neutral-500">Atendente: {pedido.attendantName}</p>
+        )}
+      </div>
+
+      <CaixaEntrega pedido={pedido} />
+
+      {pedido.approvedBy && (
+        <div className="rounded-xl border border-green-300 bg-green-50 px-3 py-2 text-sm text-green-900">
+          ✅ <strong>Arte aprovada</strong> por {pedido.approvedBy} em {dataBR(pedido.approvedAt)}
+        </div>
+      )}
+
+      {erro && (
+        <p className="rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700">{erro}</p>
+      )}
+      {aviso && (
+        <p className="rounded-xl bg-green-50 px-3 py-2 text-sm font-medium text-green-800">
+          {aviso}
+        </p>
+      )}
+
+      {equipe && (
+        <>
+          <Campo rotulo="Status do pedido">
+            <select
+              className={classeInput}
+              value={valorStatus}
+              onChange={(e) => mudarStatus(e.target.value)}
+            >
+              {Object.entries(STATUS_ROTULOS)
+                .filter(([chave]) => chave !== 'atrasado')
+                .map(([chave, { rotulo }]) => (
+                  <option key={chave} value={chave}>
+                    {rotulo}
+                  </option>
+                ))}
+              {personalizados.map((s) => (
+                <option key={s.id} value={`custom:${s.id}`}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </Campo>
+
+          {!pedido.approvedBy && (
+            <div className="rounded-2xl border-2 border-orange-300 bg-orange-50 p-3">
+              <p className="font-bold text-orange-900">Arte em aprovação</p>
+              <p className="text-sm text-orange-900">
+                {temLayout
+                  ? 'Layout anexado. Se a arte estiver ok, aprove abaixo: o pedido vai direto para produção.'
+                  : 'Anexe o layout da arte abaixo para poder aprovar. Sem layout anexado, a aprovação fica bloqueada.'}
+              </p>
+              <Botao className="mt-2 w-full" disabled={!temLayout} onClick={aprovarArte}>
+                Aprovar arte e enviar para produção
+              </Botao>
+            </div>
+          )}
+
+          <div className="space-y-2">
+            <p className="font-bold">Arquivos do pedido</p>
+            {Object.entries(ROTULOS_ARQUIVO).map(([kind, rotulo]) => (
+              <div key={kind} className="rounded-xl border border-neutral-200 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-sm font-semibold">{rotulo}</span>
+                  <label className="cursor-pointer rounded-lg bg-[#ff2e88] px-3 py-1.5 text-sm font-bold text-white">
+                    + Adicionar
+                    <input
+                      type="file"
+                      className="hidden"
+                      accept={
+                        kind === 'layout_aprovacao'
+                          ? '.jpg,.jpeg,.png,.webp,.pdf,.cdr,.ai,.eps,.psd'
+                          : undefined
+                      }
+                      onChange={(e) => anexar(kind, e.target.files?.[0] ?? null)}
+                    />
+                  </label>
+                </div>
+                {kind === 'layout_aprovacao' && (
+                  <p className="text-xs text-neutral-500">JPG, PNG, PDF, CDR e outros</p>
+                )}
+                {pedido.files
+                  .filter((f) => f.kind === kind)
+                  .map((f) => (
+                    <div
+                      key={f.id}
+                      className="mt-1 flex flex-wrap items-center justify-between gap-2 text-sm"
+                    >
+                      <span className="min-w-0 truncate">📎 {f.fileName}</span>
+                      <span className="flex gap-2">
+                        <button
+                          className="font-semibold text-[#ff2e88]"
+                          onClick={() =>
+                            ordersService
+                              .baixarArquivo(pedido.id, f.id, f.fileName)
+                              .catch((erro) => toasts.erro(erro))
+                          }
+                        >
+                          Baixar
+                        </button>
+                        <button
+                          className="font-semibold text-red-600"
+                          onClick={async () => {
+                            await ordersService.excluirArquivo(pedido.id, f.id);
+                            recarregar();
+                          }}
+                        >
+                          Excluir
+                        </button>
+                      </span>
+                    </div>
+                  ))}
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
+      <div className="flex flex-wrap gap-2">
+        <Botao variante="claro" onClick={() => abrirOrcamento(pedido)}>
+          Orçamento
+        </Botao>
+        {pedido.whatsapp && (
+          <a
+            href={linkWhatsApp(
+              pedido.whatsapp,
+              `Olá, ${pedido.clientName}! Aqui é da CardGraf SG, sobre o pedido ${pedido.code}.`,
+            )}
+            target="_blank"
+            rel="noreferrer"
+            className="rounded-xl bg-[#1faa55] px-4 py-2.5 font-bold text-white"
+          >
+            WhatsApp do cliente
+          </a>
+        )}
+        {equipe && (usuario.role === 'admin' || usuario.canDelete) && (
+          <Botao variante="claro" className="!text-red-600" onClick={excluirPedido}>
+            Excluir pedido
+          </Botao>
+        )}
+      </div>
+      {equipe &&
+        usuario.role === 'atendente' &&
+        usuario.canDelete &&
+        pedido.status !== 'cancelado' && (
+          <p className="text-xs text-neutral-500">
+            Para excluir, o pedido precisa estar com status “Cancelado”.
+          </p>
+        )}
+    </div>
+  );
+}
+
+export function ListaPedidos({
+  usuario,
+  personalizados,
+  abrirOrcamento,
+}: {
+  usuario: Usuario;
+  personalizados: StatusPersonalizado[];
+  abrirOrcamento: (p: Pedido) => void;
+}) {
+  const [pedidos, setPedidos] = useState<Pedido[]>([]);
+  const [busca, setBusca] = useState('');
+  const [filtro, setFiltro] = useState('');
+  const [abertoId, setAbertoId] = useState<number | null>(null);
+  const [carregando, setCarregando] = useState(true);
+  const toasts = useToasts();
+
+  const recarregar = useCallback(async () => {
+    const resposta = await ordersService.listar(busca, filtro);
+    setPedidos(resposta.orders);
+    setCarregando(false);
+  }, [busca, filtro]);
+
+  useEffect(() => {
+    recarregar().catch((erro) => {
+      toasts.erro(erro, 'Não foi possível carregar os pedidos');
+      setCarregando(false);
+    });
+  }, [recarregar]);
+
+  const filtros: { valor: string; rotulo: string }[] = [
+    { valor: '', rotulo: 'Todos' },
+    ...Object.entries(STATUS_ROTULOS).map(([valor, { rotulo }]) => ({ valor, rotulo })),
+    ...personalizados.map((s) => ({ valor: `custom:${s.id}`, rotulo: s.name })),
+  ];
+
+  return (
+    <div className="space-y-3">
+      <input
+        className={classeInput}
+        placeholder="Buscar por cliente ou código do pedido..."
+        value={busca}
+        onChange={(e) => setBusca(e.target.value)}
+      />
+      <div className="flex flex-wrap gap-2">
+        {filtros.map((f) => (
+          <button
+            key={f.valor || 'todos'}
+            onClick={() => setFiltro(f.valor)}
+            className={`rounded-full px-3 py-1.5 text-sm font-semibold ${
+              filtro === f.valor
+                ? 'bg-[#111111] text-white'
+                : 'bg-white text-neutral-700 border border-neutral-300'
+            }`}
+          >
+            {f.rotulo}
+          </button>
+        ))}
+      </div>
+
+      {carregando && <p className="text-neutral-500">Carregando pedidos...</p>}
+      {!carregando && pedidos.length === 0 && (
+        <p className="rounded-2xl bg-white p-5 text-neutral-500 shadow">
+          Nenhum pedido por aqui ainda.
+        </p>
+      )}
+
+      {pedidos.map((pedido) => {
+        const aberto = abertoId === pedido.id;
+        const restante =
+          pedido.totalCents - Math.round((pedido.totalCents * pedido.depositPercent) / 100);
+        return (
+          <article
+            key={pedido.id}
+            className={`rounded-3xl bg-white p-4 shadow ${aberto ? 'ring-2 ring-[#ff2e88]' : ''}`}
+          >
+            <button
+              className="w-full text-left"
+              onClick={() => setAbertoId(aberto ? null : pedido.id)}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="truncate font-bold">
+                    {pedido.code} • {pedido.clientName}
+                  </p>
+                  <p className="truncate text-sm text-neutral-600">
+                    {pedido.items.map((i) => `${i.quantity}× ${i.productName}`).join(', ')}
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p className="font-black">{reais(pedido.totalCents)}</p>
+                  <p className="text-xs text-neutral-500">resta {reais(restante)}</p>
+                </div>
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <SeloStatus pedido={pedido} personalizados={personalizados} />
+                <span className="text-xs text-neutral-500">{dataBR(pedido.createdAt)}</span>
+                <span className="ml-auto text-neutral-400">{aberto ? '▲' : '▼'}</span>
+              </div>
+            </button>
+            {aberto && (
+              <DetalhePedido
+                pedido={pedido}
+                usuario={usuario}
+                personalizados={personalizados}
+                recarregar={recarregar}
+                abrirOrcamento={abrirOrcamento}
+              />
+            )}
+          </article>
+        );
+      })}
+    </div>
+  );
+}

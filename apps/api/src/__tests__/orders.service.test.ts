@@ -1,0 +1,92 @@
+import { describe, expect, it, vi } from 'vitest';
+import { OrdersService } from '../services/orders.service';
+import type { OrdersRepository, PedidoRegistro } from '../repositories/orders.repository';
+import type { ProductsRepository } from '../repositories/products.repository';
+import type { Storage } from '../repositories/storage';
+import type { TokenPayload } from '../security/auth';
+
+const atendente: TokenPayload = {
+  sub: 2,
+  name: 'Atendente',
+  role: 'atendente',
+  canDelete: true,
+  exp: 0,
+};
+
+function pedidoBase(extra: Partial<PedidoRegistro> = {}): PedidoRegistro {
+  return {
+    id: 1,
+    code: 'CG-0001',
+    clientUserId: null,
+    clientName: 'Maria',
+    whatsapp: '',
+    address: '',
+    document: '',
+    paymentMethod: 'Pix',
+    status: 'arte_em_aprovacao',
+    customStatusId: null,
+    subtotalCents: 10000,
+    discountCents: 0,
+    totalCents: 10000,
+    depositPercent: 50,
+    paidOption: '',
+    dueDate: null,
+    notes: '',
+    attendantId: 2,
+    attendantName: 'Atendente',
+    approvedBy: null,
+    approvedAt: null,
+    createdAt: '2026-12-13T00:00:00Z',
+    updatedAt: '2026-12-13T00:00:00Z',
+    ...extra,
+  };
+}
+
+function montarService(temLayout: boolean) {
+  const pedido = pedidoBase();
+  const orders = {
+    buscarPorId: vi.fn(async () => pedido),
+    temArquivoDoTipo: vi.fn(async () => temLayout),
+    atualizar: vi.fn(async (_id: number, dados: Partial<PedidoRegistro>) => ({
+      ...pedido,
+      ...dados,
+    })),
+    itensDosPedidos: vi.fn(async () => []),
+    arquivosDosPedidos: vi.fn(async () => []),
+  } as unknown as OrdersRepository;
+  const products = {} as ProductsRepository;
+  const storage = {} as Storage;
+  return { service: new OrdersService(orders, products, storage, async () => undefined), orders };
+}
+
+describe('OrdersService.aprovarArte', () => {
+  it('recusa aprovar sem layout anexado (ARTE_SEM_LAYOUT)', async () => {
+    const { service } = montarService(false);
+    await expect(service.aprovarArte(atendente, 1)).rejects.toMatchObject({
+      codigo: 'ARTE_SEM_LAYOUT',
+    });
+  });
+
+  it('aprova com layout, registra quem aprovou e vai para produção', async () => {
+    const { service, orders } = montarService(true);
+    const dto = await service.aprovarArte(atendente, 1);
+    expect(dto.status).toBe('em_producao');
+    expect(dto.approvedBy).toBe('Atendente');
+    expect(dto.approvedAt).toBeTruthy();
+    expect(orders.atualizar).toHaveBeenCalled();
+  });
+
+  it('cliente não aprova arte (SEM_PERMISSAO)', async () => {
+    const { service } = montarService(true);
+    const cliente: TokenPayload = {
+      sub: 9,
+      name: 'Cliente',
+      role: 'cliente',
+      canDelete: false,
+      exp: 0,
+    };
+    await expect(service.aprovarArte(cliente, 1)).rejects.toMatchObject({
+      codigo: 'SEM_PERMISSAO',
+    });
+  });
+});

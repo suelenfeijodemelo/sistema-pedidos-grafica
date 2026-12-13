@@ -1,0 +1,12 @@
+!.dev.vars.example
+!.env.example
+*.log
+.DS_Store
+.dev.vars
+.env
+.env.*
+.wrangler/
+coverage/
+dist/
+node_modules/
+*.tsbuildinfo

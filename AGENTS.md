@@ -1,0 +1,121 @@
+# AGENTS.md — instruções para assistente de IA de código (Codex e similares)
+
+Este arquivo orienta um assistente de IA de código (Codex, Muse, Cursor
+etc.) a revisar, testar e evoluir o **Sistema de Pedidos CardGraf SG** sem
+quebrar as regras já validadas pela dona do projeto (Suelen). Não há nenhuma
+integração automática: é documentação de processo. Leia também o
+[README.md](README.md) e o [manual](docs/MANUAL.md).
+
+## O projeto em uma frase
+
+Pedidos e orçamentos de uma gráfica online (Recife/PE): registra o pedido,
+calcula o valor sozinho, gera o orçamento (WhatsApp/PDF/imagem), controla
+produção com status, aprovação de arte com layout anexado, perfis com
+permissões e visão do cliente com catálogo. Produção: **Cloudflare gratuita**
+(Workers + D1/SQLite + R2). Docker é só para desenvolvimento local.
+
+## Comandos (rode antes de entregar qualquer mudança)
+
+```bash
+npm install            # dependências (workspaces apps/api e apps/web)
+npm run typecheck      # TypeScript backend + frontend
+npm run lint           # ESLint
+npm test               # testes unitários (Vitest) — regras críticas
+npm run test:coverage  # cobertura (domínio deve ficar perto de 100%)
+npm run build          # compila o frontend e confere o backend
+npm run check          # tudo acima, em sequência
+npm run format         # Prettier
+```
+
+Rodar local: `npm run db:migrate:local`, `npm run dev:api` (8787) e
+`npm run dev` (5173) — ou `docker compose up --build`. Detalhes no manual.
+
+## Arquitetura e onde mexer
+
+Backend (`apps/api/src`), em camadas — respeite a direção das dependências:
+
+```
+routes/        controllers finos: validam DTO, chamam service, devolvem envelope
+services/      regras de negócio (permissões, cálculo, aprovação, status)
+repositories/  acesso a dados (Drizzle/D1) e arquivos (R2) — interfaces + impl.
+domain/        regras puras testáveis (pricing, permissions, status, catálogo)
+dto/           DTOs de entrada (Zod) e saída (mapeadores sem campos internos)
+http/          exceções, catálogo de códigos de erro, envelope, paginação
+middleware/    autenticação JWT
+db/schema.ts   tabelas Drizzle (espelha as migrations)
+container.ts   injeção de dependências (repositories -> services)
+```
+
+Frontend (`apps/web/src`): `pages/` (telas), `components/` (reutilizáveis,
+inclui Toasts/modal de erro), `hooks/`, `services/` (chamadas tipadas à API —
+telas nunca montam URL/JSON na mão), `types/` (espelham os DTOs), `utils/`.
+Abas pesadas são carregadas com `React.lazy` (code splitting).
+
+## Convenções
+
+- **API REST**: verbos e status HTTP corretos; sucesso `{ data, meta? }`;
+  erro `{ codigo, mensagem, detalhes? }` com código estável do catálogo em
+  `apps/api/src/http/errors.ts` e mensagem amigável em pt-BR. Nunca devolva
+  stack trace nem dado sensível.
+- **DTOs**: toda entrada é validada com Zod na borda; saída nunca expõe
+  `passwordHash`, `photoKey`, `templateKey`, `r2Key` nem campos internos.
+- **Dinheiro em centavos** (inteiro). Cálculo sempre no servidor.
+- **Erros no frontend**: nunca silenciosos — use `useToasts()` (toast ou
+  modal para erro importante), mostrando a mensagem/código vindos da API.
+- **Performance**: listagens paginadas, consultas em lote (sem N+1),
+  índices nas colunas de filtro/busca, cache curto do catálogo, imagens com
+  `loading="lazy"`. Não adicione biblioteca pesada sem necessidade.
+- Idioma do código e das mensagens: **português brasileiro**, comentários
+  explicando o porquê (a dona está aprendendo com o código).
+
+## Regras de negócio que NÃO podem quebrar
+
+1. Só o **administrador** cadastra/edita/exclui produtos e exclui status.
+2. Admin exclui pedido em qualquer status; atendente **com** permissão só
+   exclui pedido **cancelado**; sem permissão/cliente nunca exclui.
+3. Cliente só vê/cria os próprios pedidos; nome e atendente são forçados
+   pelo login quando o cliente registra.
+4. Pedido nasce em `arte_em_aprovacao`; a arte **só aprova com layout de
+   aprovação anexado**, registrando quem aprovou e quando, e vai para
+   `em_producao`. Mudar direto para produção sem aprovação é bloqueado.
+5. Passou do prazo sem entregar/cancelar ⇒ status efetivo `atrasado`
+   automático (sem apagar o status real), com caixa de entrega colorida.
+6. Status personalizados (nome/cor) aparecem no seletor, filtros e resumo;
+   ao excluir um status, os pedidos dele voltam para `orcamento_enviado`.
+7. Foto e gabarito (CDR/PDF) ficam no **cadastro do produto**; foto aparece
+   ao escolher o produto no pedido. Anexos do pedido (layout, produção,
+   comprovante) só aparecem ao abrir o pedido na lista compacta.
+8. Produtos: sacola camiseta **só fundo branco**; kraft com **1–4 cores**;
+   tags **sem cordinha/ilhós, cantos arredondados**; sacolas de papel
+   PP/P/M/G; **nenhuma tela menciona quantidade mínima**.
+9. Contatos nos orçamentos: WhatsApps (81) 99658-7414 e (81) 99624-3106,
+   Instagram @cardgrafsg.
+
+## Nunca faça
+
+- Colocar segredo no código (`JWT_SECRET`, senhas, tokens). Segredos ficam
+  em `.dev.vars` (local), `.env` (Docker) e `wrangler secret` (produção) —
+  todos fora do Git.
+- Editar migration já aplicada (`apps/api/migrations/V<N>__*.sql` é
+  imutável): crie a próxima com `npm run db:migration:nova -- descricao`.
+- Enfraquecer permissão/autenticação "para facilitar o teste".
+- Trocar a hospedagem de produção sem combinar: é Cloudflare gratuita.
+- Remover/renomear rota, campo de DTO ou código de erro sem atualizar
+  frontend, testes, coleção do Postman (`docs/postman/`) e manual.
+
+## Checklist de revisão (para o assistente e para a Suelen)
+
+- [ ] `npm run check` verde (typecheck + lint + testes + build)
+- [ ] Regra nova/alterada tem teste unitário (domínio ou service com mock)
+- [ ] Entrada nova tem DTO com Zod; saída nova não vaza campo interno
+- [ ] Erro novo tem código no catálogo + mensagem pt-BR + toast/modal na tela
+- [ ] Listagem nova é paginada e sem N+1; filtro novo tem índice (migration)
+- [ ] Mudança de banco veio como nova migration `V<N>__...sql` + schema Drizzle
+- [ ] README/manual/Postman atualizados se rota, comando ou fluxo mudou
+- [ ] Nenhum segredo, dado de cliente real ou arquivo `.env`/`.dev.vars` no diff
+
+## Como pedir uma revisão ao assistente
+
+Exemplo de prompt: "Leia o AGENTS.md e o README. Revise meu diff procurando
+quebra das regras de negócio, vazamento em DTO, erro sem código/toast e
+N+1. Rode `npm run check` e corrija o que falhar, explicando em pt-BR."

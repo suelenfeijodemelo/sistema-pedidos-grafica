@@ -1,0 +1,43 @@
+import { Hono } from 'hono';
+import { cors } from 'hono/cors';
+import { criarServicos } from './container';
+import { ok, tratarErro } from './http/responses';
+import { autenticacao, type AppEnv } from './middleware/auth';
+import { rotasAuth } from './routes/auth.routes';
+import { rotasOrders } from './routes/orders.routes';
+import { rotasProducts } from './routes/products.routes';
+import { rotasStatuses } from './routes/statuses.routes';
+import { rotasUsers } from './routes/users.routes';
+
+/**
+ * Monta a aplicação: API REST em /api/* + frontend compilado no restante.
+ * Camadas: routes (controllers finos) -> services (regras de negócio)
+ * -> repositories (acesso a dados), com DTOs validados na borda.
+ * Ver README.md e AGENTS.md.
+ */
+const app = new Hono<AppEnv>();
+
+app.use('/api/*', cors());
+// Injeção de dependências: services criados por requisição a partir dos
+// bindings da Cloudflare (banco D1, arquivos R2, segredo JWT).
+app.use('/api/*', async (c, next) => {
+  c.set('servicos', criarServicos(c.env));
+  return next();
+});
+app.use('/api/*', autenticacao);
+app.onError((erro, c) => tratarErro(erro, c));
+
+app.get('/api/health', (c) => ok(c, { ok: true, app: c.env.APP_NAME ?? 'CardGraf SG' }));
+app.route('/api', rotasAuth());
+app.route('/api', rotasUsers());
+app.route('/api', rotasProducts());
+app.route('/api', rotasStatuses());
+app.route('/api', rotasOrders());
+
+app.all('/api/*', (c) =>
+  c.json({ codigo: 'NAO_ENCONTRADO', mensagem: 'Rota não encontrada.' }, 404),
+);
+// Qualquer rota fora de /api devolve o frontend React compilado.
+app.all('*', (c) => c.env.ASSETS.fetch(c.req.raw));
+
+export default app;

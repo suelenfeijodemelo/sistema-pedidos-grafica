@@ -1,0 +1,121 @@
+/**
+ * Exceções da aplicação + catálogo de códigos de erro estáveis.
+ *
+ * Toda falha "esperada" (validação, permissão, não encontrado, regra de
+ * negócio) é lançada como AppError com um código do catálogo abaixo.
+ * A resposta HTTP sai padronizada: { codigo, mensagem, detalhes? }
+ * — sem stack trace nem dados sensíveis. O log interno guarda o contexto.
+ */
+export const CODIGOS_ERRO = {
+  VALIDACAO: { http: 400, mensagem: 'Dados inválidos. Confira os campos e tente de novo.' },
+  NAO_AUTENTICADO: { http: 401, mensagem: 'Faça login para continuar.' },
+  CREDENCIAIS_INVALIDAS: { http: 401, mensagem: 'Usuário ou senha incorretos.' },
+  SEM_PERMISSAO: { http: 403, mensagem: 'Você não tem permissão para isso.' },
+  NAO_ENCONTRADO: { http: 404, mensagem: 'Não encontrado.' },
+  PEDIDO_NAO_ENCONTRADO: { http: 404, mensagem: 'Pedido não encontrado.' },
+  PRODUTO_NAO_ENCONTRADO: { http: 404, mensagem: 'Produto não encontrado.' },
+  PERFIL_NAO_ENCONTRADO: { http: 404, mensagem: 'Perfil não encontrado.' },
+  STATUS_NAO_ENCONTRADO: { http: 404, mensagem: 'Status não encontrado.' },
+  ARQUIVO_NAO_ENCONTRADO: { http: 404, mensagem: 'Arquivo não encontrado.' },
+  CONFLITO: { http: 409, mensagem: 'Esse registro já existe.' },
+  USUARIO_JA_EXISTE: { http: 409, mensagem: 'Esse usuário já existe. Escolha outro.' },
+  ADMIN_JA_CRIADO: { http: 409, mensagem: 'O administrador já foi criado. Faça login.' },
+  ARTE_SEM_LAYOUT: {
+    http: 422,
+    mensagem: 'Anexe o layout da arte para aprovação antes de aprovar.',
+  },
+  ARTE_NAO_APROVADA: {
+    http: 422,
+    mensagem: 'A arte precisa ser aprovada (com layout anexado) antes de ir para produção.',
+  },
+  PEDIDO_NAO_PODE_EXCLUIR: {
+    http: 403,
+    mensagem:
+      'Sem permissão para excluir este pedido. Atendente com permissão só exclui pedido cancelado.',
+  },
+  GABARITO_FORMATO_INVALIDO: { http: 400, mensagem: 'O gabarito precisa ser CDR ou PDF.' },
+  ARQUIVO_AUSENTE: { http: 400, mensagem: 'Nenhum arquivo enviado.' },
+  TIPO_ARQUIVO_INVALIDO: { http: 400, mensagem: 'Tipo de arquivo inválido.' },
+  STATUS_INVALIDO: { http: 400, mensagem: 'Status inválido.' },
+  ARMAZENAMENTO_INDISPONIVEL: {
+    http: 503,
+    mensagem:
+      'O armazenamento de arquivos ainda não foi ativado. Ative o R2 no painel da Cloudflare para anexar fotos e arquivos.',
+  },
+  ERRO_INTERNO: { http: 500, mensagem: 'Algo deu errado. Tente novamente.' },
+} as const;
+
+export type CodigoErro = keyof typeof CODIGOS_ERRO;
+
+/** Exceção base da aplicação. Services lançam; o handler HTTP traduz. */
+export class AppError extends Error {
+  readonly httpStatus: number;
+  constructor(
+    readonly codigo: CodigoErro,
+    mensagem?: string,
+    readonly detalhes?: unknown,
+  ) {
+    super(mensagem ?? CODIGOS_ERRO[codigo].mensagem);
+    this.name = new.target.name;
+    this.httpStatus = CODIGOS_ERRO[codigo].http;
+  }
+}
+
+/** Erro de validação de entrada (DTO/Zod, parâmetros, arquivo ausente...). */
+export class ValidationError extends AppError {
+  constructor(mensagem?: string, detalhes?: unknown, codigo: CodigoErro = 'VALIDACAO') {
+    super(codigo, mensagem, detalhes);
+  }
+}
+
+/** Usuário não autenticado ou credenciais inválidas. */
+export class UnauthorizedError extends AppError {
+  constructor(
+    codigo: 'NAO_AUTENTICADO' | 'CREDENCIAIS_INVALIDAS' = 'NAO_AUTENTICADO',
+    mensagem?: string,
+  ) {
+    super(codigo, mensagem);
+  }
+}
+
+/** Usuário autenticado, mas sem permissão para a ação. */
+export class ForbiddenError extends AppError {
+  constructor(mensagem?: string, codigo: CodigoErro = 'SEM_PERMISSAO') {
+    super(codigo, mensagem);
+  }
+}
+
+/** Recurso não encontrado (pedido, produto, perfil, status, arquivo). */
+export class NotFoundError extends AppError {
+  constructor(codigo: CodigoErro = 'NAO_ENCONTRADO', mensagem?: string) {
+    super(codigo, mensagem);
+  }
+}
+
+/** Conflito de estado (ex.: usuário já existe, admin já criado). */
+export class ConflictError extends AppError {
+  constructor(codigo: CodigoErro = 'CONFLITO', mensagem?: string) {
+    super(codigo, mensagem);
+  }
+}
+
+/** Regra de negócio violada (ex.: aprovar arte sem layout anexado). */
+export class BusinessRuleError extends AppError {}
+
+// Atalhos usados pelos services (mantêm a leitura curta e o código estável).
+export const badRequest = (msg: string, detalhes?: unknown) => new ValidationError(msg, detalhes);
+export const unauthorized = (msg?: string) => new UnauthorizedError('NAO_AUTENTICADO', msg);
+export const forbidden = (msg?: string) => new ForbiddenError(msg);
+export const conflict = (msg: string) => new ConflictError('CONFLITO', msg);
+export function notFound(recurso = 'Recurso'): NotFoundError {
+  const mapa: Record<string, CodigoErro> = {
+    Pedido: 'PEDIDO_NAO_ENCONTRADO',
+    Produto: 'PRODUTO_NAO_ENCONTRADO',
+    Perfil: 'PERFIL_NAO_ENCONTRADO',
+    Status: 'STATUS_NAO_ENCONTRADO',
+    Arquivo: 'ARQUIVO_NAO_ENCONTRADO',
+    Foto: 'ARQUIVO_NAO_ENCONTRADO',
+    Gabarito: 'ARQUIVO_NAO_ENCONTRADO',
+  };
+  return new NotFoundError(mapa[recurso] ?? 'NAO_ENCONTRADO', `${recurso} não encontrado.`);
+}

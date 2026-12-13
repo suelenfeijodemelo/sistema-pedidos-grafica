@@ -1,0 +1,31 @@
+# Configuração da Cloudflare (Workers + D1 + R2)
+# Antes do primeiro deploy, crie os recursos e troque os IDs abaixo:
+#   npx wrangler d1 create cardgraf-db
+#   npx wrangler r2 bucket create cardgraf-arquivos
+name = "cardgraf-sistema"
+main = "src/index.ts"
+compatibility_date = "2025-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+# O frontend (React) é servido pelo próprio Worker a partir do build do Vite.
+[assets]
+directory = "../web/dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+
+# Banco de dados SQLite na nuvem (Cloudflare D1)
+[[d1_databases]]
+binding = "DB"
+database_name = "cardgraf-db"
+database_id = "44a296a0-2495-4285-85f2-62d822b13d53"
+migrations_dir = "migrations"
+
+# Arquivos: fotos, gabaritos, artes, comprovantes (Cloudflare R2)
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "cardgraf-arquivos"
+
+[vars]
+# Nome exibido nos orçamentos. Segredos NÃO ficam aqui: use .dev.vars (local)
+# e `wrangler secret put JWT_SECRET` (produção).
+APP_NAME = "CardGraf SG"

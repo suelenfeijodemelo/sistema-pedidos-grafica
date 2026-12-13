@@ -1,0 +1,79 @@
+import { z } from 'zod';
+import type { orderFiles, orderItems, orders } from '../db/schema';
+import { statusEfetivo } from '../domain/status';
+import { paginacaoSchema } from '../http/pagination';
+
+export const itemPedidoSchema = z.object({
+  productId: z.number().int().positive(),
+  size: z.string().max(30).optional().default(''),
+  colors: z.number().int().min(1).max(4).optional().default(1),
+  quantity: z.number().int().min(1).max(1_000_000),
+});
+export const criarPedidoSchema = z.object({
+  clientName: z.string().trim().max(120).optional(),
+  whatsapp: z.string().trim().max(30).optional().default(''),
+  address: z.string().trim().max(300).optional().default(''),
+  document: z.string().trim().max(30).optional().default(''),
+  paymentMethod: z.string().trim().max(60).optional().default('A combinar'),
+  items: z.array(itemPedidoSchema).min(1, 'Adicione pelo menos um produto ao pedido.').max(50),
+  depositPercent: z.number().min(0).max(100).optional().default(50),
+  paidOption: z.enum(['', 'pago_50', 'pago']).optional().default(''),
+  dueDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional()
+    .or(z.literal('')),
+  notes: z.string().max(1000).optional().default(''),
+});
+export const atualizarPedidoSchema = z.object({
+  status: z.string().max(40).optional(),
+  dueDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional()
+    .or(z.literal('')),
+  paymentMethod: z.string().trim().max(60).optional(),
+  paidOption: z.enum(['', 'pago_50', 'pago']).optional(),
+  depositPercent: z.number().min(0).max(100).optional(),
+  notes: z.string().max(1000).optional(),
+  address: z.string().max(300).optional(),
+  whatsapp: z.string().max(30).optional(),
+});
+export const listarPedidosQuerySchema = paginacaoSchema.extend({
+  busca: z.string().trim().max(120).optional().default(''),
+  status: z.string().max(40).optional().default(''),
+});
+export type CriarPedidoDto = z.infer<typeof criarPedidoSchema>;
+export type AtualizarPedidoDto = z.infer<typeof atualizarPedidoSchema>;
+export type ListarPedidosQuery = z.infer<typeof listarPedidosQuerySchema>;
+
+export const TIPOS_ARQUIVO_PEDIDO = ['layout_aprovacao', 'producao', 'comprovante'] as const;
+export type TipoArquivoPedido = (typeof TIPOS_ARQUIVO_PEDIDO)[number];
+
+/** DTOs de saída — sem r2Key nem campos internos de armazenamento. */
+export interface ArquivoPedidoDto {
+  id: number;
+  orderId: number;
+  kind: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  uploadedBy: string;
+  createdAt: string;
+}
+export function arquivoDto(f: typeof orderFiles.$inferSelect): ArquivoPedidoDto {
+  const { r2Key: _interno, ...publico } = f;
+  return publico;
+}
+export interface PedidoDto extends Omit<typeof orders.$inferSelect, never> {
+  effectiveStatus: string;
+  items: (typeof orderItems.$inferSelect)[];
+  files: ArquivoPedidoDto[];
+}
+export function pedidoDto(
+  pedido: typeof orders.$inferSelect,
+  items: (typeof orderItems.$inferSelect)[],
+  files: (typeof orderFiles.$inferSelect)[],
+): PedidoDto {
+  return { ...pedido, effectiveStatus: statusEfetivo(pedido), items, files: files.map(arquivoDto) };
+}

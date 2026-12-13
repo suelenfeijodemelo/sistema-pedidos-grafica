@@ -1,0 +1,36 @@
+# Desenvolvimento local com Docker — produção continua na Cloudflare gratuita.
+# Uso:  cp .env.example .env   (troque o JWT_SECRET)
+#       docker compose up --build
+# Tela: http://localhost:5173   API: http://localhost:8787/api/health
+services:
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    environment:
+      # Segredo vem do arquivo .env (nunca do código). Ver .env.example.
+      JWT_SECRET: ${JWT_SECRET:?Defina JWT_SECRET no arquivo .env}
+    ports:
+      - "8787:8787"
+    volumes:
+      # Banco D1 local + arquivos R2 locais persistem entre reinícios.
+      - api-data:/app/apps/api/.wrangler/state
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8787/api/health"]
+      interval: 15s
+      timeout: 5s
+      start_period: 40s
+      retries: 5
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    ports:
+      - "5173:80"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  api-data:

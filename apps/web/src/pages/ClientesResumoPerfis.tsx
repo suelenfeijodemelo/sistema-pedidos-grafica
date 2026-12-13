@@ -1,0 +1,247 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Botao, Campo, classeInput } from '../components/ui';
+import { useToasts } from '../components/Toasts';
+import { ordersService, usersService } from '../services/cardgrafService';
+import type { ClienteResumo, Perfil, Resumo, StatusPersonalizado } from '../types';
+import { STATUS_ROTULOS, dataBR, linkWhatsApp, reais } from '../utils/format';
+
+/** Abas de clientes, resumo de valores e perfis de login. */
+export function AbaClientes() {
+  const toasts = useToasts();
+  const [clientes, setClientes] = useState<ClienteResumo[]>([]);
+  useEffect(() => {
+    ordersService
+      .clientes()
+      .then((r) => setClientes(r.clients))
+      .catch((erro) => toasts.erro(erro, 'Não foi possível carregar os clientes'));
+  }, []);
+  return (
+    <div className="space-y-3">
+      {clientes.length === 0 && (
+        <p className="rounded-2xl bg-white p-5 text-neutral-500 shadow">Nenhum cliente ainda.</p>
+      )}
+      {clientes.map((cliente, i) => (
+        <article key={i} className="rounded-3xl bg-white p-4 shadow">
+          <p className="font-bold">{cliente.name}</p>
+          <p className="text-sm text-neutral-600">
+            {cliente.whatsapp || 'sem WhatsApp'} • {cliente.orders} pedido
+            {cliente.orders > 1 ? 's' : ''} • último em {dataBR(cliente.lastOrderAt)}
+          </p>
+          <p className="text-sm">
+            Total comprado: <strong>{reais(cliente.totalCents)}</strong> • a receber:{' '}
+            <strong className="text-[#ff2e88]">{reais(cliente.receivableCents)}</strong>
+          </p>
+          {cliente.whatsapp && (
+            <a
+              href={linkWhatsApp(cliente.whatsapp, `Olá, ${cliente.name}! Aqui é da CardGraf SG.`)}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-2 inline-block rounded-xl bg-[#1faa55] px-4 py-2 font-bold text-white"
+            >
+              WhatsApp
+            </a>
+          )}
+        </article>
+      ))}
+    </div>
+  );
+}
+
+export function AbaResumo({ personalizados }: { personalizados: StatusPersonalizado[] }) {
+  const toasts = useToasts();
+  const [resumo, setResumo] = useState<Resumo | null>(null);
+  useEffect(() => {
+    ordersService
+      .resumo()
+      .then(setResumo)
+      .catch((erro) => toasts.erro(erro, 'Não foi possível carregar o resumo'));
+  }, []);
+  if (!resumo) return <p className="text-neutral-500">Carregando resumo...</p>;
+  const rotuloDe = (chave: string) =>
+    chave.startsWith('custom:')
+      ? (personalizados.find((s) => `custom:${s.id}` === chave)?.name ?? chave)
+      : (STATUS_ROTULOS[chave]?.rotulo ?? chave);
+  return (
+    <div className="space-y-3">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {[
+          { rotulo: 'Pedidos', valor: String(resumo.totalOrders) },
+          { rotulo: 'Total vendido', valor: reais(resumo.totalSoldCents) },
+          { rotulo: 'A receber', valor: reais(resumo.receivableCents) },
+          { rotulo: 'Atrasados', valor: String(resumo.overdue) },
+        ].map((cartao) => (
+          <div key={cartao.rotulo} className="rounded-3xl bg-white p-4 shadow">
+            <p className="text-sm text-neutral-500">{cartao.rotulo}</p>
+            <p className="text-xl font-black">{cartao.valor}</p>
+          </div>
+        ))}
+      </div>
+      <div className="rounded-3xl bg-white p-5 shadow">
+        <h3 className="mb-2 font-bold">Pedidos por status</h3>
+        {Object.entries(resumo.byStatus).map(([chave, quantidade]) => (
+          <div
+            key={chave}
+            className="flex justify-between border-b border-neutral-100 py-1.5 text-sm last:border-0"
+          >
+            <span>{rotuloDe(chave)}</span>
+            <strong>{quantidade}</strong>
+          </div>
+        ))}
+        {Object.keys(resumo.byStatus).length === 0 && (
+          <p className="text-sm text-neutral-500">Nenhum pedido ainda.</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function AbaPerfis() {
+  const toasts = useToasts();
+  const [perfis, setPerfis] = useState<Perfil[]>([]);
+  const [nome, setNome] = useState('');
+  const [usuarioNovo, setUsuarioNovo] = useState('');
+  const [senha, setSenha] = useState('');
+  const [perfil, setPerfil] = useState('atendente');
+  const [podeExcluir, setPodeExcluir] = useState(false);
+  const [erro, setErro] = useState('');
+
+  const recarregar = useCallback(async () => {
+    const resposta = await usersService.listar();
+    setPerfis(resposta.users);
+  }, []);
+
+  useEffect(() => {
+    recarregar().catch((erro) => toasts.erro(erro, 'Não foi possível carregar os perfis'));
+  }, [recarregar]);
+
+  async function criar(e: React.FormEvent) {
+    e.preventDefault();
+    setErro('');
+    try {
+      await usersService.criar({
+        name: nome,
+        username: usuarioNovo,
+        password: senha,
+        role: perfil,
+        canDelete: podeExcluir,
+      });
+      setNome('');
+      setUsuarioNovo('');
+      setSenha('');
+      recarregar();
+    } catch (err) {
+      toasts.erro(err, 'Erro ao criar perfil');
+    }
+  }
+
+  const rotuloPerfil: Record<string, string> = {
+    admin: 'Administrador',
+    atendente: 'Atendente',
+    cliente: 'Cliente',
+  };
+
+  return (
+    <div className="space-y-3">
+      <form onSubmit={criar} className="space-y-3 rounded-3xl bg-white p-5 shadow">
+        <h3 className="font-bold">Criar perfil de login</h3>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Campo rotulo="Nome">
+            <input
+              className={classeInput}
+              value={nome}
+              onChange={(e) => setNome(e.target.value)}
+              required
+            />
+          </Campo>
+          <Campo rotulo="Usuário">
+            <input
+              className={classeInput}
+              value={usuarioNovo}
+              onChange={(e) => setUsuarioNovo(e.target.value)}
+              required
+            />
+          </Campo>
+          <Campo rotulo="Senha">
+            <input
+              type="password"
+              className={classeInput}
+              value={senha}
+              onChange={(e) => setSenha(e.target.value)}
+              required
+            />
+          </Campo>
+          <Campo rotulo="Perfil">
+            <select
+              className={classeInput}
+              value={perfil}
+              onChange={(e) => setPerfil(e.target.value)}
+            >
+              <option value="atendente">Atendente</option>
+              <option value="cliente">Cliente</option>
+              <option value="admin">Administrador</option>
+            </select>
+          </Campo>
+        </div>
+        {perfil === 'atendente' && (
+          <label className="flex items-center gap-2 text-sm font-medium">
+            <input
+              type="checkbox"
+              checked={podeExcluir}
+              onChange={(e) => setPodeExcluir(e.target.checked)}
+            />
+            Permitir excluir pedidos cancelados
+          </label>
+        )}
+        {erro && (
+          <p className="rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700">{erro}</p>
+        )}
+        <Botao type="submit">Criar perfil</Botao>
+      </form>
+
+      {perfis.map((p) => (
+        <article
+          key={p.id}
+          className="flex flex-wrap items-center gap-2 rounded-3xl bg-white p-4 shadow"
+        >
+          <div className="min-w-0 flex-1">
+            <p className="font-bold">{p.name}</p>
+            <p className="text-sm text-neutral-600">
+              @{p.username} • {rotuloPerfil[p.role] ?? p.role}
+              {p.role === 'atendente'
+                ? p.canDelete
+                  ? ' • pode excluir cancelados'
+                  : ' • sem permissão de excluir'
+                : ''}
+            </p>
+          </div>
+          {p.role === 'atendente' && (
+            <Botao
+              variante="claro"
+              onClick={async () => {
+                await usersService.atualizar(p.id, { canDelete: !p.canDelete });
+                recarregar();
+              }}
+            >
+              {p.canDelete ? 'Tirar permissão de excluir' : 'Permitir excluir'}
+            </Botao>
+          )}
+          <Botao
+            variante="claro"
+            className="!text-red-600"
+            onClick={async () => {
+              if (!confirm(`Excluir o perfil de ${p.name}?`)) return;
+              try {
+                await usersService.excluir(p.id);
+                recarregar();
+              } catch (err) {
+                toasts.erro(err, 'Erro ao excluir');
+              }
+            }}
+          >
+            Excluir
+          </Botao>
+        </article>
+      ))}
+    </div>
+  );
+}
