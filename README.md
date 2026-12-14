@@ -372,6 +372,15 @@ o pedido (não dá para se passar por outro cliente).
   a pessoa escolhe o canal na tela e canal inativo nunca finge envio
   (`GET /api/auth/canais-codigo`). Webhooks n8n/gateway seguem como
   integração futura documentada (manual §23.8 e §28.4).
+- **Avisos ao cliente por e-mail e WhatsApp**: pedido registrado gera
+  e-mail (Brevo) com **orçamento em PDF anexo** e aviso no WhatsApp
+  (WAHA, PDF como arquivo quando conectado); cada mudança de status
+  avisa nos dois canais com etapa atual, falta pagar e próximo passo.
+  Fila anti-duplicação com retry no banco (migration V11), teto de
+  290 e-mails/dia (Brevo gratuito: 300 c/ códigos), interruptores no
+  Personalizar e registro honesto de `nao_enviado` quando o canal está
+  inativo — falha de aviso nunca derruba o pedido (manual §31).
+
 - **Envio de e-mail plugável e honesto**: adaptadores **Brevo/Resend**
   (`EMAIL_PROVIDER`, `EMAIL_FROM` e `EMAIL_API_KEY` como secret). Sem
   provedor configurado, **nenhum e-mail é fingido**: a tela avisa com
@@ -667,7 +676,7 @@ surpresa) e o passo seguinte é o plano pago de US$ 5/mês.
 ## Testes e qualidade
 
 ```bash
-npm test               # testes unitários (Vitest) — 168 testes
+npm test               # testes unitários (Vitest)
 
 - **Lista de pedidos:** seleção em massa (todos de um status), exclusão em lote com permissão por perfil, ordenação por data/nome no servidor e cards compactos (manual §26).
 npm run test:carga     # carga local: 10/20/50/100 usuários simultâneos

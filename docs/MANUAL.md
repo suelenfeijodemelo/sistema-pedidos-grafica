@@ -1908,3 +1908,53 @@ via Brevo já ativado e funcionando). Sintoma → causa → solução:
    conta antiga já criada com espaço **continua entrando** (o login não
    aplica a regra) e continua editável mantendo o mesmo usuário; só a
    troca para um usuário novo com espaço é recusada.
+
+## 31. Avisos ao cliente por e-mail e WhatsApp (pedido e status)
+
+Pedido da dona: quando um pedido é feito e registrado, o cliente recebe
+o **orçamento em PDF no e-mail** e um aviso no **WhatsApp**; depois,
+**cada atualização de status** também vai por e-mail e WhatsApp.
+
+Como funciona:
+
+- **E-mail (Brevo, já ativado)**: no registro do pedido, e-mail com o
+  resumo (itens, total, entradas, falta pagar, etapa do fluxo, próximo
+  passo) e o **PDF do orçamento anexo** (`orcamento-CG-XXXX.pdf`),
+  gerado no servidor a partir dos mesmos dados do orçamento da tela
+  (`domain/notificacoes-externas.ts`, sem biblioteca pesada, poucos KB).
+  A cada mudança de status (inclusive arte aprovada e contratar arte),
+  e-mail de atualização com etapa atual, falta pagar e próximo passo.
+  O número de WhatsApp da loja **não** aparece no corpo — só o link
+  "Fale conosco", como no resto do sistema.
+- **WhatsApp (WAHA, ainda não ativado)**: mesma lógica pelo adaptador
+  existente — no registro, tenta mandar o **PDF como arquivo**
+  (`POST /api/sendFile`) com o resumo na legenda; se o WAHA recusar o
+  arquivo, cai para texto com resumo + link do sistema. Status vai em
+  texto. Enquanto o WAHA não estiver conectado (servidor + QR +
+  `WAHA_API_KEY`, §28), **nada é fingido**: a fila registra
+  `nao_enviado`/`WHATSAPP_NAO_CONFIGURADO`.
+- **Quem recebe**: só o cliente do pedido, nunca cópia para a equipe.
+  Com conta: e-mail só se **verificado** e com aceite LGPD registrado;
+  WhatsApp do cadastro (ou do pedido). Sem conta (equipe registrou):
+  WhatsApp informado no pedido é o contato transacional e não há
+  e-mail na ficha. Sem destino válido/consentimento, registra
+  `nao_enviado` com o motivo (`SEM_EMAIL_VERIFICADO`,
+  `SEM_WHATSAPP_VALIDO`, `SEM_CONSENTIMENTO_LGPD`).
+- **Ligar/desligar**: Personalizar → "Avisos ao cliente (e-mail e
+  WhatsApp)" (padrão: ligados). Desligado registra
+  `DESLIGADO_NO_PERSONALIZAR` nos próximos eventos; pedido e sininho
+  interno continuam normais.
+- **Anti-duplicação e retry (migration V11)**: tabela
+  `external_notifications`, uma linha por evento/canal com
+  `dedupe_key` único — repetir o evento não reenvia. Tentativa
+  imediata; falha do provedor vira `pendente` com backoff
+  (5/10/20/40 min, máx. 5 tentativas, depois `falhou`), processada de
+  forma oportunista nos próximos eventos de pedido (sem cron, plano
+  gratuito). **Falha de notificação nunca derruba o pedido.**
+- **Limite do Brevo gratuito**: 300 e-mails/dia no total (códigos de
+  verificação contam). A partir de 290 avisos enviados no dia
+  (America/Recife), o restante espera o dia seguinte
+  (`LIMITE_DIARIO_EMAIL`) em vez de estourar a cota.
+- Erros: `EMAIL_ENVIO_FALHOU`/`WHATSAPP_ENVIO_FALHOU` ficam gravados
+  em `last_error` da fila (não viram pop-up para o cliente, porque o
+  pedido já foi registrado com sucesso).

@@ -380,3 +380,20 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     cadastro público (DTO + tela, 18+). Usuário de entrada novo **sem
     espaços** (`usernameSemEspacoSchema`); login e edição mantendo o
     usuário antigo com espaço continuam liberados (transição segura).
+
+31. **Notificações externas ao cliente** (manual §31, migration V11):
+    pedido registrado ⇒ e-mail Brevo com orçamento em PDF anexo +
+    WhatsApp WAHA (PDF via `/api/sendFile`, reserva texto+link); cada
+    mudança de status (atualizar/aprovar arte/contratar arte) ⇒ e-mail
+    + WhatsApp com etapa atual, falta pagar e próximo passo. Fila
+    `external_notifications` com `dedupe_key` único (anti-duplicação),
+    retry com backoff processado oportunisticamente, teto de 290
+    e-mails/dia (Brevo gratuito = 300 c/ códigos). Só o cliente do
+    pedido recebe (conta: e-mail verificado + LGPD; sem conta:
+    WhatsApp do pedido); equipe sem cópia. Interruptores
+    `notificacoesEmailAtivas`/`notificacoesWhatsappAtivas` na aparência
+    (Personalizar, padrão ligado). Canal inativo/sem destino/desligado
+    = linha `nao_enviado` com motivo, nunca fingir envio; falha externa
+    **nunca** derruba o pedido. PDF gerado no servidor em
+    `domain/notificacoes-externas.ts` (sem biblioteca pesada); número
+    da loja não aparece no corpo, só o link "Fale conosco".
