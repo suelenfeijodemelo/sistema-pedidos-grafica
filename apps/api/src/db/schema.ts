@@ -6,7 +6,7 @@
  * migration em ../migrations/0001_inicial.sql — os dois arquivos precisam
  * estar sempre de acordo.
  */
-import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 export const users = sqliteTable(
   'users',
@@ -307,4 +307,38 @@ export const userAuditLog = sqliteTable(
     createdAt: text('created_at').notNull(),
   },
   (t) => [index('idx_user_audit_user').on(t.userId, t.createdAt)],
+);
+
+/**
+ * Fila/registro de notificações externas ao cliente (V11): e-mail
+ * (Brevo) e WhatsApp (WAHA). dedupe_key único = anti-duplicação por
+ * evento; status registra honestamente enviado/pendente/falhou/
+ * nao_enviado (canal inativo, sem destinatário, desligado). Sem FK:
+ * excluir pedido/conta não trava nem apaga o histórico de envio.
+ */
+export const externalNotifications = sqliteTable(
+  'external_notifications',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    orderId: integer('order_id'),
+    channel: text('channel').notNull(),
+    eventType: text('event_type').notNull(),
+    dedupeKey: text('dedupe_key').notNull(),
+    recipientUserId: integer('recipient_user_id'),
+    destination: text('destination').notNull().default(''),
+    status: text('status').notNull().default('pendente'),
+    attempts: integer('attempts').notNull().default(0),
+    lastError: text('last_error'),
+    nextAttemptAt: text('next_attempt_at'),
+    payload: text('payload').notNull().default('{}'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+    sentAt: text('sent_at'),
+  },
+  (t) => [
+    uniqueIndex('idx_external_notifications_dedupe').on(t.dedupeKey),
+    index('idx_external_notifications_fila').on(t.status, t.nextAttemptAt),
+    index('idx_external_notifications_order').on(t.orderId, t.createdAt),
+    index('idx_external_notifications_canal_enviado').on(t.channel, t.status, t.sentAt),
+  ],
 );
