@@ -114,6 +114,20 @@ export const CODIGOS_ERRO = {
     mensagem:
       'Valor manual é só para a equipe da CardGraf. Escolha "Pago 50%" ou "Pago" para finalizar.',
   },
+  PEDIDO_VALOR_INVALIDO: {
+    http: 422,
+    mensagem:
+      'O valor total do pedido precisa ser maior que R$ 0,00 para registrar. Confira os itens, quantidades e preços.',
+  },
+  WHATSAPP_CODIGO_NAO_CONFIGURADO: {
+    http: 503,
+    mensagem:
+      'O envio de código por WhatsApp ainda não foi ativado. Use o e-mail ou peça a confirmação manual para a equipe da CardGraf.',
+  },
+  WHATSAPP_ENVIO_FALHOU: {
+    http: 502,
+    mensagem: 'Não foi possível enviar o código por WhatsApp agora. Tente de novo em instantes.',
+  },
   CLIENTE_SINAL_50: {
     http: 422,
     mensagem: 'Para finalizar, pague 50% do total na primeira entrada (sinal).',

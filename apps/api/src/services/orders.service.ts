@@ -224,6 +224,10 @@ export class OrdersService {
     if (ehCliente && !dto.artOption) throw new BusinessRuleError('ARTE_OPCAO_OBRIGATORIA');
     const artFeeCents = dto.artOption === 'contratar' ? VALOR_CRIACAO_ARTE_CENTAVOS : 0;
     const totalCents = calculado.totalCents + artFeeCents;
+    // Regra: pedido com valor igual ou menor que zero NÃO registra
+    // (produto sem preço, desconto que zera etc.) — vale p/ todos os
+    // perfis e é conferido aqui, nunca só na tela.
+    if (totalCents <= 0) throw new BusinessRuleError('PEDIDO_VALOR_INVALIDO');
 
     // Cliente: sem "a combinar" e só finaliza pagando 50% na 1ª entrada.
     const forma1 = dto.entry1Method || dto.paymentMethod || 'Pix';
