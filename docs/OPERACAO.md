@@ -1,0 +1,224 @@
+# Operação — backup, restauração e como rodar tudo
+
+Guia prático da dona do projeto (Suelen) para **aplicar e rodar todo o
+código e funcionar**, fazer backup do banco e dos arquivos e restaurar
+sem depender de ninguém. Complementa o [manual](MANUAL.md) e segue as
+[regras de trabalho](REGRAS.md): custo zero, branch/ambiente dev e
+**produção somente quando a Suelen escrever `PUBLICAR`**.
+
+> ⚠️ **Backup nunca vai para o GitHub nem para link público.** O arquivo
+> de backup tem dados de clientes, pedidos e hashes de senha. Guarde em
+> pasta privada (ex.: `~/backups-cardgraf/` no Linux Mint, ou pasta
+> protegida no Windows), fora da pasta do projeto. Segredo também nunca
+> vai para o GitHub nem para o chat: só `wrangler secret put` e arquivos
+> locais `.dev.vars`/`.env` (já ignorados pelo Git).
+
+## Mapa rápido
+
+| Ambiente | Branch | Worker                 | Banco D1          | Bucket R2               | Link                                                 |
+| -------- | ------ | ---------------------- | ----------------- | ----------------------- | ---------------------------------------------------- |
+| dev      | `dev`  | `cardgraf-sistema-dev` | `cardgraf-db-dev` | `cardgraf-arquivos-dev` | https://cardgraf-sistema-dev.cardgraf-sg.workers.dev |
+| produção | `main` | `cardgraf-sistema`     | `cardgraf-db`     | `cardgraf-arquivos`     | https://cardgraf-sistema.cardgraf-sg.workers.dev     |
+
+Dev não envia e-mail nem WhatsApp e não tem dados de clientes. Testar
+sempre no dev primeiro; produção só com a palavra `PUBLICAR`.
+
+## 1. Instalar e rodar local (Linux Mint ou Windows)
+
+Pré-requisitos gratuitos: Node.js 22 (ou 20+) e Git. No Windows, use o
+PowerShell; no Linux Mint, o terminal.
+
+```bash
+git clone https://github.com/suelenfeijodemelo/sistema-pedidos-grafica.git
+cd sistema-pedidos-grafica
+git checkout dev
+npm install
+cp apps/api/.dev.vars.example apps/api/.dev.vars
+```
+
+Edite `apps/api/.dev.vars` e troque o `JWT_SECRET` por um segredo seu,
+gerado na sua máquina (nunca cole no chat nem commite):
+
+```bash
+openssl rand -hex 32   # Linux Mint: copie a saída para o .dev.vars
+```
+
+Depois, aplique as migrations locais e suba os dois lados:
+
+```bash
+npm run db:migrate:local   # banco SQLite local do Wrangler
+npm run dev:api            # terminal 1: API em http://localhost:8787
+npm run dev                # terminal 2: tela em http://localhost:5173
+```
+
+No primeiro acesso, crie o perfil administrador; o catálogo inicial de
+produtos é criado junto.
+
+Alternativas locais (detalhes no manual §14): Docker com PostgreSQL
+(`cp .env.example .env`, trocar segredos, `docker compose up --build`)
+ou SQLite em arquivo sem Cloudflare (`npm run build && npm run
+dev:local`, tudo em http://localhost:8787).
+
+Conferir que está tudo íntegro antes de qualquer entrega:
+
+```bash
+npm run check   # typecheck + lint + testes + build
+```
+
+## 2. Migrations (banco)
+
+- Migration aplicada **não se edita**: crie a próxima com
+  `npm run db:migration:nova -- descricao` (D1 em
+  `apps/api/migrations/`, Postgres em `apps/api/migrations-postgres/`).
+- Local: `npm run db:migrate:local`.
+- Dev: `cd apps/api && npx wrangler d1 migrations apply cardgraf-db-dev --remote --env dev`.
+- Produção: somente com `PUBLICAR`, e antes faça backup (seção 4):
+  `cd apps/api && npx wrangler d1 migrations apply cardgraf-db --remote`.
+
+## 3. Publicar
+
+Dev (rotina, sem tocar produção):
+
+```bash
+npm run check
+cd apps/api
+npx wrangler deploy --env dev --dry-run   # conferir banco/bucket dev
+npx wrangler deploy --env dev
+```
+
+O dry-run deve mostrar `cardgraf-db-dev` e `cardgraf-arquivos-dev`.
+Depois abra o link dev e confira página, `/api/health` e login.
+
+Produção (**somente** quando a Suelen escrever `PUBLICAR`):
+
+```bash
+npm run check
+# 1) backup do banco de produção (seção 4) ANTES de qualquer migration
+# 2) migrations de produção, se houver (seção 2)
+npm run deploy
+# 3) conferir /, um JS, um CSS (Content-Type), /api/health e login
+```
+
+Segredos de produção/dev entram só assim, digitados no terminal da
+dona (nunca no chat, nunca no código):
+
+```bash
+cd apps/api
+npx wrangler secret put JWT_SECRET            # produção
+npx wrangler secret put JWT_SECRET --env dev  # dev (segredo próprio)
+npx wrangler secret put EMAIL_API_KEY         # Brevo, só produção
+```
+
+Trocar o `JWT_SECRET` invalida todas as sessões: todo mundo entra de
+novo. Nenhum dado é apagado.
+
+## 4. Backup do banco D1 de produção
+
+Com o Wrangler logado na conta da dona (`npx wrangler login`), na pasta
+`apps/api`:
+
+```bash
+mkdir -p ~/backups-cardgraf
+npx wrangler d1 export cardgraf-db --remote \
+  --output=~/backups-cardgraf/cardgraf-db-producao-$(date +%F-%H%M).sql
+ls -lh ~/backups-cardgraf/
+```
+
+- O nome leva a data/hora para não sobrescrever backup antigo.
+- Guarde também uma cópia fora do computador (pendrive, HD externo ou
+  nuvem **privada** da dona). Nunca GitHub, nunca link público.
+- Faça backup antes de migration em produção, antes de publicar algo
+  grande e com regularidade (ex.: toda semana, e todo dia se houver
+  pedidos novos).
+- O export é leitura: não altera nem apaga nada em produção.
+
+Backup do dev, se um dia precisar: troque `cardgraf-db` por
+`cardgraf-db-dev` e acrescente `--env dev`.
+
+## 5. Copiar os arquivos do R2 (fotos, gabaritos, layouts, comprovantes)
+
+O backup do D1 guarda os **registros**; os arquivos em si vivem no
+bucket R2 `cardgraf-arquivos`. Copie os dois juntos, na mesma data.
+
+Opção A — rclone (gratuito, recomendado para copiar tudo):
+
+1. No painel da Cloudflare: **R2 → Manage R2 API Tokens → Create API
+   Token**, permissão de leitura no bucket `cardgraf-arquivos`. Guarde
+   as chaves só na sua máquina (nunca no chat/GitHub).
+2. Instale o rclone (`sudo apt install rclone` no Mint) e configure um
+   remote S3 apontando para o endpoint da sua conta R2
+   (`https://<account-id>.r2.cloudflarestorage.com`), colando as chaves
+   apenas no `rclone config` local.
+3. Copie para a pasta privada, junto do backup do banco:
+
+```bash
+rclone copy r2:cardgraf-arquivos ~/backups-cardgraf/r2-$(date +%F) --progress
+```
+
+Opção B — Wrangler, arquivo a arquivo (serve para poucos arquivos):
+
+```bash
+npx wrangler r2 object list cardgraf-arquivos
+npx wrangler r2 object get cardgraf-arquivos/<chave-do-arquivo> --file=<destino>
+```
+
+Para devolver arquivos a um bucket (restauração), o caminho inverso:
+`rclone copy ~/backups-cardgraf/r2-<data> r2:cardgraf-arquivos` ou
+`npx wrangler r2 object put cardgraf-arquivos/<chave> --file=<origem>`.
+
+> Nesta rodada a cópia do R2 **não foi executada** (só documentada):
+> ela exige token R2 criado pela dona. O backup do banco foi gerado e
+> a restauração foi testada (seção 6).
+
+## 6. Restaurar e testar a restauração
+
+Nunca restaure direto por cima da produção sem testar antes num banco
+temporário separado e gratuito:
+
+```bash
+cd apps/api
+npx wrangler d1 create cardgraf-db-backup-teste
+npx wrangler d1 execute cardgraf-db-backup-teste --remote \
+  --file=~/backups-cardgraf/cardgraf-db-producao-<data>.sql
+npx wrangler d1 execute cardgraf-db-backup-teste --remote \
+  --command "SELECT (SELECT COUNT(*) FROM orders) AS pedidos, (SELECT COUNT(*) FROM customers) AS clientes, (SELECT COUNT(*) FROM users) AS usuarios, (SELECT COUNT(*) FROM products) AS produtos"
+```
+
+Compare com as mesmas contagens em produção (só leitura):
+
+```bash
+npx wrangler d1 execute cardgraf-db --remote \
+  --command "SELECT (SELECT COUNT(*) FROM orders) AS pedidos, (SELECT COUNT(*) FROM customers) AS clientes, (SELECT COUNT(*) FROM users) AS usuarios, (SELECT COUNT(*) FROM products) AS produtos"
+```
+
+Bateu? A restauração está provada. O banco temporário só é apagado com
+confirmação explícita da dona:
+
+```bash
+npx wrangler d1 delete cardgraf-db-backup-teste   # só com OK da Suelen
+```
+
+**Erro real encontrado em 14/12/2026:** importar o export direto no D1
+temporário falhou com `no such table: main.users`, porque o export cria
+tabelas que referenciam `users` antes de criar `users`. O arquivo está
+íntegro (restaura num SQLite local sem erro). Contorno que funcionou:
+importar uma **cópia** do backup com o bloco `CREATE TABLE users` +
+seus `INSERT`s movido para o início do arquivo (logo após o `PRAGMA`),
+sem alterar o backup original guardado. Com essa cópia, a importação
+completou e as contagens bateram com produção.
+
+Restaurar em produção de verdade é operação com `PUBLICAR`, backup do
+estado atual antes, e decisão da dona — nunca automático.
+
+## 7. Registro do backup de 14/12/2026
+
+- Arquivo: `cardgraf-db-producao-2026-12-14-1939.sql` (37.964 bytes),
+  guardado em pasta privada fora do repositório e entregue à dona de
+  forma privada. **Não** está no GitHub.
+- Contagens produção × restaurado no temporário
+  `cardgraf-db-backup-teste-20261214` (criado para o teste, aguardando
+  confirmação da dona para apagar): usuários 2×2, clientes 7×7,
+  pedidos 0×0, itens 0×0, produtos 16×16, migrations 12×12 — iguais.
+- Produção só foi lida (export + contagens); health conferido depois.
+- Não testado nesta rodada: cópia dos arquivos do R2 (seção 5) e
+  restauração por cima da produção (não deve ser testada em produção).
