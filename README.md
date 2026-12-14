@@ -380,6 +380,11 @@ o pedido (não dá para se passar por outro cliente).
   290 e-mails/dia (Brevo gratuito: 300 c/ códigos), interruptores no
   Personalizar e registro honesto de `nao_enviado` quando o canal está
   inativo — falha de aviso nunca derruba o pedido (manual §31).
+- **Cliente excluído fora da seleção**: ficha de conta excluída é
+  arquivada (`archived_at`, migration V12) — some da lista "Cliente já
+  cadastrado" ao registrar pedido e não recebe pedido novo, mas fica
+  na aba Clientes como histórico, reativável pela administradora
+  (manual §32).
 
 - **Envio de e-mail plugável e honesto**: adaptadores **Brevo/Resend**
   (`EMAIL_PROVIDER`, `EMAIL_FROM` e `EMAIL_API_KEY` como secret). Sem

@@ -1958,3 +1958,32 @@ Como funciona:
 - Erros: `EMAIL_ENVIO_FALHOU`/`WHATSAPP_ENVIO_FALHOU` ficam gravados
   em `last_error` da fila (não viram pop-up para o cliente, porque o
   pedido já foi registrado com sucesso).
+
+## 32. Cliente excluído fora da lista de seleção (migration V12)
+
+Erro real relatado pela Suelen: no perfil adm, em **Registrar pedido**,
+a lista "Cliente já cadastrado" mostrava clientes já deletados do
+sistema.
+
+- **Causa**: a exclusão segura (§30) preserva a ficha de cliente para
+  histórico com `user_id` nulo — exatamente igual a um cliente de
+  balcão cadastrado pela equipe sem conta de acesso. Sem um marcador,
+  a lista de seleção não tinha como distinguir "cliente ativo sem
+  conta" de "ficha de conta excluída".
+- **Correção**: excluir a conta carimba `customers.archived_at`
+  (migration V12, SQLite/D1 e Postgres). A seleção de Registrar
+  pedido usa `GET /api/customers?selecionavel=1`, que o servidor
+  filtra sem fichas arquivadas (não é só esconder na tela); registrar
+  pedido com `customerId` arquivado é recusado com
+  `CLIENTE_ARQUIVADO` (422), e o cadastro automático por nome+WhatsApp
+  também ignora ficha arquivada (não "ressuscita" excluído).
+- **Histórico preservado**: a aba **Clientes** continua mostrando a
+  ficha arquivada, com o selo "conta excluída — só histórico" e os
+  pedidos dela. Se a exclusão foi engano, a **administradora** clica
+  em **Reativar cliente** no detalhe (`POST /api/customers/:id/reativar`,
+  só adm): a ficha volta à seleção como cliente de balcão, sem conta.
+- **Fichas órfãs antigas** (excluídas antes da V12, sem carimbo): não
+  há como distingui-las de cliente de balcão legítimo só pelos dados;
+  na produção da CardGraf elas foram arquivadas na entrega desta
+  correção (reversível pelo Reativar), porque eram contas de teste já
+  excluídas e nenhum pedido apontava para elas.

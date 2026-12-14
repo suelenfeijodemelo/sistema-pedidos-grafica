@@ -397,3 +397,13 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     **nunca** derruba o pedido. PDF gerado no servidor em
     `domain/notificacoes-externas.ts` (sem biblioteca pesada); número
     da loja não aparece no corpo, só o link "Fale conosco".
+
+32. **Cliente arquivado fora da seleção** (manual §32, migration V12):
+    excluir conta carimba `customers.archived_at`; a ficha vira só
+    histórico (aba Clientes mostra com selo `arquivado`, adm reativa
+    via `POST /api/customers/:id/reativar`). A seleção de Registrar
+    pedido usa `GET /api/customers?selecionavel=1` (servidor filtra
+    arquivados); pedido com `customerId` arquivado ⇒
+    `CLIENTE_ARQUIVADO`; auto-cadastro por nome+WhatsApp ignora
+    arquivado. Cliente de balcão sem conta e sem carimbo continua
+    selecionável normalmente.
