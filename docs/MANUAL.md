@@ -2104,3 +2104,29 @@ ativar em **Settings → Branches → Add branch protection rule** (ou
 
 Com isso, mudanças entram na `main` por pull request e somente com o
 `check` verde. A proteção da branch não publica nada sozinha.
+
+## 36. Backup do banco, cópia do R2 e restauração testada
+
+O passo a passo completo e reproduzível está em
+[`docs/OPERACAO.md`](OPERACAO.md): instalar e rodar tudo (local, dev e
+produção só com `PUBLICAR`), backup do D1 com
+`wrangler d1 export cardgraf-db --remote --output=<arquivo com a data>.sql`
+guardado em pasta privada (**nunca no GitHub**), como copiar os arquivos
+do R2 `cardgraf-arquivos` com rclone (gratuito, token criado pela dona)
+ou Wrangler arquivo a arquivo, e como testar a restauração num banco
+temporário comparando contagens antes de qualquer restauração real.
+
+Registro de 14/12/2026: backup de produção gerado (37.964 bytes) e
+entregue de forma privada; restauração testada no banco temporário
+`cardgraf-db-backup-teste-20261214`, com contagens iguais às de
+produção (usuários 2, clientes 7, pedidos 0, produtos 16, migrations
+12). O temporário aguarda confirmação da dona para ser apagado.
+Produção só foi lida (export e contagens).
+
+**Erro real:** a primeira importação do export no D1 temporário falhou
+com `no such table: main.users`, porque o export cria tabelas que
+referenciam `users` antes de criar `users`. O backup está íntegro
+(restaura num SQLite local). Contorno comprovado: importar uma cópia
+com o bloco de `users` movido para o início do arquivo, sem alterar o
+backup original. Não testado: cópia dos arquivos do R2 (documentada,
+exige token da dona) e restauração sobre produção.

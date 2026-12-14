@@ -12,6 +12,15 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ### Adicionado
 
+- **Backup e operação documentados** (`docs/OPERACAO.md`): backup do D1
+  de produção gerado em 14/12/2026 e guardado fora do GitHub, restauração
+  testada em banco temporário com contagens iguais às de produção
+  (usuários, clientes, pedidos, produtos e migrations), passo a passo de
+  como copiar os arquivos do R2 (rclone/Wrangler, gratuito) e de como
+  instalar, rodar local, aplicar migrations e publicar dev/produção
+  (produção só com `PUBLICAR`). Erro real da importação
+  (`no such table: main.users`) e o contorno estão no manual §36.
+
 - **Integração contínua no GitHub Actions**: `.github/workflows/ci.yml`
   roda em push para `main`/`dev` e em pull request, com Node.js 22,
   `npm ci` e `npm run check` no job `check`. O CI não faz deploy nem usa
