@@ -39,6 +39,19 @@ este documento, o assistente deve avisar antes de executar.
     compartilhar e sem gerar link — nunca no GitHub. Banco de teste
     (dev ou local) **não precisa de backup**, porque os dados são
     falsos. Passo a passo em `docs/OPERACAO.md` §4.
+15. **Relatório final obrigatório.** Ao final de todo pedido com
+    alterações no sistema, o assistente diz **o que mudou, o que foi
+    testado de verdade, o que não foi testado e o link de teste**, e
+    atualiza o `CHANGELOG.md`.
+16. **Banco temporário de teste de restauração** só é apagado no
+    **próximo backup** (decisão da Suelen em 14/12/2026 sobre o
+    `cardgraf-db-backup-teste-20261214`), nunca antes sem ela pedir.
+17. **Publicação em produção** (quando ela escrever `PUBLICAR`): antes,
+    fazer backup do D1 de produção, confirmar o CI verde e listar as
+    migrations que serão aplicadas; a `main` é protegida (ruleset criado
+    pela dona em 14/12/2026: pull request obrigatório + status check
+    `check` aprovado, sem force push e sem exclusão); depois, conferir
+    o sistema no ar.
 
 ## Ambientes
 

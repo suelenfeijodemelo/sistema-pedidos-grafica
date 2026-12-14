@@ -238,9 +238,39 @@ estado atual antes, e decisão da dona — nunca automático.
   madrugada, America/Recife; próxima execução 21/12/2026), com aviso
   à dona a cada execução, feita ou falha.
 - Contagens produção × restaurado no temporário
-  `cardgraf-db-backup-teste-20261214` (criado para o teste, aguardando
-  confirmação da dona para apagar): usuários 2×2, clientes 7×7,
+  `cardgraf-db-backup-teste-20261214` (criado para o teste, apagar somente
+  no próximo backup, por decisão da dona em 14/12/2026): usuários 2×2, clientes 7×7,
   pedidos 0×0, itens 0×0, produtos 16×16, migrations 12×12 — iguais.
 - Produção só foi lida (export + contagens); health conferido depois.
 - Não testado nesta rodada: cópia dos arquivos do R2 (seção 5) e
   restauração por cima da produção (não deve ser testada em produção).
+
+## 8. Publicar em produção (só com `PUBLICAR`)
+
+Passo a passo que a dona pode conferir/aplicar sozinha:
+
+1. **Backup antes**: gerar o backup do D1 de produção (seção 4) e
+   guardar na pasta privada "CardGraf SG — Backups privados" no
+   Google Drive, conferindo que ela continua sem compartilhamento e
+   sem link. Nunca no GitHub.
+2. **CI verde**: conferir na aba **Actions** do GitHub que o job
+   `check` da branch `dev` passou (Node 22, `npm ci`,
+   `npm run check`, sem deploy no CI).
+3. **Migrations**: listar as migrations pendentes para produção
+   comparando `apps/api/migrations/` com a tabela `d1_migrations`
+   do banco `cardgraf-db`; aplicar só as pendentes, nunca editar
+   migration já aplicada.
+4. **Pull request `dev` → `main`**: a `main` é protegida pelo ruleset
+   criado pela dona (pull request obrigatório + status check `check`
+   aprovado). Merge somente com o check verde.
+5. **Publicar o Worker de produção** preservando bindings
+   (`DB`, `FILES`, `ASSETS`) e segredos (`keep_bindings` de segredos
+   ou `wrangler deploy` sem `--env`, conforme o `wrangler.toml`),
+   sem apagar dados.
+6. **Conferir no ar**: página inicial, `/api/health`, catálogo e
+   canais de código; fechar com o relatório obrigatório (o que mudou,
+   testado de verdade, não testado, link de teste) e `CHANGELOG.md`
+   atualizado (`docs/REGRAS.md` regras 15 e 17).
+
+O banco temporário `cardgraf-db-backup-teste-20261214` (cópia do teste
+de restauração) só é apagado no próximo backup, por decisão da dona.
