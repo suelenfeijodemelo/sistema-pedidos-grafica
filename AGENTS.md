@@ -369,3 +369,14 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     cliente/atendente/designer apenas veem/selecionam os ativos, e
     visitante vê os ativos no rodapé. Edição inline em
     Personalizar → Pontos de retirada.
+30. **Correções de perfil** (manual §30): `PATCH /api/users/:id` aceita
+    `email: null` (conta antiga sem e-mail / adm removendo) e `address`
+    legado; mensagem de `VALIDACAO` nomeia o campo inválido
+    (`http/validate.ts`). Excluir usuário é exclusão segura no
+    repositório: desvincula pedidos (`client_user_id`/`attendant_id`),
+    ficha de cliente e LGPD (histórico preservado), apaga
+    notificações/auditoria da conta/endereços — nunca apagar `users`
+    direto (FK ⇒ `ERRO_INTERNO`). Nascimento é **obrigatório** no
+    cadastro público (DTO + tela, 18+). Usuário de entrada novo **sem
+    espaços** (`usernameSemEspacoSchema`); login e edição mantendo o
+    usuário antigo com espaço continuam liberados (transição segura).

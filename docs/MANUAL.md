@@ -1870,3 +1870,41 @@ ativos ao registrar o pedido (visitante vê os ativos no rodapé). Ponto
 desativado some para o cliente, mas continua visível para a adm
 reativar/editar. Rotas: `GET/POST /api/pickup-points`,
 `PATCH/DELETE /api/pickup-points/:id` (coleção do Postman).
+
+## 30. Correções de perfil: editar, excluir, nascimento obrigatório e usuário sem espaços
+
+Rodada de correções de erros reais relatados testando (código por e-mail
+via Brevo já ativado e funcionando). Sintoma → causa → solução:
+
+1. **Editar cliente dava `VALIDACAO` ("Dados inválidos.")** — a tela de
+   Perfis sempre envia todos os campos, com `email: null` para conta
+   antiga sem e-mail, mas o DTO de atualização só aceitava e-mail válido
+   ou campo ausente. Correção: `email` aceita `null` (sem e-mail ou adm
+   removendo o e-mail, o que também limpa a verificação), o endereço
+   legado `address` entrou no DTO e o rótulo de endereço aceita os mesmos
+   60 caracteres da tela. Além disso, a mensagem de validação agora diz
+   **qual campo** está inválido (ex.: "Dados inválidos. E-mail: Informe
+   um e-mail válido."), com os detalhes em `detalhes[].campo`.
+2. **Excluir cliente/funcionário dava `ERRO_INTERNO`** — pedidos
+   (`client_user_id`/`attendant_id`), ficha de cliente (`customers.user_id`)
+   e aceite LGPD apontam para `users(id)` com chave estrangeira, e a
+   exclusão apagava a conta direto: o banco recusava com "FOREIGN KEY
+   constraint failed". Correção (exclusão segura): a **conta de acesso
+   sai e o histórico fica** — pedidos preservados e desvinculados (nome
+   do cliente/atendente em texto continuam), ficha de cliente preservada
+   sem conta, aceite LGPD anonimizado, notificações/auditoria da conta e
+   endereços apagados, auditoria feita pela pessoa em outras contas
+   mantida sem o vínculo. Vale para cliente e funcionário; a tela avisa
+   isso na confirmação.
+3. **Data de nascimento é obrigatória no cadastro** (antes a tela dizia
+   "opcional"): rótulo "(obrigatória, só maiores de 18 anos)", campo
+   `required`, validação na tela e no servidor (DTO exige `birthDate`;
+   sem ela, `VALIDACAO` dizendo que é obrigatória; menor de 18 continua
+   `MENOR_DE_IDADE`). A data já nasce travada, como antes.
+4. **Usuário de entrada não pode ter espaços**: cadastro de cliente,
+   primeiro acesso e perfil criado pela adm recusam espaço na tela e no
+   servidor ("O usuário não pode ter espaços. Use letras, números, ponto
+   ou underline, sem espaços (ex.: maria.silva)."). Transição segura:
+   conta antiga já criada com espaço **continua entrando** (o login não
+   aplica a regra) e continua editável mantendo o mesmo usuário; só a
+   troca para um usuário novo com espaço é recusada.

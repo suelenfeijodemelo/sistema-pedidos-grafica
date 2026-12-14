@@ -349,6 +349,13 @@ o pedido (não dá para se passar por outro cliente).
   (hash no banco, 30 min, 5 tentativas, reenvio com cooldown de 60s).
   Login por usuário **ou e-mail**. Contas anteriores sem e-mail seguem
   entrando (transição sem trancar ninguém).
+- **Cadastro com nascimento obrigatório e usuário sem espaços**
+  (manual §30): data de nascimento é obrigatória e **18+**; nome de
+  usuário novo não aceita espaços (conta antiga com espaço continua
+  entrando e editável). Editar perfil sem e-mail não cai mais em
+  `VALIDACAO` genérico — a mensagem diz o campo inválido — e excluir
+  cliente/funcionário remove só a conta de acesso, preservando pedidos
+  e ficha (desvinculados), sem `ERRO_INTERNO` de chave estrangeira.
 - **Meu perfil com regras de edição**: nascimento (**18+**), estado civil
   e tipo de pessoa são definidos **uma única vez** pelo usuário e depois
   travam (só a administradora corrige); **até 2 endereços** editáveis

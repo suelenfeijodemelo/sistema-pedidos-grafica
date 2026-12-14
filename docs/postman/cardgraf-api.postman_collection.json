@@ -216,7 +216,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Maria\",\n  \"username\": \"maria\",\n  \"password\": \"senha-123\",\n  \"whatsapp\": \"(81) 99999-0000\",\n  \"lgpdAccepted\": true\n}"
+              "raw": "{\n  \"name\": \"Maria\",\n  \"username\": \"maria\",\n  \"email\": \"maria@exemplo.com\",\n  \"password\": \"senha-123\",\n  \"whatsapp\": \"(81) 99999-0000\",\n  \"birthDate\": \"1990-05-10\",\n  \"lgpdAccepted\": true\n}"
             },
             "auth": {
               "type": "noauth"
@@ -2101,7 +2101,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Maria\",\n  \"username\": \"maria\",\n  \"email\": \"maria@exemplo.com\",\n  \"password\": \"senha123\",\n  \"lgpdAccepted\": true\n}"
+              "raw": "{\n  \"name\": \"Maria\",\n  \"username\": \"maria\",\n  \"email\": \"maria@exemplo.com\",\n  \"password\": \"senha123\",\n  \"birthDate\": \"1990-05-10\",\n  \"lgpdAccepted\": true\n}"
             }
           }
         },
