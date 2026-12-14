@@ -94,7 +94,7 @@ describe('excluir cliente/funcionário com referências (bug ERRO_INTERNO)', () 
         client_name TEXT NOT NULL DEFAULT '',
         attendant_name TEXT NOT NULL DEFAULT ''
       );
-      CREATE TABLE customers (id INTEGER PRIMARY KEY, user_id INTEGER UNIQUE REFERENCES users(id), name TEXT);
+      CREATE TABLE customers (id INTEGER PRIMARY KEY, user_id INTEGER UNIQUE REFERENCES users(id), name TEXT, archived_at TEXT);
       CREATE TABLE lgpd_acceptances (id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users(id), version TEXT, accepted_at TEXT);
       CREATE TABLE notifications (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, type TEXT, title TEXT, message TEXT, order_id INTEGER, actor_name TEXT DEFAULT '', dedupe_key TEXT, is_read INTEGER DEFAULT 0, created_at TEXT, read_at TEXT);
       CREATE TABLE user_addresses (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, label TEXT DEFAULT '', address TEXT DEFAULT '', cep TEXT DEFAULT '', number TEXT DEFAULT '', reference TEXT DEFAULT '', is_primary INTEGER DEFAULT 0, created_at TEXT, updated_at TEXT);
@@ -127,8 +127,10 @@ describe('excluir cliente/funcionário com referências (bug ERRO_INTERNO)', () 
       attendant_id: 3,
       client_name: 'Maria Cliente',
     });
-    const ficha = await d1.prepare('SELECT user_id, name FROM customers').all();
+    const ficha = await d1.prepare('SELECT user_id, name, archived_at FROM customers').all();
     expect(ficha.results[0]).toMatchObject({ user_id: null, name: 'Maria Cliente' });
+    // Ficha arquivada: fora da seleção p/ novo pedido (manual §32).
+    expect(ficha.results[0].archived_at).toBeTruthy();
     const lgpd = await d1.prepare('SELECT user_id FROM lgpd_acceptances').all();
     expect(lgpd.results[0].user_id).toBeNull();
     const notificacoes = await d1.prepare('SELECT user_id FROM notifications').all();
