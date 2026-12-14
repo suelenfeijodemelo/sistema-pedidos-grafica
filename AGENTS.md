@@ -4,7 +4,11 @@ Este arquivo orienta um assistente de IA de código (Codex, Muse, Cursor
 etc.) a revisar, testar e evoluir o **Sistema de Pedidos CardGraf SG** sem
 quebrar as regras já validadas pela dona do projeto (Suelen). Não há nenhuma
 integração automática: é documentação de processo. Leia também o
-[README.md](README.md) e o [manual](docs/MANUAL.md).
+[README.md](README.md), o [manual](docs/MANUAL.md) e, antes de qualquer
+rodada, as [regras de trabalho da Suelen](docs/REGRAS.md) — custo zero,
+máximo de 3 itens por rodada, branch/ambiente dev e produção somente
+quando ela escrever `PUBLICAR`. Se um pedido contradisser
+`docs/REGRAS.md`, avise antes de executar.
 
 ## O projeto em uma frase
 
@@ -407,3 +411,17 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     `CLIENTE_ARQUIVADO`; auto-cadastro por nome+WhatsApp ignora
     arquivado. Cliente de balcão sem conta e sem carimbo continua
     selecionável normalmente.
+
+33. **Regras de trabalho e ambiente dev** (`docs/REGRAS.md`, manual §34):
+    custo zero e nenhuma dependência/serviço pago sem OK da Suelen;
+    Personalizar sempre funcionando; no máximo 3 itens por rodada, só o
+    pedido; repetir o entendimento antes de começar; trabalhar na branch
+    `dev` e publicar só no ambiente dev (`cardgraf-sistema-dev`, D1
+    `cardgraf-db-dev`, R2 `cardgraf-arquivos-dev`, segredo próprio, sem
+    e-mail/WhatsApp e sem dados de clientes); produção (`main` /
+    `cardgraf-sistema`) só quando a Suelen escrever `PUBLICAR`; nunca
+    apagar banco/bucket/dados/segredos sem confirmação; nunca gravar
+    senha/chave/backup no GitHub ou no chat; migration aplicada não se
+    edita (criar a próxima no D1 e no Postgres); dinheiro em centavos no
+    servidor; erro corrigido ganha teste; relatar testes reais e o que
+    não foi testado.
