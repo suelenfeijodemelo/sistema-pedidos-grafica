@@ -73,7 +73,9 @@ export class DrizzleUsersRepository implements UsersRepository {
     // ERRO_INTERNO na tela. A conta sai, o histórico fica:
     // - pedidos preservados, só desvinculados (nome/atendente em texto
     //   continuam no pedido);
-    // - ficha de cliente preservada sem conta de acesso;
+    // - ficha de cliente preservada sem conta de acesso e ARQUIVADA
+    //   (archived_at): histórico fica, mas ela sai das listas de
+    //   seleção p/ novo pedido (manual §32);
     // - aceite LGPD preservado anonimizado;
     // - notificações, auditoria da conta e endereços apagados;
     // - auditoria feita POR essa pessoa em outras contas fica, sem o
@@ -88,7 +90,7 @@ export class DrizzleUsersRepository implements UsersRepository {
       .where(eq(schema.orders.attendantId, id));
     await this.db
       .update(schema.customers)
-      .set({ userId: null })
+      .set({ userId: null, archivedAt: new Date().toISOString() })
       .where(eq(schema.customers.userId, id));
     await this.db
       .update(schema.lgpdAcceptances)

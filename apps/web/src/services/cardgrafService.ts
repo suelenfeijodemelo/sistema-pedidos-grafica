@@ -300,6 +300,11 @@ export const configService = {
     api(`/api/pickup-points/${id}`, jsonPatch(dados)),
   excluirPontoRetirada: (id: number) => api(`/api/pickup-points/${id}`, { method: 'DELETE' }),
   clientesCadastrados: () => api<{ customers: ClienteCadastrado[] }>('/api/customers'),
+  /** Só clientes ativos p/ selecionar em novo pedido (sem excluídos). */
+  clientesSelecionaveis: () =>
+    api<{ customers: ClienteCadastrado[] }>('/api/customers?selecionavel=1'),
+  reativarCliente: (id: number) =>
+    api<{ customer: ClienteCadastrado }>(`/api/customers/${id}/reativar`, json({})),
   cliente: (id: number) => api<{ customer: ClienteCadastrado }>(`/api/customers/${id}`),
   criarCliente: (dados: unknown) => api('/api/customers', json(dados)),
   atualizarCliente: (id: number, dados: unknown) => api(`/api/customers/${id}`, jsonPatch(dados)),

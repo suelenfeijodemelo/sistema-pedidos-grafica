@@ -114,7 +114,18 @@ export function rotasConfig() {
   });
 
   app.get('/customers', async (c) =>
-    ok(c, { customers: await servicosDe(c).config.clientes(c.get('user')) }),
+    ok(c, {
+      customers: await servicosDe(c).config.clientes(c.get('user'), {
+        // ?selecionavel=1 = lista do "Cliente já cadastrado" ao registrar
+        // pedido: sem ficha arquivada de conta excluída (manual §32).
+        somenteSelecionaveis: c.req.query('selecionavel') === '1',
+      }),
+    }),
+  );
+  app.post('/customers/:id/reativar', async (c) =>
+    ok(c, {
+      customer: await servicosDe(c).config.reativarCliente(c.get('user'), idDaRota(c)),
+    }),
   );
   app.get('/customers/:id', async (c) =>
     ok(c, { customer: await servicosDe(c).config.cliente(c.get('user'), idDaRota(c)) }),

@@ -300,6 +300,9 @@ export class OrdersService {
     } else if (customerId && this.extras) {
       const cadastrado = await this.extras.config.buscarCliente(customerId);
       if (!cadastrado) throw notFound('Cliente');
+      // Ficha arquivada (conta excluída) é só histórico — não recebe
+      // pedido novo nem pela API direta (manual §32).
+      if (cadastrado.archivedAt) throw new BusinessRuleError('CLIENTE_ARQUIVADO');
       clientName = dto.clientName?.trim() || cadastrado.name;
       whatsapp = dto.whatsapp || cadastrado.whatsapp;
       address = dto.address || cadastrado.address;
@@ -307,7 +310,7 @@ export class OrdersService {
     } else if (this.extras) {
       // Novo cliente da equipe já fica cadastrado para selecionar depois.
       const existente = (await this.extras.config.listarClientes()).find(
-        (c) => c.name === clientName && c.whatsapp === whatsapp,
+        (c) => !c.archivedAt && c.name === clientName && c.whatsapp === whatsapp,
       );
       if (existente) {
         customerId = existente.id;

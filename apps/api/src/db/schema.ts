@@ -238,6 +238,9 @@ export const customers = sqliteTable('customers', {
   birthDate: text('birth_date'),
   maritalStatus: text('marital_status'),
   personType: text('person_type'),
+  // Ficha arquivada = conta excluída (histórico preservado, fora das
+  // listas de seleção p/ novo pedido — manual §32). Nulo = ativa.
+  archivedAt: text('archived_at'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 });

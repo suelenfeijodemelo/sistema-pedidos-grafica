@@ -1005,7 +1005,10 @@ export default function App() {
 
           {!previa && equipe && (aba === 'clientes' || clientesVisitada) && (
             <div className={aba === 'clientes' ? '' : 'hidden'}>
-              <AbaClientes aoAbrirPedido={(id) => abrirPedidoPorId(id, 'clientes')} />
+              <AbaClientes
+                aoAbrirPedido={(id) => abrirPedidoPorId(id, 'clientes')}
+                ehAdmin={usuario?.role === 'admin'}
+              />
             </div>
           )}
           {!previa && usuario && equipe && aba === 'perfil' && (

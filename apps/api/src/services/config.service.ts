@@ -246,7 +246,7 @@ export class ConfigService {
    * conta de funcionário (admin/atendente/designer) NÃO aparece aqui —
    * cliente é quem compra; funcionário fica só no painel de Perfis.
    */
-  async clientes(usuario: TokenPayload) {
+  async clientes(usuario: TokenPayload, opcoes: { somenteSelecionaveis?: boolean } = {}) {
     if (!ehEquipe(usuario)) throw forbidden();
     const [todosClientes, agregados, usuarios] = await Promise.all([
       this.config.listarClientes(),
@@ -254,8 +254,13 @@ export class ConfigService {
       this.users?.listar() ?? Promise.resolve([]),
     ]);
     const idsFuncionarios = new Set(usuarios.filter((u) => ehFuncionario(u.role)).map((u) => u.id));
+    // Ficha arquivada (conta excluída, manual §32) é só histórico: na
+    // seleção p/ novo pedido ela NÃO aparece; na aba Clientes ela fica,
+    // sinalizada com `arquivado`, p/ a adm reativar se foi engano.
     const clientes = todosClientes.filter(
-      (c) => c.userId === null || !idsFuncionarios.has(c.userId),
+      (c) =>
+        (c.userId === null || !idsFuncionarios.has(c.userId)) &&
+        (!opcoes.somenteSelecionaveis || !c.archivedAt),
     );
     return clientes.map((c) => {
       const dele = agregados.filter(
@@ -266,6 +271,7 @@ export class ConfigService {
       );
       return {
         ...c,
+        arquivado: Boolean(c.archivedAt),
         // Ids para a tela abrir os pedidos do cliente ao clicar nele
         // (GET /api/orders?customerId=... ou ?clientUserId=...).
         customerId: c.id,
@@ -337,5 +343,21 @@ export class ConfigService {
       updatedAt: agora(),
     });
     return atualizado!;
+  }
+
+  /**
+   * Reativa ficha arquivada (conta excluída): volta a aparecer na
+   * seleção p/ novo pedido como cliente de balcão, sem conta. Só adm —
+   * é desfazer uma exclusão.
+   */
+  async reativarCliente(usuario: TokenPayload, id: number) {
+    if (usuario.role !== 'admin') throw forbidden('Só a administradora reativa cliente excluído.');
+    const atual = await this.config.buscarCliente(id);
+    if (!atual) throw notFound('Cliente');
+    const atualizado = await this.config.atualizarCliente(id, {
+      archivedAt: null,
+      updatedAt: agora(),
+    });
+    return { ...atualizado!, arquivado: false };
   }
 }

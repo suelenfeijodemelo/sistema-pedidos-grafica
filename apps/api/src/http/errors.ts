@@ -141,6 +141,11 @@ export const CODIGOS_ERRO = {
     mensagem: 'Aceite os Termos de Uso e a Política de Privacidade (LGPD) para continuar.',
   },
   CLIENTE_NAO_ENCONTRADO: { http: 404, mensagem: 'Cliente não encontrado.' },
+  CLIENTE_ARQUIVADO: {
+    http: 422,
+    mensagem:
+      'Este cliente foi excluído do sistema e a ficha dele é só histórico. Cadastre o cliente de novo para registrar um pedido.',
+  },
   PONTO_RETIRADA_INVALIDO: {
     http: 422,
     mensagem: 'Escolha um ponto de retirada válido ou selecione entrega.',

@@ -224,7 +224,7 @@ export function FormularioPedido({
       .catch(() => setArmazenamentoOk(null));
     if (!ehCliente) {
       configService
-        .clientesCadastrados()
+        .clientesSelecionaveis()
         .then((r) => setClientes(r.customers))
         .catch(() => undefined);
     }
@@ -1179,8 +1179,8 @@ export function FormularioPedido({
               Contratar criação de arte — {reais(VALOR_CRIACAO_ARTE_CENTAVOS)}
             </p>
             <p className="mt-1 cg-descricao break-words">
-              Status ao concluir: <strong>Pedido em verificação</strong> (independente do valor pago). Nossa equipe cria a
-              arte e envia para a sua aprovação em até{' '}
+              Status ao concluir: <strong>Pedido em verificação</strong> (independente do valor
+              pago). Nossa equipe cria a arte e envia para a sua aprovação em até{' '}
               <strong>4 dias úteis (sábado e domingo não contam)</strong>. O designer entra em
               contato no seu WhatsApp em até <strong>1 dia útil</strong> para receber os dados da
               arte (texto, logo, cores e referências).
@@ -1232,9 +1232,9 @@ export function FormularioPedido({
                 <strong>Contratar criação de arte — {reais(VALOR_CRIACAO_ARTE_CENTAVOS)}</strong>
                 <span className="block cg-descricao break-words">
                   Nossa equipe cria a arte e soma {reais(VALOR_CRIACAO_ARTE_CENTAVOS)} ao total do
-                  pedido. Status ao concluir: Pedido em verificação (independente do valor pago), com envio para aprovação
-                  em até 4 dias úteis (sábado e domingo não contam) e contato do designer no
-                  WhatsApp em até 1 dia útil para receber os dados da arte.
+                  pedido. Status ao concluir: Pedido em verificação (independente do valor pago),
+                  com envio para aprovação em até 4 dias úteis (sábado e domingo não contam) e
+                  contato do designer no WhatsApp em até 1 dia útil para receber os dados da arte.
                 </span>
               </span>
             </label>

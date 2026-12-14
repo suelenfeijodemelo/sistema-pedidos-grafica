@@ -248,6 +248,8 @@ export interface ClienteCadastrado {
   birthDate: string | null;
   maritalStatus: string | null;
   personType: string | null;
+  /** Ficha de conta excluída: só histórico, fora da seleção de pedido. */
+  arquivado?: boolean;
   orders: number;
   totalCents: number;
   receivableCents: number;

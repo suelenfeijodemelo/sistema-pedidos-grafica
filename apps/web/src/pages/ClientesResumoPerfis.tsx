@@ -21,9 +21,12 @@ const ROTULO_TIPO: Record<string, string> = {
 
 export function AbaClientes({
   aoAbrirPedido,
+  ehAdmin = false,
 }: {
   /** Abre o detalhe completo do pedido na aba Pedidos (App guarda o contexto). */
   aoAbrirPedido?: (pedidoId: number) => void;
+  /** Só a adm reativa ficha arquivada de conta excluída (manual §32). */
+  ehAdmin?: boolean;
 } = {}) {
   const toasts = useToasts();
   const [clientes, setClientes] = useState<ClienteCadastrado[]>([]);
@@ -86,6 +89,17 @@ export function AbaClientes({
     }
   }
 
+  async function reativar(cliente: ClienteCadastrado) {
+    try {
+      await configService.reativarCliente(cliente.id);
+      toasts.sucesso(`${cliente.name} reativado: volta a aparecer ao registrar pedido.`);
+      await recarregar();
+      if (detalhe?.id === cliente.id) setDetalhe({ ...detalhe, arquivado: false });
+    } catch (erro) {
+      toasts.erro(erro, 'Erro ao reativar cliente');
+    }
+  }
+
   async function salvarExtras() {
     if (!detalhe) return;
     try {
@@ -120,6 +134,11 @@ export function AbaClientes({
               <span className="text-sm font-semibold cg-descricao">
                 • {cliente.orders} pedido{cliente.orders === 1 ? '' : 's'}
               </span>
+              {cliente.arquivado && (
+                <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900">
+                  conta excluída — só histórico
+                </span>
+              )}
               <span className="float-right cg-descricao">
                 {abertoId === cliente.id ? '▲' : '▼'}
               </span>
@@ -230,8 +249,20 @@ export function AbaClientes({
                   </select>
                 </Campo>
               </div>
+              {detalhe.arquivado && (
+                <p className="rounded-2xl bg-amber-50 px-4 py-3 font-semibold text-amber-900">
+                  Conta excluída do sistema: esta ficha é só histórico e não aparece ao registrar
+                  pedido.
+                  {ehAdmin
+                    ? ' Se foi engano, reative para ela voltar à lista de seleção.'
+                    : ' Só a administradora pode reativar.'}
+                </p>
+              )}
               <div className="flex flex-wrap gap-2">
                 <Botao onClick={salvarExtras}>Salvar dados extras</Botao>
+                {detalhe.arquivado && ehAdmin && (
+                  <Botao onClick={() => void reativar(detalhe)}>Reativar cliente</Botao>
+                )}
                 {detalhe.whatsapp && (
                   <a
                     href={linkWhatsApp(
