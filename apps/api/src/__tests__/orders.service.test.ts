@@ -5,6 +5,7 @@ import type { OrdersRepository, PedidoRegistro } from '../repositories/orders.re
 import type { ProductsRepository } from '../repositories/products.repository';
 import type { Storage } from '../repositories/storage';
 import type { TokenPayload } from '../security/auth';
+import { criarPedidoSchema } from '../dto/orders.dto';
 
 const atendente: TokenPayload = {
   sub: 2,
@@ -117,5 +118,52 @@ describe('OrdersService.aprovarArte', () => {
     await expect(service.aprovarArte(cliente, 1)).rejects.toMatchObject({
       codigo: 'SEM_PERMISSAO',
     });
+  });
+});
+
+describe('OrdersService.criar — valor do pedido', () => {
+  it('pedido com total igual a zero não registra (PEDIDO_VALOR_INVALIDO)', async () => {
+    const orders = {
+      criar: vi.fn(async () => pedidoBase()),
+      itensDosPedidos: vi.fn(async () => []),
+      arquivosDosPedidos: vi.fn(async () => []),
+    } as unknown as OrdersRepository;
+    const products = {
+      buscarPorIds: vi.fn(async () => [
+        {
+          id: 1,
+          name: 'Produto sem preço',
+          category: 'Teste',
+          description: '',
+          basePriceCents: 0,
+          sizes: '[]',
+          colorOptions: '[{"colors":1,"factor":1}]',
+          photoKey: null,
+          templateKey: null,
+          templateName: null,
+          active: 1,
+          simulated: 0,
+          productionDays: 5,
+          variations: '[]',
+          pricingMode: 'unidade',
+          pricePerM2Cents: 0,
+          supportsCut: 0,
+          cutExtraPerM2Cents: 0,
+          createdAt: 'x',
+        },
+      ]),
+    } as unknown as ProductsRepository;
+    const service = new OrdersService(orders, products, {} as Storage, async () => undefined);
+    await expect(
+      service.criar(
+        atendente,
+        criarPedidoSchema.parse({
+          clientName: 'Maria',
+          items: [{ productId: 1, quantity: 10 }],
+          artOption: 'enviar',
+        }),
+      ),
+    ).rejects.toMatchObject({ codigo: 'PEDIDO_VALOR_INVALIDO' });
+    expect(orders.criar).not.toHaveBeenCalled();
   });
 });

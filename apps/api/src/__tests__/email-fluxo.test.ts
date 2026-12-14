@@ -188,6 +188,9 @@ describe('cadastro público com verificação de e-mail', () => {
       email: 'maria@exemplo.com',
       emailDeliveryConfigured: false,
       emailSent: false,
+      canaisCodigo: { email: false, whatsapp: false },
+      canalCodigo: 'email',
+      codigoEnviado: false,
     });
     expect(resposta).not.toHaveProperty('token');
     expect(enviados).toHaveLength(0);
@@ -199,6 +202,8 @@ describe('cadastro público com verificação de e-mail', () => {
     await expect(auth.reenviarVerificacao('maria@exemplo.com')).resolves.toEqual({
       ok: true,
       emailDeliveryConfigured: false,
+      canaisCodigo: { email: false, whatsapp: false },
+      canalCodigo: 'email',
     });
   });
 
@@ -280,11 +285,15 @@ describe('cadastro público com verificação de e-mail', () => {
     await expect(auth.reenviarVerificacao(cadastroCliente.email)).resolves.toEqual({
       ok: true,
       emailDeliveryConfigured: true,
+      canaisCodigo: { email: true, whatsapp: false },
+      canalCodigo: 'email',
     });
     expect(enviados).toHaveLength(1); // cooldown: não reenviou
     await expect(auth.reenviarVerificacao('ninguem@exemplo.com')).resolves.toEqual({
       ok: true,
       emailDeliveryConfigured: true,
+      canaisCodigo: { email: true, whatsapp: false },
+      canalCodigo: 'email',
     });
     expect(enviados).toHaveLength(1); // e-mail inexistente: mesma resposta, sem envio
 
@@ -393,7 +402,12 @@ describe('recuperação e troca de senha', () => {
 
     const conhecido = await auth.esqueciSenha(cadastroCliente.email);
     const desconhecido = await auth.esqueciSenha('ninguem@exemplo.com');
-    expect(conhecido).toEqual({ ok: true, emailDeliveryConfigured: true });
+    expect(conhecido).toEqual({
+      ok: true,
+      emailDeliveryConfigured: true,
+      canaisCodigo: { email: true, whatsapp: false },
+      canalCodigo: 'email',
+    });
     expect(desconhecido).toEqual(conhecido);
     const codigo = codigoDoUltimoEnvio();
     expect(enviados.length).toBeGreaterThan(1);
@@ -424,6 +438,8 @@ describe('recuperação e troca de senha', () => {
     await expect(auth.esqueciSenha(cadastroCliente.email)).resolves.toEqual({
       ok: true,
       emailDeliveryConfigured: true,
+      canaisCodigo: { email: true, whatsapp: false },
+      canalCodigo: 'email',
     });
     expect(enviados).toHaveLength(antes);
   });

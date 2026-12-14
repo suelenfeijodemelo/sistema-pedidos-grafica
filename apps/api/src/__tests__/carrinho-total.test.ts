@@ -5,6 +5,7 @@ import {
   calcularTotaisCarrinho,
   lerCarrinhoSalvo,
   limparCarrinhoSalvo,
+  removerSelecionadosDoCarrinho,
   salvarCarrinho,
   totalEstimadoCarrinhoCents,
 } from '../../../web/src/utils/carrinho';
@@ -93,6 +94,13 @@ describe('Carrinho — valor total do pedido, não soma de unitários', () => {
     // Id repetido conta de novo (um item por clique); id sumido é ignorado.
     expect(totalEstimadoCarrinhoCents([2, 2, 999], [produtoUnidade, adesivoM2])).toBe(20000);
     expect(totalEstimadoCarrinhoCents([], [produtoUnidade])).toBe(0);
+  });
+
+  it('remover selecionados tira só os marcados e mantém os demais', () => {
+    const itens = [{ uid: 'a' }, { uid: 'b' }, { uid: 'c' }];
+    expect(removerSelecionadosDoCarrinho(itens, new Set(['a', 'c']))).toEqual([{ uid: 'b' }]);
+    expect(removerSelecionadosDoCarrinho(itens, new Set())).toEqual(itens);
+    expect(removerSelecionadosDoCarrinho(itens, new Set(['a', 'b', 'c']))).toEqual([]);
   });
 
   it('limpar carrinho apaga os ids guardados (contador/total zeram)', () => {
