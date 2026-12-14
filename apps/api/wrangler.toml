@@ -32,12 +32,15 @@ bucket_name = "cardgraf-arquivos"
 # Nome exibido nos orçamentos. Segredos NÃO ficam aqui: use .dev.vars (local)
 # e `wrangler secret put JWT_SECRET` (produção).
 APP_NAME = "CardGraf SG"
-# E-mail de verificação de cadastro/recuperação de senha (opcional):
-# descomente e ajuste o provedor/remetente; a CHAVE é segredo e entra só
-# com `wrangler secret put EMAIL_API_KEY` (nunca neste arquivo).
-# EMAIL_PROVIDER = "resend"  # ou "brevo"
-# EMAIL_FROM = "contato@seudominio.com.br"
-# EMAIL_FROM_NAME = "CardGraf SG"
+# E-mail de verificação de cadastro/recuperação de senha via Brevo:
+# provedor e remetente confirmado são vars NÃO secretas. A CHAVE é segredo
+# e entra só pelo painel da Cloudflare (Workers & Pages -> cardgraf-sistema
+# -> Settings -> Variables and Secrets -> Add -> Secret: EMAIL_API_KEY)
+# ou com `wrangler secret put EMAIL_API_KEY` (nunca neste arquivo/chat).
+# Sem o segredo, /api/auth/canais-codigo mantém email=false (honesto).
+EMAIL_PROVIDER = "brevo"
+EMAIL_FROM = "suelenfeijodesigner@gmail.com"
+EMAIL_FROM_NAME = "CardGraf SG"
 # Código por WhatsApp via WAHA (opcional): WAHA roda fora, num servidor
 # da dona. A CHAVE é segredo: `wrangler secret put WAHA_API_KEY`.
 # WAHA_BASE_URL = "https://waha.seudominio.com"

@@ -1816,11 +1816,22 @@ estão ativos (só booleanos). Se o canal escolhido não estiver ativo, o
 sistema usa o outro canal ativo; sem nenhum, a conta fica pendente e a
 **confirmação manual em Perfis** continua sendo a reserva.
 
-**E-mail (Brevo gratuito)** — passo único da administradora, detalhado
-na seção 21.5: criar conta no Brevo, verificar o remetente, gerar a
-chave de API e cadastrá-la como segredo (`wrangler secret put
-EMAIL_API_KEY`), com `EMAIL_PROVIDER="brevo"` e `EMAIL_FROM` nas vars.
-**Nunca cole a chave no chat, no código ou no GitHub.**
+**E-mail (Brevo gratuito)** — conta criada, remetente
+`suelenfeijodesigner@gmail.com` confirmado e chave de API gerada pela
+administradora (dez/2026). As vars não secretas já estão no
+`wrangler.toml`/Worker: `EMAIL_PROVIDER="brevo"`,
+`EMAIL_FROM="suelenfeijodesigner@gmail.com"` e
+`EMAIL_FROM_NAME="CardGraf SG"`. Falta **um clique dela**: colar a chave
+como segredo no painel da Cloudflare — **Workers & Pages →
+cardgraf-sistema → Settings → Variables and Secrets → Add → tipo
+Secret → nome `EMAIL_API_KEY` → colar a chave do Brevo → Deploy/Save**.
+(Alternativa por terminal: `npx wrangler secret put EMAIL_API_KEY`.)
+Enquanto o segredo não existe, `GET /api/auth/canais-codigo` responde
+`email:false` e a tela mostra "(ainda não ativado)" — nenhum envio é
+fingido. Depois de salvar o segredo, confira a mesma rota: deve virar
+`email:true` sem republicar código. **Nunca cole a chave no chat, no
+código ou no GitHub.** A chave MCP do Brevo é outra coisa (conectar IA
+ao Brevo) e **não** é usada pelo sistema.
 
 **WhatsApp (WAHA)** — o WAHA roda **fora** da Cloudflare, num servidor
 da dona, com um número de WhatsApp conectado por QR code. Passo a
