@@ -7,6 +7,8 @@ import { R2Storage } from './repositories/storage';
 import { DrizzleUsersRepository } from './repositories/users.repository';
 import { DrizzleConfigRepository } from './repositories/config.repository';
 import { DrizzleNotificationsRepository } from './repositories/notifications.repository';
+import { DrizzleExternalNotificationsRepository } from './repositories/external-notifications.repository';
+import { NotificacoesExternasService } from './services/notificacoes-externas.service';
 import { ConfigService } from './services/config.service';
 import { AuthService } from './services/auth.service';
 import { OrdersService } from './services/orders.service';
@@ -33,6 +35,17 @@ export function criarServicos(env: Bindings) {
   const configRepo = new DrizzleConfigRepository(db);
 
   const products = new ProductsService(productsRepo, storage);
+  // Canais externos compartilhados: códigos (auth) e avisos ao cliente
+  // (pedido registrado/status) usam o mesmo Brevo/WAHA configurado.
+  const emailService = criarEmailService(env);
+  const whatsappService = criarWhatsappCodigoService(env);
+  const notificacoesExternas = new NotificacoesExternasService(
+    new DrizzleExternalNotificationsRepository(db),
+    emailService,
+    whatsappService,
+    configRepo,
+    usersRepo,
+  );
   const notifications = new NotificationsService(
     new DrizzleNotificationsRepository(db),
     usersRepo,
@@ -47,10 +60,10 @@ export function criarServicos(env: Bindings) {
       notifications,
       // E-mail plugável (Resend/Brevo) pelas variáveis EMAIL_*; sem
       // configuração, o cadastro fica pendente sem fingir envio.
-      criarEmailService(env),
+      emailService,
       // Código por WhatsApp (WAHA) pelas variáveis WAHA_*; sem
       // configuração, o canal fica indisponível sem fingir envio.
-      criarWhatsappCodigoService(env),
+      whatsappService,
     ),
     users: new UsersService(usersRepo, notifications),
     products,
@@ -58,6 +71,7 @@ export function criarServicos(env: Bindings) {
     config: new ConfigService(configRepo, ordersRepo, notifications, usersRepo),
     cep: new CepService(),
     notifications,
+    notificacoesExternas,
     armazenamentoDisponivel: Boolean(env.FILES),
     orders: new OrdersService(
       ordersRepo,
@@ -66,6 +80,7 @@ export function criarServicos(env: Bindings) {
       () => products.semearCatalogoSeVazio(),
       { config: configRepo, users: usersRepo },
       notifications,
+      notificacoesExternas,
     ),
   };
 }

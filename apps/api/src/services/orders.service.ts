@@ -41,6 +41,7 @@ import {
 import { AVISO_PRAZO_PRODUCAO } from '../domain/rodape';
 import { rotuloStatus } from '../domain/notifications';
 import type { NotificationsService } from './notifications.service';
+import type { NotificacoesExternasService } from './notificacoes-externas.service';
 import type { OrdersRepository, PedidoRegistro } from '../repositories/orders.repository';
 import type { ProductsRepository } from '../repositories/products.repository';
 import type { Storage } from '../repositories/storage';
@@ -73,6 +74,7 @@ export class OrdersService {
     private semearCatalogo: () => Promise<void>,
     private extras?: { config: ConfigRepository; users: UsersRepository },
     private notifications?: NotificationsService,
+    private externas?: NotificacoesExternasService,
   ) {}
 
   /** Monta DTOs de vários pedidos com 2 consultas em lote (sem N+1). */
@@ -466,7 +468,11 @@ export class OrdersService {
           : `Entrega para ${clientName}. ${AVISO_PRAZO_PRODUCAO}`,
       dedupe: `entrega_retirada:${pedido.id}:${dto.deliveryType}`,
     });
-    return this.montarUm(criado);
+    const dtoCriado = await this.montarUm(criado);
+    // E-mail (PDF do orçamento) + WhatsApp ao cliente; falha de envio
+    // nunca derruba o pedido já registrado (fila V11, manual §31).
+    await this.externas?.notificarPedidoRegistrado(dtoCriado);
+    return dtoCriado;
   }
 
   async atualizar(usuario: TokenPayload, id: number, dto: AtualizarPedidoDto): Promise<PedidoDto> {
@@ -717,7 +723,22 @@ export class OrdersService {
         dedupe: `entrega_retirada:${id}:${carimbo}`,
       });
     }
-    return this.montarUm(depois);
+    const dtoDepois = await this.montarUm(depois);
+    // Cada atualização de status avisa o cliente por e-mail/WhatsApp.
+    if (
+      dto.status &&
+      (dto.status.startsWith('custom:')
+        ? pedido.customStatusId !== depois.customStatusId
+        : dto.status !== pedido.status || pedido.customStatusId !== null)
+    ) {
+      await this.externas?.notificarStatusAlterado(
+        dtoDepois,
+        pedido.status,
+        carimbo,
+        dto.status.startsWith('custom:') ? 'Status atualizado' : undefined,
+      );
+    }
+    return dtoDepois;
   }
 
   /**
@@ -778,7 +799,15 @@ export class OrdersService {
         : `Arte aprovada por ${usuario.name}. ${AVISO_PRAZO_PRODUCAO} Falta confirmar o pagamento (mínimo de 50%).`,
       dedupe: `arte_aprovada:${id}:${atualizado!.approvedAt}`,
     });
-    return this.montarUm(atualizado!);
+    const dtoAprovado = await this.montarUm(atualizado!);
+    if (pedido.status !== 'arte_aprovada' || pedido.customStatusId !== null) {
+      await this.externas?.notificarStatusAlterado(
+        dtoAprovado,
+        pedido.status,
+        atualizado!.updatedAt,
+      );
+    }
+    return dtoAprovado;
   }
 
   async excluir(usuario: TokenPayload, id: number): Promise<void> {
@@ -954,7 +983,15 @@ export class OrdersService {
         dedupe: `pedido_em_verificacao:${id}:arte`,
       });
     }
-    return this.montarUm(atualizado!);
+    const dtoContratado = await this.montarUm(atualizado!);
+    if (novoStatus !== pedido.status) {
+      await this.externas?.notificarStatusAlterado(
+        dtoContratado,
+        pedido.status,
+        atualizado!.updatedAt,
+      );
+    }
+    return dtoContratado;
   }
 
   async clientes(usuario: TokenPayload) {
