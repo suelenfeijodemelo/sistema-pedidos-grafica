@@ -340,6 +340,15 @@ export function AbaPerfis() {
 
   async function criar(e: React.FormEvent) {
     e.preventDefault();
+    if (/\s/.test(usuarioNovo.trim())) {
+      toasts.erro(
+        new Error(
+          'O usuário não pode ter espaços. Use letras, números, ponto ou underline, sem espaços (ex.: maria.silva).',
+        ),
+        'Usuário com espaço',
+      );
+      return;
+    }
     if (!emailValido(emailNovo)) {
       toasts.erro(
         new Error(
@@ -411,6 +420,17 @@ export function AbaPerfis() {
     }
     if (!edUsuario.trim()) {
       toasts.erro(new Error('Informe o usuário de entrada.'), 'Usuário vazio');
+      return;
+    }
+    // Conta antiga com espaço continua editável; só a TROCA para um
+    // usuário novo com espaço é recusada (manual §30).
+    if (edUsuario.trim().toLowerCase() !== p.username && /\s/.test(edUsuario.trim())) {
+      toasts.erro(
+        new Error(
+          'O usuário não pode ter espaços. Use letras, números, ponto ou underline, sem espaços (ex.: maria.silva).',
+        ),
+        'Usuário com espaço',
+      );
       return;
     }
     if (edNascimento && maiorDeIdade(edNascimento) === false) {
@@ -528,12 +548,14 @@ export function AbaPerfis() {
               required
             />
           </Campo>
-          <Campo rotulo="Usuário">
+          <Campo rotulo="Usuário (sem espaços)">
             <input
               className={classeInput}
               value={usuarioNovo}
               onChange={(e) => setUsuarioNovo(e.target.value)}
               required
+              placeholder="ex.: maria.silva"
+              autoComplete="off"
             />
           </Campo>
           <Campo rotulo="E-mail (obrigatório)">
@@ -652,9 +674,15 @@ export function AbaPerfis() {
                   variante="claro"
                   className="min-h-11 !text-red-600"
                   onClick={async () => {
-                    if (!confirm(`Excluir o perfil de ${p.name}?`)) return;
+                    if (
+                      !confirm(
+                        `Excluir a conta de acesso de ${p.name}? Os pedidos e a ficha de cliente ficam guardados no sistema, só a conta de entrada é removida.`,
+                      )
+                    )
+                      return;
                     try {
                       await usersService.excluir(p.id);
+                      toasts.sucesso(`Conta de ${p.name} excluída. Pedidos preservados.`);
                       recarregar();
                     } catch (err) {
                       toasts.erro(err, 'Erro ao excluir');
@@ -676,13 +704,14 @@ export function AbaPerfis() {
                         required
                       />
                     </Campo>
-                    <Campo rotulo="Usuário (para entrar)">
+                    <Campo rotulo="Usuário (para entrar, sem espaços)">
                       <input
                         className={classeInput}
                         value={edUsuario}
                         onChange={(e) => setEdUsuario(e.target.value)}
                         required
                         autoComplete="off"
+                        placeholder="ex.: maria.silva"
                       />
                     </Campo>
                     <Campo rotulo="E-mail (administradora pode alterar)">

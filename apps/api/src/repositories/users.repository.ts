@@ -67,6 +67,39 @@ export class DrizzleUsersRepository implements UsersRepository {
     await this.db.update(schema.users).set(dados).where(eq(schema.users.id, id));
   }
   async excluir(id: number) {
+    // Exclusão segura (manual §30): pedidos, ficha de cliente e aceite
+    // LGPD apontam para users(id) com chave estrangeira — apagar a
+    // conta direto estourava "FOREIGN KEY constraint failed" e virava
+    // ERRO_INTERNO na tela. A conta sai, o histórico fica:
+    // - pedidos preservados, só desvinculados (nome/atendente em texto
+    //   continuam no pedido);
+    // - ficha de cliente preservada sem conta de acesso;
+    // - aceite LGPD preservado anonimizado;
+    // - notificações, auditoria da conta e endereços apagados;
+    // - auditoria feita POR essa pessoa em outras contas fica, sem o
+    //   vínculo (o nome de quem editou continua registrado).
+    await this.db
+      .update(schema.orders)
+      .set({ clientUserId: null })
+      .where(eq(schema.orders.clientUserId, id));
+    await this.db
+      .update(schema.orders)
+      .set({ attendantId: null })
+      .where(eq(schema.orders.attendantId, id));
+    await this.db
+      .update(schema.customers)
+      .set({ userId: null })
+      .where(eq(schema.customers.userId, id));
+    await this.db
+      .update(schema.lgpdAcceptances)
+      .set({ userId: null })
+      .where(eq(schema.lgpdAcceptances.userId, id));
+    await this.db.delete(schema.notifications).where(eq(schema.notifications.userId, id));
+    await this.db.delete(schema.userAuditLog).where(eq(schema.userAuditLog.userId, id));
+    await this.db
+      .update(schema.userAuditLog)
+      .set({ actorId: null })
+      .where(eq(schema.userAuditLog.actorId, id));
     await this.db.delete(schema.userAddresses).where(eq(schema.userAddresses.userId, id));
     await this.db.delete(schema.users).where(eq(schema.users.id, id));
   }
