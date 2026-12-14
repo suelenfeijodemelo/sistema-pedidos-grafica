@@ -12,6 +12,7 @@ import {
 import type { ConfigRepository } from '../repositories/config.repository';
 import type { NotificationsService } from './notifications.service';
 import { EmailService } from './email.service';
+import { WhatsappCodigoService } from './whatsapp-codigo.service';
 import type { UsersRepository, UsuarioRegistro } from '../repositories/users.repository';
 import {
   conferirCodigo,
@@ -31,6 +32,7 @@ import {
   type SetupDto,
   type TrocarSenhaDto,
   type UsuarioDto,
+  type CanalCodigo,
   type VerificarEmailDto,
 } from '../dto/auth.dto';
 
@@ -64,6 +66,7 @@ export const CODIGOS_LIMPOS = {
  */
 export class AuthService {
   private readonly email: EmailService;
+  private readonly whatsappCodigo: WhatsappCodigoService;
 
   constructor(
     private users: UsersRepository,
@@ -72,9 +75,46 @@ export class AuthService {
     private config?: ConfigRepository,
     private notifications?: NotificationsService,
     email?: EmailService,
+    whatsappCodigo?: WhatsappCodigoService,
   ) {
     // Sem serviço injetado = provedor não configurado (não finge envio).
     this.email = email ?? new EmailService();
+    this.whatsappCodigo = whatsappCodigo ?? new WhatsappCodigoService();
+  }
+
+  /** Canais de código realmente ativos (só booleanos, sem segredo). */
+  canaisCodigo() {
+    return {
+      canaisCodigo: {
+        email: this.email.configurado,
+        whatsapp: this.whatsappCodigo.configurado,
+      },
+    };
+  }
+
+  /**
+   * Canal efetivo: o escolhido, se estiver ativo (WhatsApp exige número
+   * cadastrado); senão o outro canal ativo; senão o escolhido/e-mail
+   * (resposta honesta de indisponível, sem fingir envio).
+   */
+  /** Canal das respostas genéricas (reenvio/esqueci): NÃO depende da
+   * conta existir/ter WhatsApp, p/ não vazar existência na resposta. */
+  private canalGenerico(escolhido: CanalCodigo | undefined): CanalCodigo {
+    if (escolhido === 'whatsapp' && this.whatsappCodigo.configurado) return 'whatsapp';
+    if (escolhido === 'email' && this.email.configurado) return 'email';
+    if (escolhido) return escolhido;
+    return this.email.configurado ? 'email' : this.whatsappCodigo.configurado ? 'whatsapp' : 'email';
+  }
+
+  private canalEfetivo(
+    escolhido: CanalCodigo | undefined,
+    usuario: UsuarioRegistro,
+  ): CanalCodigo {
+    const emailOk = this.email.configurado && Boolean(usuario.email);
+    const whatsOk = this.whatsappCodigo.configurado && Boolean(usuario.whatsapp);
+    if (escolhido === 'whatsapp') return whatsOk ? 'whatsapp' : emailOk ? 'email' : 'whatsapp';
+    if (escolhido === 'email') return emailOk ? 'email' : whatsOk ? 'whatsapp' : 'email';
+    return emailOk ? 'email' : whatsOk ? 'whatsapp' : 'email';
   }
 
   async precisaAdmin(): Promise<boolean> {
@@ -125,7 +165,10 @@ export class AuthService {
    * hash e envia. Devolve se o e-mail saiu; falha do provedor mantém a
    * conta pendente e libera o reenvio (sem cooldown), sem fingir envio.
    */
-  private async emitirCodigoVerificacao(usuario: UsuarioRegistro): Promise<boolean> {
+  private async emitirCodigoVerificacao(
+    usuario: UsuarioRegistro,
+    canal: CanalCodigo = 'email',
+  ): Promise<boolean> {
     if (!usuario.email) return false;
     const codigo = gerarCodigo6Digitos();
     await this.users.atualizar(usuario.id, {
@@ -135,11 +178,14 @@ export class AuthService {
       emailCodeLastSentAt: agora(),
     });
     try {
-      const resultado = await this.email.enviarCodigoVerificacao(
-        usuario.email,
-        usuario.name,
-        codigo,
-      );
+      const resultado =
+        canal === 'whatsapp' && usuario.whatsapp
+          ? await this.whatsappCodigo.enviarCodigoVerificacao(
+              usuario.whatsapp,
+              usuario.name,
+              codigo,
+            )
+          : await this.email.enviarCodigoVerificacao(usuario.email, usuario.name, codigo);
       return resultado.enviado;
     } catch {
       await this.users.atualizar(usuario.id, { emailCodeLastSentAt: null });
@@ -148,7 +194,10 @@ export class AuthService {
   }
 
   /** Igual ao de verificação, mas para recuperação de senha. */
-  private async emitirCodigoRecuperacao(usuario: UsuarioRegistro): Promise<boolean> {
+  private async emitirCodigoRecuperacao(
+    usuario: UsuarioRegistro,
+    canal: CanalCodigo = 'email',
+  ): Promise<boolean> {
     if (!usuario.email) return false;
     const codigo = gerarCodigo6Digitos();
     await this.users.atualizar(usuario.id, {
@@ -158,11 +207,14 @@ export class AuthService {
       passwordResetLastSentAt: agora(),
     });
     try {
-      const resultado = await this.email.enviarCodigoRecuperacao(
-        usuario.email,
-        usuario.name,
-        codigo,
-      );
+      const resultado =
+        canal === 'whatsapp' && usuario.whatsapp
+          ? await this.whatsappCodigo.enviarCodigoRecuperacao(
+              usuario.whatsapp,
+              usuario.name,
+              codigo,
+            )
+          : await this.email.enviarCodigoRecuperacao(usuario.email, usuario.name, codigo);
       return resultado.enviado;
     } catch {
       await this.users.atualizar(usuario.id, { passwordResetLastSentAt: null });
@@ -299,13 +351,20 @@ export class AuthService {
         dedupe: `cliente_novo:usuario:${cliente.id}`,
       },
     );
-    const configurado = this.email.configurado;
-    const emailSent = configurado ? await this.emitirCodigoVerificacao(cliente) : false;
+    const canal = this.canalEfetivo(dto.canalCodigo, cliente);
+    const canalAtivo =
+      canal === 'whatsapp' ? this.whatsappCodigo.configurado : this.email.configurado;
+    const codigoEnviado = canalAtivo
+      ? await this.emitirCodigoVerificacao(cliente, canal)
+      : false;
     return {
       needsEmailVerification: true,
       email: cliente.email,
-      emailDeliveryConfigured: configurado,
-      emailSent,
+      emailDeliveryConfigured: this.email.configurado,
+      emailSent: canal === 'email' ? codigoEnviado : false,
+      ...this.canaisCodigo(),
+      canalCodigo: canal,
+      codigoEnviado,
     };
   }
 
@@ -353,40 +412,52 @@ export class AuthService {
    * o e-mail existe, se já verificou ou se está no cooldown de 60s); código
    * novo invalida o anterior.
    */
-  async reenviarVerificacao(email: string) {
-    const configurado = this.email.configurado;
-    if (configurado) {
-      const usuario = await this.users.buscarPorEmail(email.trim().toLowerCase());
-      if (
-        usuario &&
-        usuario.email &&
-        !usuario.emailVerifiedAt &&
-        this.podeReenviar(usuario.emailCodeLastSentAt)
-      ) {
-        await this.emitirCodigoVerificacao(usuario);
-      }
+  async reenviarVerificacao(email: string, canalEscolhido?: CanalCodigo) {
+    const usuario = await this.users.buscarPorEmail(email.trim().toLowerCase());
+    const canal = this.canalGenerico(canalEscolhido);
+    const canalAtivo =
+      canal === 'whatsapp' ? this.whatsappCodigo.configurado : this.email.configurado;
+    if (
+      canalAtivo &&
+      usuario &&
+      usuario.email &&
+      !usuario.emailVerifiedAt &&
+      this.podeReenviar(usuario.emailCodeLastSentAt)
+    ) {
+      await this.emitirCodigoVerificacao(usuario, canal);
     }
-    return { ok: true, emailDeliveryConfigured: configurado };
+    return {
+      ok: true,
+      emailDeliveryConfigured: this.email.configurado,
+      ...this.canaisCodigo(),
+      canalCodigo: canal,
+    };
   }
 
   /**
    * "Esqueci minha senha": resposta sempre genérica (não vaza existência).
    * Só conta com e-mail verificado recebe código de recuperação.
    */
-  async esqueciSenha(email: string) {
-    const configurado = this.email.configurado;
-    if (configurado) {
-      const usuario = await this.users.buscarPorEmail(email.trim().toLowerCase());
-      if (
-        usuario &&
-        usuario.email &&
-        usuario.emailVerifiedAt &&
-        this.podeReenviar(usuario.passwordResetLastSentAt)
-      ) {
-        await this.emitirCodigoRecuperacao(usuario);
-      }
+  async esqueciSenha(email: string, canalEscolhido?: CanalCodigo) {
+    const usuario = await this.users.buscarPorEmail(email.trim().toLowerCase());
+    const canal = this.canalGenerico(canalEscolhido);
+    const canalAtivo =
+      canal === 'whatsapp' ? this.whatsappCodigo.configurado : this.email.configurado;
+    if (
+      canalAtivo &&
+      usuario &&
+      usuario.email &&
+      usuario.emailVerifiedAt &&
+      this.podeReenviar(usuario.passwordResetLastSentAt)
+    ) {
+      await this.emitirCodigoRecuperacao(usuario, canal);
     }
-    return { ok: true, emailDeliveryConfigured: configurado };
+    return {
+      ok: true,
+      emailDeliveryConfigured: this.email.configurado,
+      ...this.canaisCodigo(),
+      canalCodigo: canal,
+    };
   }
 
   /**

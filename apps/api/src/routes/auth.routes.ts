@@ -28,6 +28,7 @@ export function rotasAuth() {
   app.post('/setup', async (c) =>
     ok(c, await servicosDe(c).auth.setup(await validarCorpo(c, setupSchema)), 201),
   );
+  app.get('/auth/canais-codigo', async (c) => ok(c, servicosDe(c).auth.canaisCodigo()));
   app.post('/auth/login', async (c) =>
     ok(c, await servicosDe(c).auth.login(await validarCorpo(c, loginSchema))),
   );
@@ -45,11 +46,11 @@ export function rotasAuth() {
   );
   app.post('/auth/resend-verification', async (c) => {
     const dto = await validarCorpo(c, reenviarVerificacaoSchema);
-    return ok(c, await servicosDe(c).auth.reenviarVerificacao(dto.email));
+    return ok(c, await servicosDe(c).auth.reenviarVerificacao(dto.email, dto.canalCodigo));
   });
   app.post('/auth/forgot-password', async (c) => {
     const dto = await validarCorpo(c, esqueciSenhaSchema);
-    return ok(c, await servicosDe(c).auth.esqueciSenha(dto.email));
+    return ok(c, await servicosDe(c).auth.esqueciSenha(dto.email, dto.canalCodigo));
   });
   app.post('/auth/reset-password', async (c) =>
     ok(c, await servicosDe(c).auth.redefinirSenha(await validarCorpo(c, redefinirSenhaSchema))),

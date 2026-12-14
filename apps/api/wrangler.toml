@@ -38,3 +38,7 @@ APP_NAME = "CardGraf SG"
 # EMAIL_PROVIDER = "resend"  # ou "brevo"
 # EMAIL_FROM = "contato@seudominio.com.br"
 # EMAIL_FROM_NAME = "CardGraf SG"
+# Código por WhatsApp via WAHA (opcional): WAHA roda fora, num servidor
+# da dona. A CHAVE é segredo: `wrangler secret put WAHA_API_KEY`.
+# WAHA_BASE_URL = "https://waha.seudominio.com"
+# WAHA_SESSION = "default"

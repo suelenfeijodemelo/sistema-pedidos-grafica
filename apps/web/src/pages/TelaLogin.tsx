@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Botao, Campo, classeInput } from '../components/ui';
 import { useToasts } from '../components/Toasts';
 import { ApiError, salvarSessao } from '../services/apiClient';
-import { authService } from '../services/cardgrafService';
+import { authService, type CanalCodigo } from '../services/cardgrafService';
 import type { Usuario } from '../types';
 import { maiorDeIdade, mascaraWhatsappBr, whatsappBrValido } from '../utils/format';
 import { ModalLgpd } from '../components/Lgpd';
@@ -51,10 +51,22 @@ export function TelaLogin({
   const [aviso, setAviso] = useState('');
   // null = ainda não sabemos; false = provedor de e-mail não configurado.
   const [envioConfigurado, setEnvioConfigurado] = useState<boolean | null>(null);
+  // Canais de código ativos no servidor (e-mail e/ou WhatsApp via WAHA).
+  const [canais, setCanais] = useState<{ email: boolean; whatsapp: boolean } | null>(null);
+  const [canalCodigo, setCanalCodigo] = useState<CanalCodigo>('email');
+  const rotuloCanal = canalCodigo === 'whatsapp' ? 'WhatsApp' : 'e-mail';
   const [cooldown, setCooldown] = useState(0);
   const toasts = useToasts();
 
   useEffect(() => {
+    authService
+      .canaisCodigo()
+      .then((r) => {
+        setCanais(r.canaisCodigo);
+        // Sem e-mail ativo mas com WhatsApp: já começa no WhatsApp.
+        if (!r.canaisCodigo.email && r.canaisCodigo.whatsapp) setCanalCodigo('whatsapp');
+      })
+      .catch(() => undefined);
     authService
       .statusSetup()
       .then((r) => {
@@ -76,16 +88,23 @@ export function TelaLogin({
     aoEntrar(user);
   }
 
-  function irParaVerificacao(emailConta: string, configurado: boolean | null, enviado: boolean) {
+  function irParaVerificacao(
+    emailConta: string,
+    configurado: boolean | null,
+    enviado: boolean,
+    canal: CanalCodigo = canalCodigo,
+  ) {
     setEmail(emailConta);
+    setCanalCodigo(canal);
     setEnvioConfigurado(configurado);
     setCodigo('');
     setCooldown(configurado && enviado ? 60 : 0);
+    const destino = canal === 'whatsapp' ? 'para o seu WhatsApp cadastrado' : `para ${emailConta}`;
     setAviso(
       configurado
         ? enviado
-          ? `Enviamos um código de 6 dígitos para ${emailConta}. Digite o código abaixo para confirmar seu e-mail e entrar. O código vale por 30 minutos.`
-          : `Digite o código de 6 dígitos do e-mail ${emailConta} (vale por 30 minutos) ou peça um novo código abaixo.`
+          ? `Enviamos um código de 6 dígitos ${destino}. Digite o código abaixo para confirmar sua conta e entrar. O código vale por 30 minutos.`
+          : `Digite o código de 6 dígitos enviado ${destino} (vale por 30 minutos) ou peça um novo código abaixo.`
         : '',
     );
     setModo('verificar');
@@ -139,16 +158,18 @@ export function TelaLogin({
           toasts.erro(new Error('Informe um e-mail válido.'), 'E-mail inválido');
           return;
         }
-        const resposta = await authService.esqueciSenha(email.trim());
-        setEnvioConfigurado(resposta.emailDeliveryConfigured);
+        const resposta = await authService.esqueciSenha(email.trim(), canalCodigo);
+        setCanais(resposta.canaisCodigo);
+        setCanalCodigo(resposta.canalCodigo);
+        setEnvioConfigurado(resposta.canaisCodigo[resposta.canalCodigo]);
         setCodigo('');
         setNovaSenha('');
         setConfirmarSenha('');
-        setCooldown(resposta.emailDeliveryConfigured ? 60 : 0);
+        setCooldown(resposta.canaisCodigo[resposta.canalCodigo] ? 60 : 0);
         // Mensagem genérica: não revela se o e-mail tem cadastro.
         setAviso(
-          resposta.emailDeliveryConfigured
-            ? 'Se este e-mail estiver cadastrado, enviamos um código de 6 dígitos para ele (vale por 30 minutos). Digite o código e a nova senha abaixo.'
+          resposta.canaisCodigo[resposta.canalCodigo]
+            ? `Se este e-mail estiver cadastrado, enviamos um código de 6 dígitos pelo ${resposta.canalCodigo === 'whatsapp' ? 'WhatsApp cadastrado' : 'e-mail'} (vale por 30 minutos). Digite o código e a nova senha abaixo.`
             : '',
         );
         setModo('redefinir');
@@ -239,8 +260,17 @@ export function TelaLogin({
           document: documento,
           ...(nascimento ? { birthDate: nascimento } : {}),
           lgpdAccepted: lgpdAceita,
+          canalCodigo,
         });
-        irParaVerificacao(resposta.email, resposta.emailDeliveryConfigured, resposta.emailSent);
+        if (resposta.canaisCodigo) setCanais(resposta.canaisCodigo);
+        irParaVerificacao(
+          resposta.email,
+          resposta.canaisCodigo
+            ? resposta.canaisCodigo[resposta.canalCodigo ?? 'email']
+            : resposta.emailDeliveryConfigured,
+          resposta.codigoEnviado ?? resposta.emailSent,
+          resposta.canalCodigo ?? 'email',
+        );
       }
     } catch (err) {
       toasts.erro(err);
@@ -263,15 +293,21 @@ export function TelaLogin({
     try {
       const resposta =
         modo === 'redefinir'
-          ? await authService.esqueciSenha(email.trim())
-          : await authService.reenviarVerificacao(email.trim());
-      setEnvioConfigurado(resposta.emailDeliveryConfigured);
-      if (resposta.emailDeliveryConfigured) {
+          ? await authService.esqueciSenha(email.trim(), canalCodigo)
+          : await authService.reenviarVerificacao(email.trim(), canalCodigo);
+      setCanais(resposta.canaisCodigo);
+      setCanalCodigo(resposta.canalCodigo);
+      setEnvioConfigurado(resposta.canaisCodigo[resposta.canalCodigo]);
+      if (resposta.canaisCodigo[resposta.canalCodigo]) {
         setCooldown(60);
+        const destino =
+          resposta.canalCodigo === 'whatsapp'
+            ? 'para o seu WhatsApp cadastrado'
+            : `para ${email.trim()}`;
         setAviso(
           modo === 'redefinir'
-            ? 'Se este e-mail estiver cadastrado, enviamos um novo código de 6 dígitos para ele (vale por 30 minutos).'
-            : `Enviamos um novo código de 6 dígitos para ${email.trim()} (vale por 30 minutos).`,
+            ? `Se este e-mail estiver cadastrado, enviamos um novo código de 6 dígitos ${destino} (vale por 30 minutos).`
+            : `Enviamos um novo código de 6 dígitos ${destino} (vale por 30 minutos).`,
         );
       } else {
         setAviso('');
@@ -303,7 +339,7 @@ export function TelaLogin({
       : modo === 'verificar'
         ? 'Verificar e-mail e entrar'
         : modo === 'esqueci'
-          ? 'Enviar código para meu e-mail'
+          ? `Enviar código por ${rotuloCanal}`
           : modo === 'redefinir'
             ? 'Salvar nova senha'
             : modo === 'setup'
@@ -372,8 +408,8 @@ export function TelaLogin({
           >
             <strong>O código não vai chegar agora.</strong>{' '}
             {modo === 'verificar'
-              ? 'Sua conta foi criada, mas o envio de e-mail ainda não foi ativado pela CardGraf — nenhum código foi enviado e não adianta esperar nem pedir reenvio. Para liberar seu acesso, a administradora confirma seu e-mail manualmente em Perfis: fale conosco pelo botão de WhatsApp no rodapé abaixo.'
-              : 'O envio de e-mail ainda não foi ativado pela CardGraf, então não conseguimos enviar o código de recuperação — não adianta esperar nem pedir reenvio. Fale conosco pelo botão de WhatsApp no rodapé abaixo: a administradora ajuda você a entrar (em Perfis, ela confirma e-mails manualmente e pode redefinir sua senha).'}
+              ? 'Sua conta foi criada, mas o envio de código (e-mail/WhatsApp) ainda não foi ativado pela CardGraf — nenhum código foi enviado e não adianta esperar nem pedir reenvio. Para liberar seu acesso, a administradora confirma sua conta manualmente em Perfis: fale conosco pelo botão de WhatsApp no rodapé abaixo.'
+              : 'O envio de código (e-mail/WhatsApp) ainda não foi ativado pela CardGraf, então não conseguimos enviar o código de recuperação — não adianta esperar nem pedir reenvio. Fale conosco pelo botão de WhatsApp no rodapé abaixo: a administradora ajuda você a entrar (em Perfis, ela confirma contas manualmente e pode redefinir sua senha).'}
           </p>
         )}
 
@@ -524,6 +560,29 @@ export function TelaLogin({
           </>
         )}
 
+        {(modo === 'cliente' || modo === 'esqueci' || modo === 'verificar' || modo === 'redefinir') &&
+          canais &&
+          (canais.email || canais.whatsapp) && (
+            <Campo rotulo="Receber o código por">
+              <select
+                className={classeInput}
+                value={canalCodigo}
+                onChange={(e) => {
+                  const canal = e.target.value as CanalCodigo;
+                  setCanalCodigo(canal);
+                  setEnvioConfigurado(canais[canal]);
+                }}
+              >
+                <option value="email" disabled={!canais.email}>
+                  E-mail{canais.email ? '' : ' (ainda não ativado)'}
+                </option>
+                <option value="whatsapp" disabled={!canais.whatsapp}>
+                  WhatsApp{canais.whatsapp ? '' : ' (ainda não ativado)'}
+                </option>
+              </select>
+            </Campo>
+          )}
+
         {(modo === 'setup' || modo === 'cliente') && (
           <label className="flex cursor-pointer items-start gap-2 text-sm">
             <input
@@ -560,10 +619,10 @@ export function TelaLogin({
             aria-live="polite"
           >
             {envioConfigurado === false
-              ? 'Reenvio indisponível: envio de e-mail não ativado'
+              ? 'Reenvio indisponível: nenhum canal de código ativado'
               : cooldown > 0
                 ? `Reenviar código em ${cooldown}s`
-                : 'Reenviar código para meu e-mail'}
+                : `Reenviar código por ${rotuloCanal}`}
           </Botao>
         )}
 

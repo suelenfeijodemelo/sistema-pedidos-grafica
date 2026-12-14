@@ -17,6 +17,8 @@ export type AppEnv = { Bindings: Bindings; Variables: AppVariables };
 const ROTAS_PUBLICAS = new Set([
   'GET /api/health',
   'GET /api/setup/status',
+  // Quais canais de código estão ativos (e-mail/WhatsApp): só booleanos.
+  'GET /api/auth/canais-codigo',
   'POST /api/setup',
   'POST /api/auth/login',
   'POST /api/auth/register-client',

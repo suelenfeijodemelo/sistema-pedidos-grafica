@@ -17,4 +17,10 @@ export interface Bindings {
   EMAIL_API_KEY?: string;
   EMAIL_FROM?: string; // remetente verificado no provedor
   EMAIL_FROM_NAME?: string; // nome exibido do remetente (opcional)
+  // Código por WhatsApp via WAHA (servidor externo da dona). Tudo
+  // opcional: sem WAHA configurado, o canal aparece como indisponível
+  // e nenhum envio é fingido. WAHA_API_KEY é segredo (wrangler secret).
+  WAHA_BASE_URL?: string; // ex.: https://waha.seudominio.com
+  WAHA_API_KEY?: string;
+  WAHA_SESSION?: string; // padrão "default"
 }

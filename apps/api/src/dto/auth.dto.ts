@@ -56,6 +56,8 @@ export const enderecoUsuarioSchema = z.object({
   referencia: z.string().trim().max(120).optional().default(''),
   principal: z.boolean().optional().default(false),
 });
+export const canalCodigoSchema = z.enum(['email', 'whatsapp']);
+export type CanalCodigo = z.infer<typeof canalCodigoSchema>;
 export const registrarClienteSchema = z.object({
   ...credenciais,
   // Cadastro público exige e-mail: a conta só entra depois de confirmar
@@ -70,10 +72,18 @@ export const registrarClienteSchema = z.object({
   maritalStatus: z.string().trim().max(40).nullable().optional(),
   personType: z.enum(['fisica', 'juridica']).nullable().optional(),
   lgpdAccepted: z.boolean().optional(),
+  // Canal escolhido p/ receber o código (e-mail ou WhatsApp/WAHA).
+  canalCodigo: canalCodigoSchema.optional(),
 });
 export const verificarEmailSchema = z.object({ email: emailSchema, code: codigoSchema });
-export const reenviarVerificacaoSchema = z.object({ email: emailSchema });
-export const esqueciSenhaSchema = z.object({ email: emailSchema });
+export const reenviarVerificacaoSchema = z.object({
+  email: emailSchema,
+  canalCodigo: canalCodigoSchema.optional(),
+});
+export const esqueciSenhaSchema = z.object({
+  email: emailSchema,
+  canalCodigo: canalCodigoSchema.optional(),
+});
 export const redefinirSenhaSchema = z.object({
   email: emailSchema,
   code: codigoSchema,

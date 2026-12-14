@@ -16,6 +16,7 @@ import { UsersService } from './services/users.service';
 import { NotificationsService } from './services/notifications.service';
 import { CepService } from './services/cep.service';
 import { criarEmailService } from './services/email.service';
+import { criarWhatsappCodigoService } from './services/whatsapp-codigo.service';
 
 /**
  * Injeção de dependências simples: monta repositories -> services.
@@ -47,6 +48,9 @@ export function criarServicos(env: Bindings) {
       // E-mail plugável (Resend/Brevo) pelas variáveis EMAIL_*; sem
       // configuração, o cadastro fica pendente sem fingir envio.
       criarEmailService(env),
+      // Código por WhatsApp (WAHA) pelas variáveis WAHA_*; sem
+      // configuração, o canal fica indisponível sem fingir envio.
+      criarWhatsappCodigoService(env),
     ),
     users: new UsersService(usersRepo, notifications),
     products,

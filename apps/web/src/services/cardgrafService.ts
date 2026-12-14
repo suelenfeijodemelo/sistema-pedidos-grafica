@@ -32,12 +32,16 @@ export interface RespostaSessao {
   needsEmailVerification?: false;
 }
 /** Cadastro criado aguardando o código de verificação do e-mail. */
+export type CanalCodigo = 'email' | 'whatsapp';
 export interface RespostaVerificacaoEmail {
   needsEmailVerification: true;
   email: string;
   /** false = envio de e-mail ainda não configurado (não prometer código). */
   emailDeliveryConfigured: boolean;
   emailSent: boolean;
+  canaisCodigo?: { email: boolean; whatsapp: boolean };
+  canalCodigo?: CanalCodigo;
+  codigoEnviado?: boolean;
 }
 
 /** PATCH /api/me (sem e-mail: ver trocarEmail). Endereços: máximo 2. */
@@ -73,6 +77,8 @@ export interface DadosUsuarioAdmin {
 
 export const authService = {
   statusSetup: () => api<{ needsAdmin: boolean }>('/api/setup/status'),
+  canaisCodigo: () =>
+    api<{ canaisCodigo: { email: boolean; whatsapp: boolean } }>('/api/auth/canais-codigo'),
   setup: (dados: {
     name: string;
     username: string;
@@ -94,19 +100,24 @@ export const authService = {
     /** Opcional no cadastro; se vier, o servidor valida 18+. */
     birthDate?: string;
     lgpdAccepted?: boolean;
+    canalCodigo?: CanalCodigo;
   }) => api<RespostaVerificacaoEmail>('/api/auth/register-client', json(dados)),
   verificarEmail: (dados: { email: string; code: string }) =>
     api<RespostaSessao>('/api/auth/verify-email', json(dados)),
-  reenviarVerificacao: (email: string) =>
-    api<{ ok: boolean; emailDeliveryConfigured: boolean }>(
-      '/api/auth/resend-verification',
-      json({ email }),
-    ),
-  esqueciSenha: (email: string) =>
-    api<{ ok: boolean; emailDeliveryConfigured: boolean }>(
-      '/api/auth/forgot-password',
-      json({ email }),
-    ),
+  reenviarVerificacao: (email: string, canalCodigo?: CanalCodigo) =>
+    api<{
+      ok: boolean;
+      emailDeliveryConfigured: boolean;
+      canaisCodigo: { email: boolean; whatsapp: boolean };
+      canalCodigo: CanalCodigo;
+    }>('/api/auth/resend-verification', json({ email, canalCodigo })),
+  esqueciSenha: (email: string, canalCodigo?: CanalCodigo) =>
+    api<{
+      ok: boolean;
+      emailDeliveryConfigured: boolean;
+      canaisCodigo: { email: boolean; whatsapp: boolean };
+      canalCodigo: CanalCodigo;
+    }>('/api/auth/forgot-password', json({ email, canalCodigo })),
   redefinirSenha: (dados: { email: string; code: string; password: string }) =>
     api<{ ok: boolean }>('/api/auth/reset-password', json(dados)),
   alterarSenha: (dados: { currentPassword: string; newPassword: string }) =>
