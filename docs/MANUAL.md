@@ -2019,3 +2019,148 @@ versão atual não apaga o histórico.
   commit, confira o diff: nenhum `.env`/`.dev.vars` pode aparecer.
   Se um segredo vazar de novo, gire-o primeiro (produção e local) e
   só depois limpe o repositório.
+
+## 34. Regras de trabalho, branch dev e ambiente dev
+
+Em 14/12/2026 a Suelen definiu as regras permanentes de trabalho em
+[`docs/REGRAS.md`](REGRAS.md), referenciadas no `AGENTS.md`: custo zero,
+máximo de 3 itens por rodada, repetir o entendimento antes de começar,
+trabalhar na branch `dev`, publicar só no ambiente dev e **produção
+somente quando ela escrever `PUBLICAR`**.
+
+Ambiente dev criado na Cloudflare gratuita, separado da produção:
+
+| Recurso | Dev | Produção |
+| --- | --- | --- |
+| Worker | `cardgraf-sistema-dev` | `cardgraf-sistema` |
+| Banco D1 | `cardgraf-db-dev` | `cardgraf-db` |
+| Bucket R2 | `cardgraf-arquivos-dev` | `cardgraf-arquivos` |
+| Segredo | `JWT_SECRET` próprio do dev | `JWT_SECRET` próprio de produção |
+| E-mail/WhatsApp | desligados | conforme a dona |
+| Dados | sem clientes/pedidos | dados reais |
+
+- Link dev: https://cardgraf-sistema-dev.cardgraf-sg.workers.dev
+- Configuração: `[env.dev]` em `apps/api/wrangler.toml`, sem
+  `EMAIL_PROVIDER`/`EMAIL_FROM` e sem `WAHA_*`; por isso
+  `GET /api/auth/canais-codigo` responde `email:false, whatsapp:false`.
+- Migrations V1–V12 foram aplicadas **somente** no D1 dev e registradas
+  em `d1_migrations`. Migration aplicada não se edita: a próxima entra
+  como novo arquivo no D1 e no Postgres.
+- Antes de publicar no dev, conferir com dry-run:
+
+  ```bash
+  cd apps/api
+  npx wrangler deploy --env dev --dry-run
+  ```
+
+  O dry-run deve mostrar `env.DB (cardgraf-db-dev)`,
+  `env.FILES (cardgraf-arquivos-dev)`, `env.ASSETS` e
+  `env.APP_NAME ("CardGraf SG (dev)")`. O aviso de que as vars de e-mail
+  do topo não existem em `env.dev.vars` é esperado: e-mail fica
+  desligado no dev.
+- Publicar no dev: `npx wrangler deploy --env dev`. Nunca usar o deploy
+  sem `--env dev` sem a palavra `PUBLICAR` da Suelen.
+- O catálogo padrão de produtos pode ser semeado pelo próprio sistema no
+  primeiro acesso ao dev; isso não é dado de cliente. Usuários, clientes
+  e pedidos começam vazios, e a primeira administradora do dev é criada
+  pelo fluxo de primeiro acesso.
+
+## 35. Integração contínua (CI) no GitHub Actions
+
+O arquivo `.github/workflows/ci.yml` roda automaticamente em:
+
+- push nas branches `main` e `dev`;
+- abertura e atualização de pull request.
+
+O único job se chama **`check`** e usa Node.js 22:
+
+```bash
+npm ci
+npm run check
+```
+
+`npm run check` executa typecheck, lint, testes unitários e build. O CI
+**não faz deploy**, não acessa Cloudflare e não usa segredo do projeto:
+ele apenas confere se o código enviado continua íntegro. Publicar no
+ambiente dev ou em produção continua sendo uma ação separada, seguindo
+`docs/REGRAS.md` (produção somente quando a Suelen escrever `PUBLICAR`).
+
+Se o `check` falhar, abra a execução na aba **Actions** do GitHub e leia
+a primeira etapa vermelha. Não corrija no escuro: primeiro identifique a
+causa no log (instalação, typecheck, lint, teste ou build).
+
+### Proteção recomendada da branch `main`
+
+Para impedir push direto e merge sem validação, a dona do repositório pode
+ativar em **Settings → Branches → Add branch protection rule** (ou
+**Settings → Rules → Rulesets**, conforme a tela do GitHub):
+
+1. Nome/padrão da branch: `main`.
+2. Exigir pull request antes do merge.
+3. Exigir status checks aprovados antes do merge.
+4. Selecionar o check **`check`** (ele só aparece na lista depois da
+   primeira execução do workflow).
+5. Salvar a regra.
+
+Com isso, mudanças entram na `main` por pull request e somente com o
+`check` verde. A proteção da branch não publica nada sozinha.
+
+## 36. Backup do banco, cópia do R2 e restauração testada
+
+O passo a passo completo e reproduzível está em
+[`docs/OPERACAO.md`](OPERACAO.md): instalar e rodar tudo (local, dev e
+produção só com `PUBLICAR`), backup do D1 com
+`wrangler d1 export cardgraf-db --remote --output=<arquivo com a data>.sql`
+guardado em pasta privada (**nunca no GitHub**), como copiar os arquivos
+do R2 `cardgraf-arquivos` com rclone (gratuito, token criado pela dona)
+ou Wrangler arquivo a arquivo, e como testar a restauração num banco
+temporário comparando contagens antes de qualquer restauração real.
+
+Registro de 14/12/2026: backup de produção gerado (37.964 bytes) e
+entregue de forma privada; restauração testada no banco temporário
+`cardgraf-db-backup-teste-20261214`, com contagens iguais às de
+produção (usuários 2, clientes 7, pedidos 0, produtos 16, migrations
+12). O temporário aguarda confirmação da dona para ser apagado.
+Produção só foi lida (export e contagens).
+
+**Erro real:** a primeira importação do export no D1 temporário falhou
+com `no such table: main.users`, porque o export cria tabelas que
+referenciam `users` antes de criar `users`. O backup está íntegro
+(restaura num SQLite local). Contorno comprovado: importar uma cópia
+com o bloco de `users` movido para o início do arquivo, sem alterar o
+backup original. Não testado: cópia dos arquivos do R2 (documentada,
+exige token da dona) e restauração sobre produção.
+
+## 37. Backup semanal privado no Google Drive
+
+Regra da dona (14/12/2026, `docs/REGRAS.md` regra 14 e
+[`docs/OPERACAO.md`](OPERACAO.md) §4): backup do D1 de **produção**
+toda semana e antes de cada mudança no banco de produção, guardado na
+pasta privada **"CardGraf SG — Backups privados"** no Google Drive da
+Suelen, sem compartilhar e sem gerar link — nunca no GitHub. Banco de
+teste (dev ou local) não tem backup, porque os dados são falsos.
+
+Registro de 14/12/2026: o backup
+`cardgraf-db-producao-2026-12-14-1939.sql` (37.964 bytes) foi copiado
+para essa pasta e conferido privado (sem compartilhamento, só a dona
+nas permissões, tamanho e checksum iguais aos do arquivo local).
+Agendamento semanal ativo: segundas-feiras de madrugada (por volta das
+3h, America/Recife; próxima execução 21/12/2026), com aviso à dona
+quando terminar e aviso honesto se falhar. Para pausar/cancelar, a
+dona pede ao assistente ou gerencia o agendamento
+`backup-semanal-cardgraf`. Não testado ainda: a primeira execução
+automática do agendamento (só acontece na data marcada).
+
+## 38. Relatório final, proteção da main e publicação
+
+Regras da dona (14/12/2026, `docs/REGRAS.md` regras 15–17): ao final de
+todo pedido com alterações no sistema, o assistente diz o que mudou, o
+que foi testado de verdade, o que não foi testado e o link de teste, e
+atualiza o `CHANGELOG.md`. O banco temporário do teste de restauração
+(`cardgraf-db-backup-teste-20261214`) só é apagado no próximo backup.
+A branch `main` foi protegida pela dona com ruleset no GitHub (pull
+request obrigatório + status check `check` aprovado, sem force push e
+sem exclusão). Publicação em produção só com a palavra `PUBLICAR`:
+antes, backup privado, CI verde conferido e migrations pendentes
+listadas; depois, sistema conferido no ar. Passo a passo completo em
+[`docs/OPERACAO.md`](OPERACAO.md) §8, para a dona aplicar/rodar sozinha.

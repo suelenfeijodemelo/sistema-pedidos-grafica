@@ -6,8 +6,50 @@ O passo a passo de uso, instalação e erros reais fica no
 [manual](docs/MANUAL.md); este arquivo é o resumo do que mudou e quando.
 
 Produção (link de teste): https://cardgraf-sistema.cardgraf-sg.workers.dev
+Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgraf-sistema-dev.cardgraf-sg.workers.dev
 
 ## [Não lançado]
+
+### Adicionado
+
+- **Relatório final obrigatório e publicação protegida**: regras 15–17
+  em `docs/REGRAS.md` — ao final de todo pedido com alterações, dizer o
+  que mudou, o que foi testado de verdade, o que não foi e o link de
+  teste, atualizando este CHANGELOG; banco temporário do teste de
+  restauração só apaga no próximo backup; `main` protegida por ruleset
+  criado pela dona (pull request + check `check` aprovado) e publicação
+  em produção só com `PUBLICAR`, com backup privado, CI verde e
+  migrations listadas antes, conferindo o sistema no ar depois.
+  Passo a passo em `docs/OPERACAO.md` §8. Manual §38.
+- **Backup semanal privado**: regra da dona registrada em
+  `docs/REGRAS.md` (regra 14) e `docs/OPERACAO.md` §4 — backup do D1 de
+  produção toda semana (segundas de madrugada, America/Recife, com
+  aviso) e antes de cada mudança no banco de produção, na pasta privada
+  "CardGraf SG — Backups privados" do Google Drive, sem compartilhar e
+  sem link, nunca no GitHub. Dev/local sem backup (dados falsos).
+  Backup de 14/12/2026 copiado para a pasta e conferido privado.
+  Manual §37.
+- **Backup e operação documentados** (`docs/OPERACAO.md`): backup do D1
+  de produção gerado em 14/12/2026 e guardado fora do GitHub, restauração
+  testada em banco temporário com contagens iguais às de produção
+  (usuários, clientes, pedidos, produtos e migrations), passo a passo de
+  como copiar os arquivos do R2 (rclone/Wrangler, gratuito) e de como
+  instalar, rodar local, aplicar migrations e publicar dev/produção
+  (produção só com `PUBLICAR`). Erro real da importação
+  (`no such table: main.users`) e o contorno estão no manual §36.
+
+- **Integração contínua no GitHub Actions**: `.github/workflows/ci.yml`
+  roda em push para `main`/`dev` e em pull request, com Node.js 22,
+  `npm ci` e `npm run check` no job `check`. O CI não faz deploy nem usa
+  segredos. Manual §35.
+- **Regras de trabalho e ambiente dev**: `docs/REGRAS.md` com as regras
+  da Suelen (custo zero, máximo de 3 itens por rodada, branch/ambiente
+  dev, produção só com `PUBLICAR`), referenciado no `AGENTS.md`.
+  Ambiente dev na Cloudflare gratuita com Worker, D1, R2 e segredo
+  próprios, migrations V1–V12 aplicadas só no banco dev, e-mail e
+  WhatsApp desligados e nenhum dado de cliente. Dry-run conferiu banco
+  e bucket dev antes da publicação. Manual §34.
+
 
 ### Pendente (honestidade)
 

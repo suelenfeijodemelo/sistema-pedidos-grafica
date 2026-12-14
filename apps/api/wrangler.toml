@@ -45,3 +45,34 @@ EMAIL_FROM_NAME = "CardGraf SG"
 # da dona. A CHAVE é segredo: `wrangler secret put WAHA_API_KEY`.
 # WAHA_BASE_URL = "https://waha.seudominio.com"
 # WAHA_SESSION = "default"
+
+# ---------------------------------------------------------------------------
+# Ambiente DEV (branch dev) — recursos próprios e gratuitos, separados da
+# produção. Sem e-mail, sem WhatsApp e sem dados de clientes.
+# Publicar somente com: wrangler deploy --env dev
+# Produção só quando a Suelen escrever PUBLICAR (docs/REGRAS.md).
+# ---------------------------------------------------------------------------
+[env.dev]
+name = "cardgraf-sistema-dev"
+
+[env.dev.assets]
+directory = "../web/dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = true
+
+[[env.dev.d1_databases]]
+binding = "DB"
+database_name = "cardgraf-db-dev"
+database_id = "bb7ae02c-ba81-4d88-92fd-689a8180460c"
+migrations_dir = "migrations"
+
+[[env.dev.r2_buckets]]
+binding = "FILES"
+bucket_name = "cardgraf-arquivos-dev"
+
+[env.dev.vars]
+APP_NAME = "CardGraf SG (dev)"
+# Sem EMAIL_PROVIDER/EMAIL_FROM e sem WAHA_*: canais desligados no dev.
+# JWT_SECRET do dev é segredo próprio, cadastrado direto na Cloudflare
+# (wrangler secret put JWT_SECRET --env dev), nunca neste arquivo/chat.

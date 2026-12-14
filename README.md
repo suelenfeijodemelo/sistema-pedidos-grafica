@@ -22,8 +22,11 @@ funcionários (administradora, atendente e designer gráfico) e clientes podem f
 |                     |                                                                                                                     |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | **Demonstração**    | https://cardgraf-sistema.cardgraf-sg.workers.dev (visitante vê boas-vindas e catálogo; concluir pedido exige login) |
+| **Ambiente dev**     | https://cardgraf-sistema-dev.cardgraf-sg.workers.dev (branch `dev`; recursos próprios, sem e-mail/WhatsApp e sem dados de clientes) |
+| **Regras de trabalho** | [docs/REGRAS.md](docs/REGRAS.md) — custo zero, até 3 itens por rodada, dev primeiro, produção só com `PUBLICAR` (backup + CI verde + migrations listadas antes) e relatório final obrigatório com CHANGELOG atualizado |
 | **Repositório**     | https://github.com/suelenfeijodemelo/sistema-pedidos-grafica                                                        |
 | **Manual completo** | [docs/MANUAL.md](docs/MANUAL.md) — instalar, rodar, migrations, Postman, deploy, erros comuns                       |
+| **Operação/backup** | [docs/OPERACAO.md](docs/OPERACAO.md) — backup semanal privado do D1 de produção, cópia do R2, restauração testada e como rodar/publicar tudo |
 | **Changelog**       | [CHANGELOG.md](CHANGELOG.md) — o que mudou, o que foi testado e o que segue pendente, por data                     |
 | **API no Postman**  | [docs/postman/](docs/postman/) — coleção + ambientes local/produção                                                 |
 | **Guia p/ IA**      | [AGENTS.md](AGENTS.md) — regras de negócio e checklist para assistente de código (Codex etc.)                       |
@@ -697,6 +700,11 @@ podem quebrar: cálculo/desconto, **área/preço por m²/recorte**, sinal de
 aprovação de arte, atrasado, status, **visibilidade/geração de
 notificações por perfil, rate limit**, DTOs/erros e a tradução de SQL do
 modo local — usando mocks de repositório para testar services sem banco.
+
+O GitHub Actions roda esse mesmo `npm run check` em push para `main`/`dev`
+e em pull request (`.github/workflows/ci.yml`, Node.js 22), sem deploy e
+sem segredos; detalhes no manual §35.
+
 Limitação honesta: ainda **não há testes end-to-end** de navegador nem de
 integração com o D1/R2 reais; a validação de ponta a ponta é manual no
 link publicado.
