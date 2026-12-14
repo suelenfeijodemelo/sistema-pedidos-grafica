@@ -32,6 +32,13 @@ este documento, o assistente deve avisar antes de executar.
     **não** foi testado.
 13. **Avisar se um pedido contradisser este documento** antes de executar,
     para a Suelen decidir se a regra muda ou o pedido muda.
+14. **Backup só de produção, em pasta privada.** Backup do banco D1 de
+    produção **toda semana** (automático, com aviso) e **antes de cada
+    mudança no banco de produção**, guardado na pasta privada
+    "CardGraf SG — Backups privados" no Google Drive da Suelen, sem
+    compartilhar e sem gerar link — nunca no GitHub. Banco de teste
+    (dev ou local) **não precisa de backup**, porque os dados são
+    falsos. Passo a passo em `docs/OPERACAO.md` §4.
 
 ## Ambientes
 

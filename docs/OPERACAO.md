@@ -126,14 +126,30 @@ ls -lh ~/backups-cardgraf/
 
 - O nome leva a data/hora para não sobrescrever backup antigo.
 - Guarde também uma cópia fora do computador (pendrive, HD externo ou
-  nuvem **privada** da dona). Nunca GitHub, nunca link público.
-- Faça backup antes de migration em produção, antes de publicar algo
-  grande e com regularidade (ex.: toda semana, e todo dia se houver
-  pedidos novos).
+  nuvem **privada** da dona). Nunca GitHub, nunca link público nem
+  compartilhado.
 - O export é leitura: não altera nem apaga nada em produção.
 
-Backup do dev, se um dia precisar: troque `cardgraf-db` por
-`cardgraf-db-dev` e acrescente `--env dev`.
+### Rotina de backup (regra da Suelen, 14/12/2026)
+
+- **Toda semana**: backup automático do D1 de **produção**, guardado na
+  pasta privada **"CardGraf SG — Backups privados"** no Google Drive da
+  dona, sem compartilhar e sem gerar link. Agendamento ativo: toda
+  **segunda-feira de madrugada** (por volta das 3h, America/Recife),
+  com aviso à dona quando terminar — e aviso honesto se falhar, sem
+  fingir que foi feito. Para pausar ou cancelar, a dona pede ao
+  assistente ("pausa o backup semanal" / "cancela o backup semanal") ou
+  gerencia o agendamento `backup-semanal-cardgraf` nas tarefas
+  agendadas.
+- **Antes de cada mudança no banco de produção** (migration, publicação
+  grande, qualquer alteração de dados): gerar backup novo e guardar na
+  mesma pasta privada, antes de mexer.
+- **Dev e local não têm backup**: os dados são falsos/de teste, então
+  não vale guardar. Só produção entra na rotina.
+- Antes de subir qualquer backup, conferir que a pasta do Drive
+  continua privada (só a dona, sem compartilhamento). Se estiver
+  compartilhada, **não subir** e avisar a dona.
+- Backup antigo nunca é apagado sem a dona confirmar.
 
 ## 5. Copiar os arquivos do R2 (fotos, gabaritos, layouts, comprovantes)
 
@@ -213,8 +229,14 @@ estado atual antes, e decisão da dona — nunca automático.
 ## 7. Registro do backup de 14/12/2026
 
 - Arquivo: `cardgraf-db-producao-2026-12-14-1939.sql` (37.964 bytes),
-  guardado em pasta privada fora do repositório e entregue à dona de
-  forma privada. **Não** está no GitHub.
+  guardado em pasta privada fora do repositório, entregue à dona de
+  forma privada e depois copiado para a pasta privada
+  "CardGraf SG — Backups privados" no Google Drive dela (conferido:
+  sem compartilhamento, só a dona, tamanho igual ao local).
+  **Não** está no GitHub.
+- Backup semanal automático ativo desde 14/12/2026 (segundas de
+  madrugada, America/Recife; próxima execução 21/12/2026), com aviso
+  à dona a cada execução, feita ou falha.
 - Contagens produção × restaurado no temporário
   `cardgraf-db-backup-teste-20261214` (criado para o teste, aguardando
   confirmação da dona para apagar): usuários 2×2, clientes 7×7,
