@@ -23,7 +23,7 @@ funcionários (administradora, atendente e designer gráfico) e clientes podem f
 | ------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | **Demonstração**    | https://cardgraf-sistema.cardgraf-sg.workers.dev (visitante vê boas-vindas e catálogo; concluir pedido exige login) |
 | **Ambiente dev**     | https://cardgraf-sistema-dev.cardgraf-sg.workers.dev (branch `dev`; recursos próprios, sem e-mail/WhatsApp e sem dados de clientes) |
-| **Regras de trabalho** | [docs/REGRAS.md](docs/REGRAS.md) — custo zero, até 3 itens por rodada, dev primeiro e produção só com `PUBLICAR` |
+| **Regras de trabalho** | [docs/REGRAS.md](docs/REGRAS.md) — custo zero, até 3 itens por rodada, dev primeiro, produção só com `PUBLICAR` (backup + CI verde + migrations listadas antes) e relatório final obrigatório com CHANGELOG atualizado |
 | **Repositório**     | https://github.com/suelenfeijodemelo/sistema-pedidos-grafica                                                        |
 | **Manual completo** | [docs/MANUAL.md](docs/MANUAL.md) — instalar, rodar, migrations, Postman, deploy, erros comuns                       |
 | **Operação/backup** | [docs/OPERACAO.md](docs/OPERACAO.md) — backup semanal privado do D1 de produção, cópia do R2, restauração testada e como rodar/publicar tudo |

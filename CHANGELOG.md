@@ -12,6 +12,15 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ### Adicionado
 
+- **Relatório final obrigatório e publicação protegida**: regras 15–17
+  em `docs/REGRAS.md` — ao final de todo pedido com alterações, dizer o
+  que mudou, o que foi testado de verdade, o que não foi e o link de
+  teste, atualizando este CHANGELOG; banco temporário do teste de
+  restauração só apaga no próximo backup; `main` protegida por ruleset
+  criado pela dona (pull request + check `check` aprovado) e publicação
+  em produção só com `PUBLICAR`, com backup privado, CI verde e
+  migrations listadas antes, conferindo o sistema no ar depois.
+  Passo a passo em `docs/OPERACAO.md` §8. Manual §38.
 - **Backup semanal privado**: regra da dona registrada em
   `docs/REGRAS.md` (regra 14) e `docs/OPERACAO.md` §4 — backup do D1 de
   produção toda semana (segundas de madrugada, America/Recife, com

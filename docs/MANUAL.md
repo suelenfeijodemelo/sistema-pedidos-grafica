@@ -2150,3 +2150,17 @@ quando terminar e aviso honesto se falhar. Para pausar/cancelar, a
 dona pede ao assistente ou gerencia o agendamento
 `backup-semanal-cardgraf`. Não testado ainda: a primeira execução
 automática do agendamento (só acontece na data marcada).
+
+## 38. Relatório final, proteção da main e publicação
+
+Regras da dona (14/12/2026, `docs/REGRAS.md` regras 15–17): ao final de
+todo pedido com alterações no sistema, o assistente diz o que mudou, o
+que foi testado de verdade, o que não foi testado e o link de teste, e
+atualiza o `CHANGELOG.md`. O banco temporário do teste de restauração
+(`cardgraf-db-backup-teste-20261214`) só é apagado no próximo backup.
+A branch `main` foi protegida pela dona com ruleset no GitHub (pull
+request obrigatório + status check `check` aprovado, sem force push e
+sem exclusão). Publicação em produção só com a palavra `PUBLICAR`:
+antes, backup privado, CI verde conferido e migrations pendentes
+listadas; depois, sistema conferido no ar. Passo a passo completo em
+[`docs/OPERACAO.md`](OPERACAO.md) §8, para a dona aplicar/rodar sozinha.
