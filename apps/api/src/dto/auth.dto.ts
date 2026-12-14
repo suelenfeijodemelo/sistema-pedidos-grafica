@@ -19,13 +19,24 @@ const codigoSchema = z
   .string()
   .trim()
   .regex(/^\d{6}$/, 'Informe o código de 6 dígitos enviado para o seu e-mail.');
+/**
+ * Nome de usuário de entrada: sem espaços (pedido da Suelen, manual §30).
+ * Vale para cadastro novo (cliente, primeiro acesso e perfil criado pela
+ * adm). O LOGIN não usa este schema de propósito: conta antiga criada
+ * com espaço continua entrando normalmente (transição segura).
+ */
+export const usernameSemEspacoSchema = z
+  .string()
+  .trim()
+  .min(1, 'Informe o usuário.')
+  .refine(
+    (v) => !/\s/.test(v),
+    'O usuário não pode ter espaços. Use letras, números, ponto ou underline, sem espaços (ex.: maria.silva).',
+  )
+  .transform((v) => v.toLowerCase());
 const credenciais = {
   name: z.string().trim().min(1, 'Informe o nome.'),
-  username: z
-    .string()
-    .trim()
-    .min(1, 'Informe o usuário.')
-    .transform((v) => v.toLowerCase()),
+  username: usernameSemEspacoSchema,
   password: z.string().min(6, 'Senha com pelo menos 6 caracteres.'),
 };
 export const VERSAO_LGPD = '2026-12-13';
@@ -49,7 +60,7 @@ const nascimentoSchema = z
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'Informe a data de nascimento válida.');
 export const enderecoUsuarioSchema = z.object({
   id: z.number().int().positive().optional(),
-  rotulo: z.string().trim().max(40).optional().default(''),
+  rotulo: z.string().trim().max(60).optional().default(''),
   endereco: z.string().trim().max(300).optional().default(''),
   cep: z.string().trim().max(9).optional().default(''),
   numero: z.string().trim().max(20).optional().default(''),
@@ -66,9 +77,14 @@ export const registrarClienteSchema = z.object({
   whatsapp: z.string().trim().max(30).refine(whatsappBrValido, 'Informe um WhatsApp válido com DDD, ex.: (81) 99999-9999.').optional(),
   address: z.string().trim().max(300).optional(),
   document: z.string().trim().max(30).optional(),
-  // Nascimento opcional no cadastro; se informado, precisa ser 18+
-  // (regra no service, com código MENOR_DE_IDADE) e já nasce travado.
-  birthDate: nascimentoSchema.nullable().optional(),
+  // Nascimento OBRIGATÓRIO no cadastro (manual §30) e precisa ser 18+
+  // (regra no service, com código MENOR_DE_IDADE); já nasce travado.
+  birthDate: z
+    .string({ error: 'Informe a data de nascimento: ela é obrigatória no cadastro.' })
+    .regex(
+      /^\d{4}-\d{2}-\d{2}$/,
+      'Informe a data de nascimento válida: ela é obrigatória no cadastro.',
+    ),
   maritalStatus: z.string().trim().max(40).nullable().optional(),
   personType: z.enum(['fisica', 'juridica']).nullable().optional(),
   lgpdAccepted: z.boolean().optional(),

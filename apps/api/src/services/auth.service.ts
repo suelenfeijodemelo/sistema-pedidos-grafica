@@ -1,4 +1,10 @@
-import { AppError, ConflictError, ForbiddenError, UnauthorizedError } from '../http/errors';
+import {
+  AppError,
+  badRequest,
+  ConflictError,
+  ForbiddenError,
+  UnauthorizedError,
+} from '../http/errors';
 import { tipoPessoaPorDocumento } from '../domain/pagamento';
 import { normalizarWhatsappBr } from '../domain/whatsapp';
 import {
@@ -285,8 +291,13 @@ export class AuthService {
    */
   async registrarCliente(dto: RegistrarClienteDto) {
     if (!dto.lgpdAccepted) throw new AppError('LGPD_NAO_ACEITA');
-    // Cadastro é só para maiores de 18 anos (se informar o nascimento).
-    if (dto.birthDate && !maiorDeIdade(dto.birthDate)) throw new AppError('MENOR_DE_IDADE');
+    // Nascimento é obrigatório no cadastro e só maiores de 18 anos
+    // (DTO já exige; aqui é a segunda trava, manual §30).
+    if (!dto.birthDate)
+      throw badRequest('Informe a data de nascimento: ela é obrigatória no cadastro.', [
+        { campo: 'birthDate', mensagem: 'Informe a data de nascimento.' },
+      ]);
+    if (!maiorDeIdade(dto.birthDate)) throw new AppError('MENOR_DE_IDADE');
     if (await this.users.buscarPorUsername(dto.username)) {
       throw new ConflictError('USUARIO_JA_EXISTE');
     }

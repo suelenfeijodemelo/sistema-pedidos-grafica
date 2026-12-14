@@ -203,6 +203,15 @@ export function TelaLogin({
       }
 
       // setup / cadastro de cliente
+      if (/\s/.test(usuario.trim())) {
+        toasts.erro(
+          new Error(
+            'O usuário não pode ter espaços. Use letras, números, ponto ou underline, sem espaços (ex.: maria.silva).',
+          ),
+          'Usuário com espaço',
+        );
+        return;
+      }
       if (!lgpdAceita) {
         setMostrarLgpd(true);
         return;
@@ -237,7 +246,14 @@ export function TelaLogin({
           );
           return;
         }
-        if (nascimento && maiorDeIdade(nascimento) === false) {
+        if (!nascimento) {
+          toasts.erro(
+            new Error('Informe a data de nascimento: ela é obrigatória no cadastro.'),
+            'Data de nascimento obrigatória',
+          );
+          return;
+        }
+        if (maiorDeIdade(nascimento) === false) {
           toasts.erro(
             new Error(
               'É preciso ter 18 anos ou mais para criar conta na CardGraf SG. Confira a data de nascimento informada.',
@@ -246,7 +262,7 @@ export function TelaLogin({
           );
           return;
         }
-        if (nascimento && maiorDeIdade(nascimento) === null) {
+        if (maiorDeIdade(nascimento) === null) {
           toasts.erro(new Error('Informe uma data de nascimento válida.'), 'Data inválida');
           return;
         }
@@ -258,7 +274,7 @@ export function TelaLogin({
           whatsapp,
           address: endereco,
           document: documento,
-          ...(nascimento ? { birthDate: nascimento } : {}),
+          birthDate: nascimento,
           lgpdAccepted: lgpdAceita,
           canalCodigo,
         });
@@ -426,15 +442,28 @@ export function TelaLogin({
         )}
 
         {(modo === 'login' || modo === 'setup' || modo === 'cliente') && (
-          <Campo rotulo={modo === 'login' ? 'Usuário ou e-mail' : 'Usuário (para entrar)'}>
-            <input
-              className={classeInput}
-              value={usuario}
-              onChange={(e) => setUsuario(e.target.value)}
-              required
-              autoComplete="username"
-            />
-          </Campo>
+          <div className="min-w-0">
+            <Campo
+              rotulo={
+                modo === 'login' ? 'Usuário ou e-mail' : 'Usuário (para entrar, sem espaços)'
+              }
+            >
+              <input
+                className={classeInput}
+                value={usuario}
+                onChange={(e) => setUsuario(e.target.value)}
+                required
+                autoComplete="username"
+                aria-describedby={modo === 'login' ? undefined : 'ajuda-usuario-cadastro'}
+                placeholder={modo === 'login' ? undefined : 'ex.: maria.silva'}
+              />
+            </Campo>
+            {modo !== 'login' && (
+              <p id="ajuda-usuario-cadastro" className="cg-descricao mt-1">
+                Sem espaços: use letras, números, ponto ou underline (ex.: maria.silva).
+              </p>
+            )}
+          </div>
         )}
 
         {(modo === 'setup' ||
@@ -502,19 +531,20 @@ export function TelaLogin({
               />
             </Campo>
             <div className="min-w-0">
-              <Campo rotulo="Data de nascimento (opcional, só maiores de 18 anos)">
+              <Campo rotulo="Data de nascimento (obrigatória, só maiores de 18 anos)">
                 <input
                   type="date"
                   className={classeInput}
                   value={nascimento}
+                  required
                   max={new Date().toISOString().slice(0, 10)}
                   aria-describedby="ajuda-nascimento-cadastro"
                   onChange={(e) => setNascimento(e.target.value)}
                 />
               </Campo>
               <p id="ajuda-nascimento-cadastro" className="cg-descricao mt-1">
-                A conta é só para maiores de 18 anos. Se informar agora, a data trava depois do
-                cadastro e só a administradora corrige.
+                Obrigatória: a conta é só para maiores de 18 anos. A data trava depois do cadastro
+                e só a administradora corrige.
               </p>
             </div>
           </>

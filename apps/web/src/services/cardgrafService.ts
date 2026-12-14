@@ -97,8 +97,8 @@ export const authService = {
     whatsapp?: string;
     address?: string;
     document?: string;
-    /** Opcional no cadastro; se vier, o servidor valida 18+. */
-    birthDate?: string;
+    /** Obrigatória no cadastro; servidor valida 18+ (manual §30). */
+    birthDate: string;
     lgpdAccepted?: boolean;
     canalCodigo?: CanalCodigo;
   }) => api<RespostaVerificacaoEmail>('/api/auth/register-client', json(dados)),
