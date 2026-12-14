@@ -1987,3 +1987,33 @@ sistema.
   na produção da CardGraf elas foram arquivadas na entrega desta
   correção (reversível pelo Reativar), porque eram contas de teste já
   excluídas e nenhum pedido apontava para elas.
+
+## 33. Incidente de segurança: `.dev.vars` no histórico do GitHub e rotação do `JWT_SECRET`
+
+No primeiro envio do código ao GitHub (dez/2026), o arquivo local
+`apps/api/.dev.vars` — que guarda o `JWT_SECRET` de **desenvolvimento** —
+foi junto por engano. Ele foi removido do repositório no commit
+seguinte e o `.gitignore` já o protege (`.dev.vars`, `.env`, `.env.*`),
+mas **continua no histórico público**: qualquer pessoa pode ver a chave
+local antiga. Trate-a como exposta para sempre; apagar o arquivo da
+versão atual não apaga o histórico.
+
+- **Segredo de produção é outro e foi girado**: o `JWT_SECRET` de
+  produção vive só como segredo na Cloudflare (somente escrita — não dá
+  para ler o valor de volta para comparar com o vazado). Como não é
+  possível confirmar a diferença lendo o valor, em 14/12/2026 ele foi
+  **substituído por um novo segredo forte** (equivalente a
+  `wrangler secret put JWT_SECRET`), sem o valor passar por chat, código
+  ou commit. Efeito prático: **todas as sessões abertas foram
+  invalidadas** e cada pessoa entra de novo com usuário/e-mail e senha;
+  nenhum dado (pedidos, clientes, produtos, arquivos) é apagado.
+- **Na sua máquina (Linux Mint ou Windows)**: troque também a chave
+  local antes de rodar o sistema — gere uma nova (ex.:
+  `openssl rand -hex 32`) e coloque em `apps/api/.dev.vars`
+  (ou no `.env` do Docker). Nunca reutilize a chave que vazou, nem
+  copie segredo de produção para o arquivo local.
+- **Regra daqui para frente**: segredo só em `.dev.vars`/`.env` locais
+  (fora do Git) e em `wrangler secret` na produção. Antes de qualquer
+  commit, confira o diff: nenhum `.env`/`.dev.vars` pode aparecer.
+  Se um segredo vazar de novo, gire-o primeiro (produção e local) e
+  só depois limpe o repositório.
