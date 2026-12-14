@@ -12,6 +12,14 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ### Adicionado
 
+- **Backup semanal privado**: regra da dona registrada em
+  `docs/REGRAS.md` (regra 14) e `docs/OPERACAO.md` §4 — backup do D1 de
+  produção toda semana (segundas de madrugada, America/Recife, com
+  aviso) e antes de cada mudança no banco de produção, na pasta privada
+  "CardGraf SG — Backups privados" do Google Drive, sem compartilhar e
+  sem link, nunca no GitHub. Dev/local sem backup (dados falsos).
+  Backup de 14/12/2026 copiado para a pasta e conferido privado.
+  Manual §37.
 - **Backup e operação documentados** (`docs/OPERACAO.md`): backup do D1
   de produção gerado em 14/12/2026 e guardado fora do GitHub, restauração
   testada em banco temporário com contagens iguais às de produção

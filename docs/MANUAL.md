@@ -2130,3 +2130,23 @@ referenciam `users` antes de criar `users`. O backup está íntegro
 com o bloco de `users` movido para o início do arquivo, sem alterar o
 backup original. Não testado: cópia dos arquivos do R2 (documentada,
 exige token da dona) e restauração sobre produção.
+
+## 37. Backup semanal privado no Google Drive
+
+Regra da dona (14/12/2026, `docs/REGRAS.md` regra 14 e
+[`docs/OPERACAO.md`](OPERACAO.md) §4): backup do D1 de **produção**
+toda semana e antes de cada mudança no banco de produção, guardado na
+pasta privada **"CardGraf SG — Backups privados"** no Google Drive da
+Suelen, sem compartilhar e sem gerar link — nunca no GitHub. Banco de
+teste (dev ou local) não tem backup, porque os dados são falsos.
+
+Registro de 14/12/2026: o backup
+`cardgraf-db-producao-2026-12-14-1939.sql` (37.964 bytes) foi copiado
+para essa pasta e conferido privado (sem compartilhamento, só a dona
+nas permissões, tamanho e checksum iguais aos do arquivo local).
+Agendamento semanal ativo: segundas-feiras de madrugada (por volta das
+3h, America/Recife; próxima execução 21/12/2026), com aviso à dona
+quando terminar e aviso honesto se falhar. Para pausar/cancelar, a
+dona pede ao assistente ou gerencia o agendamento
+`backup-semanal-cardgraf`. Não testado ainda: a primeira execução
+automática do agendamento (só acontece na data marcada).
