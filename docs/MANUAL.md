@@ -2,6 +2,8 @@
 
 Guia completo para instalar, rodar, testar e publicar o sistema, com e sem
 Docker. Escrito para quem está aprendendo: cada passo explica o porquê.
+O resumo do que mudou por data, o que foi testado e o que segue pendente
+fica no [CHANGELOG](../CHANGELOG.md).
 
 > **Produção é Cloudflare gratuita** (Workers + D1 + R2). O Docker deste
 > projeto serve para **desenvolvimento local e portabilidade**: rodar o

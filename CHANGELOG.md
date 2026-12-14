@@ -1,0 +1,152 @@
+# Changelog — Sistema de Pedidos CardGraf SG
+
+Todas as mudanças importantes deste projeto são registradas aqui, em
+português, seguindo o formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
+O passo a passo de uso, instalação e erros reais fica no
+[manual](docs/MANUAL.md); este arquivo é o resumo do que mudou e quando.
+
+Produção (link de teste): https://cardgraf-sistema.cardgraf-sg.workers.dev
+
+## [Não lançado]
+
+### Pendente (honestidade)
+
+- Código e avisos por **WhatsApp via WAHA**: adaptador pronto, mas o WAHA
+  ainda **não foi conectado** (falta servidor sempre ligado, parear o número
+  por QR code e cadastrar o segredo). Enquanto isso, nada é enviado pelo
+  WhatsApp e a tela avisa.
+- **Docker e PostgreSQL local** não foram testados de ponta a ponta no
+  ambiente do assistente (sem Docker instalado); SQLite local foi testado.
+  A primeira subida com Docker/Postgres deve ser validada na máquina da
+  Suelen (Linux Mint), conforme o manual §14.6.
+- Testes visuais finais da Suelen no celular, notebook e TV, e conferência
+  dos preços por m² de banner/adesivo na tabela de produtos.
+- Ainda não há testes end-to-end de navegador nem de carga em produção
+  (a carga foi local, simulando 10/20/50/100 usuários).
+
+## [2026-12-14] — Segurança, avisos ao cliente e correções de perfil
+
+### Segurança
+
+- **Rotação do `JWT_SECRET` de produção**: o arquivo local
+  `apps/api/.dev.vars` entrou por engano no histórico público do GitHub no
+  primeiro envio. Como segredo na Cloudflare é só de escrita, não deu para
+  comparar valores; um segredo novo foi gerado e cadastrado direto na
+  Cloudflare, sem passar por chat, código ou commit. A chave do histórico
+  não serve mais para a produção. Todas as sessões foram invalidadas
+  (entrar de novo); nenhum dado foi apagado. Manual §33.
+
+### Adicionado
+
+- **Avisos ao cliente por e-mail** (Brevo ativo): pedido registrado envia
+  e-mail com resumo e **orçamento em PDF anexo**; cada atualização de status
+  envia novo e-mail com a etapa do fluxo, falta pagar e próximo passo. Só
+  cliente com e-mail verificado e aceite LGPD; anti-duplicação por evento;
+  fila com retry; liga/desliga em Personalizar → Avisos ao cliente.
+  A mesma lógica está pronta para WhatsApp (PDF como arquivo + texto) e só
+  sai quando o WAHA for conectado. Manual §31.
+- **Editar endereço de retirada** (pontos/balcões) apenas no perfil
+  administradora. Manual §29.
+- **Reativar cliente** arquivado (só administradora), voltando à lista de
+  seleção como cliente de balcão. Manual §32.
+
+### Corrigido
+
+- **Cliente já deletado fora da lista "cliente já cadastrado"** ao registrar
+  pedido: ficha de conta excluída é arquivada (migration V12), continua no
+  histórico com selo "conta excluída — só histórico" e pedido com cliente
+  arquivado é recusado com `CLIENTE_ARQUIVADO`. Manual §32.
+- **Editar cliente** não cai mais em `VALIDACAO` quando a conta antiga não
+  tem e-mail, e a mensagem de validação diz qual campo está inválido.
+- **Excluir cliente/funcionário** não dá mais `ERRO_INTERNO`: exclusão
+  segura preserva pedidos e ficha, desvinculando a conta. Manual §30.
+- **Data de nascimento obrigatória** no cadastro (rótulo e validação, regra
+  18+ mantida) e **nome de usuário sem espaços** (conta antiga com espaço
+  continua entrando). Manual §30.
+
+## [2026-12-13] — Sistema no ar, vitrine, fluxo, perfis e R2
+
+### Adicionado
+
+- **Sistema em Node + TypeScript** (React no frontend, API REST Hono no
+  backend), publicado gratuitamente na **Cloudflare** (Workers + D1),
+  com camadas rotas → serviços → repositórios, DTOs/Zod, exceptions com
+  códigos de erro e pop-ups, migrations estilo Flyway, testes unitários,
+  Docker para desenvolvimento local, manual Windows/Linux Mint, coleção
+  Postman e README de portfólio.
+- **Pedidos e orçamento automáticos**: cálculo unitário × quantidade,
+  variações com foto/descrição, cartão 1–12x, banner e adesivo por m²
+  (largura × altura; adesivo com recorte +R$ 20,00/m²), logo no orçamento,
+  baixar/compartilhar/WhatsApp do cliente.
+- **Concorrência**: consultas otimizadas com índices e paginação, cache
+  curto, rate limiting com pop-up em vez de queda, retry só em leitura e
+  teste de carga local com 10/20/50/100 usuários simultâneos sem erros.
+  Manual §15.
+- **Notificações internas por perfil**: sininho vetorizado branco no canto,
+  central com não lidas, pedido novo avisa adm/atendentes/designer com link
+  para o pedido e toda mudança de status avisa os envolvidos; cliente só
+  vê as dos próprios pedidos. Limpar notificações já lidas. Manual §15/§27.
+- **Personalização modular da administradora**: cores e tamanhos de fontes
+  (título, geral, descrição), cards, banner do topo, menu, rodapé e fundo,
+  com prévia "ver como cliente", imagem do banner/logomarca pelo aparelho,
+  tamanho do banner e logo clicável para o início. Manual §16/§18.
+- **Responsividade** para celular, tablet, notebook, PC e TV, menu
+  hambúrguer (3 listras) no celular e pop-ups que cabem na tela. Manual
+  §16–§18.
+- **Carrinho** item a item, continuar escolhendo sem perder produtos,
+  selecionar itens para remover, limpar carrinho, total do pedido (não
+  soma de unitários) e clique no carrinho abre o carrinho em todos os
+  perfis. Manual §16/§27/§28.
+- **Pagamento claro**: "pago 50%" e "pago" setam e bloqueiam as entradas
+  iguais no adm e no cliente (cliente sem "valor manual"), parcela única em
+  palavras simples, caixas de valor total/1ª/2ª entrada com texto embaixo,
+  "falta pagar" sem constar como já pago, aviso do comprovante Pix e de que
+  só imprime após no mínimo 50%. Pedido com valor igual ou menor que zero
+  não registra. Manual §16/§19/§23/§28.
+- **CEP** no registro do pedido puxando rua/bairro/cidade, com número e
+  ponto de referência e preenchimento manual de reserva. Manual §16/§19.
+- **Boas-vindas e vitrine**: tela de apresentação com produtos deslizando
+  lateralmente, visitante monta o carrinho mas só conclui logado, faixa de
+  mensagens rolando em loop, topo com busca/entrar/carrinho, categorias com
+  card suspenso e categorias redondas clicáveis, banners em carrossel,
+  seções rolantes criáveis com o botão "+" (direção, animação e quantidade)
+  e selos de confiança — tudo editável no Personalizar. Botões de WhatsApp
+  só "Fale conosco", sem exibir número e sem duplicar. Manual §17/§22.
+- **Fluxo do pedido em linha do tempo** (com e sem criação de arte),
+  começando do zero no carrinho e avançando após o registro; etapas
+  "pagamento confirmado" após pago 50% e após pago; com criação de arte, o
+  pedido entra em "pedido em verificação" depois do pagamento confirmado,
+  independente do valor pago. **Prazo de produção** só conta, em dias úteis,
+  após arte aprovada e pagamento confirmado. Manual §21/§23/§25.
+- **Rodapé completo e editável** no estilo de loja: Institucional, Minha
+  conta, Fale com a gente, Pagamento e Entrega, redes sociais e linha
+  final, com textos/cores editáveis no Personalizar. Manual §21/§23.
+- **Conta e perfil**: cadastro com e-mail válido confirmado por código de
+  6 dígitos, login por usuário ou e-mail, meu perfil completo, nascimento
+  18+/estado civil/tipo de pessoa definidos uma única vez, até 2 endereços
+  sempre editáveis, e-mail adicionado pelo cliente só na primeira vez
+  (atendente/adm editam depois), painel da adm editando cada usuário com
+  auditoria, alterar senha e "esqueci minha senha". WhatsApp com DDD no
+  cadastro, pronto para automação futura. Manual §21/§23.
+- **Funcionários separados de clientes** e novo perfil **designer gráfico**
+  com as mesmas permissões do atendente. Manual §24.
+- **Lista de pedidos**: selecionar todos de um status, excluir selecionados
+  respeitando permissão, ordenar por data/nome e cards menores. Manual §26.
+- **R2 ativado**: bucket de arquivos ligado ao sistema; foto, gabarito,
+  layout e comprovante anexam de verdade (testado com anexo real, baixado
+  e conferido). Manual §28.
+- **Código de verificação por e-mail via Brevo ativo e testado** pela
+  Suelen (remetente verificado, chave guardada como segredo na Cloudflare)
+  e **opção de código por WhatsApp via WAHA preparada** na tela e no
+  servidor, aguardando conexão. Manual §28.
+
+### Corrigido
+
+- Link de produção baixava um arquivo em vez de abrir o site
+  (`Content-Type` errado dos assets); corrigido na raiz com testes de
+  regressão. Manual §20.
+- CEP não buscava/preenchia e pedido com vários itens não salvava
+  (limite de variáveis do D1); corrigidos com reserva de busca e gravação
+  em lotes. Manual §19.
+- Cards de produto compactos em novo pedido, destacando total, parcelas
+  sem juros e preço unitário; detalhes só ao clicar. Manual §19.

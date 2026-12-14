@@ -24,6 +24,7 @@ funcionários (administradora, atendente e designer gráfico) e clientes podem f
 | **Demonstração**    | https://cardgraf-sistema.cardgraf-sg.workers.dev (visitante vê boas-vindas e catálogo; concluir pedido exige login) |
 | **Repositório**     | https://github.com/suelenfeijodemelo/sistema-pedidos-grafica                                                        |
 | **Manual completo** | [docs/MANUAL.md](docs/MANUAL.md) — instalar, rodar, migrations, Postman, deploy, erros comuns                       |
+| **Changelog**       | [CHANGELOG.md](CHANGELOG.md) — o que mudou, o que foi testado e o que segue pendente, por data                     |
 | **API no Postman**  | [docs/postman/](docs/postman/) — coleção + ambientes local/produção                                                 |
 | **Guia p/ IA**      | [AGENTS.md](AGENTS.md) — regras de negócio e checklist para assistente de código (Codex etc.)                       |
 | **Screenshots**     | [docs/screenshots/](docs/screenshots/README.md) — prints do sistema (sem dados reais)                               |
