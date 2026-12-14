@@ -468,6 +468,9 @@ export function normalizarAparencia(aparencia: Partial<Aparencia> | null | undef
     rodapeTextoEntrega: rodape.textoEntrega,
     vitrine: normalizarVitrine(a.vitrine),
     rodape,
+    // JSON antigo sem os interruptores = avisos ligados (padrão).
+    notificacoesEmailAtivas: a.notificacoesEmailAtivas !== false,
+    notificacoesWhatsappAtivas: a.notificacoesWhatsappAtivas !== false,
   };
 }
 

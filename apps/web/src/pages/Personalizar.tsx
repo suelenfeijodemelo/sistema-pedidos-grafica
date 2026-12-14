@@ -327,6 +327,34 @@ export function AbaPersonalizar({
         </div>
         {/* Rodapé configurável: mexe só no formulário (form.rodape);
             a prévia inerte abaixo e o "Ver como cliente" refletem. */}
+        <section className="cg-card rounded-3xl border p-4">
+          <h3 className="cg-titulo">Avisos ao cliente (e-mail e WhatsApp)</h3>
+          <p className="cg-descricao">
+            Quando um pedido é registrado, o cliente recebe o orçamento em PDF por e-mail e o
+            aviso no WhatsApp; a cada mudança de status, recebe a atualização nos dois canais.
+            Desligar aqui pausa os próximos avisos (o pedido e o sininho interno continuam
+            normais). O WhatsApp só sai de verdade quando o WAHA estiver conectado.
+          </p>
+          <label className="mt-3 flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={form.notificacoesEmailAtivas}
+              onChange={(e) => setForm({ ...form, notificacoesEmailAtivas: e.target.checked })}
+            />
+            Avisar o cliente por e-mail
+          </label>
+          <label className="mt-2 flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={form.notificacoesWhatsappAtivas}
+              onChange={(e) =>
+                setForm({ ...form, notificacoesWhatsappAtivas: e.target.checked })
+              }
+            />
+            Avisar o cliente no WhatsApp
+          </label>
+        </section>
+
         <EditorRodape form={form} setForm={setForm} />
 
         <Campo rotulo="Aviso para todos (aparece no topo; vazio = sem aviso)">

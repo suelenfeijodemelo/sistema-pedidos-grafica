@@ -272,6 +272,12 @@ export const aparenciaSchema = z.object({
   // preserva a salva); presente = precisa vir completa (vitrineSchema).
   vitrine: vitrineSchema.optional(),
   rodape: rodapeSchema.optional(),
+  // Notificações externas ao cliente (e-mail/WhatsApp de pedido e de
+  // status): a adm liga/desliga no Personalizar. Ausente no JSON antigo
+  // = ligado (padrão em APARENCIA_PADRAO); desligar NÃO apaga a fila,
+  // só registra 'nao_enviado' nos próximos eventos (manual §31).
+  notificacoesEmailAtivas: z.boolean().optional(),
+  notificacoesWhatsappAtivas: z.boolean().optional(),
 });
 /** Aparência completa (saída): todos os campos sempre presentes. */
 export type AparenciaDto = Omit<Required<z.infer<typeof aparenciaSchema>>, 'vitrine' | 'rodape'> & {
@@ -305,6 +311,8 @@ export const APARENCIA_PADRAO: AparenciaDto = {
   rodapeTextoEntrega: '',
   vitrine: vitrinePadrao(),
   rodape: rodapePadrao(),
+  notificacoesEmailAtivas: true,
+  notificacoesWhatsappAtivas: true,
 };
 
 /**

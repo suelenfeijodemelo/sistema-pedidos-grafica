@@ -393,6 +393,10 @@ export interface Aparencia {
   vitrine: VitrineConfig;
   /** Rodapé configurável (os rodape* legados acima são mantidos). */
   rodape: RodapeConfig;
+  /** Avisos ao cliente por e-mail (pedido registrado/status); padrão ligado. */
+  notificacoesEmailAtivas: boolean;
+  /** Avisos ao cliente por WhatsApp (WAHA); padrão ligado. */
+  notificacoesWhatsappAtivas: boolean;
 }
 
 export interface ClienteResumo {
