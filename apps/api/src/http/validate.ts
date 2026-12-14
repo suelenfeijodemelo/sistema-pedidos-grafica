@@ -2,18 +2,50 @@ import type { Context } from 'hono';
 import type { ZodType } from 'zod';
 import { badRequest, ValidationError } from './errors';
 
+/**
+ * Rótulos em português dos campos mais comuns, para a mensagem de
+ * validação dizer QUAL campo está inválido (manual §30) em vez do
+ * genérico "Dados inválidos." que a Suelen recebia ao editar cliente.
+ */
+const ROTULOS_CAMPO: Record<string, string> = {
+  name: 'Nome',
+  username: 'Usuário',
+  email: 'E-mail',
+  password: 'Senha',
+  role: 'Perfil',
+  whatsapp: 'WhatsApp',
+  document: 'CPF/CNPJ',
+  birthDate: 'Data de nascimento',
+  maritalStatus: 'Estado civil',
+  personType: 'Tipo de pessoa',
+  addresses: 'Endereços',
+  address: 'Endereço',
+  code: 'Código',
+  canalCodigo: 'Canal do código',
+};
+
+function descreverProblemas(issues: { path: PropertyKey[]; message: string }[]) {
+  const detalhes = issues.map((i) => ({
+    campo: i.path.join('.'),
+    mensagem: i.message,
+  }));
+  const resumo = detalhes
+    .map((d) => {
+      const raiz = d.campo.split('.')[0];
+      const rotulo = ROTULOS_CAMPO[raiz] ?? d.campo;
+      return rotulo ? `${rotulo}: ${d.mensagem}` : d.mensagem;
+    })
+    .join(' ');
+  return { detalhes, resumo };
+}
+
 /** Valida corpo/query com Zod e devolve o DTO tipado (ou 400 padronizado). */
 export async function validarCorpo<T>(c: Context, schema: ZodType<T>): Promise<T> {
   const corpo = await c.req.json().catch(() => null);
   const resultado = schema.safeParse(corpo);
   if (!resultado.success) {
-    throw badRequest(
-      'Dados inválidos.',
-      resultado.error.issues.map((i) => ({
-        campo: i.path.join('.'),
-        mensagem: i.message,
-      })),
-    );
+    const { detalhes, resumo } = descreverProblemas(resultado.error.issues);
+    throw badRequest(`Dados inválidos. ${resumo}`, detalhes);
   }
   return resultado.data;
 }
@@ -21,13 +53,8 @@ export async function validarCorpo<T>(c: Context, schema: ZodType<T>): Promise<T
 export function validarQuery<T>(c: Context, schema: ZodType<T>): T {
   const resultado = schema.safeParse(c.req.query());
   if (!resultado.success) {
-    throw badRequest(
-      'Parâmetros inválidos.',
-      resultado.error.issues.map((i) => ({
-        campo: i.path.join('.'),
-        mensagem: i.message,
-      })),
-    );
+    const { detalhes, resumo } = descreverProblemas(resultado.error.issues);
+    throw badRequest(`Parâmetros inválidos. ${resumo}`, detalhes);
   }
   return resultado.data;
 }

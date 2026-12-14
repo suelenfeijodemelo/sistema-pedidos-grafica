@@ -170,17 +170,28 @@ export class UsersService {
     };
     if (dto.name && dto.name !== existente.name) definir('name', dto.name);
     if (dto.username && dto.username !== existente.username) {
+      // Usuário novo não pode ter espaço; o antigo com espaço continua
+      // valendo até ser trocado (transição segura, manual §30).
+      if (/\s/.test(dto.username))
+        throw badRequest(
+          'O usuário não pode ter espaços. Use letras, números, ponto ou underline, sem espaços (ex.: maria.silva).',
+          [{ campo: 'username', mensagem: 'O usuário não pode ter espaços.' }],
+        );
       const dono = await this.users.buscarPorUsername(dto.username);
       if (dono && dono.id !== id) throw new ConflictError('USUARIO_JA_EXISTE');
       definir('username', dto.username);
     }
     if (dto.email !== undefined && dto.email !== existente.email) {
-      const dono = await this.users.buscarPorEmail(dto.email);
-      if (dono && dono.id !== id) throw new ConflictError('EMAIL_JA_CADASTRADO');
+      // dto.email null = adm removendo o e-mail (ou conta antiga sem
+      // e-mail salva de novo): não busca dono nem marca verificado.
+      if (dto.email) {
+        const dono = await this.users.buscarPorEmail(dto.email);
+        if (dono && dono.id !== id) throw new ConflictError('EMAIL_JA_CADASTRADO');
+      }
       // Admin editando o e-mail = confirmação manual: marca verificado
       // agora e limpa códigos pendentes (verificação e recuperação).
       definir('email', dto.email);
-      alteracoes.emailVerifiedAt = agora();
+      alteracoes.emailVerifiedAt = dto.email ? agora() : null;
       alteracoes.pendingEmail = null;
       alteracoes.pendingEmailCodeHash = null;
       alteracoes.pendingEmailExpiresAt = null;
@@ -229,6 +240,8 @@ export class UsersService {
       definir('addresses', undefined);
       delete alteracoes.addresses;
       alteracoes.address = gravados.principalTexto;
+    } else if (dto.address !== undefined && dto.address !== existente.address) {
+      definir('address', dto.address);
     }
     if (campos.length === 0) return;
     alteracoes.lastEditedBy = usuario.name;

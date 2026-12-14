@@ -1,7 +1,12 @@
 import { z } from 'zod';
 import { whatsappBrValido } from '../domain/whatsapp';
 import { grupoDoPerfil, rotuloPerfil } from '../domain/permissions';
-import { emailSchema, enderecoUsuarioSchema, type EnderecoUsuario } from './auth.dto';
+import {
+  emailSchema,
+  enderecoUsuarioSchema,
+  usernameSemEspacoSchema,
+  type EnderecoUsuario,
+} from './auth.dto';
 
 export type { EnderecoUsuario };
 
@@ -11,11 +16,7 @@ const nascimentoSchema = z
 
 export const criarUsuarioSchema = z.object({
   name: z.string().trim().min(1, 'Informe o nome.'),
-  username: z
-    .string()
-    .trim()
-    .min(1, 'Informe o usuário.')
-    .transform((v) => v.toLowerCase()),
+  username: usernameSemEspacoSchema,
   // Perfil criado pelo administrador também exige e-mail válido e único.
   // Como é o admin quem cadastra, vale como confirmação manual: a conta
   // nasce verificada (sem código), para o uso atual não travar quando o
@@ -47,14 +48,20 @@ export const criarUsuarioSchema = z.object({
  * enquanto o envio de código não está ativado.
  */
 export const atualizarUsuarioSchema = z.object({
-  name: z.string().trim().min(1).optional(),
+  name: z.string().trim().min(1, 'Informe o nome.').optional(),
+  // Sem refine de espaço aqui: conta antiga com espaço no usuário
+  // precisa continuar editável; quem recusa espaço é o service, só
+  // quando o usuário é TROCADO por um novo com espaço (manual §30).
   username: z
     .string()
     .trim()
-    .min(1)
+    .min(1, 'Informe o usuário.')
     .transform((v) => v.toLowerCase())
     .optional(),
-  email: emailSchema.optional(),
+  // null = sem e-mail (conta antiga) ou adm removendo o e-mail. A tela
+  // sempre envia o campo; antes ele não aceitava null e editar cliente
+  // sem e-mail caía em VALIDACAO genérico (manual §30).
+  email: emailSchema.nullable().optional(),
   emailVerified: z.boolean().optional(),
   role: z.enum(['admin', 'atendente', 'designer', 'cliente']).optional(),
   canDelete: z.boolean().optional(),
@@ -74,6 +81,9 @@ export const atualizarUsuarioSchema = z.object({
     .array(enderecoUsuarioSchema)
     .max(2, 'Cada usuário pode ter no máximo 2 endereços cadastrados.')
     .optional(),
+  // Endereço legado (texto único) que a tela também envia; quando
+  // `addresses` vem junto, ele é o espelho do principal.
+  address: z.string().trim().max(300).nullable().optional(),
 });
 export type CriarUsuarioDto = z.infer<typeof criarUsuarioSchema>;
 export type AtualizarUsuarioDto = z.infer<typeof atualizarUsuarioSchema>;
