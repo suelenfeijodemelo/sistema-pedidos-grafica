@@ -699,6 +699,11 @@ podem quebrar: cálculo/desconto, **área/preço por m²/recorte**, sinal de
 aprovação de arte, atrasado, status, **visibilidade/geração de
 notificações por perfil, rate limit**, DTOs/erros e a tradução de SQL do
 modo local — usando mocks de repositório para testar services sem banco.
+
+O GitHub Actions roda esse mesmo `npm run check` em push para `main`/`dev`
+e em pull request (`.github/workflows/ci.yml`, Node.js 22), sem deploy e
+sem segredos; detalhes no manual §35.
+
 Limitação honesta: ainda **não há testes end-to-end** de navegador nem de
 integração com o D1/R2 reais; a validação de ponta a ponta é manual no
 link publicado.

@@ -2064,3 +2064,43 @@ Ambiente dev criado na Cloudflare gratuita, separado da produção:
   primeiro acesso ao dev; isso não é dado de cliente. Usuários, clientes
   e pedidos começam vazios, e a primeira administradora do dev é criada
   pelo fluxo de primeiro acesso.
+
+## 35. Integração contínua (CI) no GitHub Actions
+
+O arquivo `.github/workflows/ci.yml` roda automaticamente em:
+
+- push nas branches `main` e `dev`;
+- abertura e atualização de pull request.
+
+O único job se chama **`check`** e usa Node.js 22:
+
+```bash
+npm ci
+npm run check
+```
+
+`npm run check` executa typecheck, lint, testes unitários e build. O CI
+**não faz deploy**, não acessa Cloudflare e não usa segredo do projeto:
+ele apenas confere se o código enviado continua íntegro. Publicar no
+ambiente dev ou em produção continua sendo uma ação separada, seguindo
+`docs/REGRAS.md` (produção somente quando a Suelen escrever `PUBLICAR`).
+
+Se o `check` falhar, abra a execução na aba **Actions** do GitHub e leia
+a primeira etapa vermelha. Não corrija no escuro: primeiro identifique a
+causa no log (instalação, typecheck, lint, teste ou build).
+
+### Proteção recomendada da branch `main`
+
+Para impedir push direto e merge sem validação, a dona do repositório pode
+ativar em **Settings → Branches → Add branch protection rule** (ou
+**Settings → Rules → Rulesets**, conforme a tela do GitHub):
+
+1. Nome/padrão da branch: `main`.
+2. Exigir pull request antes do merge.
+3. Exigir status checks aprovados antes do merge.
+4. Selecionar o check **`check`** (ele só aparece na lista depois da
+   primeira execução do workflow).
+5. Salvar a regra.
+
+Com isso, mudanças entram na `main` por pull request e somente com o
+`check` verde. A proteção da branch não publica nada sozinha.

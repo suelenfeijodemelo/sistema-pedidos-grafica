@@ -12,6 +12,10 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ### Adicionado
 
+- **Integração contínua no GitHub Actions**: `.github/workflows/ci.yml`
+  roda em push para `main`/`dev` e em pull request, com Node.js 22,
+  `npm ci` e `npm run check` no job `check`. O CI não faz deploy nem usa
+  segredos. Manual §35.
 - **Regras de trabalho e ambiente dev**: `docs/REGRAS.md` com as regras
   da Suelen (custo zero, máximo de 3 itens por rodada, branch/ambiente
   dev, produção só com `PUBLICAR`), referenciado no `AGENTS.md`.
