@@ -2060,6 +2060,25 @@
       "name": "E-mail, perfil e senha",
       "item": [
         {
+          "name": "Canais de código ativos (e-mail/WhatsApp)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/canais-codigo",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "canais-codigo"
+              ]
+            },
+            "description": "Só booleanos: quais canais de código estão ativos (email Brevo/Resend, whatsapp WAHA). Cadastro/reenvio/esqueci aceitam canalCodigo: email|whatsapp."
+          }
+        },
+        {
           "name": "Cadastrar cliente (e-mail + código)",
           "request": {
             "method": "POST",
@@ -2136,7 +2155,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"maria@exemplo.com\"\n}"
+              "raw": "{\n  \"email\": \"maria@exemplo.com\",\n  \"canalCodigo\": \"whatsapp\"\n}"
             }
           }
         },
@@ -2190,7 +2209,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"maria@exemplo.com\"\n}"
+              "raw": "{\n  \"email\": \"maria@exemplo.com\",\n  \"canalCodigo\": \"whatsapp\"\n}"
             }
           }
         },

@@ -311,10 +311,13 @@ O sistema organiza esse fluxo de ponta a ponta:
   **limpar as lidas** (todas de uma vez ou uma a uma) — regra no
   servidor por usuário, não lidas ficam (`DELETE /api/notifications/read`,
   `DELETE /api/notifications/:id`).
-- **Limpar carrinho:** botão com confirmação no formulário (todos os
-  perfis) e no catálogo do visitante remove todos os itens de uma vez,
-  zerando contador/total do topo e o carrinho guardado no aparelho, sem
-  afetar pedidos já registrados.
+- **Carrinho selecionável e limpável:** caixinhas nos itens +
+  **"Remover selecionados"** (e "Selecionar todos"), remover um a um e
+  **"Limpar carrinho"** com confirmação no formulário (todos os perfis)
+  e no catálogo do visitante — zerando contador/total do topo e o
+  carrinho guardado no aparelho, sem afetar pedidos já registrados.
+  **Pedido com total igual ou menor que R$ 0,00 não registra** em
+  nenhum perfil (tela avisa; servidor devolve `PEDIDO_VALOR_INVALIDO`).
 - **Clientes → pedidos → detalhe**: tocar num cliente lista os pedidos
   dele (`GET /api/orders?customerId=&clientUserId=`); tocar num pedido
   abre o detalhe completo, com retorno sem perder contexto.
@@ -356,9 +359,12 @@ o pedido (não dá para se passar por outro cliente).
   quem alterou quais campos. **Alterar/esqueci senha** para todos;
   trocar/resetar revoga as outras sessões (`session_version`/JWT `sv`).
 - **WhatsApp normalizado no cadastro** (DDD + número, salvo como
-  `55DDD9XXXXXXXX`): preparo para automação futura WAHA/n8n (webhooks de
-  pedido/status/pagamento confirmado) e gateway de pagamento — pontos de
-  integração documentados no manual §23.8, nada ligado ainda.
+  `55DDD9XXXXXXXX`) e **código por WhatsApp via WAHA**: adaptador
+  plugável (`WAHA_BASE_URL`/`WAHA_SESSION` + `WAHA_API_KEY` como secret)
+  com as mesmas regras do e-mail (30 min, 5 tentativas, cooldown 60s);
+  a pessoa escolhe o canal na tela e canal inativo nunca finge envio
+  (`GET /api/auth/canais-codigo`). Webhooks n8n/gateway seguem como
+  integração futura documentada (manual §23.8 e §28.4).
 - **Envio de e-mail plugável e honesto**: adaptadores **Brevo/Resend**
   (`EMAIL_PROVIDER`, `EMAIL_FROM` e `EMAIL_API_KEY` como secret). Sem
   provedor configurado, **nenhum e-mail é fingido**: a tela avisa com
@@ -529,7 +535,9 @@ Códigos de erro (catálogo completo em
 | `MEDIDAS_OBRIGATORIAS`       | 422  | Banner/adesivo sem largura/altura                         |
 | `PRECO_M2_NAO_CONFIGURADO`   | 422  | Produto por m² sem preço do m² na tabela                  |
 | `RECORTE_NAO_DISPONIVEL`     | 422  | Recorte pedido em produto que não oferece                 |
-| `ARMAZENAMENTO_INDISPONIVEL` | 503  | R2 ainda não ativado (anexos) — resto do sistema funciona |
+| `ARMAZENAMENTO_INDISPONIVEL` | 503  | R2 sem binding (anexos) — resto do sistema funciona |
+| `PEDIDO_VALOR_INVALIDO` | 422 | Total do pedido igual ou menor que R$ 0,00 — não registra |
+| `WHATSAPP_ENVIO_FALHOU` | 502 | WAHA recusou/não respondeu ao enviar o código |
 
 Para testar: importe a coleção e os ambientes de
 [`docs/postman/`](docs/postman/) (o login salva o token automaticamente).
@@ -712,11 +720,13 @@ Passo a passo completo na seção 9 do [manual](docs/MANUAL.md). Resumo:
 
 > **Publicado:** https://cardgraf-sistema.cardgraf-sg.workers.dev
 > (Worker `cardgraf-sistema`, D1 `cardgraf-db` com migrations V1–V6,
-> `JWT_SECRET` como secret). **Pendente:** ativar o R2 no painel da
-> Cloudflare e criar o bucket `cardgraf-arquivos` — até lá, anexos
-> respondem `ARMAZENAMENTO_INDISPONIVEL` com pop-up explicando e saída pelo
-> WhatsApp, e o restante do sistema (login, catálogo, pedidos, cálculo,
-> orçamento, status) funciona normalmente.
+> `JWT_SECRET` como secret). **R2 ativado** (dez/2026): bucket
+> `cardgraf-arquivos` ligado como binding `FILES` — foto/gabarito do
+> produto e layout/produção/comprovante do pedido salvam de verdade
+> (manual §28.3). **Pendentes da dona:** conta/chave do Brevo para o
+> código por e-mail e servidor WAHA conectado para o código por
+> WhatsApp (manual §21.5 e §28.4) — até lá, nenhum envio é fingido e a
+> confirmação manual em Perfis é a reserva.
 >
 > Limites do plano gratuito: 100 mil requisições/dia no backend, D1 com
 > 5 GB e R2 com 10 GB/mês — folga grande para o volume atual, com uso
@@ -882,3 +892,12 @@ online da qual o sistema é a ferramenta de pedidos e orçamentos. Código
 exposto como portfólio de desenvolvimento Node/TypeScript (backend) e
 React/TypeScript (frontend); dados reais de clientes e segredos não fazem
 parte do repositório.
+
+
+## Pontos de retirada (só administradora)
+
+A administradora cria, edita (nome, endereço e observações), ativa/desativa
+e exclui os balcões/pontos de retirada em **Personalizar → Pontos de
+retirada**. Atendente, designer e cliente apenas veem/selecionam os pontos
+ativos no pedido; o servidor recusa qualquer alteração de outro perfil
+(`SEM_PERMISSAO`). Detalhes no manual, seção 29.

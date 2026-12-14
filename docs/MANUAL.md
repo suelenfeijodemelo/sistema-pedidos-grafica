@@ -1753,3 +1753,109 @@ carrinho e notificação do sininho após ler mensagem"*.
   já lida) — tentar remover uma ainda não lida devolve
   `NOTIFICACAO_NAO_LIDA` ("Leia a notificação antes de removê-la") e a
   de outra pessoa devolve 404, sem apagar nada alheio.
+
+## 28. Selecionar itens do carrinho, valor do pedido, R2 e código por e-mail/WhatsApp
+
+Pedidos da Suelen: *"antes de tudo, coloque opção de selecionar
+adicionados para remover do carrinho"*, *"vamos fazer esse passo a passo
+comigo para ativar o R2 — já cadastrei o R2"*, *"um pedido não pode ser
+registrado se for igual ou menor que 0"* e *"vamos configurar o e-mail
+para chegar os códigos de verificação, e também com opção para chegar o
+código por WhatsApp utilizando WAHA"*.
+
+### 28.1 Selecionar itens adicionados para remover do carrinho
+
+Cada item do carrinho tem uma **caixinha de seleção** no card. Marque os
+itens que quer tirar e toque em **"Remover selecionados (N)"** (pede
+confirmação; os demais itens e suas configurações ficam). **"Selecionar
+todos"** marca tudo de uma vez. Continuam valendo **"Remover item"**
+(um a um) e **"Limpar carrinho"** (tudo). Contador, total do topo e
+carrinho guardado no aparelho acompanham na hora.
+
+### 28.2 Pedido com valor igual ou menor que zero não registra
+
+Regra em todos os perfis: se o **valor total do pedido** calculado for
+**R$ 0,00 ou menos** (produto sem preço, desconto que zera etc.), o
+pedido **não é registrado**. A tela avisa antes de enviar e o servidor
+confere de novo, devolvendo pop-up com o código
+**`PEDIDO_VALOR_INVALIDO`** (422). Confira itens, quantidades e preços
+na tabela de produtos e tente de novo.
+
+### 28.3 R2 ativado: anexos de verdade (foto, gabarito, layout, comprovante)
+
+Passo a passo do que foi feito (dez/2026), para repetir numa conta nova:
+
+1. **Painel da Cloudflare** (dash.cloudflare.com) → **R2 Object Storage**
+   → ativar o R2 na conta (a Suelen fez esta parte; o plano gratuito tem
+   10 GB/mês e a ativação pode pedir forma de pagamento mesmo sem cobrar
+   dentro do limite).
+2. Criar o bucket **`cardgraf-arquivos`** (pela API/painel ou
+   `npx wrangler r2 bucket create cardgraf-arquivos`).
+3. Ligar o bucket ao Worker: binding **`FILES`** em
+   `apps/api/wrangler.toml` (`[[r2_buckets]]`) e **republicar** o Worker
+   preservando os demais bindings e o segredo de login.
+4. Testar de verdade: anexar foto/gabarito num produto e layout/
+   comprovante num pedido, abrir o arquivo de volta e conferir que o
+   pop-up `ARMAZENAMENTO_INDISPONIVEL` não aparece mais.
+
+Sem o passo 1, criar o bucket falha com o erro 10042 (seção 13.6) e os
+anexos respondem `ARMAZENAMENTO_INDISPONIVEL` sem quebrar o resto.
+Com o R2 ativo, foto/gabarito do produto e layout/produção/comprovante
+do pedido salvam no bucket; a imagem de logo/banner/vitrine do aparelho
+continua com o teto de 180 KiB no banco (funciona igual).
+
+### 28.4 Código de verificação por e-mail (Brevo) ou WhatsApp (WAHA)
+
+O cadastro e o "esqueci minha senha" aceitam **dois canais** para o
+código de 6 dígitos (mesmas regras nos dois: vale 30 minutos, máx. 5
+tentativas, reenvio após 60s, só o hash fica no banco). Na tela, a
+pessoa escolhe **"Receber o código por: E-mail / WhatsApp"** — canal
+ainda não ativado aparece desabilitado com "(ainda não ativado)", e
+nenhum envio é fingido. `GET /api/auth/canais-codigo` diz quais canais
+estão ativos (só booleanos). Se o canal escolhido não estiver ativo, o
+sistema usa o outro canal ativo; sem nenhum, a conta fica pendente e a
+**confirmação manual em Perfis** continua sendo a reserva.
+
+**E-mail (Brevo gratuito)** — passo único da administradora, detalhado
+na seção 21.5: criar conta no Brevo, verificar o remetente, gerar a
+chave de API e cadastrá-la como segredo (`wrangler secret put
+EMAIL_API_KEY`), com `EMAIL_PROVIDER="brevo"` e `EMAIL_FROM` nas vars.
+**Nunca cole a chave no chat, no código ou no GitHub.**
+
+**WhatsApp (WAHA)** — o WAHA roda **fora** da Cloudflare, num servidor
+da dona, com um número de WhatsApp conectado por QR code. Passo a
+passo:
+
+1. Subir o WAHA (ex.: Docker num VPS/servidor sempre ligado, seguindo a
+   documentação oficial do WAHA) com uma **chave de API** forte e a
+   sessão padrão (`default`), e conectar o número da CardGraf lendo o
+   QR code no painel do WAHA. O endereço precisa ser **público e com
+   HTTPS** (o Worker da Cloudflare não alcança `localhost` da sua casa;
+   para testar em casa, use um túnel HTTPS).
+2. Cadastrar no Worker, **sem colar segredo no código/chat**:
+   `WAHA_BASE_URL` (endereço público do WAHA) e `WAHA_SESSION` como
+   vars, e a chave como segredo: `npx wrangler secret put WAHA_API_KEY`.
+3. Republicar e testar: criar uma conta de cliente escolhendo
+   "WhatsApp" e conferir a mensagem com o código chegando no número
+   cadastrado (o número do cadastro, com DDD, já fica salvo normalizado
+   `55DDD9XXXXXXXX`).
+
+Erros comuns: `WHATSAPP_ENVIO_FALHOU` (WAHA fora do ar, sessão
+desconectada — leia o QR de novo —, chave errada ou número sem
+WhatsApp) e canal "(ainda não ativado)" (faltam `WAHA_BASE_URL`/
+`WAHA_API_KEY` no Worker). Atenção: automação de WhatsApp fora da API
+oficial pode violar os termos do WhatsApp e o número pode ser banido —
+use um número dedicado da loja, nunca o pessoal.
+
+## 29. Editar endereço de retirada (só administradora)
+
+Em **Personalizar → Pontos de retirada**, a administradora cria, **edita**
+(botão **Editar**: nome, endereço de retirada e observações/horário, com
+**Salvar edição** ou Cancelar), ativa/desativa e exclui os
+balcões/pontos de retirada. É só no perfil **adm**: o servidor recusa
+criar/editar/desativar/excluir para atendente, designer e cliente
+(`SEM_PERMISSAO`, 403) — eles apenas **veem e selecionam** os pontos
+ativos ao registrar o pedido (visitante vê os ativos no rodapé). Ponto
+desativado some para o cliente, mas continua visível para a adm
+reativar/editar. Rotas: `GET/POST /api/pickup-points`,
+`PATCH/DELETE /api/pickup-points/:id` (coleção do Postman).

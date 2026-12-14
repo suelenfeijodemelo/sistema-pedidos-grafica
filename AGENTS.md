@@ -344,3 +344,28 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     (`DELETE /api/notifications/read`, `DELETE /api/notifications/:id`;
     não lida ⇒ `NOTIFICACAO_NAO_LIDA`, alheia ⇒ 404), não lidas e
     contador preservados.
+
+28. **Seleção no carrinho / valor do pedido / R2 / canais de código**
+    (manual §28): caixinhas nos itens do carrinho + "Remover
+    selecionados" (`removerSelecionadosDoCarrinho` em
+    `utils/carrinho.ts`), além de remover um a um e limpar tudo.
+    Pedido com total **<= 0 não registra** em nenhum perfil: tela avisa
+    e servidor devolve `PEDIDO_VALOR_INVALIDO` (422) em
+    `OrdersService.criar`. R2 ativo em produção: bucket
+    `cardgraf-arquivos` ligado como binding `FILES` — anexos salvam de
+    verdade; sem binding, `ARMAZENAMENTO_INDISPONIVEL` sem quebrar o
+    resto. Código de verificação/recuperação por **e-mail ou WhatsApp
+    (WAHA)**: `canalCodigo` no cadastro/reenvio/esqueci,
+    `GET /api/auth/canais-codigo` (só booleanos), adaptador em
+    `services/whatsapp-codigo.service.ts` (`WAHA_BASE_URL`/`WAHA_SESSION`
+    vars, `WAHA_API_KEY` segredo), mesmas regras do e-mail (30 min, 5
+    tentativas, cooldown 60s, hash no banco); canal inativo nunca finge
+    envio e a confirmação manual em Perfis é a reserva.
+
+29. **Pontos de retirada só adm** (manual §29): criar/editar (nome,
+    endereço, observações)/ativar/desativar/excluir ponto de retirada é
+    só da administradora — servidor recusa os demais perfis com
+    `SEM_PERMISSAO` (`exigirAdminPontos` em `config.service.ts`);
+    cliente/atendente/designer apenas veem/selecionam os ativos, e
+    visitante vê os ativos no rodapé. Edição inline em
+    Personalizar → Pontos de retirada.
