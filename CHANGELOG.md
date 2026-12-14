@@ -6,8 +6,20 @@ O passo a passo de uso, instalação e erros reais fica no
 [manual](docs/MANUAL.md); este arquivo é o resumo do que mudou e quando.
 
 Produção (link de teste): https://cardgraf-sistema.cardgraf-sg.workers.dev
+Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgraf-sistema-dev.cardgraf-sg.workers.dev
 
 ## [Não lançado]
+
+### Adicionado
+
+- **Regras de trabalho e ambiente dev**: `docs/REGRAS.md` com as regras
+  da Suelen (custo zero, máximo de 3 itens por rodada, branch/ambiente
+  dev, produção só com `PUBLICAR`), referenciado no `AGENTS.md`.
+  Ambiente dev na Cloudflare gratuita com Worker, D1, R2 e segredo
+  próprios, migrations V1–V12 aplicadas só no banco dev, e-mail e
+  WhatsApp desligados e nenhum dado de cliente. Dry-run conferiu banco
+  e bucket dev antes da publicação. Manual §34.
+
 
 ### Pendente (honestidade)
 

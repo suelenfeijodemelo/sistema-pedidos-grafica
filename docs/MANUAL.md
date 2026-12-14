@@ -2019,3 +2019,48 @@ versão atual não apaga o histórico.
   commit, confira o diff: nenhum `.env`/`.dev.vars` pode aparecer.
   Se um segredo vazar de novo, gire-o primeiro (produção e local) e
   só depois limpe o repositório.
+
+## 34. Regras de trabalho, branch dev e ambiente dev
+
+Em 14/12/2026 a Suelen definiu as regras permanentes de trabalho em
+[`docs/REGRAS.md`](REGRAS.md), referenciadas no `AGENTS.md`: custo zero,
+máximo de 3 itens por rodada, repetir o entendimento antes de começar,
+trabalhar na branch `dev`, publicar só no ambiente dev e **produção
+somente quando ela escrever `PUBLICAR`**.
+
+Ambiente dev criado na Cloudflare gratuita, separado da produção:
+
+| Recurso | Dev | Produção |
+| --- | --- | --- |
+| Worker | `cardgraf-sistema-dev` | `cardgraf-sistema` |
+| Banco D1 | `cardgraf-db-dev` | `cardgraf-db` |
+| Bucket R2 | `cardgraf-arquivos-dev` | `cardgraf-arquivos` |
+| Segredo | `JWT_SECRET` próprio do dev | `JWT_SECRET` próprio de produção |
+| E-mail/WhatsApp | desligados | conforme a dona |
+| Dados | sem clientes/pedidos | dados reais |
+
+- Link dev: https://cardgraf-sistema-dev.cardgraf-sg.workers.dev
+- Configuração: `[env.dev]` em `apps/api/wrangler.toml`, sem
+  `EMAIL_PROVIDER`/`EMAIL_FROM` e sem `WAHA_*`; por isso
+  `GET /api/auth/canais-codigo` responde `email:false, whatsapp:false`.
+- Migrations V1–V12 foram aplicadas **somente** no D1 dev e registradas
+  em `d1_migrations`. Migration aplicada não se edita: a próxima entra
+  como novo arquivo no D1 e no Postgres.
+- Antes de publicar no dev, conferir com dry-run:
+
+  ```bash
+  cd apps/api
+  npx wrangler deploy --env dev --dry-run
+  ```
+
+  O dry-run deve mostrar `env.DB (cardgraf-db-dev)`,
+  `env.FILES (cardgraf-arquivos-dev)`, `env.ASSETS` e
+  `env.APP_NAME ("CardGraf SG (dev)")`. O aviso de que as vars de e-mail
+  do topo não existem em `env.dev.vars` é esperado: e-mail fica
+  desligado no dev.
+- Publicar no dev: `npx wrangler deploy --env dev`. Nunca usar o deploy
+  sem `--env dev` sem a palavra `PUBLICAR` da Suelen.
+- O catálogo padrão de produtos pode ser semeado pelo próprio sistema no
+  primeiro acesso ao dev; isso não é dado de cliente. Usuários, clientes
+  e pedidos começam vazios, e a primeira administradora do dev é criada
+  pelo fluxo de primeiro acesso.
