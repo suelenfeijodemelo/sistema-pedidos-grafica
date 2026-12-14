@@ -176,6 +176,7 @@ const cadastroCliente = {
   username: 'maria',
   email: 'maria@exemplo.com',
   password: 'senha123',
+  birthDate: '1990-05-10',
   lgpdAccepted: true,
 };
 

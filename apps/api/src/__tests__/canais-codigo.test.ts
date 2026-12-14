@@ -109,6 +109,7 @@ describe('AuthService — escolha do canal de código', () => {
       email: 'maria@exemplo.com',
       password: 'senha123',
       whatsapp: '(81) 99999-8888',
+      birthDate: '1990-05-10',
       lgpdAccepted: true,
       canalCodigo: 'whatsapp',
     });
@@ -129,6 +130,7 @@ describe('AuthService — escolha do canal de código', () => {
       email: 'joana@exemplo.com',
       password: 'senha123',
       whatsapp: '(81) 98888-7777',
+      birthDate: '1992-03-15',
       lgpdAccepted: true,
       canalCodigo: 'whatsapp',
     });

@@ -1,0 +1,240 @@
+import { describe, expect, it } from 'vitest';
+import { loginSchema, registrarClienteSchema } from '../dto/auth.dto';
+import { atualizarUsuarioSchema, criarUsuarioSchema } from '../dto/users.dto';
+import { validarCorpo } from '../http/validate';
+import { criarDb } from '../db/client';
+import { SqliteD1Adapter } from '../local/d1-adapters';
+import { DrizzleUsersRepository } from '../repositories/users.repository';
+import { UsersService } from '../services/users.service';
+import type { TokenPayload } from '../security/auth';
+
+/**
+ * Correções relatadas pela Suelen testando (manual §30):
+ * 1) editar cliente sem e-mail caía em VALIDACAO genérico;
+ * 2) excluir cliente/funcionário caía em ERRO_INTERNO (chave estrangeira);
+ * 3) nascimento é obrigatório no cadastro (não opcional);
+ * 4) usuário de entrada não pode ter espaços (conta antiga não trava).
+ */
+const admin: TokenPayload = { sub: 1, name: 'Adm', role: 'admin', canDelete: true, exp: 0 };
+
+describe('editar perfil sem e-mail (bug VALIDACAO)', () => {
+  it('DTO aceita o payload exato da tela para conta antiga sem e-mail', () => {
+    const dto = atualizarUsuarioSchema.parse({
+      name: 'Maria',
+      username: 'maria',
+      email: null,
+      role: 'cliente',
+      canDelete: false,
+      whatsapp: null,
+      document: null,
+      birthDate: null,
+      maritalStatus: null,
+      personType: null,
+      addresses: [],
+      address: null,
+    });
+    expect(dto.email).toBeNull();
+  });
+
+  it('service salva edição de conta sem e-mail sem tentar buscar dono de null', async () => {
+    const existente = {
+      id: 4,
+      name: 'Maria',
+      username: 'maria',
+      email: null,
+      emailVerifiedAt: null,
+      role: 'cliente',
+      canDelete: 0,
+      whatsapp: null,
+      document: null,
+      address: null,
+      birthDate: null,
+      maritalStatus: null,
+      personType: null,
+      sessionVersion: 0,
+    };
+    let atualizado: Record<string, unknown> | undefined;
+    const repo = {
+      buscarPorId: async () => existente,
+      buscarPorUsername: async () => undefined,
+      buscarPorEmail: async () => {
+        throw new Error('não deveria buscar e-mail null');
+      },
+      atualizar: async (_id: number, dados: Record<string, unknown>) => {
+        atualizado = dados;
+      },
+      registrarAuditoria: async () => undefined,
+    };
+    const servico = new UsersService(repo as never);
+    await servico.atualizar(admin, 4, { name: 'Maria Silva', email: null, addresses: undefined });
+    expect(atualizado?.name).toBe('Maria Silva');
+  });
+
+  it('mensagem de validação diz QUAL campo está inválido', async () => {
+    const contexto = {
+      req: { json: async () => ({ email: 'nao-e-email' }) },
+    };
+    await expect(validarCorpo(contexto as never, atualizarUsuarioSchema)).rejects.toMatchObject({
+      codigo: 'VALIDACAO',
+      message: expect.stringContaining('E-mail:'),
+    });
+  });
+});
+
+describe('excluir cliente/funcionário com referências (bug ERRO_INTERNO)', () => {
+  function bancoComReferencias() {
+    const d1 = new SqliteD1Adapter(':memory:');
+    d1.executarScript(`
+      PRAGMA foreign_keys = ON;
+      CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, role TEXT);
+      CREATE TABLE orders (
+        id INTEGER PRIMARY KEY,
+        client_user_id INTEGER REFERENCES users(id),
+        attendant_id INTEGER REFERENCES users(id),
+        client_name TEXT NOT NULL DEFAULT '',
+        attendant_name TEXT NOT NULL DEFAULT ''
+      );
+      CREATE TABLE customers (id INTEGER PRIMARY KEY, user_id INTEGER UNIQUE REFERENCES users(id), name TEXT);
+      CREATE TABLE lgpd_acceptances (id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users(id), version TEXT, accepted_at TEXT);
+      CREATE TABLE notifications (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, type TEXT, title TEXT, message TEXT, order_id INTEGER, actor_name TEXT DEFAULT '', dedupe_key TEXT, is_read INTEGER DEFAULT 0, created_at TEXT, read_at TEXT);
+      CREATE TABLE user_addresses (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, label TEXT DEFAULT '', address TEXT DEFAULT '', cep TEXT DEFAULT '', number TEXT DEFAULT '', reference TEXT DEFAULT '', is_primary INTEGER DEFAULT 0, created_at TEXT, updated_at TEXT);
+      CREATE TABLE user_audit_log (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, actor_id INTEGER, actor_name TEXT DEFAULT '', fields TEXT DEFAULT '', created_at TEXT);
+      INSERT INTO users VALUES (1, 'Adm', 'admin'), (2, 'Maria Cliente', 'cliente'), (3, 'Ana Atendente', 'atendente');
+      INSERT INTO customers (user_id, name) VALUES (2, 'Maria Cliente');
+      INSERT INTO orders (client_user_id, attendant_id, client_name, attendant_name)
+        VALUES (2, 3, 'Maria Cliente', 'Ana Atendente');
+      INSERT INTO lgpd_acceptances (user_id, version, accepted_at) VALUES (2, '2026-12-13', '2026-12-13');
+      INSERT INTO notifications (user_id, type, title, message, dedupe_key, created_at)
+        VALUES (2, 'pedido', 'Oi', 'Msg', 'k1', '2026-12-13'), (3, 'pedido', 'Oi', 'Msg', 'k2', '2026-12-13');
+      INSERT INTO user_addresses (user_id, address, created_at, updated_at) VALUES (2, 'Rua A', '2026-12-13', '2026-12-13');
+      INSERT INTO user_audit_log (user_id, actor_id, actor_name, fields, created_at)
+        VALUES (2, 1, 'Adm', 'name', '2026-12-13'), (1, 3, 'Ana Atendente', 'email', '2026-12-13');
+    `);
+    return d1;
+  }
+
+  it('exclui cliente com pedido/ficha/LGPD preservando o histórico', async () => {
+    const d1 = bancoComReferencias();
+    const repo = new DrizzleUsersRepository(criarDb(d1 as never));
+    await repo.excluir(2);
+    const usuarios = await d1.prepare('SELECT id FROM users ORDER BY id').all();
+    expect(usuarios.results.map((u) => u.id)).toEqual([1, 3]);
+    const pedido = await d1
+      .prepare('SELECT client_user_id, attendant_id, client_name FROM orders')
+      .all();
+    expect(pedido.results[0]).toMatchObject({
+      client_user_id: null,
+      attendant_id: 3,
+      client_name: 'Maria Cliente',
+    });
+    const ficha = await d1.prepare('SELECT user_id, name FROM customers').all();
+    expect(ficha.results[0]).toMatchObject({ user_id: null, name: 'Maria Cliente' });
+    const lgpd = await d1.prepare('SELECT user_id FROM lgpd_acceptances').all();
+    expect(lgpd.results[0].user_id).toBeNull();
+    const notificacoes = await d1.prepare('SELECT user_id FROM notifications').all();
+    expect(notificacoes.results.map((n) => n.user_id)).toEqual([3]);
+    const enderecos = await d1.prepare('SELECT id FROM user_addresses').all();
+    expect(enderecos.results).toEqual([]);
+  });
+
+  it('exclui funcionário que atendeu pedido, sem apagar o pedido', async () => {
+    const d1 = bancoComReferencias();
+    const repo = new DrizzleUsersRepository(criarDb(d1 as never));
+    await repo.excluir(3);
+    const pedido = await d1
+      .prepare('SELECT client_user_id, attendant_id, attendant_name FROM orders')
+      .all();
+    expect(pedido.results[0]).toMatchObject({
+      client_user_id: 2,
+      attendant_id: null,
+      attendant_name: 'Ana Atendente',
+    });
+    // Auditoria feita por ela em outra conta fica, sem o vínculo.
+    const auditoria = await d1
+      .prepare('SELECT user_id, actor_id, actor_name FROM user_audit_log ORDER BY id')
+      .all();
+    expect(auditoria.results).toEqual([
+      { user_id: 2, actor_id: 1, actor_name: 'Adm' },
+      { user_id: 1, actor_id: null, actor_name: 'Ana Atendente' },
+    ]);
+  });
+});
+
+describe('nascimento obrigatório no cadastro', () => {
+  const base = {
+    name: 'Maria',
+    username: 'maria',
+    email: 'maria@exemplo.com',
+    password: 'senha123',
+  };
+  it('sem data de nascimento, o DTO recusa dizendo que é obrigatória', () => {
+    const resultado = registrarClienteSchema.safeParse(base);
+    expect(resultado.success).toBe(false);
+    if (!resultado.success) {
+      expect(resultado.error.issues[0].path).toEqual(['birthDate']);
+      expect(resultado.error.issues[0].message).toContain('obrigatória');
+    }
+  });
+  it('com data válida, aceita', () => {
+    expect(registrarClienteSchema.safeParse({ ...base, birthDate: '1990-05-10' }).success).toBe(
+      true,
+    );
+  });
+});
+
+describe('usuário sem espaços', () => {
+  it('cadastro público e perfil criado pela adm recusam espaço', () => {
+    const cadastro = registrarClienteSchema.safeParse({
+      name: 'Maria',
+      username: 'maria silva',
+      email: 'maria@exemplo.com',
+      password: 'senha123',
+      birthDate: '1990-05-10',
+    });
+    expect(cadastro.success).toBe(false);
+    if (!cadastro.success)
+      expect(cadastro.error.issues[0].message).toContain('não pode ter espaços');
+    const perfil = criarUsuarioSchema.safeParse({
+      name: 'Ana',
+      username: 'ana atendente',
+      email: 'ana@exemplo.com',
+      password: 'senha123',
+      role: 'atendente',
+    });
+    expect(perfil.success).toBe(false);
+  });
+
+  it('login de conta antiga com espaço continua aceito (transição segura)', () => {
+    const login = loginSchema.parse({ username: ' Maria Silva ', password: 'senha123' });
+    expect(login.username).toBe('maria silva');
+  });
+
+  it('editar conta antiga mantendo o usuário com espaço funciona; trocar por outro com espaço, não', async () => {
+    const existente = {
+      id: 4,
+      name: 'Maria',
+      username: 'maria silva',
+      email: null,
+      emailVerifiedAt: null,
+      role: 'cliente',
+      canDelete: 0,
+      sessionVersion: 0,
+    };
+    const repo = {
+      buscarPorId: async () => existente,
+      buscarPorUsername: async () => undefined,
+      atualizar: async () => undefined,
+      registrarAuditoria: async () => undefined,
+    };
+    const servico = new UsersService(repo as never);
+    // Mesmo usuário (com espaço) + outro campo: salva.
+    await servico.atualizar(admin, 4, { name: 'Maria S.', username: 'maria silva' });
+    // Troca para um novo usuário com espaço: recusa com motivo claro.
+    await expect(
+      servico.atualizar(admin, 4, { username: 'maria souza' }),
+    ).rejects.toMatchObject({
+      codigo: 'VALIDACAO',
+      message: expect.stringContaining('não pode ter espaços'),
+    });
+  });
+});
