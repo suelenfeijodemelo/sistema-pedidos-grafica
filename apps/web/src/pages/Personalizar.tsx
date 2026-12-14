@@ -39,6 +39,14 @@ export function AbaPersonalizar({
   );
   const [pontos, setPontos] = useState<PontoRetirada[]>([]);
   const [novoPonto, setNovoPonto] = useState({ name: '', address: '', notes: '' });
+  // Edição do ponto já cadastrado (nome/endereço/observações): só a adm
+  // vê esta aba e o servidor recusa qualquer outro perfil.
+  const [editandoPonto, setEditandoPonto] = useState<{
+    id: number;
+    name: string;
+    address: string;
+    notes: string;
+  } | null>(null);
   // Produtos só para o editor da vitrine (marcar nas seções e listar as
   // categorias reais). É a mesma listagem pública do catálogo, sem rota nova.
   const [produtos, setProdutos] = useState<Produto[]>([]);
@@ -233,6 +241,23 @@ export function AbaPersonalizar({
       recarregarPontos();
     } catch (erro) {
       toasts.erro(erro, 'Erro ao cadastrar ponto de retirada');
+    }
+  }
+
+  async function salvarEdicaoPonto(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editandoPonto) return;
+    try {
+      await configService.atualizarPontoRetirada(editandoPonto.id, {
+        name: editandoPonto.name,
+        address: editandoPonto.address,
+        notes: editandoPonto.notes,
+      });
+      setEditandoPonto(null);
+      toasts.sucesso('Ponto de retirada atualizado!');
+      recarregarPontos();
+    } catch (erro) {
+      toasts.erro(erro, 'Erro ao editar ponto de retirada');
     }
   }
 
@@ -517,6 +542,19 @@ export function AbaPersonalizar({
             </div>
             <Botao
               variante="claro"
+              onClick={() =>
+                setEditandoPonto({
+                  id: ponto.id,
+                  name: ponto.name,
+                  address: ponto.address,
+                  notes: ponto.notes,
+                })
+              }
+            >
+              Editar
+            </Botao>
+            <Botao
+              variante="claro"
               onClick={async () => {
                 await configService.atualizarPontoRetirada(ponto.id, { active: !ponto.active });
                 recarregarPontos();
@@ -537,6 +575,44 @@ export function AbaPersonalizar({
             </Botao>
           </div>
         ))}
+        {editandoPonto && (
+          <form
+            onSubmit={salvarEdicaoPonto}
+            className="grid gap-3 rounded-2xl border cg-borda p-3 sm:grid-cols-2"
+          >
+            <p className="cg-titulo sm:col-span-2">Editar ponto de retirada</p>
+            <Campo rotulo="Nome do ponto">
+              <input
+                className={classeInput}
+                value={editandoPonto.name}
+                onChange={(e) => setEditandoPonto({ ...editandoPonto, name: e.target.value })}
+                required
+              />
+            </Campo>
+            <Campo rotulo="Endereço de retirada">
+              <input
+                className={classeInput}
+                value={editandoPonto.address}
+                onChange={(e) => setEditandoPonto({ ...editandoPonto, address: e.target.value })}
+                placeholder="Rua, número, bairro, cidade/PE"
+              />
+            </Campo>
+            <Campo rotulo="Observações (horário etc.)">
+              <input
+                className={classeInput}
+                value={editandoPonto.notes}
+                onChange={(e) => setEditandoPonto({ ...editandoPonto, notes: e.target.value })}
+                placeholder="Ex.: seg a sex, 9h às 17h"
+              />
+            </Campo>
+            <div className="flex items-end gap-2">
+              <Botao type="submit">Salvar edição</Botao>
+              <Botao variante="claro" type="button" onClick={() => setEditandoPonto(null)}>
+                Cancelar
+              </Botao>
+            </div>
+          </form>
+        )}
         {pontos.length === 0 && <p className="cg-descricao">Nenhum ponto cadastrado ainda.</p>}
         <form onSubmit={criarPonto} className="grid gap-3 sm:grid-cols-2">
           <Campo rotulo="Nome do ponto">
