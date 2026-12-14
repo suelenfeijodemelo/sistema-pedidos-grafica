@@ -23,11 +23,19 @@ export interface ConfigEmail {
   fromName?: string;
 }
 
+export interface AnexoEmail {
+  nome: string;
+  /** Conteúdo em base64 (ex.: PDF do orçamento gerado no servidor). */
+  conteudoBase64: string;
+  tipo: string;
+}
+
 export interface MensagemEmail {
   para: string;
   assunto: string;
   texto: string;
   html: string;
+  anexos?: AnexoEmail[];
 }
 
 export interface ResultadoEnvio {
@@ -99,6 +107,14 @@ export class EmailService {
         subject: mensagem.assunto,
         text: mensagem.texto,
         html: mensagem.html,
+        ...(mensagem.anexos?.length
+          ? {
+              attachments: mensagem.anexos.map((a) => ({
+                filename: a.nome,
+                content: a.conteudoBase64,
+              })),
+            }
+          : {}),
       }),
     });
   }
@@ -117,6 +133,15 @@ export class EmailService {
         subject: mensagem.assunto,
         textContent: mensagem.texto,
         htmlContent: mensagem.html,
+        // Brevo: attachment = [{ name, content (base64) }].
+        ...(mensagem.anexos?.length
+          ? {
+              attachment: mensagem.anexos.map((a) => ({
+                name: a.nome,
+                content: a.conteudoBase64,
+              })),
+            }
+          : {}),
       }),
     });
   }

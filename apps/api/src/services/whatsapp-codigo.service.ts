@@ -84,6 +84,45 @@ export class WhatsappCodigoService {
     return { configurado: true, enviado: true };
   }
 
+  /**
+   * Envia arquivo (ex.: PDF do orçamento) pelo WAHA (POST /api/sendFile,
+   * conteúdo em base64) com legenda. Sem configuração, não finge envio;
+   * quem chama decide a reserva (texto) se o arquivo for recusado.
+   */
+  async enviarArquivo(
+    numeroWhatsapp: string,
+    arquivo: { nome: string; tipo: string; conteudoBase64: string },
+    legenda: string,
+  ): Promise<ResultadoEnvioWhatsapp> {
+    if (!this.configurado) return { configurado: false, enviado: false };
+    const numero = normalizarWhatsappBr(numeroWhatsapp);
+    if (!numero) throw new AppError('WHATSAPP_ENVIO_FALHOU');
+    let resposta: Response;
+    try {
+      resposta = await this.buscar(`${this.baseUrl}/api/sendFile`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Api-Key': this.apiKey,
+        },
+        body: JSON.stringify({
+          session: this.session,
+          chatId: `${numero}@c.us`,
+          file: {
+            mimetype: arquivo.tipo,
+            filename: arquivo.nome,
+            data: arquivo.conteudoBase64,
+          },
+          caption: legenda,
+        }),
+      });
+    } catch {
+      throw new AppError('WHATSAPP_ENVIO_FALHOU');
+    }
+    if (!resposta.ok) throw new AppError('WHATSAPP_ENVIO_FALHOU');
+    return { configurado: true, enviado: true };
+  }
+
   enviarCodigoVerificacao(
     numeroWhatsapp: string,
     nome: string,

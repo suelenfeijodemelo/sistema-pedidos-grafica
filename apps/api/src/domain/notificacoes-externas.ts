@@ -1,0 +1,381 @@
+import { rotuloStatusFixo } from './status';
+
+/**
+ * Notificações externas ao cliente (e-mail Brevo + WhatsApp WAHA).
+ *
+ * Este módulo é PURO: monta os textos e o PDF do orçamento a partir de
+ * um retrato (snapshot) do pedido já calculado no servidor. Quem envia
+ * é services/notificacoes-externas.service.ts, com fila anti-duplicação
+ * no banco — falha de envio nunca derruba o pedido.
+ *
+ * Regras da dona:
+ * - pedido registrado => e-mail com orçamento em PDF anexo + aviso no
+ *   WhatsApp (quando o canal estiver ativo);
+ * - cada atualização de status => e-mail + WhatsApp com a etapa atual,
+ *   o que falta pagar e o próximo passo;
+ * - nunca exibir o número de WhatsApp da loja no corpo (só o link
+ *   "Fale conosco", como no resto do sistema).
+ */
+
+export interface ItemOrcamentoExterno {
+  productName: string;
+  variationLabel: string;
+  size: string;
+  colors: number;
+  quantity: number;
+  unitPriceCents: number;
+  totalCents: number;
+  widthMeters: number | null;
+  heightMeters: number | null;
+  areaM2: number | null;
+  pricePerM2Cents: number | null;
+  cutExtraPerM2Cents: number | null;
+  cutOption: string;
+}
+
+/** Retrato mínimo do pedido usado nas mensagens (sem campos internos). */
+export interface PedidoExterno {
+  id: number;
+  code: string;
+  clientUserId: number | null;
+  clientName: string;
+  whatsapp: string;
+  status: string;
+  customStatusId: number | null;
+  artOption: string;
+  subtotalCents: number;
+  discountCents: number;
+  artFeeCents: number;
+  totalCents: number;
+  entry1AmountCents: number;
+  entry1Method: string;
+  entry2AmountCents: number;
+  entry2Method: string;
+  remainingCents: number;
+  deliveryType: string;
+  pickupPointName: string;
+  address: string;
+  dueDate: string | null;
+  flow: {
+    steps: { status: string; label: string }[];
+    currentStep: number | null;
+  };
+  items: ItemOrcamentoExterno[];
+}
+
+export const LINK_FALE_CONOSCO = 'https://wa.me/5581996587414';
+export const LINK_SISTEMA = 'https://cardgraf-sistema.cardgraf-sg.workers.dev';
+
+export const reais = (centavos: number): string =>
+  (centavos / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+const primeiroNome = (nome: string) => nome.trim().split(/\s+/)[0] || nome;
+
+const numeroBR = (valor: number) =>
+  valor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** Descrição do item igual à do orçamento da tela (unidade ou m²). */
+export function descricaoItemExterno(i: ItemOrcamentoExterno): string {
+  const variacao = i.variationLabel ? ` — ${i.variationLabel}` : '';
+  if (i.areaM2 != null && i.widthMeters != null && i.heightMeters != null) {
+    const rotuloRecorte =
+      i.cutOption === 'com_recorte'
+        ? ' (com recorte)'
+        : i.cutOption === 'sem_recorte'
+          ? ' (sem recorte)'
+          : '';
+    const precoBase = i.pricePerM2Cents ?? 0;
+    const extra = i.cutExtraPerM2Cents ?? 0;
+    const detalhe =
+      i.cutOption === 'com_recorte' && extra > 0
+        ? ` (${reais(precoBase)} + ${reais(extra)} do recorte)`
+        : '';
+    return (
+      `${i.productName}${variacao}${rotuloRecorte}: ` +
+      `${numeroBR(i.widthMeters)} m x ${numeroBR(i.heightMeters)} m = ` +
+      `${numeroBR(i.areaM2)} m² x ${reais(precoBase + extra)}/m²${detalhe} = ` +
+      `${reais(i.unitPriceCents)} por peça x ${i.quantity}`
+    );
+  }
+  return (
+    `${i.productName}${variacao}` +
+    `${i.size ? ` (${i.size} · ${i.colors} cor${i.colors > 1 ? 'es' : ''})` : ''}: ` +
+    `${reais(i.unitPriceCents)} x ${i.quantity}`
+  );
+}
+
+/** Linha "falta pagar" — nunca consta como já pago o que falta. */
+export function textoFaltaPagarExterno(pedido: PedidoExterno): string {
+  if (pedido.remainingCents <= 0) return 'Pagamento: nada falta pagar.';
+  return (
+    `Falta pagar: ${reais(pedido.remainingCents)} — deverá pagar na 2ª entrada: ` +
+    `${reais(pedido.remainingCents)} (na retirada ou antes da entrega).`
+  );
+}
+
+/** Etapa atual do fluxo em texto ("etapa X de Y: Rótulo"). */
+export function textoEtapaAtual(pedido: PedidoExterno): string {
+  const { steps, currentStep } = pedido.flow;
+  if (currentStep == null || !steps[currentStep]) {
+    return `Status atual: ${rotuloStatusFixo(pedido.status)}.`;
+  }
+  return `Etapa atual do fluxo: ${steps[currentStep].label} (etapa ${currentStep + 1} de ${steps.length}).`;
+}
+
+/** Próximo passo em palavras simples, conforme o status. */
+export function proximoPassoStatus(status: string): string {
+  const passos: Record<string, string> = {
+    aguardando_pagamento:
+      'Próximo passo: pague o sinal de no mínimo 50% e envie o comprovante para o pedido seguir.',
+    pagamento_pendente_aprovacao:
+      'Próximo passo: nossa equipe confere o pagamento e confirma em seguida.',
+    pago_50: 'Próximo passo: nossa equipe confere o pagamento do sinal e confirma.',
+    pagamento_confirmado: 'Pagamento do sinal confirmado. O pedido segue para a próxima etapa.',
+    pagamento_confirmado_final: 'Pagamento total confirmado. Obrigado!',
+    pedido_em_verificacao:
+      'Próximo passo: nossa equipe verifica o pedido e o pagamento; qualquer dúvida chamamos você.',
+    arte_em_criacao:
+      'Nosso designer está criando a arte e envia para aprovação em até 4 dias úteis.',
+    arte_em_aprovacao: 'A arte está pronta para aprovação: confira e aprove para irmos à produção.',
+    arte_aprovada:
+      'Arte aprovada! O prazo de produção conta a partir da aprovação da arte e da confirmação de pagamento.',
+    em_producao: 'Seu pedido está em produção.',
+    pronto: 'Seu pedido está pronto! Combine a retirada/entrega e o restante, se houver.',
+    pago: 'Pagamento registrado. Obrigado!',
+    entregue: 'Pedido entregue. Obrigado pela preferência!',
+    cancelado: 'Pedido cancelado. Se foi engano, fale conosco.',
+    orcamento_enviado: 'Orçamento enviado: aprove para o pedido seguir.',
+  };
+  return passos[status] ?? 'Acompanhe o andamento no sistema ou fale conosco.';
+}
+
+function linhasResumo(pedido: PedidoExterno): string[] {
+  const linhas = [
+    `Pedido ${pedido.code} — CardGraf SG`,
+    `Cliente: ${pedido.clientName}`,
+    '',
+    ...pedido.items.map((i) => `• ${descricaoItemExterno(i)} = ${reais(i.totalCents)}`),
+    '',
+    `Subtotal: ${reais(pedido.subtotalCents)}`,
+  ];
+  if (pedido.discountCents > 0)
+    linhas.push(`Desconto por quantidade: -${reais(pedido.discountCents)}`);
+  if (pedido.artFeeCents > 0) linhas.push(`Criação de arte: ${reais(pedido.artFeeCents)}`);
+  linhas.push(`TOTAL: ${reais(pedido.totalCents)}`);
+  linhas.push(
+    `1ª entrada (sinal): ${reais(pedido.entry1AmountCents)}${pedido.entry1Method ? ` — ${pedido.entry1Method}` : ''}`,
+  );
+  if (pedido.entry2AmountCents > 0) {
+    linhas.push(
+      `2ª entrada (restante): ${reais(pedido.entry2AmountCents)}${pedido.entry2Method ? ` — ${pedido.entry2Method}` : ''}`,
+    );
+  }
+  linhas.push(textoFaltaPagarExterno(pedido));
+  linhas.push(
+    'O pedido só é colocado para impressão após o pagamento de no mínimo 50% do valor total.',
+  );
+  linhas.push(
+    pedido.deliveryType === 'retirada'
+      ? `Retirada: ${pedido.pickupPointName || 'ponto a combinar'}`
+      : `Entrega${pedido.address ? ` no endereço: ${pedido.address}` : ''}`,
+  );
+  if (pedido.dueDate) linhas.push(`Previsão de entrega: ${pedido.dueDate}`);
+  linhas.push(textoEtapaAtual(pedido));
+  return linhas;
+}
+
+/** Linhas do orçamento em PDF (mesmos dados do orçamento da tela). */
+export function linhasOrcamentoPdf(pedido: PedidoExterno): string[] {
+  return [
+    'CARD GRAF SG — Gráfica Online • Recife',
+    `ORÇAMENTO ${pedido.code}`,
+    ...linhasResumo(pedido).slice(1),
+    '',
+    `Fluxo do pedido: ${pedido.flow.steps.map((e) => e.label).join(' -> ')}`,
+    'O prazo de produção conta após a aprovação da arte e a confirmação de pagamento.',
+    'Instagram: @cardgrafsg',
+  ];
+}
+
+export interface MensagemExterna {
+  assunto: string;
+  texto: string;
+  html: string;
+  /** Texto curto p/ WhatsApp (com *negrito* do próprio WhatsApp). */
+  whatsapp: string;
+}
+
+const escaparHtml = (valor: string) =>
+  valor
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+
+const htmlDeLinhas = (linhas: string[]) =>
+  linhas.map((l) => (l === '' ? '<br>' : `<p style="margin:4px 0">${escaparHtml(l)}</p>`)).join('');
+
+/** Pedido registrado: e-mail com resumo (+ PDF anexo) e aviso no WhatsApp. */
+export function mensagemPedidoRegistrado(pedido: PedidoExterno): MensagemExterna {
+  const nome = primeiroNome(pedido.clientName);
+  const linhas = [
+    `Olá, ${nome}! Seu pedido foi registrado na CardGraf SG.`,
+    '',
+    ...linhasResumo(pedido),
+    '',
+    proximoPassoStatus(pedido.status),
+    'O orçamento em PDF vai anexo a este e-mail.',
+    `Acompanhe seu pedido: ${LINK_SISTEMA}`,
+    `Fale conosco no WhatsApp: ${LINK_FALE_CONOSCO}`,
+    'Instagram: @cardgrafsg',
+  ];
+  return {
+    assunto: `CardGraf SG — pedido ${pedido.code} registrado (orçamento em PDF anexo)`,
+    texto: linhas.join('\n'),
+    html: htmlDeLinhas(linhas),
+    whatsapp:
+      `Olá, ${nome}! Seu pedido *${pedido.code}* foi registrado na CardGraf SG.\n` +
+      `Total: *${reais(pedido.totalCents)}*\n` +
+      `${textoFaltaPagarExterno(pedido)}\n` +
+      `${textoEtapaAtual(pedido)}\n` +
+      `${proximoPassoStatus(pedido.status)}\n` +
+      `Acompanhe: ${LINK_SISTEMA}`,
+  };
+}
+
+/** Atualização de status: etapa atual, falta pagar e próximo passo. */
+export function mensagemStatusAlterado(
+  pedido: PedidoExterno,
+  statusAnterior: string,
+  rotuloNovo?: string,
+): MensagemExterna {
+  const nome = primeiroNome(pedido.clientName);
+  const rotulo = rotuloNovo || rotuloStatusFixo(pedido.status);
+  const linhas = [
+    `Olá, ${nome}! O status do seu pedido ${pedido.code} mudou.`,
+    '',
+    `De: ${rotuloStatusFixo(statusAnterior)}`,
+    `Para: ${rotulo}`,
+    textoEtapaAtual(pedido),
+    `Total do pedido: ${reais(pedido.totalCents)}`,
+    textoFaltaPagarExterno(pedido),
+    ...(pedido.dueDate ? [`Previsão de entrega: ${pedido.dueDate}`] : []),
+    '',
+    proximoPassoStatus(pedido.status),
+    `Acompanhe seu pedido: ${LINK_SISTEMA}`,
+    `Fale conosco no WhatsApp: ${LINK_FALE_CONOSCO}`,
+    'Instagram: @cardgrafsg',
+  ];
+  return {
+    assunto: `CardGraf SG — pedido ${pedido.code}: ${rotulo}`,
+    texto: linhas.join('\n'),
+    html: htmlDeLinhas(linhas),
+    whatsapp:
+      `Olá, ${nome}! Seu pedido *${pedido.code}* mudou de status: *${rotulo}*.\n` +
+      `${textoEtapaAtual(pedido)}\n` +
+      `${textoFaltaPagarExterno(pedido)}\n` +
+      `${proximoPassoStatus(pedido.status)}\n` +
+      `Acompanhe: ${LINK_SISTEMA}`,
+  };
+}
+
+// ---------------------------------------------------------------------
+// PDF do orçamento gerado no servidor, sem biblioteca pesada: PDF 1.4
+// simples, fonte Helvetica (WinAnsi/Latin-1 p/ acentos em pt-BR),
+// várias páginas quando o pedido tem muitos itens. Tamanho pequeno
+// (poucos KB), bem abaixo dos limites de anexo do Brevo/WAHA.
+// ---------------------------------------------------------------------
+
+const LINHAS_POR_PAGINA = 42;
+const LARGURA_LINHA = 92;
+
+/** Quebra linha longa em pedaços que cabem na página. */
+function quebrarLinha(linha: string): string[] {
+  if (linha.length <= LARGURA_LINHA) return [linha];
+  const pedacos: string[] = [];
+  let resto = linha;
+  while (resto.length > LARGURA_LINHA) {
+    let corte = resto.lastIndexOf(' ', LARGURA_LINHA);
+    if (corte < 20) corte = LARGURA_LINHA;
+    pedacos.push(resto.slice(0, corte).trimEnd());
+    resto = `  ${resto.slice(corte).trimStart()}`;
+  }
+  if (resto.trim()) pedacos.push(resto);
+  return pedacos;
+}
+
+/** Texto -> bytes Latin-1 (WinAnsi): acento vira 1 byte; resto vira '?'. */
+function bytesLatin1(texto: string): Uint8Array {
+  const bytes = new Uint8Array(texto.length);
+  for (let i = 0; i < texto.length; i++) {
+    const codigo = texto.charCodeAt(i);
+    bytes[i] = codigo <= 0xff ? codigo : 0x3f;
+  }
+  return bytes;
+}
+
+const escaparPdf = (texto: string) =>
+  texto.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+
+/** Gera o PDF do orçamento (bytes). Determinístico p/ os mesmos dados. */
+export function gerarPdfOrcamento(pedido: PedidoExterno): Uint8Array {
+  const linhas = linhasOrcamentoPdf(pedido).flatMap(quebrarLinha);
+  const paginas: string[][] = [];
+  for (let i = 0; i < linhas.length; i += LINHAS_POR_PAGINA) {
+    paginas.push(linhas.slice(i, i + LINHAS_POR_PAGINA));
+  }
+  if (!paginas.length) paginas.push(['']);
+
+  // Objetos: 1 catálogo, 2 páginas, 3 fonte, depois página+conteúdo.
+  const objetos: string[] = [];
+  const idsPaginas = paginas.map((_, i) => 4 + i * 2);
+  objetos[1] = '<< /Type /Catalog /Pages 2 0 R >>';
+  objetos[2] =
+    `<< /Type /Pages /Kids [${idsPaginas.map((id) => `${id} 0 R`).join(' ')}] ` +
+    `/Count ${paginas.length} >>`;
+  objetos[3] =
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
+  paginas.forEach((linhasPagina, indice) => {
+    const idPagina = idsPaginas[indice];
+    const idConteudo = idPagina + 1;
+    objetos[idPagina] =
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] ` +
+      `/Resources << /Font << /F1 3 0 R >> >> /Contents ${idConteudo} 0 R >>`;
+    const comandos = ['BT', '/F1 11 Tf', '48 790 Td', '15 TL'];
+    linhasPagina.forEach((linha, i) => {
+      if (i > 0) comandos.push('T*');
+      comandos.push(`(${escaparPdf(linha)}) Tj`);
+    });
+    comandos.push('ET');
+    const conteudo = comandos.join('\n');
+    objetos[idConteudo] =
+      `<< /Length ${bytesLatin1(conteudo).length} >>\nstream\n${conteudo}\nendstream`;
+  });
+
+  const totalObjetos = 3 + paginas.length * 2;
+  let pdf = '%PDF-1.4\n';
+  const deslocamentos: number[] = [0];
+  for (let id = 1; id <= totalObjetos; id++) {
+    deslocamentos[id] = bytesLatin1(pdf).length;
+    pdf += `${id} 0 obj\n${objetos[id]}\nendobj\n`;
+  }
+  const inicioXref = bytesLatin1(pdf).length;
+  pdf += `xref\n0 ${totalObjetos + 1}\n0000000000 65535 f \n`;
+  for (let id = 1; id <= totalObjetos; id++) {
+    pdf += `${String(deslocamentos[id]).padStart(10, '0')} 00000 n \n`;
+  }
+  pdf +=
+    `trailer\n<< /Size ${totalObjetos + 1} /Root 1 0 R >>\n` +
+    `startxref\n${inicioXref}\n%%EOF\n`;
+  return bytesLatin1(pdf);
+}
+
+/** Bytes -> base64 (anexo do Brevo/Resend/WAHA), em blocos p/ não estourar a pilha. */
+export function bytesParaBase64(bytes: Uint8Array): string {
+  let binario = '';
+  const BLOCO = 0x8000;
+  for (let i = 0; i < bytes.length; i += BLOCO) {
+    binario += String.fromCharCode(...bytes.subarray(i, i + BLOCO));
+  }
+  return btoa(binario);
+}
