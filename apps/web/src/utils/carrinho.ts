@@ -26,6 +26,14 @@ export function lerCarrinhoSalvo(): number[] {
   }
 }
 
+/** Remove só os itens selecionados (caixinhas), mantendo os demais. */
+export function removerSelecionadosDoCarrinho<T extends { uid: string }>(
+  itens: T[],
+  selecionados: ReadonlySet<string>,
+): T[] {
+  return itens.filter((item) => !selecionados.has(item.uid));
+}
+
 /** Limpar carrinho: apaga os ids guardados (contador/total zeram na tela). */
 export function limparCarrinhoSalvo() {
   salvarCarrinho([]);

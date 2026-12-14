@@ -22,7 +22,7 @@ import {
   textoAPagarSegundaEntrada,
   textoFaltaPagar,
 } from '../utils/format';
-import { calcularTotaisCarrinho } from '../utils/carrinho';
+import { calcularTotaisCarrinho, removerSelecionadosDoCarrinho } from '../utils/carrinho';
 import { configService, ordersService } from '../services/cardgrafService';
 import { ApiError } from '../services/apiClient';
 import { Botao, Campo, classeInput, classeModal, classeModalFundo } from './ui';
@@ -175,6 +175,15 @@ export function FormularioPedido({
   // Cards compactos: itens iniciais recolhidos; recém-adicionado abre
   // expandido para configurar. Chave = uid estável da linha.
   const [itensExpandidos, setItensExpandidos] = useState<ReadonlySet<string>>(new Set());
+  // Seleção p/ remover vários itens de uma vez (caixinhas nos cards).
+  const [itensSelecionados, setItensSelecionados] = useState<ReadonlySet<string>>(new Set());
+  const alternarSelecionado = (uid: string) =>
+    setItensSelecionados((atuais) => {
+      const proximos = new Set(atuais);
+      if (proximos.has(uid)) proximos.delete(uid);
+      else proximos.add(uid);
+      return proximos;
+    });
   const alternarExpandido = (uid: string) =>
     setItensExpandidos((atuais) => {
       const proximos = new Set(atuais);
@@ -427,6 +436,17 @@ export function FormularioPedido({
       toasts.erro(
         new Error('Adicione pelo menos um produto ao carrinho para registrar o pedido.'),
         'Carrinho vazio',
+      );
+      return;
+    }
+    // Regra: pedido com valor igual ou menor que zero não registra
+    // (o servidor confere de novo e devolve PEDIDO_VALOR_INVALIDO).
+    if (calculo.total <= 0) {
+      toasts.erro(
+        new Error(
+          'O valor total do pedido precisa ser maior que R$ 0,00 para registrar. Confira os itens, quantidades e preços. (Código: PEDIDO_VALOR_INVALIDO)',
+        ),
+        'Valor do pedido inválido',
       );
       return;
     }
@@ -807,6 +827,7 @@ export function FormularioPedido({
                 // total do topo e o carrinho guardado (ids vazios).
                 setItens([]);
                 setItensExpandidos(new Set());
+                setItensSelecionados(new Set());
                 toasts.sucesso('Carrinho limpo.');
               }}
             >
@@ -814,6 +835,47 @@ export function FormularioPedido({
             </button>
           )}
         </div>
+        {itens.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="flex min-h-11 cursor-pointer items-center gap-2 font-semibold">
+              <input
+                type="checkbox"
+                className="h-5 w-5"
+                checked={itensSelecionados.size === itens.length}
+                onChange={(e) =>
+                  setItensSelecionados(
+                    e.target.checked ? new Set(itens.map((i) => i.uid)) : new Set(),
+                  )
+                }
+              />
+              Selecionar todos
+            </label>
+            <button
+              type="button"
+              disabled={itensSelecionados.size === 0}
+              className="min-h-11 rounded-xl border border-red-300 px-3 py-1.5 font-bold text-red-600 disabled:cursor-not-allowed disabled:opacity-40"
+              onClick={() => {
+                const n = itensSelecionados.size;
+                if (
+                  !confirm(
+                    `Remover ${n} ${n === 1 ? 'item selecionado' : 'itens selecionados'} do carrinho? Os demais itens ficam.`,
+                  )
+                )
+                  return;
+                setItens((atuais) => removerSelecionadosDoCarrinho(atuais, itensSelecionados));
+                setItensExpandidos(
+                  (atuais) => new Set([...atuais].filter((uid) => !itensSelecionados.has(uid))),
+                );
+                setItensSelecionados(new Set());
+                toasts.sucesso(
+                  n === 1 ? 'Item removido do carrinho.' : `${n} itens removidos do carrinho.`,
+                );
+              }}
+            >
+              Remover selecionados ({itensSelecionados.size})
+            </button>
+          </div>
+        )}
         {itens.length === 0 && (
           <p className="cg-painel rounded-2xl px-4 py-3 cg-descricao">
             Carrinho vazio.{' '}
@@ -862,6 +924,17 @@ export function FormularioPedido({
                   destaque, 3x sem juros, unitário e resumo. Os seletores
                   só aparecem em Detalhes/Editar. */}
               <div className="flex min-w-0 gap-3">
+                <label
+                  className="flex shrink-0 cursor-pointer items-start pt-1"
+                  aria-label={`Selecionar ${produto?.name ?? 'item'} para remover`}
+                >
+                  <input
+                    type="checkbox"
+                    className="h-5 w-5"
+                    checked={itensSelecionados.has(item.uid)}
+                    onChange={() => alternarSelecionado(item.uid)}
+                  />
+                </label>
                 {foto ? (
                   <img
                     loading="lazy"
@@ -898,7 +971,12 @@ export function FormularioPedido({
                 <button
                   type="button"
                   className="min-h-11 px-2 font-semibold text-red-600"
-                  onClick={() => setItens((atuais) => atuais.filter((it) => it.uid !== item.uid))}
+                  onClick={() => {
+                    setItens((atuais) => atuais.filter((it) => it.uid !== item.uid));
+                    setItensSelecionados(
+                      (atuais) => new Set([...atuais].filter((uid) => uid !== item.uid)),
+                    );
+                  }}
                 >
                   Remover item
                 </button>
