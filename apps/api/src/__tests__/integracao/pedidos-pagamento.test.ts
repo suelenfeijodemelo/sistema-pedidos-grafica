@@ -877,20 +877,83 @@ describe('atualizar pedido (PATCH /api/orders/:id)', () => {
     expect(dados(depois).order.customStatusId).toBeNull();
   });
 
-  it.fails('editar retirada para ponto inexistente/sem ponto deveria ser recusado', async () => {
+  // Corrigido na Rodada 3 de correções (erro conhecido nº 7): a edição
+  // valida o estado final, igual à criação — retirada só com ponto
+  // existente e ativo, sem alterar o pedido na tentativa recusada.
+  it('editar retirada exige ponto existente e ativo; entrega limpa o ponto', async () => {
     const { amb, admin, atendente } = await ambienteComEquipe();
     const produto = await criarProduto(amb, admin.token);
     const pedido = await criarPedido(amb, atendente.token, produto.id);
+    const criarPonto = async (name: string, active = true) => {
+      const r = await amb.chamar('POST', '/api/pickup-points', {
+        token: admin.token,
+        corpo: { name, active },
+      });
+      expect(r.status).toBe(201);
+      return dados(r).pickupPoint as Dados;
+    };
+    const ativo = await criarPonto('Balcão ativo');
+    const outroAtivo = await criarPonto('Balcão reserva');
+    const inativo = await criarPonto('Balcão inativo', false);
+
     for (const corpo of [
       { deliveryType: 'retirada', pickupPointId: 999999 },
       { deliveryType: 'retirada', pickupPointId: null },
+      { deliveryType: 'retirada', pickupPointId: inativo.id },
+      { deliveryType: 'retirada' },
     ]) {
       const r = await amb.chamar('PATCH', `/api/orders/${pedido.id}`, {
         token: atendente.token,
         corpo,
       });
-      expect(r.status, JSON.stringify(corpo)).toBeGreaterThanOrEqual(400);
+      expect(r.status, JSON.stringify(corpo)).toBe(422);
+      expect(r.corpo.codigo).toBe('PONTO_RETIRADA_INVALIDO');
     }
+    const intacto = await amb.chamar('GET', `/api/orders/${pedido.id}`, {
+      token: atendente.token,
+    });
+    expect(dados(intacto).order).toMatchObject({
+      deliveryType: 'entrega',
+      pickupPointId: null,
+      pickupPointName: '',
+    });
+
+    const retirada = await amb.chamar('PATCH', `/api/orders/${pedido.id}`, {
+      token: atendente.token,
+      corpo: { deliveryType: 'retirada', pickupPointId: ativo.id },
+    });
+    expect(retirada.status).toBe(200);
+    expect(dados(retirada).order).toMatchObject({
+      deliveryType: 'retirada',
+      pickupPointId: ativo.id,
+      pickupPointName: 'Balcão ativo',
+    });
+
+    const trocaInvalida = await amb.chamar('PATCH', `/api/orders/${pedido.id}`, {
+      token: atendente.token,
+      corpo: { pickupPointId: inativo.id },
+    });
+    expect(trocaInvalida.status).toBe(422);
+    expect(trocaInvalida.corpo.codigo).toBe('PONTO_RETIRADA_INVALIDO');
+    const trocaValida = await amb.chamar('PATCH', `/api/orders/${pedido.id}`, {
+      token: atendente.token,
+      corpo: { pickupPointId: outroAtivo.id },
+    });
+    expect(dados(trocaValida).order).toMatchObject({
+      deliveryType: 'retirada',
+      pickupPointId: outroAtivo.id,
+      pickupPointName: 'Balcão reserva',
+    });
+
+    const entrega = await amb.chamar('PATCH', `/api/orders/${pedido.id}`, {
+      token: atendente.token,
+      corpo: { deliveryType: 'entrega' },
+    });
+    expect(dados(entrega).order).toMatchObject({
+      deliveryType: 'entrega',
+      pickupPointId: null,
+      pickupPointName: '',
+    });
   });
 });
 

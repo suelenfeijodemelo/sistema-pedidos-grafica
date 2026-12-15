@@ -522,6 +522,33 @@ export class OrdersService {
     const pedido = await this.buscarAcessivel(usuario, id);
     const alteracoes: Record<string, unknown> = { updatedAt: agora() };
 
+    // Entrega/retirada é validada pelo estado FINAL da edição, antes de
+    // gravar qualquer campo: retirada exige ponto existente e ativo,
+    // igual à criação. Assim, trocar só o tipo, só o ponto ou os dois
+    // não deixa pedido de retirada sem ponto (ou com ponto desativado).
+    if (dto.deliveryType !== undefined || dto.pickupPointId !== undefined) {
+      const tipoDepois = dto.deliveryType ?? pedido.deliveryType;
+      const pontoIdDepois =
+        dto.pickupPointId !== undefined ? dto.pickupPointId : pedido.pickupPointId;
+      if (tipoDepois === 'retirada') {
+        const ponto = pontoIdDepois
+          ? await this.extras?.config.buscarPontoRetirada(pontoIdDepois)
+          : undefined;
+        if (!ponto || ponto.active !== 1) {
+          throw new BusinessRuleError('PONTO_RETIRADA_INVALIDO');
+        }
+        alteracoes.deliveryType = 'retirada';
+        alteracoes.pickupPointId = ponto.id;
+        alteracoes.pickupPointName = ponto.name;
+      } else {
+        // Entrega não carrega ponto de retirada antigo/informado: limpa
+        // os dois campos para o orçamento não mostrar balcão errado.
+        alteracoes.deliveryType = 'entrega';
+        alteracoes.pickupPointId = null;
+        alteracoes.pickupPointName = '';
+      }
+    }
+
     // Valores de pagamento DEPOIS desta edição (p/ confirmar/prazo).
     const entrada1Depois = dto.entry1AmountCents ?? pedido.entry1AmountCents;
     const entrada2Depois = dto.entry2AmountCents ?? pedido.entry2AmountCents;
@@ -687,14 +714,6 @@ export class OrdersService {
       // com a 1ª entrada de 100% e a 2ª zerada.
       if (dto.singlePayment) alteracoes.paidOption = 'pago';
       restanteAtualizado = entradas.remainingCents;
-    }
-    if (dto.deliveryType) alteracoes.deliveryType = dto.deliveryType;
-    if (dto.pickupPointId !== undefined) {
-      alteracoes.pickupPointId = dto.pickupPointId;
-      const ponto = dto.pickupPointId
-        ? await this.extras?.config.buscarPontoRetirada(dto.pickupPointId)
-        : undefined;
-      alteracoes.pickupPointName = ponto?.name ?? '';
     }
     if (typeof dto.notes === 'string') alteracoes.notes = dto.notes;
     if (typeof dto.address === 'string') alteracoes.address = dto.address;
