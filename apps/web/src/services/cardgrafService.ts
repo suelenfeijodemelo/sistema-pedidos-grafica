@@ -270,7 +270,7 @@ export const ordersService = {
   clientes: () => api<{ clients: ClienteResumo[] }>('/api/clients'),
   resumo: () => api<Resumo>('/api/summary'),
   contratarArte: (id: number) => api<{ order: Pedido }>(`/api/orders/${id}/art-service`, json({})),
-  // Pagamentos (Passo 8, Rodada 2 — tela "Registrar pagamento" é a Rodada 3).
+  // Pagamentos (Passo 8, Rodadas 2–3 — tabela e tela "Registrar pagamento").
   listarPagamentos: (id: number) =>
     api<{
       payments: PagamentoPedido[];

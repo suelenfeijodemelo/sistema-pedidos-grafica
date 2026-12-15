@@ -93,7 +93,7 @@ export interface FluxoPedidoInfo {
   currentStep: number | null;
 }
 
-/** Pagamento do pedido (tabela payments, Passo 8 Rodada 2). */
+/** Pagamento do pedido (tabela payments, Passo 8 Rodadas 2–3). */
 export interface PagamentoPedido {
   id: number;
   orderId: number;

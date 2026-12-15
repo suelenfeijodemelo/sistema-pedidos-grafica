@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Botao, CaixaEntrega, Campo, SeloStatus, classeInput } from '../components/ui';
 import { FluxoPedido } from '../components/FluxoPedido';
+import { PagamentosPedido } from '../components/PagamentosPedido';
 import { useToasts } from '../components/Toasts';
 import { ordersService } from '../services/cardgrafService';
 import type { Pedido, StatusPersonalizado, Usuario } from '../types';
@@ -275,6 +276,8 @@ function DetalhePedido({
       </div>
 
       <CaixaEntrega pedido={pedido} />
+
+      <PagamentosPedido pedido={pedido} equipe={equipe} recarregar={recarregar} />
 
       {pedido.approvedBy && (
         <div className="rounded-xl border border-green-300 bg-green-50 px-3 py-2 text-sm text-green-900">
