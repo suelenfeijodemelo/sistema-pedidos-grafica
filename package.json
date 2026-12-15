@@ -34,7 +34,8 @@
     "db:migrate:sqlite": "node --env-file-if-exists=.env --import tsx scripts/migrar-local.ts",
     "db:seed:local": "node --env-file-if-exists=.env --import tsx scripts/migrar-local.ts",
     "test:carga": "node scripts/carga.mjs",
-    "test:integracao": "vitest run apps/api/src/__tests__/integracao"
+    "test:integracao": "vitest run apps/api/src/__tests__/integracao",
+    "test:fumaca": "node scripts/fumaca.mjs"
   },
   "version": "1.0.0",
   "workspaces": [

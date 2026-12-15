@@ -268,8 +268,10 @@ describe('fluxo da equipe no balcão até a exclusão', () => {
       },
     });
     let pedido = dados(criado).order as Dados;
+    // Status inicial do manual zerado: decisão da Suelen é
+    // "pagamento pendente de aprovação" (it.fails abaixo, erro nº 10
+    // em docs/TESTES.md §8); aqui não fixamos o status divergente.
     expect(pedido).toMatchObject({
-      status: 'aguardando_pagamento',
       remainingCents: 10000,
       attendantId: Number(atendente.user.id),
     });
@@ -316,5 +318,25 @@ describe('fluxo da equipe no balcão até a exclusão', () => {
     expect(
       (await amb.chamar('GET', `/api/orders/${cancelado.id}`, { token: admin.token })).status,
     ).toBe(404);
+  });
+  // Decisão da Suelen (14/12/2026): manual zerado nasce em
+  // "pagamento pendente de aprovação"; o código ainda nasce em
+  // "aguardando pagamento" — erro conhecido nº 10 (TESTES.md §8).
+  it.fails('manual zerado nasce em pagamento pendente de aprovação', async () => {
+    const amb = criarAmbiente();
+    const admin = await amb.criarAdmin();
+    const atendente = await amb.criarPerfil(admin.token, 'atendente');
+    const produto = await criarProduto(amb, admin.token);
+    const criado = await amb.chamar('POST', '/api/orders', {
+      token: atendente.token,
+      corpo: {
+        clientName: 'Cliente Balcão Decisão',
+        items: [{ productId: produto.id, quantity: 1 }],
+        paidOption: 'manual',
+        entry1AmountCents: 0,
+        entry2AmountCents: 0,
+      },
+    });
+    expect(dados(criado).order.status).toBe('pagamento_pendente_aprovacao');
   });
 });
