@@ -2414,7 +2414,7 @@
       "name": "Rodapé, perfil e pagamento confirmado",
       "item": [
         {
-          "name": "Trocar e-mail (única vez, código no novo e-mail)",
+          "name": "Adicionar 1º e-mail (uma vez) / adm altera o próprio (código no novo, aviso ao antigo)",
           "request": {
             "method": "POST",
             "header": [
@@ -2523,7 +2523,7 @@
           }
         },
         {
-          "name": "Adm edita usuário / confirma e-mail manualmente",
+          "name": "Adm edita usuário (troca de e-mail exige código no novo + aviso ao antigo; role/canDelete derruba sessão)",
           "request": {
             "method": "PATCH",
             "header": [

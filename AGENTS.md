@@ -278,8 +278,9 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
   abre o pedido (`orderId`/`link` no DTO).
 - **E-mail verificado**: cadastro público exige e-mail único + código de
   6 dígitos (hash HMAC, 15 min, 5 tentativas, cooldown 60s); login por
-  usuário ou e-mail; legado sem e-mail entra (grandfather V7). Só admin
-  edita e-mail (confirmação manual); admin criando perfil nasce
+  usuário ou e-mail; legado sem e-mail entra (grandfather V7). Só a administradora altera e-mail (decisão 15/12/2026), com código no
+  e-mail novo e aviso ao antigo; adicionar o 1º e-mail uma vez com código
+  continua valendo; admin criando perfil nasce
   verificado. Adaptador Brevo/Resend via `EMAIL_PROVIDER/EMAIL_FROM` +
   secret `EMAIL_API_KEY`; sem provedor, **não fingir envio**
   (`emailDeliveryConfigured:false`). Esqueci/alterar senha revoga sessões
@@ -300,8 +301,8 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     Nascimento (18+ `MENOR_DE_IDADE`), estado civil e tipo de pessoa:
     definição única do usuário, depois `CAMPO_TRAVADO` (adm corrige no
     painel, com auditoria em `user_audit_log`). Até 2 endereços
-    (`user_addresses`, principal espelha `users.address`). Troca de
-    e-mail do usuário é única e com reverificação
+    (`user_addresses`, principal espelha `users.address`). Adicionar o 1º e-mail é uma única vez e com reverificação; alterar e-mail
+    já cadastrado é só a adm, com código no novo e aviso ao antigo
     (`/auth/me/email-change` + `/confirm`, `pending_email`); sem
     provedor, `EMAIL_NAO_CONFIGURADO` sem consumir a troca nem fingir
     envio — adm confirma manualmente em Perfis. Código vale 30 min.
@@ -328,7 +329,7 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     `grupoDoPerfil`/`rotuloPerfil` em `domain/permissions.ts`); cliente é
     quem compra. Designer tem **exatamente** as permissões do atendente
     (equipe em pedidos/arte/notificações, excluir só cancelado com
-    permissão, editar e-mail de não-admin) — nunca trate designer como
+    permissão; e-mail só a adm altera) — nunca trate designer como
     cliente nem como admin. Painel Perfis lista Funcionários e Clientes
     em seções separadas; `GET /api/customers` exclui ficha ligada a
     conta de funcionário. `PerfilDto` expõe `grupo`/`rotuloPerfil`.

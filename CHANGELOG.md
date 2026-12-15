@@ -10,6 +10,22 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ## [Não lançado]
 
+### Corrigido
+
+- **Passo 7 — correções pequenas (15/12/2026, só no dev)**: (1) contratar
+  criação de arte em pedido já criado não marca mais valor como pago sem
+  pagamento — a 1ª entrada fica igual e os R$ 40,00 entram inteiros no
+  falta pagar (pedido de R$ 100,00 pago 50% vira total R$ 140,00, 1ª
+  entrada R$ 50,00, falta pagar R$ 90,00); (2) **só a administradora
+  altera e-mail** (decisão da Suelen em 15/12/2026), com código no e-mail
+  novo, aviso ao antigo e troca valendo só após a confirmação do código
+  — atendente/designer/cliente recebe `EMAIL_SOMENTE_ADMIN`, e adicionar
+  o primeiro e-mail uma vez com código continua valendo; (3) mudar
+  perfil (`role`) ou permissão de exclusão (`canDelete`) incrementa
+  `sessionVersion` e derruba sessões abertas antes da mudança. Manual
+  §40, tabelas do `docs/REGRAS.md` atualizadas e contradição nº 5
+  resolvida. Sem migration nova.
+
 ### Documentação
 
 - **Tabelas de regras no `docs/REGRAS.md` (15/12/2026, sem alterar

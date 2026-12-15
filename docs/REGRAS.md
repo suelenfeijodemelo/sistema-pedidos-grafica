@@ -105,6 +105,7 @@ este documento, o assistente deve avisar antes de executar.
 | Cartão de crédito parcelado tem juros simulado de 2,99% ao mês (tabela Price), de 1x a 12x; 1x sem juros. Outras formas não têm juros. | R$ 1.000,00 no cartão: 1x de R$ 1.000,00; 3x de R$ 353,46 (total R$ 1.060,38, juros de R$ 60,38); 12x de R$ 100,40 (total R$ 1.204,80). | `TAXA_JUROS_CARTAO_MENSAL`, `MAX_PARCELAS_CARTAO` e `simularParcelas` em `domain/pagamento.ts`; espelho em `apps/web/src/utils/format.ts` |
 | Total a pagar do pedido (`amountDueCents`) é sempre total + juros, em qualquer modo; falta pagar é sem juros. | Total R$ 1.000,00 em 3x no cartão: total a pagar R$ 1.060,38; se a 1ª entrada base foi R$ 500,00, falta pagar R$ 500,00 sem juros. | `montarDuasEntradas` em `domain/pagamento.ts` |
 | Aviso de impressão: o pedido só vai para impressão após pagamento de no mínimo 50% do total; em Pix, enviar comprovante pelo WhatsApp ou anexar no pedido. | Total R$ 200,00 com R$ 60,00 pagos: ainda não imprime; com R$ 100,00 pagos, libera o mínimo. | Textos em `apps/web/src/components/FormularioPedido.tsx`; trava de produção em `orders.service.ts` — `atualizar` |
+| Contratar criação de arte em pedido já criado **não marca valor como pago**: a 1ª entrada paga fica igual e os R$ 40,00 entram inteiros no falta pagar (2ª entrada planejada, se houver; senão no restante). A opção travada Pago 50%/Pago deixa de valer. | Pedido de R$ 100,00 pago 50% (1ª entrada R$ 50,00, falta R$ 50,00): ao contratar a arte, total vira R$ 140,00, 1ª entrada continua R$ 50,00 e falta pagar R$ 90,00. Pedido já pago de R$ 100,00: falta pagar passa a ser R$ 40,00. | `contratarArte` em `apps/api/src/services/orders.service.ts` |
 | Confirmação do pagamento é ato da equipe: Pago 50%/Pago sozinhos não confirmam. Equipe registrando com sinal mínimo já confirma; cliente registrando, a equipe confirma depois. | Cliente paga R$ 100,00 de R$ 200,00: status Pago 50%, sem confirmação. Equipe registra os mesmos R$ 100,00: já nasce confirmado. | `paymentConfirmedAt` em `orders.service.ts` — `criar`; `pagamentoConfirmado` em `domain/status.ts` |
 
 ### Tabela 3 — Status
@@ -163,12 +164,14 @@ Perfis: **administradora** (`admin`), **atendente**, **designer gráfico**
 | Ver/criar/editar fichas de clientes | ✅ | ✅ | ❌ | ❌ | Atendente seleciona cliente cadastrado num pedido de R$ 200,00. | `clientes`/`criarCliente`/`atualizarCliente` em `config.service.ts` |
 | Reativar cliente arquivado (conta excluída) | ✅ | ❌ | ❌ | ❌ | Só a adm desfaz o arquivamento da ficha. | `reativarCliente` em `config.service.ts` |
 | Listar/criar/excluir perfis de acesso | ✅ | ❌ | ❌ | ❌ | Só a adm cria conta de designer ou exclui um perfil (nunca o próprio). | `podeGerenciarPerfis` em `domain/permissions.ts`; `apps/api/src/services/users.service.ts` |
-| Editar perfil de outra pessoa | ✅ tudo, com auditoria | ⚠️ só e-mail/confirmação de quem não é adm | ❌ | ❌ | Atendente corrige o e-mail de um cliente; não muda nome nem perfil dele. | `atualizar` em `users.service.ts` |
+| Editar perfil de outra pessoa | ✅ tudo, com auditoria | ❌ | ❌ | ❌ | Só a adm corrige nome, perfil ou e-mail de um cliente (decisão de 15/12/2026). | `atualizar` em `users.service.ts` |
 | Permissão de exclusão (`canDelete`) | sempre ligada | conforme a adm liberar | nunca, nem editando nem rebaixando | — | Cliente nunca fica com permissão de excluir, mesmo se pedirem na edição. | `criar`/`atualizar` em `users.service.ts` |
 | Anexar arquivo no pedido | ✅ | ✅ | ⚠️ só layout/comprovante do próprio pedido; produção não | ❌ | Cliente anexa comprovante Pix de R$ 100,00; arquivo de produção é só da equipe. | `anexarArquivo` em `orders.service.ts` |
 | Excluir arquivo do pedido | ✅ | ✅ | ❌ | ❌ | Equipe remove layout errado; cliente não apaga anexo. | `excluirArquivo` em `orders.service.ts` |
 | Notificações do sininho | ✅ eventos de todos os pedidos | ✅ eventos de todos os pedidos | ✅ só os próprios pedidos | ❌ | Pedido novo de R$ 200,00 avisa adm, atendentes, designers e o cliente dono; quem agiu não se autonotifica. | `apps/api/src/domain/notifications.ts` |
-| Rebaixar perfil vale na hora, mesmo com acesso antigo aberto | — | — | — | — | Atendente rebaixado para cliente perde o acesso de equipe imediatamente, sem esperar expirar. | `sessaoAtual` em `apps/api/src/services/auth.service.ts`; `middleware/auth.ts` |
+| Alterar e-mail já cadastrado (o próprio ou o de outra pessoa) | ✅ só ela, com código no e-mail novo e aviso ao antigo; só vale após a pessoa confirmar o código | ❌ `EMAIL_SOMENTE_ADMIN` | ❌ `EMAIL_SOMENTE_ADMIN` | ❌ | Adm pede troca do e-mail de um cliente: o atual continua valendo, código vai ao novo, aviso vai ao antigo, e a troca só completa com o código confirmado em Meu perfil. Decisão da Suelen em 15/12/2026: "só quem pode alterar email é o adm". | `atualizar` em `users.service.ts`; `solicitarTrocaEmail`/`confirmarTrocaEmail` em `auth.service.ts`; aviso em `email.service.ts` |
+| Adicionar o primeiro e-mail (conta ainda sem e-mail) | ✅ pelo painel ou Meu perfil, com código | ✅ uma única vez, com código | ✅ uma única vez, com código | ❌ | Interpretação registrada em 15/12/2026 para a Suelen confirmar: adicionar o 1º e-mail não é alterar, então continua valendo uma vez com código; depois de cadastrado, só a adm altera. | `solicitarTrocaEmail` em `auth.service.ts` |
+| Mudar perfil (`role`) ou permissão de exclusão (`canDelete`) | ✅ | — | — | — | Atendente rebaixado para cliente, ou com `canDelete` ligado/desligado: a sessão aberta antes deixa de valer (`sessionVersion` incrementa) e a pessoa entra de novo já com o perfil novo. | `atualizar` em `users.service.ts`; conferência em `sessaoAtual` (`auth.service.ts`) |
 
 ## Contradições para a Suelen decidir
 
@@ -202,13 +205,14 @@ em rodada própria, com o OK da Suelen.
    só de dias úteis, sem dizer quando começa.
    **Pergunta:** vale arte + pagamento (código atual) e o §21.2 deve ser
    atualizado?
-5. **Quem edita e-mail: manual §21.4 × §23.2, README e código.** O
-   §21.4 diz que cliente e atendente não editam o próprio e-mail e só a
-   administradora edita. O §23.2, o README e o código dizem: cliente
-   adiciona e-mail uma única vez com código; atendente/designer edita
-   e-mail de clientes e funcionários, exceto administradora; adm edita
-   qualquer conta. **Pergunta:** vale a versão do §23.2/código e o
-   §21.4 deve ser corrigido?
+5. ~~**Quem edita e-mail**~~ — **resolvida em 15/12/2026:** a Suelen
+   decidiu "só quem pode alterar email é o adm". Vale para o e-mail dela
+   e o de qualquer outra pessoa; atendente/designer/cliente tentando
+   alterar recebe `EMAIL_SOMENTE_ADMIN`. A troca pedida pela adm exige
+   código no e-mail novo e aviso ao antigo, e só vale após a confirmação
+   do código. Adicionar o primeiro e-mail uma única vez, com código,
+   continua valendo (interpretação registrada na Tabela 5 para ela
+   confirmar). Código, manual, README e testes atualizados no Passo 7.
 6. **Nascimento no cadastro: manual §23.2 × §30, README e código.** O
    §23.2 diz que no cadastro público o nascimento é opcional. O §30, o
    README e o código dizem obrigatório e 18+.
@@ -250,7 +254,7 @@ em rodada própria, com o OK da Suelen.
     §21.3 deve ser atualizado?
 13. **Tabela de permissões do README incompleta.** Ela não mostra
     visitante, criar/editar status personalizado (equipe pode), editar
-    e-mail (atendente/designer pode, com limite) nem finalizar pedido
+    e-mail (só a adm pode, decisão de 15/12/2026) nem finalizar pedido
     pela equipe (mostra "—" para adm/atendente, mas a equipe registra
     pedido normalmente). **Pergunta:** posso completar a tabela do
     README com a Tabela 5 daqui?

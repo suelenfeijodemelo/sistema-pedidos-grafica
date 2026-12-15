@@ -1194,11 +1194,14 @@ Login aceita **usuário ou e-mail**; conta pendente recebe o erro
 
 Transição segura: **contas que já existiam** antes desta rodada (sem
 e-mail) continuam entrando normalmente — ninguém fica trancado fora. A
-administradora pode cadastrar o e-mail delas em Perfis (confirmação
-manual dela, já entra verificado). Perfis criados pela administradora
-também nascem com e-mail confirmado por ela. Cliente e atendente **não**
-editam o próprio e-mail; só a administradora edita e-mail (o dela e o dos
-outros), em **Meu perfil** / **Perfis**.
+administradora pode cadastrar o e-mail delas em Perfis (com código no
+e-mail novo, como qualquer troca). Perfis criados pela administradora
+nascem com e-mail confirmado por ela. **Só a administradora altera
+e-mail** — o dela e o de qualquer outra pessoa (decisão da Suelen em
+15/12/2026): a troca exige código no e-mail novo, avisa o e-mail antigo
+e só vale depois que a pessoa confirma o código em **Meu perfil**.
+Cliente/atendente/designer só **adicionam** o primeiro e-mail, uma única
+vez, com código; tentar alterar recebe `EMAIL_SOMENTE_ADMIN`.
 
 **Meu perfil** (todos os perfis, no menu): mostra todos os dados da conta
 e permite editar os campos permitidos e **alterar a senha** (senha atual +
@@ -1510,14 +1513,16 @@ e aproveita endereço/horário/cor já salvos.
   sempre — rótulo, endereço, CEP, número e referência, com um principal.
   O principal vira o endereço padrão do pedido. Endereço antigo em texto
   virou o principal na migration, sem perder nada.
-- **E-mail**: cliente só **adiciona** e-mail se ainda não tem, **uma
-  única vez**, com código de confirmação (`POST /auth/me/email-change` +
-  `/confirm`); quem já tem e-mail **não altera sozinho**
-  (`EMAIL_TROCA_JA_USADA`). **Atendente pode editar** e-mail (o próprio e
-  o de clientes/atendentes) e a **administradora** edita qualquer conta
-  pelo painel de usuários. Sem o envio de e-mail ativado, nada é fingido
-  nem consumido: erro `EMAIL_NAO_CONFIGURADO` e a equipe cadastra/confirma
-  manualmente em Perfis.
+- **E-mail**: quem ainda não tem e-mail **adiciona** uma **única vez**,
+  com código de confirmação (`POST /auth/me/email-change` + `/confirm`).
+  Alterar e-mail já cadastrado é **só a administradora** (decisão de
+  15/12/2026), inclusive o dela: a troca pedida em Perfis **não vale na
+  hora** — código vai para o e-mail novo, o antigo recebe aviso e a
+  pessoa confirma o código em Meu perfil. Atendente/designer/cliente
+  tentando alterar recebe `EMAIL_SOMENTE_ADMIN`. Sem o envio de e-mail
+  ativado, nada é fingido: erro `EMAIL_NAO_CONFIGURADO` e o e-mail atual
+  continua valendo (confirmar manualmente o e-mail **atual** continua
+  possível em Perfis).
 - **Painel da administradora (Perfis)**: edita qualquer informação de
   cada usuário — nome, usuário, e-mail, confirmação manual do e-mail,
   perfil/permissão, WhatsApp, documento, nascimento, estado civil, tipo
@@ -1653,7 +1658,7 @@ atendente**.
 - **Designer gráfico** (`role = 'designer'`): mesmas permissões do
   atendente — vê e registra pedidos de todos os clientes, mexe no fluxo
   da arte (em criação, em aprovação, aprovada com layout anexado),
-  edita e-mail de clientes/funcionários (exceto administradora), recebe
+  recebe
   as notificações da equipe (pedido novo, mudança de status etc.) e só
   exclui pedido cancelado se a administradora liberar a permissão.
   O que muda é a função e o rótulo ("Designer gráfico" no topo, em Meu
@@ -2327,3 +2332,36 @@ há teste com D1/R2 reais da Cloudflare, consulta de CEP real
 (ViaCEP/BrasilAPI) nem leitura visual no aparelho nesta rodada.
 Nenhuma dependência nova foi instalada (custo zero) e produção não foi
 tocada: é só teste e documentação, na branch `dev`.
+
+
+## 40. Passo 7 — correções pequenas (15/12/2026)
+
+Três correções aprovadas pela Suelen, publicadas só no ambiente dev:
+
+1. **Contratar arte não marca valor como pago.** Antes, contratar a
+   criação de arte num pedido já criado recalculava as entradas travadas
+   (Pago 50%/Pago) sobre o total novo e marcava metade ou tudo da arte
+   como já pago, sem pagamento nenhum. Agora a 1ª entrada (o que já foi
+   pago) fica exatamente igual e os R$ 40,00 da arte entram inteiros no
+   **falta pagar**. Exemplo: pedido de R$ 100,00 pago 50% (1ª entrada
+   R$ 50,00, falta R$ 50,00) vira total R$ 140,00, 1ª entrada R$ 50,00 e
+   falta pagar R$ 90,00. Pedido já pago de R$ 100,00 passa a dever os
+   R$ 40,00 da arte. A opção travada deixa de valer nesse pedido.
+2. **Só a administradora altera e-mail** (decisão dela em 15/12/2026:
+   "só quem pode alterar email é o adm"), o dela e o de qualquer outra
+   pessoa. Atendente/designer/cliente tentando alterar recebe
+   `EMAIL_SOMENTE_ADMIN`. A troca pedida pela adm em Perfis **não vale na
+   hora**: o e-mail atual continua valendo, um código de 6 dígitos vai
+   para o e-mail novo, o e-mail antigo recebe aviso da troca pedida e a
+   troca só se completa quando a pessoa confirma o código em **Meu
+   perfil**. Sem envio de e-mail ativado, a troca responde
+   `EMAIL_NAO_CONFIGURADO` e nada muda. Adicionar o **primeiro** e-mail
+   (conta ainda sem e-mail) continua valendo uma única vez, com código —
+   interpretação registrada no `docs/REGRAS.md` para ela confirmar.
+   Remover o e-mail (`email: null`) continua sendo ato só da adm e vale
+   na hora; confirmar manualmente o e-mail **atual** também continua.
+3. **Mudar perfil ou permissão de exclusão derruba a sessão antiga.**
+   Ao mudar `role` ou `canDelete` de alguém no painel, a versão da
+   sessão (`sessionVersion`) incrementa: qualquer acesso aberto antes
+   da mudança deixa de valer (401) e a pessoa entra de novo já com o
+   perfil novo. Vale também para senha trocada pela adm.

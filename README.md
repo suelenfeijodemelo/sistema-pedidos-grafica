@@ -367,10 +367,11 @@ o pedido (não dá para se passar por outro cliente).
 - **Meu perfil com regras de edição**: nascimento (**18+**), estado civil
   e tipo de pessoa são definidos **uma única vez** pelo usuário e depois
   travam (só a administradora corrige); **até 2 endereços** editáveis
-  sempre, com principal; **troca de e-mail única** com reverificação por
-  código no novo e-mail (depois, só a administradora). **Painel da
-  administradora** edita qualquer usuário, confirma e-mail manualmente
-  (caminho enquanto o envio não está ativado) e grava **auditoria** de
+  sempre, com principal; **adicionar o primeiro e-mail** uma única vez
+  com código, e **alterar e-mail só a administradora** (decisão de
+  15/12/2026), com código no e-mail novo, aviso ao antigo e troca valendo
+  só após a confirmação. **Painel da administradora** edita qualquer
+  usuário e grava **auditoria** de
   quem alterou quais campos. **Alterar/esqueci senha** para todos;
   trocar/resetar revoga as outras sessões (`session_version`/JWT `sv`).
 - **WhatsApp normalizado no cadastro** (DDD + número, salvo como
