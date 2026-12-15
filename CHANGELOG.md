@@ -12,6 +12,18 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ### Adicionado
 
+- **Passo 8, Rodada 3 — tela "Registrar pagamento" (15/12/2026, só no
+  dev)**: o detalhe do pedido ganha o bloco **Pagamentos** com total,
+  pago confirmado, aguardando confirmação e falta pagar, formulário de
+  registrar/informar pagamento (valor, forma, parcelas no cartão e
+  observação) e o histórico completo com situação, quem
+  registrou/confirmou/estornou e datas. A equipe registra já confirmado
+  e pode confirmar, recusar ou estornar com confirmação na tela; o
+  cliente só **informa** nos próprios pedidos — nasce pendente, não
+  conta como pago, a equipe é avisada no sininho e confirma ou recusa
+  (recusado fica no histórico e libera informar de novo). Estorno sai da
+  conta sem apagar a linha e o falta pagar/status recalculam da soma
+  confirmada. Sem migration nova. Manual §43.
 - **Passo 8, Rodada 2 — tabela de pagamentos `payments` (15/12/2026,
   só no dev)**: migration **V14** (D1 e Postgres) cria `payments` com
   pedido, valor em centavos, forma, parcelas/juros, status
@@ -22,9 +34,9 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
   histórico e status de pagamento, falta pagar, a receber, carimbos e
   prazo recalculam da soma confirmada. Pedidos atuais convertidos sem
   inventar pagamento: cada entrada registrada virou linha confirmada e
-  entrada zerada não virou nada. API pronta para a tela da Rodada 3
-  (`GET/POST /api/orders/:id/payments`, confirmar e estornar), com
-  tipos/serviço no frontend e nenhuma tela nova. Manual §42.
+  entrada zerada não virou nada. API
+  (`GET/POST /api/orders/:id/payments`, confirmar e estornar) com
+  tipos/serviço no frontend; a tela entrou na Rodada 3. Manual §42.
 - **Passo 8, Rodada 1 — status de produção e de pagamento separados
   (15/12/2026, só no dev)**: o pedido ganha `productionStatus` e
   `paymentStatus` independentes (migration **V13** no D1 e no Postgres,
@@ -37,7 +49,7 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
   e-mail/WhatsApp e orçamento mostram produção e pagamento; resumo
   agrega por produção e por pagamento. Tabela de migração em
   `docs/REGRAS.md` e manual §41. A tabela de pagamentos entrou na
-  Rodada 2; a tela "Registrar pagamento" é a Rodada 3, ainda não feita.
+  Rodada 2 e a tela "Registrar pagamento" na Rodada 3.
 
 ### Corrigido
 

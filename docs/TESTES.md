@@ -7,8 +7,9 @@ pedidos/pagamento/arte/anexos/exclusão e os fluxos completos; a Rodada 3
 fechou personalização/pontos/clientes, notificações e CEP, criou o
 teste de fumaça do ambiente dev e registrou a decisão da dona sobre o
 status inicial do valor manual (seção 8, item 10). O Passo 8 separou
-produção/pagamento (Rodada 1) e criou a tabela de pagamentos com 4 rotas
-novas (Rodada 2). **Todas as 73 rotas têm casos completos.** Serve para ninguém esquecer uma rota e para o
+produção/pagamento (Rodada 1), criou a tabela de pagamentos com 4 rotas
+novas (Rodada 2) e a tela "Registrar pagamento" sobre essa API
+(Rodada 3, com recusa do informado). **Todas as 73 rotas têm casos completos.** Serve para ninguém esquecer uma rota e para o
 resultado esperado de cada teste vir da **regra combinada**, não do
 comportamento atual do código.
 
@@ -113,12 +114,15 @@ Onde fica cada peça (Rodada 1, sem dependência nova — custo zero,
   pedido por status antigo, conferindo o SQL contra o espelho
   `migrarStatusLegado`.
 - `apps/api/src/__tests__/integracao/pagamentos.test.ts` — Passo 8,
-  Rodada 2: várias parcelas/formas no mesmo pedido, pagamento informado
-  pelo cliente pendente sem contar como pago, confirmação pela equipe,
-  estorno saindo da conta com histórico preservado, status de pagamento
-  recalculado em cada faixa, permissões/inválidos/inexistentes das 4
-  rotas novas, resumo/a receber só de confirmados e a migration V14
-  sobre banco pré-V14 convertendo as entradas atuais.
+  Rodadas 2–3: várias parcelas/formas no mesmo pedido, pagamento
+  informado pelo cliente pendente sem contar como pago, aviso no
+  sininho da equipe, confirmação e **recusa** pela equipe (recusado no
+  histórico, teto liberado p/ informar de novo), estorno saindo da
+  conta com histórico preservado, status de pagamento recalculado em
+  cada faixa, permissões/inválidos/inexistentes das 4 rotas, resumo/a
+  receber só de confirmados e a migration V14 sobre banco pré-V14
+  convertendo as entradas atuais. A tela em si (bloco Pagamentos) não
+  tem teste automatizado de navegador; vale o teste visual da Suelen.
 - `scripts/fumaca.mjs` — teste de fumaça do ambiente dev (Rodada 3):
   poucas requisições só de leitura no link publicado (página/assets com
   Content-Type certo, saúde, vitrine, canais desligados, rota protegida
@@ -316,7 +320,7 @@ fluxos ponta a ponta e a varredura sem login das 73 rotas.
 | GET    | `/api/orders/:id/payments`               | equipe ou cliente dono                                               | Histórico da tabela `payments` + `paidCents`/`pendingPaymentCents`/`remainingCents`; só confirmado conta como pago; manual §42, `AGENTS.md` regra 35 | S equipe e dono veem histórico e somas; ALHEIO ⇒ 403; 401; 404 pedido | Passo 8 R2 |
 | POST   | `/api/orders/:id/payments`               | equipe ou cliente dono                                               | Cliente informa e fica **pendente**; equipe registra **confirmado**; várias parcelas/formas; valor em centavos conferido no servidor, sem passar do falta pagar; cliente sem "a combinar"; manual §42 | S cliente pendente sem abater; S equipe confirmado abatendo; 401; ALHEIO ⇒ 403; 404 pedido; valor zero ⇒ 400; acima do devido ⇒ 422 `PAGAMENTO_VALOR_INVALIDO`; pedido cancelado recusado | Passo 8 R2 |
 | POST   | `/api/orders/:id/payments/:paymentId/confirm` | equipe                                                          | Confirmar é ato da equipe; recalcula status/carimbos/prazo pela soma confirmada; manual §42 | S atendente/designer/admin confirmam e status sobe de faixa; 401; 403-cliente inclusive dono; 404 pedido/pagamento (`PAGAMENTO_NAO_ENCONTRADO`); já confirmado ⇒ 422 `PAGAMENTO_JA_CONFIRMADO`; estornado ⇒ 422 `PAGAMENTO_JA_ESTORNADO` | Passo 8 R2 |
-| POST   | `/api/orders/:id/payments/:paymentId/reverse` | equipe                                                          | Estorno sai da conta sem apagar histórico, com quem/quando e nota; status/carimbos/prazo recalculam; manual §42 | S equipe estorna e falta pagar volta; histórico preservado; 401; 403-cliente inclusive dono; 404; já estornado ⇒ 422 `PAGAMENTO_JA_ESTORNADO` | Passo 8 R2 |
+| POST   | `/api/orders/:id/payments/:paymentId/reverse` | equipe                                                          | Estorno do confirmado sai da conta sem apagar histórico, com quem/quando e nota; **recusa** do pendente informado idem, sem contar como pago e liberando informar de novo; status/carimbos/prazo recalculam; manual §42/§43 | S equipe estorna e falta pagar volta; S equipe recusa informado e cliente informa de novo; histórico preservado; 401; 403-cliente inclusive dono; 404; já estornado ⇒ 422 `PAGAMENTO_JA_ESTORNADO` | Passo 8 R2/R3 |
 | GET    | `/api/storage/status`                    | todos logados (código atual não restringe)                           | Avisa se o armazenamento (R2) está disponível; `AGENTS.md` regra 28, manual §28. **Confirmar com a Suelen:** cliente pode ver esse status, ou é só equipe?                                                                                                                    | S com e sem armazenamento (`disponivel` true/false); 401 visitante; caso do cliente conforme decisão dela                                                                                                                                                                                                                                                                                                                         | Rodada 2 |
 | GET    | `/api/clients`                           | equipe                                                               | Clientes agregados por pedidos (tela Clientes); ficha de funcionário fora; `AGENTS.md` regra 25, manual §24                                                                                                                                                                   | S equipe lista agregados; 401; 403-cliente; funcionário não aparece como cliente                                                                                                                                                                                                                                                                                                                                                  | Rodada 2 |
 | GET    | `/api/summary`                           | equipe                                                               | Resumo do painel agregado no banco; `AGENTS.md` regras 6/18                                                                                                                                                                                                                   | S equipe vê resumo (inclusive atrasados/status personalizados); 401; 403-cliente                                                                                                                                                                                                                                                                                                                                                  | Rodada 2 |

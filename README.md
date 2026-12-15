@@ -295,11 +295,19 @@ O sistema organiza esse fluxo de ponta a ponta:
   **confirmado** conta como pago: o que o cliente informa fica pendente
   aguardando a equipe, estorno sai da conta sem apagar o histórico e o
   status de pagamento/falta pagar/a receber saem da soma confirmada.
-  API pronta para a tela da Rodada 3: `GET/POST /api/orders/:id/payments`
-  e `POST .../payments/:paymentId/confirm|reverse`. Pedidos antigos
+  API: `GET/POST /api/orders/:id/payments` e
+  `POST .../payments/:paymentId/confirm|reverse`. Pedidos antigos
   foram convertidos pela V14: cada entrada registrada virou pagamento
   confirmado, sem inventar pagamento onde a entrada era zerada.
   Manual §42.
+- **Tela "Registrar pagamento"** (Passo 8, Rodada 3): bloco Pagamentos
+  no detalhe do pedido com total, pago confirmado, aguardando
+  confirmação e falta pagar, formulário de registrar/informar
+  (valor, forma, parcelas no cartão, observação) e histórico completo
+  com quem registrou/confirmou/estornou e datas. Equipe registra já
+  confirmado e confirma/recusa/estorna com confirmação na tela;
+  cliente só informa nos próprios pedidos — pendente, sem contar como
+  pago, com aviso no sininho da equipe. Manual §43.
 - **Atrasado automático** ao passar do prazo sem entregar, com caixa de
   entrega colorida de alerta (o status real não é apagado).
 - Lista de pedidos compacta; anexos (layout de aprovação, produção,

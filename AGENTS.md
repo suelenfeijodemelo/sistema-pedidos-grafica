@@ -489,5 +489,10 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     `statusPagamentoPorConfirmado`, `sincronizarPagamentoDoPedido`).
     Cliente informa pendente; equipe registra confirmado e é quem
     confirma/estorna. Entradas legadas viraram pagamentos confirmados na
-    V14, sem inventar onde era zerado. A tela "Registrar pagamento"
-    (Rodada 3) ainda não existe — não antecipar sem o OK da Suelen.
+    V14, sem inventar onde era zerado. **Tela "Registrar pagamento"**
+    (manual §43, Passo 8 Rodada 3): bloco Pagamentos no detalhe
+    (`components/PagamentosPedido.tsx`) com resumo, formulário e
+    histórico; equipe confirma/recusa/estorna com confirmação na tela
+    (recusado = estornado nunca confirmado, histórico preservado e teto
+    liberado); cliente só informa nos próprios pedidos, pendente, com
+    aviso no sininho da equipe — nunca confirmar o próprio pagamento.

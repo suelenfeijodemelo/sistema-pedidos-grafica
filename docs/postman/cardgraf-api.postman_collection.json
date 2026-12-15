@@ -1048,7 +1048,7 @@
                 "payments"
               ]
             },
-            "description": "Cliente informa e fica pendente; equipe registra já confirmado. Valor em centavos, conferido no servidor e sem passar do falta pagar.",
+            "description": "Cliente informa nos próprios pedidos e fica pendente (equipe avisada no sininho, confirma ou recusa); equipe registra já confirmado. Valor em centavos, conferido no servidor e sem passar do falta pagar menos o já informado. Tela \"Registrar pagamento\" (manual §43).",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"amountCents\": 10000,\n  \"method\": \"Pix\",\n  \"installments\": 1,\n  \"notes\": \"\"\n}",
@@ -1097,7 +1097,7 @@
           }
         },
         {
-          "name": "Estornar pagamento (só equipe, histórico preservado)",
+          "name": "Estornar confirmado ou recusar informado (só equipe, histórico preservado)",
           "request": {
             "method": "POST",
             "header": [
@@ -1120,7 +1120,7 @@
                 "reverse"
               ]
             },
-            "description": "Estorna sem apagar o histórico; o valor sai da conta e status/falta pagar recalculam.",
+            "description": "Estorna o confirmado ou recusa o pendente informado pelo cliente, sem apagar o histórico; o valor sai da conta (recusado nunca contou como pago) e status/falta pagar recalculam. Tela \"Registrar pagamento\" (manual §43).",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"notes\": \"valor devolvido\"\n}",

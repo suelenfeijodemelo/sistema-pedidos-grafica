@@ -2422,8 +2422,8 @@ eixo certo. A lista filtra pelo legado ou pelos dois eixos combinados
 agrega `byProductionStatus` e `byPaymentStatus`. Notificações internas,
 e-mail/WhatsApp e orçamento mostram produção e pagamento.
 
-A tabela de pagamentos entrou na Rodada 2 (§42). Ainda **não** entrou
-a tela "Registrar pagamento" com histórico e estorno (Rodada 3).
+A tabela de pagamentos entrou na Rodada 2 (§42) e a tela "Registrar
+pagamento" com histórico e estorno na Rodada 3 (§43).
 Produção continua com o comportamento antigo até a Suelen escrever
 `PUBLICAR` (aí: backup antes, CI verde, migrations V13/V14 listadas e
 conferência no ar).
@@ -2477,8 +2477,7 @@ R$ 50,00 vira dois pagamentos confirmados, pago R$ 80,00, falta pagar
 R$ 120,00 e status pendente de aprovação. As colunas de entrada do
 pedido continuam como projeção legada para a tela atual.
 
-Na API, a base da próxima tela já está pronta (a tela "Registrar
-pagamento" com histórico e estorno é a **Rodada 3**, ainda não feita):
+Na API, a base da tela (§43) é esta:
 
 - `GET /api/orders/:id/payments` — histórico + pago confirmado,
   aguardando confirmação e falta pagar (equipe ou cliente dono).
@@ -2487,10 +2486,64 @@ pagamento" com histórico e estorno é a **Rodada 3**, ainda não feita):
   servidor e sem passar do falta pagar.
 - `POST /api/orders/:id/payments/:paymentId/confirm` — só equipe.
 - `POST /api/orders/:id/payments/:paymentId/reverse` — só equipe,
-  com nota opcional do estorno.
+  com nota opcional: estorna o confirmado ou recusa o pendente.
 
 Erros próprios: `PAGAMENTO_NAO_ENCONTRADO` (404),
 `PAGAMENTO_VALOR_INVALIDO`, `PAGAMENTO_JA_CONFIRMADO` e
 `PAGAMENTO_JA_ESTORNADO` (422). Produção continua com o comportamento
 antigo até a Suelen escrever `PUBLICAR` (aí: backup antes, CI verde,
 migrations V13/V14 listadas e conferência no ar).
+
+## 43. Passo 8, Rodada 3 — tela "Registrar pagamento" (15/12/2026)
+
+Ao abrir um pedido na lista, o bloco **Pagamentos** mostra o total do
+pedido, o **pago (confirmado)**, o valor **aguardando confirmação**
+(quando houver) e o **falta pagar** — sempre calculados pelo servidor
+só dos pagamentos confirmados da tabela `payments` (§42). Valor a
+pagar nunca aparece zerado nem como já pago: zerado só quando o pedido
+está pago de verdade.
+
+**Registrar (equipe) × informar (cliente).** No formulário do bloco,
+valor, forma de pagamento (Pix, dinheiro, cartão de crédito com
+parcelas, cartão de débito, transferência, boleto; "a combinar" só
+para a equipe) e observação opcional. O teto é o que falta pagar menos
+o já informado e aguardando confirmação, conferido de novo no
+servidor em centavos.
+
+- **Equipe** (administradora, atendente e designer) registra e o
+  pagamento já nasce **confirmado**, porque a equipe viu o dinheiro.
+  Várias parcelas e formas no mesmo pedido: por exemplo, R$ 100,00 no
+  Pix hoje e R$ 100,00 em dinheiro na retirada.
+- **Cliente** só **informa** o pagamento que fez, e só nos próprios
+  pedidos: nasce **pendente**, não conta como pago, o falta pagar não
+  abate e a equipe recebe o aviso "Pagamento informado" no sininho.
+  Cliente nunca confirma nem recusa/estorna o próprio pagamento, e
+  tentar informar em pedido de outro cliente é recusado.
+
+**Histórico completo.** Cada pagamento aparece com valor, forma,
+parcelas/juros do cartão, situação (**aguardando confirmação**,
+**confirmado**, **estornado** ou **recusado**), quem registrou, quem
+confirmou/estornou/recusou e as datas. Nada é apagado.
+
+**Confirmar, recusar e estornar (só equipe, com confirmação na tela).**
+
+- Pagamento **pendente**: **Confirmar pagamento** faz o valor contar
+  como pago e recalcula falta pagar e status de pagamento (ex.:
+  confirmar o sinal de R$ 100,00 num total de R$ 200,00 vira Pago 50%,
+  falta pagar R$ 100,00). **Recusar** mantém o registro no histórico
+  como recusado, sem contar como pago, e libera o cliente a informar
+  de novo.
+- Pagamento **confirmado**: **Estornar** tira o valor da conta — o
+  falta pagar volta a mostrar o valor e o status recalcula; se a soma
+  cair abaixo de 50% ou do total, os carimbos de confirmação e o prazo
+  deixam de valer, porque o prazo só conta após arte aprovada e
+  pagamento confirmado. A linha continua no histórico com quem
+  estornou e quando.
+
+As regras vivas continuam: impressão só após no mínimo 50%
+**confirmado**; contratar arte nunca marca valor como pago; valor
+manual zerado/parcial abaixo de 50% nasce em pagamento pendente de
+aprovação. Sem migration nova nesta rodada — a tela usa a tabela e as
+rotas da Rodada 2. Produção continua com o comportamento antigo até a
+Suelen escrever `PUBLICAR` (aí: backup antes, CI verde, migrations
+V13/V14 listadas e conferência no ar).
