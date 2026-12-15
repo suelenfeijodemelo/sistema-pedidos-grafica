@@ -148,10 +148,36 @@ export class OrdersService {
         );
       }
       const produto = produtoDto(registro);
-      const variacao = parseVariations(registro.variations).find(
-        (v) =>
-          v.id === item.variationId || (item.variationLabel && v.label === item.variationLabel),
-      );
+      // Opção informada precisa existir no cadastro do produto: tamanho,
+      // cores ou variação fora das opções são recusados aqui, no
+      // servidor — nunca calculados com fator 1 silencioso (preço-base
+      // disfarçado). Tamanho vazio = não informado (compatibilidade da
+      // API); produto sem opções de cor cadastradas aceita o padrão.
+      const opcaoInvalida = (detalhe: string) =>
+        new BusinessRuleError(
+          'OPCAO_PRODUTO_INVALIDA',
+          `${detalhe} para "${produto.name}". Escolha entre as opções cadastradas do produto.`,
+        );
+      if (item.size && !produto.sizes.some((s) => s.label === item.size)) {
+        throw opcaoInvalida(`O tamanho "${item.size}" não existe`);
+      }
+      if (
+        produto.colorOptions.length > 0 &&
+        !produto.colorOptions.some((c) => c.colors === item.colors)
+      ) {
+        throw opcaoInvalida(`A opção de ${item.colors} cor(es) não existe`);
+      }
+      const variacoes = parseVariations(registro.variations);
+      let variacao;
+      if (item.variationId) {
+        variacao = variacoes.find((v) => v.id === item.variationId);
+        if (!variacao || (item.variationLabel && variacao.label !== item.variationLabel)) {
+          throw opcaoInvalida('A variação escolhida não existe');
+        }
+      } else if (item.variationLabel) {
+        variacao = variacoes.find((v) => v.label === item.variationLabel);
+        if (!variacao) throw opcaoInvalida('A variação escolhida não existe');
+      }
       const fatorVariacao = variacao?.factor ?? 1;
       const dias = prazoProducaoDias(produto, variacao);
       maiorPrazo = Math.max(maiorPrazo, dias);

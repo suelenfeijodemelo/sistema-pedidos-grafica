@@ -506,20 +506,39 @@ describe('registrar pedido e pagamento (POST /api/orders)', () => {
     expect(linhas[0].total).toBe(0);
   });
 
-  it.fails('tamanho/cores/variação fora das opções do produto deveriam ser recusados', async () => {
+  // Corrigido na Rodada 2 de correções (erro conhecido nº 5).
+  it('tamanho/cores/variação fora das opções do produto são recusados', async () => {
     const { amb, admin, cliente } = await ambienteComEquipe();
     const produto = await criarProduto(amb, admin.token);
     for (const item of [
       { productId: produto.id, quantity: 1, size: 'XG-inexistente' },
       { productId: produto.id, quantity: 1, colors: 3 }, // só 1 e 4 cadastrados
       { productId: produto.id, quantity: 1, variationId: 'inexistente' },
+      { productId: produto.id, quantity: 1, variationLabel: 'Inexistente' },
     ]) {
       const r = await amb.chamar('POST', '/api/orders', {
         token: cliente.token,
         corpo: { items: [item], paidOption: 'pago_50', artOption: 'enviar' },
       });
-      expect(r.status, JSON.stringify(item)).toBeGreaterThanOrEqual(400);
+      expect(r.status, JSON.stringify(item)).toBe(422);
+      expect(r.corpo.codigo).toBe('OPCAO_PRODUTO_INVALIDA');
     }
+    const linhas = await amb.consultar('SELECT COUNT(*) AS total FROM orders');
+    expect(linhas[0].total).toBe(0);
+    // Opção válida segue calculando igual: 1000 × 1,5 (M) × 2 (4 cores)
+    // × 1,2 (variação fosca) = 3600.
+    const valido = await amb.chamar('POST', '/api/orders', {
+      token: cliente.token,
+      corpo: {
+        items: [
+          { productId: produto.id, quantity: 1, size: 'M', colors: 4, variationId: 'fosco' },
+        ],
+        paidOption: 'pago_50',
+        artOption: 'enviar',
+      },
+    });
+    expect(valido.status).toBe(201);
+    expect(dados(valido).order.totalCents).toBe(3600);
   });
 });
 

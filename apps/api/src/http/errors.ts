@@ -151,6 +151,11 @@ export const CODIGOS_ERRO = {
     mensagem:
       'Este produto está inativo e não está à venda. Escolha outro produto ou fale com a CardGraf.',
   },
+  OPCAO_PRODUTO_INVALIDA: {
+    http: 422,
+    mensagem:
+      'Uma das opções escolhidas não existe para este produto. Escolha tamanho, cores e variação entre as opções cadastradas.',
+  },
   PONTO_RETIRADA_INVALIDO: {
     http: 422,
     mensagem: 'Escolha um ponto de retirada válido ou selecione entrega.',
