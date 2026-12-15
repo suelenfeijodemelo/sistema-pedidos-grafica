@@ -1034,29 +1034,69 @@ describe('aprovar arte (POST /api/orders/:id/approve)', () => {
     });
   });
 
-  it.fails('aprovar arte de pedido entregue não deveria voltar a etapa', async () => {
+  // Corrigido na Rodada 3 de correções (erro conhecido nº 8): entregue
+  // e cancelado são estados finais; aprovar de novo é recusado antes de
+  // gravar, sem voltar a etapa nem trocar quem/quando aprovou.
+  it('aprovar arte de pedido entregue/cancelado é recusado e não volta a etapa', async () => {
     const { amb, admin, atendente, cliente } = await ambienteComEquipe();
     const produto = await criarProduto(amb, admin.token);
-    const pedido = await criarPedido(amb, cliente.token, produto.id, {
+
+    const entregue = await criarPedido(amb, cliente.token, produto.id, {
       paidOption: 'pago',
       artOption: 'enviar',
     });
-    await amb.chamarFormulario('POST', `/api/orders/${pedido.id}/files`, {
-      token: atendente.token,
+    await amb.chamarFormulario('POST', `/api/orders/${entregue.id}/files`, {
+      token: cliente.token,
       campos: { kind: 'layout_aprovacao' },
       arquivo: arquivo(),
     });
-    await amb.chamar('POST', `/api/orders/${pedido.id}/approve`, { token: atendente.token });
-    await amb.chamar('PATCH', `/api/orders/${pedido.id}`, {
+    const aprovacao = await amb.chamar('POST', `/api/orders/${entregue.id}/approve`, {
+      token: atendente.token,
+    });
+    const aprovadoAntes = dados(aprovacao).order as Dados;
+    await amb.chamar('PATCH', `/api/orders/${entregue.id}`, {
       token: atendente.token,
       corpo: { status: 'entregue' },
     });
-    const r = await amb.chamar('POST', `/api/orders/${pedido.id}/approve`, {
+    const rEntregue = await amb.chamar('POST', `/api/orders/${entregue.id}/approve`, {
+      token: atendente.token,
+    });
+    expect(rEntregue.status).toBe(422);
+    expect(rEntregue.corpo.codigo).toBe('PEDIDO_ENCERRADO');
+    const depoisEntregue = await amb.chamar('GET', `/api/orders/${entregue.id}`, {
       token: admin.token,
     });
-    expect(r.status).toBeGreaterThanOrEqual(400);
-    const depois = await amb.chamar('GET', `/api/orders/${pedido.id}`, { token: admin.token });
-    expect(dados(depois).order.status).toBe('entregue');
+    expect(dados(depoisEntregue).order).toMatchObject({
+      status: 'entregue',
+      approvedBy: aprovadoAntes.approvedBy,
+      artApprovedAt: aprovadoAntes.artApprovedAt,
+    });
+
+    const cancelado = await criarPedido(amb, atendente.token, produto.id, {
+      clientName: 'Cliente Cancelado',
+    });
+    await amb.chamarFormulario('POST', `/api/orders/${cancelado.id}/files`, {
+      token: atendente.token,
+      campos: { kind: 'layout_aprovacao' },
+      arquivo: arquivo('layout-cancelado.pdf'),
+    });
+    await amb.chamar('PATCH', `/api/orders/${cancelado.id}`, {
+      token: atendente.token,
+      corpo: { status: 'cancelado' },
+    });
+    const rCancelado = await amb.chamar('POST', `/api/orders/${cancelado.id}/approve`, {
+      token: atendente.token,
+    });
+    expect(rCancelado.status).toBe(422);
+    expect(rCancelado.corpo.codigo).toBe('PEDIDO_ENCERRADO');
+    const depoisCancelado = await amb.chamar('GET', `/api/orders/${cancelado.id}`, {
+      token: admin.token,
+    });
+    expect(dados(depoisCancelado).order).toMatchObject({
+      status: 'cancelado',
+      approvedBy: null,
+      artApprovedAt: null,
+    });
   });
 });
 
@@ -1277,18 +1317,60 @@ describe('contratar arte em pedido já criado (art-service)', () => {
     expect(dados(contratado).order.artFeeCents).toBe(4000);
   });
 
-  it.fails('contratar arte em pedido cancelado deveria ser recusado', async () => {
-    const { amb, admin, atendente } = await ambienteComEquipe();
+  // Corrigido na Rodada 3 de correções (erro conhecido nº 9): pedido
+  // cancelado/entregue não contrata arte, não soma valor e não reabre.
+  it('contratar arte em pedido cancelado/entregue é recusado sem cobrar nem reabrir', async () => {
+    const { amb, admin, atendente, cliente } = await ambienteComEquipe();
     const produto = await criarProduto(amb, admin.token);
-    const pedido = await criarPedido(amb, atendente.token, produto.id);
-    await amb.chamar('PATCH', `/api/orders/${pedido.id}`, {
+
+    const cancelado = await criarPedido(amb, atendente.token, produto.id);
+    await amb.chamar('PATCH', `/api/orders/${cancelado.id}`, {
       token: atendente.token,
       corpo: { status: 'cancelado' },
     });
-    const r = await amb.chamar('POST', `/api/orders/${pedido.id}/art-service`, {
+    const rCancelado = await amb.chamar('POST', `/api/orders/${cancelado.id}/art-service`, {
+      token: atendente.token,
+    });
+    expect(rCancelado.status).toBe(422);
+    expect(rCancelado.corpo.codigo).toBe('PEDIDO_ENCERRADO');
+    const depoisCancelado = await amb.chamar('GET', `/api/orders/${cancelado.id}`, {
       token: admin.token,
     });
-    expect(r.status).toBeGreaterThanOrEqual(400);
+    expect(dados(depoisCancelado).order).toMatchObject({
+      status: 'cancelado',
+      artOption: '',
+      artFeeCents: 0,
+      totalCents: cancelado.totalCents,
+    });
+
+    const entregue = await criarPedido(amb, cliente.token, produto.id, {
+      paidOption: 'pago',
+      artOption: 'enviar',
+    });
+    await amb.chamarFormulario('POST', `/api/orders/${entregue.id}/files`, {
+      token: cliente.token,
+      campos: { kind: 'layout_aprovacao' },
+      arquivo: arquivo('layout-entregue.pdf'),
+    });
+    await amb.chamar('POST', `/api/orders/${entregue.id}/approve`, { token: atendente.token });
+    await amb.chamar('PATCH', `/api/orders/${entregue.id}`, {
+      token: atendente.token,
+      corpo: { status: 'entregue' },
+    });
+    const rEntregue = await amb.chamar('POST', `/api/orders/${entregue.id}/art-service`, {
+      token: cliente.token,
+    });
+    expect(rEntregue.status).toBe(422);
+    expect(rEntregue.corpo.codigo).toBe('PEDIDO_ENCERRADO');
+    const depoisEntregue = await amb.chamar('GET', `/api/orders/${entregue.id}`, {
+      token: admin.token,
+    });
+    expect(dados(depoisEntregue).order).toMatchObject({
+      status: 'entregue',
+      artOption: 'enviar',
+      artFeeCents: 0,
+      totalCents: entregue.totalCents,
+    });
   });
 });
 

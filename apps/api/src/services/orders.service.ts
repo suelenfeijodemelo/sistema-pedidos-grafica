@@ -37,6 +37,8 @@ import {
   estadoPrazo,
   hojeISO,
   pagamentoConfirmado,
+  pedidoEncerrado,
+  rotuloStatusFixo,
   statusInicialPedido,
 } from '../domain/status';
 import { AVISO_PRAZO_PRODUCAO } from '../domain/rodape';
@@ -107,6 +109,19 @@ export class OrdersService {
     if (!pedido) throw notFound('Pedido');
     if (!podeAcessarPedido(usuario, pedido)) throw forbidden('Você não tem acesso a esse pedido.');
     return pedido;
+  }
+
+  /**
+   * Entregue/cancelado é estado final: ação de arte não reabre o pedido
+   * nem gera cobrança nova. A recusa acontece antes de qualquer gravação
+   * ou notificação, para a tentativa não deixar efeito colateral.
+   */
+  private exigirPedidoAberto(pedido: PedidoRegistro, acao: string): void {
+    if (!pedidoEncerrado(pedido.status)) return;
+    throw new BusinessRuleError(
+      'PEDIDO_ENCERRADO',
+      `Este pedido já está ${rotuloStatusFixo(pedido.status).toLowerCase()} e não pode ${acao}. Fale com a CardGraf se precisar de um novo pedido.`,
+    );
   }
 
   async listar(usuario: TokenPayload, query: ListarPedidosQuery) {
@@ -827,6 +842,7 @@ export class OrdersService {
   async aprovarArte(usuario: TokenPayload, id: number): Promise<PedidoDto> {
     if (!ehEquipe(usuario)) throw forbidden();
     const pedido = await this.buscarAcessivel(usuario, id);
+    this.exigirPedidoAberto(pedido, 'ter a arte aprovada de novo');
     const temLayout = await this.orders.temArquivoDoTipo(id, 'layout_aprovacao');
     if (!podeAprovarArte(temLayout)) {
       throw new BusinessRuleError('ARTE_SEM_LAYOUT');
@@ -999,6 +1015,7 @@ export class OrdersService {
   /** Contratar criação de arte (R$ 40) num pedido já criado, uma única vez. */
   async contratarArte(usuario: TokenPayload, id: number): Promise<PedidoDto> {
     const pedido = await this.buscarAcessivel(usuario, id);
+    this.exigirPedidoAberto(pedido, 'contratar criação de arte');
     if (pedido.artFeeCents > 0) return this.montarUm(pedido);
     const totalCents = pedido.totalCents + VALOR_CRIACAO_ARTE_CENTAVOS;
     const entradas = montarDuasEntradas({

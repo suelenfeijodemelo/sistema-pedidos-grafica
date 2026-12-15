@@ -47,6 +47,16 @@ export function rotuloStatusFixo(status: string): string {
 }
 
 /**
+ * Pedido encerrado não volta de etapa por ação de arte: entregue e
+ * cancelado são estados finais do fluxo. Reabrir, se um dia for
+ * necessário, precisa ser uma ação explícita da equipe — nunca efeito
+ * colateral de aprovar ou contratar arte.
+ */
+export function pedidoEncerrado(status: string): boolean {
+  return status === 'entregue' || status === 'cancelado';
+}
+
+/**
  * Fluxo do pedido (etapas exibidas para equipe e cliente), conforme a
  * arte foi contratada ou não — fluxo oficial da dona:
  * - sem criação de arte: aguardando pagamento -> pago 50% -> pagamento

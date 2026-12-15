@@ -95,6 +95,11 @@ export const CODIGOS_ERRO = {
     http: 422,
     mensagem: 'A arte precisa ser aprovada (com layout anexado) antes de ir para produção.',
   },
+  PEDIDO_ENCERRADO: {
+    http: 422,
+    mensagem:
+      'Este pedido já foi encerrado (entregue ou cancelado) e não pode voltar de etapa. Fale com a CardGraf se precisar de um novo pedido.',
+  },
   PEDIDO_NAO_PODE_EXCLUIR: {
     http: 403,
     mensagem:
