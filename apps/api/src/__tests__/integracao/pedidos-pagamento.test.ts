@@ -77,7 +77,7 @@ const arquivo = (nome = 'layout.pdf') => ({
 });
 
 describe('registrar pedido e pagamento (POST /api/orders)', () => {
-  it('cliente pago 50% enviando arte: servidor calcula, trava metade e mostra falta pagar', async () => {
+  it('cliente informa 50% enviando arte: fica pendente até a equipe confirmar', async () => {
     const { amb, admin, cliente } = await ambienteComEquipe();
     const produto = await criarProduto(amb, admin.token);
     const r = await amb.chamar('POST', '/api/orders', {
@@ -104,13 +104,16 @@ describe('registrar pedido e pagamento (POST /api/orders)', () => {
     const pedido = dados(r).order as Dados;
     // 1000 × 1,5 (M) × 2 (4 cores) × 1,2 (variação) = 3600; × 2 = 7200.
     expect(pedido).toMatchObject({
-      status: 'pago_50',
+      status: 'pagamento_pendente_aprovacao',
+      paymentStatus: 'pagamento_pendente_aprovacao',
+      paidCents: 0,
+      pendingPaymentCents: 3600,
       subtotalCents: 7200,
       discountCents: 0,
       totalCents: 7200,
       entry1AmountCents: 3600,
       entry2AmountCents: 0,
-      remainingCents: 3600,
+      remainingCents: 7200,
       artFeeCents: 0,
       dueDate: null,
       deadlineState: 'aguardando_aprovacao_arte',
@@ -121,7 +124,7 @@ describe('registrar pedido e pagamento (POST /api/orders)', () => {
     expect(pedido.clientName).not.toBe('Nome Tentando Trocar');
     expect(pedido.items[0]).toMatchObject({ unitPriceCents: 3600, totalCents: 7200 });
     expect(pedido.flow.steps).toHaveLength(9);
-    expect(pedido.flow.currentStep).toBe(1);
+    expect(pedido.flow.currentStep).toBe(0);
     expect(JSON.stringify(pedido)).not.toContain('r2Key');
   });
 
@@ -139,7 +142,9 @@ describe('registrar pedido e pagamento (POST /api/orders)', () => {
       artFeeCents: 4000,
       entry1AmountCents: 5000,
       entry2AmountCents: 0,
-      remainingCents: 0,
+      paidCents: 0,
+      pendingPaymentCents: 5000,
+      remainingCents: 5000,
       dueDate: null,
     });
     expect(pedido.flow.comCriacaoArte).toBe(true);
@@ -189,7 +194,7 @@ describe('registrar pedido e pagamento (POST /api/orders)', () => {
   // manual zerado ou parcial abaixo de 50% nasce em "pagamento
   // pendente de aprovação" (erro conhecido nº 10, corrigido na
   // Rodada 4 de correções).
-  it('equipe: manual zerado/parcial abaixo de 50% nasce pagamento pendente de aprovação', async () => {
+  it('equipe: manual zerado/abaixo de 50% confirmado nasce pendente; entradas somam como pagamento', async () => {
     const { amb, admin, atendente, designer } = await ambienteComEquipe();
     const produto = await criarProduto(amb, admin.token, { basePriceCents: 10000 });
 
@@ -212,11 +217,26 @@ describe('registrar pedido e pagamento (POST /api/orders)', () => {
       entry1AmountCents: 3000,
       entry2AmountCents: 7000,
     });
+    // As duas entradas digitadas pela equipe são pagamentos
+    // confirmados (30 + 70 = total): pago, falta R$ 0,00.
     expect(parcial).toMatchObject({
-      status: 'pagamento_pendente_aprovacao',
+      status: 'pago',
+      paymentStatus: 'pago',
       entry1AmountCents: 3000,
       entry2AmountCents: 7000,
-      remainingCents: 7000,
+      paidCents: 10000,
+      remainingCents: 0,
+    });
+    const abaixoDoSinal = await criarPedido(amb, atendente.token, produto.id, {
+      clientName: 'Cliente Abaixo do Sinal',
+      paidOption: '',
+      entry1AmountCents: 3000,
+      entry2AmountCents: 1000,
+    });
+    expect(abaixoDoSinal).toMatchObject({
+      status: 'pagamento_pendente_aprovacao',
+      paidCents: 4000,
+      remainingCents: 6000,
     });
   });
 
@@ -228,7 +248,7 @@ describe('registrar pedido e pagamento (POST /api/orders)', () => {
       clientName: 'Cliente Manual Metade',
       paidOption: '',
       entry1AmountCents: 5000,
-      entry2AmountCents: 5000,
+      entry2AmountCents: 0,
     });
     expect(manualMetade).toMatchObject({
       status: 'pedido_em_verificacao',
@@ -266,7 +286,7 @@ describe('registrar pedido e pagamento (POST /api/orders)', () => {
       entry1AmountCents: 5000,
       entry1Method: 'Cartão de crédito',
       entry1Installments: 3,
-      entry2AmountCents: 5000,
+      entry2AmountCents: 0,
     });
     expect(cartao.entry1InterestCents).toBe(301); // 2,99% a.m. em 3x sobre 5000
     expect(cartao.amountDueCents).toBe(10301);
@@ -586,7 +606,9 @@ describe('listar e ver pedido (GET /api/orders e /api/orders/:id)', () => {
     const porStatus = await amb.chamar('GET', '/api/orders?status=pago_50', {
       token: admin.token,
     });
-    expect((dados(porStatus).orders as Dados[]).length).toBe(3);
+    // Só o balcão (equipe) nasce pago 50% confirmado; os dois
+    // clientes informaram e aguardam confirmação.
+    expect((dados(porStatus).orders as Dados[]).length).toBe(1);
     const nomeAsc = await amb.chamar('GET', '/api/orders?ordenar=nome_asc', {
       token: admin.token,
     });
@@ -708,7 +730,8 @@ describe('atualizar pedido (PATCH /api/orders/:id)', () => {
     expect(dados(manual).order).toMatchObject({
       entry1AmountCents: 6000,
       entry2AmountCents: 4000,
-      remainingCents: 4000,
+      paidCents: 10000,
+      remainingCents: 0,
     });
 
     const finalSemTotal = await amb.chamar('PATCH', `/api/orders/${pedido.id}`, {
@@ -1265,7 +1288,9 @@ describe('contratar arte em pedido já criado (art-service)', () => {
     expect(pedido).toMatchObject({
       totalCents: 10000,
       entry1AmountCents: 5000,
-      remainingCents: 5000,
+      paidCents: 0,
+      pendingPaymentCents: 5000,
+      remainingCents: 10000,
     });
 
     expect((await amb.chamar('POST', `/api/orders/${pedido.id}/art-service`)).status).toBe(401);
@@ -1289,11 +1314,13 @@ describe('contratar arte em pedido já criado (art-service)', () => {
       artOption: 'contratar',
       artFeeCents: 4000,
       totalCents: 14000,
-      // Passo 7: a 1ª entrada paga (R$ 50) não muda; a arte entra
-      // inteira no falta pagar (R$ 50 restantes + R$ 40 da arte).
+      // Passo 7/8: contratar arte não marca valor como pago; o
+      // informado continua pendente e a arte entra no falta pagar.
       entry1AmountCents: 5000,
       entry2AmountCents: 0,
-      remainingCents: 9000,
+      paidCents: 0,
+      pendingPaymentCents: 5000,
+      remainingCents: 14000,
       paidOption: '',
     });
     const deNovo = await amb.chamar('POST', `/api/orders/${pedido.id}/art-service`, {
@@ -1547,9 +1574,9 @@ describe('armazenamento, clientes agregados e resumo', () => {
     expect(dados(resumo)).toMatchObject({
       totalOrders: 2,
       totalSoldCents: 20000,
-      receivableCents: 5000,
+      receivableCents: 10000,
       overdue: 0,
     });
-    expect(dados(resumo).byStatus).toMatchObject({ pago_50: 1, pago: 1 });
+    expect(dados(resumo).byStatus).toMatchObject({ pagamento_pendente_aprovacao: 1, pago: 1 });
   });
 });

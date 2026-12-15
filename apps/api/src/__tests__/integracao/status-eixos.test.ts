@@ -47,14 +47,16 @@ describe('eixos independentes no fluxo do pedido', () => {
     expect(criado.status).toBe(201);
     let pedido = dados(criado).order as Dados;
     expect(pedido).toMatchObject({
-      status: 'pago_50',
+      status: 'pagamento_pendente_aprovacao',
       productionStatus: 'orcamento_enviado',
-      paymentStatus: 'pago_50',
+      paymentStatus: 'pagamento_pendente_aprovacao',
       productionStatusLabel: 'Orçamento enviado',
-      paymentStatusLabel: 'Pago 50%',
-      remainingCents: 5000,
+      paymentStatusLabel: 'Pagamento pendente de aprovação',
+      paidCents: 0,
+      pendingPaymentCents: 5000,
+      remainingCents: 10000,
     });
-    expect(pedido.flow.currentStep).toBe(1);
+    expect(pedido.flow.currentStep).toBe(0);
 
     // Confirmar o sinal não move a produção sozinha.
     pedido = await patchPedido(amb, atendente.token, pedido.id, { status: 'pagamento_confirmado' });

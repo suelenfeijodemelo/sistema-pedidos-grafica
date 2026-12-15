@@ -84,7 +84,8 @@ describe('fluxo completo sem criação de arte (cliente envia a arte)', () => {
     expect(tokenCliente).toBeTruthy();
     expect((await amb.login(username)).status).toBe(200);
 
-    // Pedido pago 50% enviando arte: falta a outra metade, prazo não conta.
+    // Cliente informa 50%: fica pendente até a equipe confirmar
+    // (Rodada 2) — não conta como pago e falta o total inteiro.
     const criado = await amb.chamar('POST', '/api/orders', {
       token: tokenCliente,
       corpo: {
@@ -96,10 +97,13 @@ describe('fluxo completo sem criação de arte (cliente envia a arte)', () => {
     expect(criado.status).toBe(201);
     let pedido = dados(criado).order as Dados;
     expect(pedido).toMatchObject({
-      status: 'pago_50',
+      status: 'pagamento_pendente_aprovacao',
+      paymentStatus: 'pagamento_pendente_aprovacao',
       totalCents: 10000,
       entry1AmountCents: 5000,
-      remainingCents: 5000,
+      paidCents: 0,
+      pendingPaymentCents: 5000,
+      remainingCents: 10000,
       dueDate: null,
       deadlineState: 'aguardando_aprovacao_arte',
     });
@@ -194,7 +198,9 @@ describe('fluxo completo com criação de arte contratada', () => {
       totalCents: 14000,
       artFeeCents: 4000,
       entry1AmountCents: 7000,
-      remainingCents: 7000,
+      paidCents: 0,
+      pendingPaymentCents: 7000,
+      remainingCents: 14000,
       dueDate: null,
     });
     expect(pedido.flow.steps).toHaveLength(12);
@@ -280,7 +286,7 @@ describe('fluxo da equipe no balcão até a exclusão', () => {
     pedido = await patchPedido(amb, atendente.token, pedido.id, {
       paidOption: '',
       entry1AmountCents: 5000,
-      entry2AmountCents: 5000,
+      entry2AmountCents: 0,
     });
     expect(pedido.remainingCents).toBe(5000);
     await amb.chamarFormulario('POST', `/api/orders/${pedido.id}/files`, {

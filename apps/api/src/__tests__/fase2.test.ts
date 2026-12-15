@@ -154,6 +154,7 @@ describe('Fase 2 — cliente paga 50% + arte R$ 40', () => {
   function montarOrders() {
     const criado: Record<string, unknown> = {};
     const itensSalvos: Record<string, unknown>[] = [];
+    const pagamentosSalvos: Record<string, unknown>[] = [];
     const notificacoes: Record<string, unknown>[] = [];
     const orders = {
       buscarPorId: vi.fn(async () => ({ id: 7, ...criado })),
@@ -161,12 +162,32 @@ describe('Fase 2 — cliente paga 50% + arte R$ 40', () => {
         Object.assign(criado, d);
         return { id: 7, ...d };
       }),
-      atualizar: vi.fn(async (_id: number, d: object) => ({ id: 7, ...criado, ...d })),
+      atualizar: vi.fn(async (_id: number, d: object) => {
+        Object.assign(criado, d);
+        return { id: 7, ...criado };
+      }),
       inserirItens: vi.fn(async (itens: Record<string, unknown>[]) => {
         itensSalvos.push(...itens);
       }),
       itensDosPedidos: vi.fn(async () => itensSalvos.map((i, idx) => ({ id: idx + 1, ...i }))),
       arquivosDosPedidos: vi.fn(async () => []),
+      pagamentosDosPedidos: vi.fn(async (ids: number[]) =>
+        pagamentosSalvos.filter((pagamento) => ids.includes(Number(pagamento.orderId))),
+      ),
+      registrarPagamento: vi.fn(async (d: Record<string, unknown>) => {
+        const pagamento = { id: pagamentosSalvos.length + 1, ...d };
+        pagamentosSalvos.push(pagamento);
+        return pagamento;
+      }),
+      atualizarPagamento: vi.fn(async (id: number, d: object) => {
+        const pagamento = pagamentosSalvos.find((item) => item.id === id);
+        if (!pagamento) return undefined;
+        Object.assign(pagamento, d);
+        return pagamento;
+      }),
+      buscarPagamento: vi.fn(async (orderId: number, paymentId: number) =>
+        pagamentosSalvos.find((item) => item.orderId === orderId && item.id === paymentId),
+      ),
     } as unknown as OrdersRepository;
     const products = {
       buscarPorIds: vi.fn(async () => [
@@ -263,10 +284,13 @@ describe('Fase 2 — cliente paga 50% + arte R$ 40', () => {
     expect(dto.designerContactDueDate).toBe(dataPrevistaEntrega(1, new Date(dto.createdAt)));
     expect(dto.artApprovalDueDate).toBe(dataPrevistaEntrega(4, new Date(dto.createdAt)));
     expect(dto.entry1AmountCents).toBe(6750);
-    // Pago 50%: 2ª entrada zerada; a outra metade é o restante.
+    // Cliente informou 50%: 2ª entrada zerada e o valor fica pendente
+    // até a equipe confirmar, sem abater do falta pagar.
     expect(dto.entry2AmountCents).toBe(0);
     expect(dto.entry2Method).toBe('');
-    expect(dto.remainingCents).toBe(6750);
+    expect(dto.paidCents).toBe(0);
+    expect(dto.pendingPaymentCents).toBe(6750);
+    expect(dto.remainingCents).toBe(13500);
     expect(dto.amountDueCents).toBe(13500);
     expect(criado.clientName).toBe('Maria');
   });
@@ -329,11 +353,11 @@ describe('Fase 2 — cliente paga 50% + arte R$ 40', () => {
     expect(dto.dueDate).toBeNull();
     expect(dto.deadlineState).toBe('aguardando_aprovacao_arte');
     expect(dto.artApprovedAt).toBeNull();
-    expect(dto.status).toBe('pago_50'); // arte enviada + sinal travado
+    expect(dto.status).toBe('pagamento_pendente_aprovacao'); // cliente informa; equipe confirma
     expect(dto.artApprovalDueDate).toBeNull(); // sem arte contratada
     expect(dto.designerContactDueDate).toBeNull();
   });
-  it('multi-itens: unidade + banner m² (4 itens) salva, soma e nasce pago_50', async () => {
+  it('multi-itens: unidade + banner m² (4 itens) salva, soma e nasce pendente', async () => {
     // Regressão de produção: pedido com vários itens não salvava no D1
     // (insert em lote estourando variáveis — repositório agora insere
     // em lotes de 4). Aqui o service monta os 4 itens misturando
@@ -358,9 +382,11 @@ describe('Fase 2 — cliente paga 50% + arte R$ 40', () => {
     expect(dto.items.map((i) => i.totalCents)).toEqual([1000, 6000, 500, 12000]);
     expect(dto.subtotalCents).toBe(19500);
     expect(dto.totalCents).toBe(19500); // qtd. total 18: sem desconto
-    expect(dto.status).toBe('pago_50');
+    expect(dto.status).toBe('pagamento_pendente_aprovacao');
     expect(dto.entry1AmountCents).toBe(9750);
-    expect(dto.remainingCents).toBe(9750);
+    expect(dto.paidCents).toBe(0);
+    expect(dto.pendingPaymentCents).toBe(9750);
+    expect(dto.remainingCents).toBe(19500);
     expect(dto.items[1]).toMatchObject({ areaM2: 0.5, pricePerM2Cents: 6000 });
   });
   it('notificações iniciais: novo pedido cita o status e arte contratada avisa prazos', async () => {
@@ -408,7 +434,7 @@ describe('Fase 2 — cliente paga 50% + arte R$ 40', () => {
         entry1Method: 'Pix',
       }),
     );
-    expect(criadoDto.status).toBe('pago_50');
+    expect(criadoDto.status).toBe('pagamento_pendente_aprovacao');
     const dto = await service.contratarArte(cliente, criadoDto.id);
     expect(dto.status).toBe('pedido_em_verificacao');
     expect(dto.artFeeCents).toBe(4000);
@@ -434,7 +460,17 @@ describe('Fase 2 — cliente paga 50% + arte R$ 40', () => {
         entry1Method: 'Pix',
       }),
     );
-    expect(criadoDto.remainingCents).toBe(0);
+    // Cliente informou o total; só conta como pago após a equipe confirmar.
+    expect(criadoDto.paidCents).toBe(0);
+    expect(criadoDto.pendingPaymentCents).toBe(criadoDto.totalCents);
+    expect(criadoDto.remainingCents).toBe(criadoDto.totalCents);
+    const admin: TokenPayload = { sub: 1, name: 'Suelen', role: 'admin', canDelete: true, exp: 0 };
+    const confirmado = await service.confirmarPagamento(
+      admin,
+      criadoDto.id,
+      criadoDto.payments[0].id,
+    );
+    expect(confirmado.order.remainingCents).toBe(0);
     const dto = await service.contratarArte(cliente, criadoDto.id);
     expect(dto.entry1AmountCents).toBe(criadoDto.entry1AmountCents);
     expect(dto.totalCents).toBe(criadoDto.totalCents + 4000);

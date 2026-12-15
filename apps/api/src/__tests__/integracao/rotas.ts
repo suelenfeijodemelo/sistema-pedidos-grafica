@@ -12,7 +12,8 @@
  *   — Rodada 2.
  * - `personalizar-notificacoes-cep`: casos completos de aparência,
  *   pontos de retirada, clientes, notificações e CEP — Rodada 3.
- *   Com isso, as 69 rotas têm casos completos (ver docs/TESTES.md).
+ *   Com isso, as rotas têm casos completos (ver docs/TESTES.md).
+ * - Passo 8, Rodada 2: +4 rotas de pagamentos (73 no total).
  */
 export interface RotaApi {
   metodo: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -103,6 +104,10 @@ export const TODAS_ROTAS_API: RotaApi[] = [
   catalogoPedidos('POST', '/api/orders/:id/files'),
   catalogoPedidos('GET', '/api/orders/:id/files/:fileId/download'),
   catalogoPedidos('DELETE', '/api/orders/:id/files/:fileId'),
+  catalogoPedidos('GET', '/api/orders/:id/payments'),
+  catalogoPedidos('POST', '/api/orders/:id/payments'),
+  catalogoPedidos('POST', '/api/orders/:id/payments/:paymentId/confirm'),
+  catalogoPedidos('POST', '/api/orders/:id/payments/:paymentId/reverse'),
   catalogoPedidos('POST', '/api/orders/:id/art-service'),
   catalogoPedidos('GET', '/api/storage/status'),
   catalogoPedidos('GET', '/api/clients'),

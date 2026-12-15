@@ -519,7 +519,11 @@ describe('pedido: CEP gravado e sinal do cliente', () => {
     expect(travado.paidOption).toBe('pago_50');
     expect(travado.entry1AmountCents).toBe(4750);
     expect(travado.entry2AmountCents).toBe(0);
-    expect(travado.remainingCents).toBe(4750);
+    // Cliente informou a metade: pendente até a equipe confirmar,
+    // então ainda não abate do falta pagar (Passo 8, Rodada 2).
+    expect(travado.paidCents).toBe(0);
+    expect(travado.pendingPaymentCents).toBe(4750);
+    expect(travado.remainingCents).toBe(9500);
 
     await expect(
       service.criar(
