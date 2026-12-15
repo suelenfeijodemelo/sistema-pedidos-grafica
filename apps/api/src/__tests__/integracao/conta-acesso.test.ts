@@ -426,7 +426,7 @@ describe('troca única de e-mail com código', () => {
       corpo: { email: `novo${amb.sufixo}@teste.local` },
     });
     expect(r.status).toBe(403);
-    expect(r.corpo.codigo).toBe('EMAIL_TROCA_JA_USADA');
+    expect(r.corpo.codigo).toBe('EMAIL_SOMENTE_ADMIN');
   });
 
   it('cliente sem e-mail, sem provedor: 503 honesto e troca não é consumida', async () => {
@@ -496,7 +496,7 @@ describe('troca única de e-mail com código', () => {
       corpo: { email: `outro${amb.sufixo}@teste.local` },
     });
     expect(deNovo.status).toBe(403);
-    expect(deNovo.corpo.codigo).toBe('EMAIL_TROCA_JA_USADA');
+    expect(deNovo.corpo.codigo).toBe('EMAIL_SOMENTE_ADMIN');
   });
 });
 
@@ -617,14 +617,15 @@ describe('editar perfil (PATCH /api/users/:id)', () => {
     });
   });
 
-  it('atendente/designer só editam e-mail de não-adm; cliente não usa o painel', async () => {
+  it('só a adm altera e-mail: atendente/designer/cliente = 403 EMAIL_SOMENTE_ADMIN', async () => {
     const { amb, admin, atendente, designer, cliente, outroCliente } = await ambienteComEquipe();
     for (const equipe of [atendente, designer]) {
       const email = await amb.chamar('PATCH', `/api/users/${cliente.user.id}`, {
         token: equipe.token,
         corpo: { email: `editado${amb.sufixo}${equipe.username}@teste.local` },
       });
-      expect(email.status).toBe(200);
+      expect(email.status).toBe(403);
+      expect(email.corpo.codigo).toBe('EMAIL_SOMENTE_ADMIN');
 
       const nome = await amb.chamar('PATCH', `/api/users/${cliente.user.id}`, {
         token: equipe.token,
@@ -638,7 +639,25 @@ describe('editar perfil (PATCH /api/users/:id)', () => {
         corpo: { email: `adm${amb.sufixo}@teste.local` },
       });
       expect(daAdm.status).toBe(403);
+      expect(daAdm.corpo.codigo).toBe('EMAIL_SOMENTE_ADMIN');
+      // Nem o próprio e-mail já cadastrado, por nenhuma rota.
+      const proprio = await amb.chamar('POST', '/api/auth/me/email-change', {
+        token: equipe.token,
+        corpo: { email: `proprio${amb.sufixo}${equipe.username}@teste.local` },
+      });
+      expect(proprio.status).toBe(403);
+      expect(proprio.corpo.codigo).toBe('EMAIL_SOMENTE_ADMIN');
     }
+    // Adm trocando e-mail de outra pessoa sem provedor: 503 honesto,
+    // e-mail atual continua valendo (nada muda sem código no novo).
+    const trocaAdm = await amb.chamar('PATCH', `/api/users/${cliente.user.id}`, {
+      token: admin.token,
+      corpo: { email: `trocado${amb.sufixo}@teste.local` },
+    });
+    expect(trocaAdm.status).toBe(503);
+    expect(trocaAdm.corpo.codigo).toBe('EMAIL_NAO_CONFIGURADO');
+    const meCliente = await amb.chamar('GET', '/api/me', { token: cliente.token });
+    expect(meCliente.corpo.data?.user).toMatchObject({ email: cliente.email });
     // Cliente tentando alterar o outro (e a si mesmo pelo painel) = 403.
     for (const alvo of [outroCliente.user.id, cliente.user.id]) {
       const r = await amb.chamar('PATCH', `/api/users/${alvo}`, {
@@ -707,24 +726,35 @@ describe('editar perfil (PATCH /api/users/:id)', () => {
     });
   });
 
-  // Erro conhecido nº 3 (docs/TESTES.md §8), corrigido na Rodada 1 de
-  // correções: perfil/canDelete são relidos do banco a cada requisição,
-  // então o token antigo de atendente passa a valer como cliente na hora.
-  it('rebaixar perfil derruba a permissão do token antigo na hora', async () => {
-    const { amb, admin, atendente, cliente } = await ambienteComEquipe();
+  // Passo 7: mudar role/canDelete incrementa sessionVersion — a sessão
+  // aberta antes da mudança deixa de valer (401) e a pessoa entra de
+  // novo já com o perfil novo.
+  it('rebaixar perfil derruba a sessão antiga; novo login vem como cliente', async () => {
+    const { amb, admin, atendente } = await ambienteComEquipe();
     const rebaixar = await amb.chamar('PATCH', `/api/users/${atendente.user.id}`, {
       token: admin.token,
       corpo: { role: 'cliente' },
     });
     expect(rebaixar.status).toBe(200);
-    const tentativa = await amb.chamar('PATCH', `/api/users/${cliente.user.id}`, {
-      token: atendente.token,
-      corpo: { email: `rebaixado${amb.sufixo}@teste.local` },
-    });
-    expect(tentativa.status).toBe(403);
     const meuPerfil = await amb.chamar('GET', '/api/me', { token: atendente.token });
-    expect(meuPerfil.status).toBe(200);
-    expect(meuPerfil.corpo.data?.user).toMatchObject({ role: 'cliente', canDelete: false });
+    expect(meuPerfil.status).toBe(401);
+    const relogin = await amb.login(atendente.username);
+    expect(relogin.status).toBe(200);
+    expect(relogin.corpo.data?.user).toMatchObject({ role: 'cliente', canDelete: false });
+  });
+
+  it('mudar só o canDelete também derruba a sessão antiga', async () => {
+    const amb = criarAmbiente();
+    const admin = await amb.criarAdmin();
+    const atendente = await amb.criarPerfil(admin.token, 'atendente', { canDelete: false });
+    const liberar = await amb.chamar('PATCH', `/api/users/${atendente.user.id}`, {
+      token: admin.token,
+      corpo: { canDelete: true },
+    });
+    expect(liberar.status).toBe(200);
+    expect((await amb.chamar('GET', '/api/me', { token: atendente.token })).status).toBe(401);
+    const relogin = await amb.login(atendente.username);
+    expect(relogin.corpo.data?.user).toMatchObject({ role: 'atendente', canDelete: true });
   });
 });
 

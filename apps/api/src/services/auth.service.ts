@@ -561,9 +561,8 @@ export class AuthService {
    *   pelo usuário; depois trava (CAMPO_TRAVADO) e só a adm corrige;
    * - endereços: até 2, editáveis sempre; o principal espelha em
    *   users.address (o pedido usa esse texto como padrão);
-   * - e-mail: NÃO troca por aqui (troca única com reverificação em
-   *   solicitarTrocaEmail); exceção: admin no próprio perfil confirma
-   *   manualmente, como no painel.
+   * - e-mail: NÃO troca por aqui para ninguém (só a adm altera, com
+   *   código no e-mail novo: solicitarTrocaEmail ou painel de Perfis).
    */
   async atualizarMeuPerfil(
     usuario: TokenPayload,
@@ -583,15 +582,15 @@ export class AuthService {
     if (!registro) throw new UnauthorizedError();
     const trocaEmail = dto.email !== undefined && dto.email !== registro.email;
     if (trocaEmail) {
-      // Atendente e administradora editam e-mail; cliente só adiciona
-      // a primeira vez, com código (fluxo de troca/confirmação).
-      if (registro.role === 'cliente') {
-        throw new ForbiddenError(
-          'Cliente só adiciona o e-mail uma única vez, com código de confirmação em Meu perfil. Depois disso, atendente ou administradora alteram.',
-          'EMAIL_SOMENTE_ADMIN',
-        );
-      }
-      await this.garantirEmailUnico(dto.email as string, registro.id);
+      // Decisão da Suelen em 15/12/2026: só a administradora altera
+      // e-mail, e nem ela troca por aqui na hora — a troca exige código
+      // no e-mail novo (solicitarTrocaEmail / painel de Perfis).
+      // Cliente/atendente/designer só ADICIONAM o primeiro e-mail uma
+      // única vez, com código; alterar o já cadastrado é só com a adm.
+      throw new ForbiddenError(
+        'Só a administradora pode alterar e-mail, com código de confirmação no e-mail novo. Se você ainda não tem e-mail cadastrado, adicione uma única vez com código em Meu perfil.',
+        'EMAIL_SOMENTE_ADMIN',
+      );
     }
     if (dto.birthDate && !maiorDeIdade(dto.birthDate)) throw new AppError('MENOR_DE_IDADE');
     const travavel = (
@@ -651,7 +650,6 @@ export class AuthService {
     const quando = agora();
     await this.users.atualizar(usuario.sub, {
       ...(dto.name ? { name: dto.name } : {}),
-      ...(trocaEmail ? { email: dto.email, emailVerifiedAt: quando, ...CODIGOS_LIMPOS } : {}),
       ...(dto.whatsapp !== undefined ? { whatsapp: normalizarWhatsappBr(dto.whatsapp) } : {}),
       ...(enderecoPrincipal !== undefined
         ? { address: enderecoPrincipal }
@@ -709,9 +707,14 @@ export class AuthService {
     const registro = await this.users.buscarPorId(usuario.sub);
     if (!registro) throw new UnauthorizedError();
     const novoEmail = novoEmailBruto.trim().toLowerCase();
-    // Cliente: só adiciona e-mail se ainda não tem (primeira vez).
-    if (registro.role === 'cliente' && (registro.email || registro.emailChangeUsedAt)) {
-      throw new AppError('EMAIL_TROCA_JA_USADA');
+    // Só a administradora altera e-mail já cadastrado (o dela, por
+    // aqui; o das outras pessoas, pelo painel de Perfis). Quem não é
+    // adm só ADICIONA o primeiro e-mail uma única vez, com código.
+    if (registro.role !== 'admin' && (registro.email || registro.emailChangeUsedAt)) {
+      throw new AppError(
+        'EMAIL_SOMENTE_ADMIN',
+        'Só a administradora pode alterar e-mail. Fale com a CardGraf.',
+      );
     }
     if (novoEmail === registro.email) {
       throw new AppError('VALIDACAO', 'Esse já é o seu e-mail atual. Informe um e-mail diferente.');
@@ -742,6 +745,10 @@ export class AuthService {
     } catch {
       await this.users.atualizar(registro.id, { pendingEmailLastSentAt: null });
       throw new AppError('EMAIL_ENVIO_FALHOU');
+    }
+    if (emailSent && registro.email) {
+      // Avisa o e-mail antigo de que uma troca foi pedida.
+      await this.email.enviarAvisoTrocaEmail(registro.email, registro.name, novoEmail);
     }
     return { ok: true, emailDeliveryConfigured: true, emailSent, pendingEmail: novoEmail };
   }

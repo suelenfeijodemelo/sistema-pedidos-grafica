@@ -482,8 +482,8 @@ describe('e-mail só o admin altera; admin criando confirma manualmente', () => 
     expect(repo.lista[0].email).toBe(cadastroCliente.email);
   });
 
-  it('admin troca o próprio e o de outro perfil: verificado, códigos limpos, unicidade', async () => {
-    const { auth, repo } = montarAuth();
+  it('adm troca e-mail de outro: código no novo, aviso no antigo, só vale ao confirmar', async () => {
+    const { auth, repo, enviados } = montarAuth({ configurado: true });
     await repo.criar({
       name: 'Admin',
       username: 'admin',
@@ -494,7 +494,14 @@ describe('e-mail só o admin altera; admin criando confirma manualmente', () => 
       canDelete: 1,
       createdAt: '2026-01-01T00:00:00Z',
     });
-    const users = new UsersService(repo);
+    const email = new EmailService(
+      { provider: 'resend', apiKey: 'chave-de-teste', from: 'contato@exemplo.com' },
+      async (url, init) => {
+        enviados.push({ url, init });
+        return new Response('{}', { status: 200 });
+      },
+    );
+    const users = new UsersService(repo, undefined, email, SEGREDO);
     const atendente = await users.criar(admin, {
       name: 'Atendente',
       username: 'atendente',
@@ -513,19 +520,38 @@ describe('e-mail só o admin altera; admin criando confirma manualmente', () => 
       }),
     ).rejects.toMatchObject({ codigo: 'EMAIL_JA_CADASTRADO' });
 
-    repo.lista[1].emailVerificationCodeHash = 'hash-pendente';
     await users.atualizar(admin, atendente.id, { email: 'novo@exemplo.com' });
-    expect(repo.lista[1].email).toBe('novo@exemplo.com');
-    expect(repo.lista[1].emailVerifiedAt).toBeTruthy();
-    expect(repo.lista[1].emailVerificationCodeHash).toBeNull();
+    // Não vale na hora: atual continua, pendência gravada.
+    expect(repo.lista[1].email).toBe('atendente@exemplo.com');
+    expect(repo.lista[1].pendingEmail).toBe('novo@exemplo.com');
+    const corpos = enviados.map(
+      (e) => JSON.parse(String(e.init.body)) as { to: string; text: string; subject: string },
+    );
+    const codigoEmail = corpos.find((c) => c.to === 'novo@exemplo.com');
+    const avisoAntigo = corpos.find((c) => c.to === 'atendente@exemplo.com');
+    expect(codigoEmail?.text).toMatch(/\d{6}/);
+    expect(avisoAntigo?.subject).toContain('troca de e-mail');
     await expect(
       users.atualizar(admin, atendente.id, { email: 'admin@exemplo.com' }),
     ).rejects.toMatchObject({ codigo: 'EMAIL_JA_CADASTRADO' });
 
-    const perfil = await auth.atualizarMeuPerfil(admin, { email: 'chefe@exemplo.com' });
-    expect(perfil).toMatchObject({ email: 'chefe@exemplo.com', emailVerified: true });
-    // Sessão do admin segue válida após trocar o próprio e-mail.
-    await expect(auth.conferirSessao(admin)).resolves.toBe(true);
+    // A pessoa confirma o código em Meu perfil e aí sim troca.
+    const codigo = codigoEmail?.text.match(/(\d{6})/)?.[1] as string;
+    const payloadAtendente: TokenPayload = {
+      sub: atendente.id,
+      name: 'Atendente',
+      role: 'atendente',
+      canDelete: false,
+      sv: 0,
+      exp: 0,
+    };
+    const perfil = await auth.confirmarTrocaEmail(payloadAtendente, codigo);
+    expect(perfil).toMatchObject({ email: 'novo@exemplo.com', emailVerified: true });
+
+    // Nem a adm troca o próprio e-mail na hora pelo Meu perfil.
+    await expect(
+      auth.atualizarMeuPerfil(admin, { email: 'chefe@exemplo.com' }),
+    ).rejects.toMatchObject({ codigo: 'EMAIL_SOMENTE_ADMIN', httpStatus: 403 });
     const lista = await users.listar(admin);
     expect(lista.map((u) => u.email)).toContain('novo@exemplo.com');
     expect(JSON.stringify(lista)).not.toContain('passwordHash');

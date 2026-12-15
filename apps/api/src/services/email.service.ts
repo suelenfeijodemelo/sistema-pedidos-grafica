@@ -184,6 +184,25 @@ export class EmailService {
     });
   }
 
+  /** Aviso ao e-mail ANTIGO quando uma troca de e-mail é pedida. */
+  enviarAvisoTrocaEmail(para: string, nome: string, novoEmail: string): Promise<ResultadoEnvio> {
+    const primeiroNome = nome.trim().split(/\s+/)[0] || nome;
+    return this.enviar({
+      para,
+      assunto: 'CardGraf SG — troca de e-mail pedida na sua conta',
+      texto:
+        `Olá, ${primeiroNome}!\n\n` +
+        `Foi pedida a troca do e-mail da sua conta na CardGraf SG para ${novoEmail}.\n` +
+        'A troca só vale depois que o código enviado ao novo e-mail for confirmado. ' +
+        'Se você não reconhece esse pedido, fale com a CardGraf agora.',
+      html:
+        `<p>Olá, ${escaparHtml(primeiroNome)}!</p>` +
+        `<p>Foi pedida a troca do e-mail da sua conta na CardGraf SG para <strong>${escaparHtml(novoEmail)}</strong>.</p>` +
+        '<p>A troca só vale depois que o código enviado ao novo e-mail for confirmado. ' +
+        'Se você não reconhece esse pedido, fale com a CardGraf agora.</p>',
+    });
+  }
+
   /** Código de recuperação de senha (vale 30 minutos). */
   enviarCodigoRecuperacao(para: string, nome: string, codigo: string): Promise<ResultadoEnvio> {
     const primeiroNome = nome.trim().split(/\s+/)[0] || nome;

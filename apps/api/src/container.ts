@@ -65,7 +65,7 @@ export function criarServicos(env: Bindings) {
       // configuração, o canal fica indisponível sem fingir envio.
       whatsappService,
     ),
-    users: new UsersService(usersRepo, notifications),
+    users: new UsersService(usersRepo, notifications, emailService, env.JWT_SECRET),
     products,
     statuses: new StatusesService(statusesRepo, ordersRepo),
     config: new ConfigService(configRepo, ordersRepo, notifications, usersRepo),

@@ -39,12 +39,12 @@ export const CODIGOS_ERRO = {
   },
   EMAIL_SOMENTE_ADMIN: {
     http: 403,
-    mensagem: 'Só o administrador pode alterar o e-mail de um perfil. Fale com a CardGraf.',
+    mensagem: 'Só a administradora pode alterar e-mail. Fale com a CardGraf.',
   },
   EMAIL_TROCA_JA_USADA: {
     http: 403,
     mensagem:
-      'O e-mail só pode ser adicionado uma única vez por você. Para alterar, fale com a equipe da CardGraf (atendente ou administradora).',
+      'O e-mail só pode ser adicionado uma única vez por você. Para alterar, fale com a administradora da CardGraf.',
   },
   MENOR_DE_IDADE: {
     http: 422,

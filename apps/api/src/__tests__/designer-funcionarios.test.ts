@@ -122,7 +122,7 @@ describe('separação funcionários × clientes nos serviços', () => {
     expect(cliente.canDelete).toBe(false);
   });
 
-  it('designer edita e-mail de cliente como atendente, mas não outros campos', async () => {
+  it('designer NÃO edita e-mail de cliente (só a adm altera e-mail)', async () => {
     const existente = {
       id: 4,
       name: 'Compra',
@@ -143,8 +143,10 @@ describe('separação funcionários × clientes nos serviços', () => {
       registrarAuditoria: async () => undefined,
     };
     const servico = new UsersService(repo as never);
-    await servico.atualizar(usuario('designer', false, 3), 4, { email: 'novo@exemplo.com' });
-    expect(atualizado?.email).toBe('novo@exemplo.com');
+    await expect(
+      servico.atualizar(usuario('designer', false, 3), 4, { email: 'novo@exemplo.com' }),
+    ).rejects.toMatchObject({ codigo: 'EMAIL_SOMENTE_ADMIN', httpStatus: 403 });
+    expect(atualizado).toBeUndefined();
     await expect(
       servico.atualizar(usuario('designer', false, 3), 4, { name: 'Outro nome' }),
     ).rejects.toThrow();

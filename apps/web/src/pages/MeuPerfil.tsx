@@ -80,7 +80,10 @@ export function MeuPerfil({
   const nascimentoTravado = perfil.birthDateLocked ?? !!perfil.birthDate;
   const estadoCivilTravado = perfil.maritalStatusLocked ?? !!perfil.maritalStatus;
   const tipoPessoaTravado = perfil.personTypeLocked ?? !!perfil.personType;
-  const podeTrocarEmail = perfil.emailChangeAvailable === true;
+  // Adicionar o 1º e-mail (uma vez, com código) ou confirmar a troca
+  // pedida pela administradora (pendingEmail): nos dois casos o código
+  // vai para o e-mail novo. Alterar e-mail já cadastrado é só com a adm.
+  const podeTrocarEmail = perfil.emailChangeAvailable === true || Boolean(perfil.pendingEmail);
 
   function preencher(u: Usuario) {
     setPerfil(u);
@@ -474,10 +477,12 @@ export function MeuPerfil({
         {podeTrocarEmail ? (
           <>
             <p className="cg-descricao">
-              Você ainda não tem e-mail cadastrado: pode adicionar <strong>uma única vez</strong>.
+              {perfil.email
+                ? 'A administradora pediu a troca do seu e-mail: confirme com o código enviado ao e-mail novo.'
+                : 'Você ainda não tem e-mail cadastrado: pode adicionar uma única vez.'}
               Enviamos um código de 6 dígitos para o e-mail (vale por 30 minutos) e ele só vale
-              depois de confirmar o código. Depois disso, você não altera sozinho(a): atendente ou
-              administradora alteram.
+              depois de confirmar o código. Depois disso, você não altera sozinho(a): só a
+              administradora altera.
             </p>
             {codigoPedido && envioEmailConfigurado === false && (
               <p
@@ -486,8 +491,8 @@ export function MeuPerfil({
               >
                 Atenção: o envio de e-mail ainda não foi ativado pela CardGraf, então o código{' '}
                 <strong>não vai chegar agora</strong> — não adianta esperar nem reenviar. Fale
-                conosco pelo botão de WhatsApp no rodapé para a administradora trocar/confirmar seu
-                e-mail manualmente em Perfis.
+                conosco pelo botão de WhatsApp no rodapé para a administradora
+                resolver seu e-mail em Perfis.
               </p>
             )}
             <div className="grid gap-3 sm:grid-cols-2">
@@ -547,10 +552,8 @@ export function MeuPerfil({
         ) : (
           <p className="cg-descricao">
             {ehAdmin
-              ? 'Como administradora, você altera e-mails (o seu e o das outras contas) no painel de Perfis, incluindo confirmar manualmente um e-mail não verificado.'
-              : perfil.role === 'atendente' || perfil.role === 'designer'
-                ? 'Como funcionário(a) da equipe, você pode editar e-mail (o seu em Meu perfil e o de clientes/funcionários pelo painel).'
-                : 'O e-mail já foi cadastrado e não pode ser alterado por você. Se precisar trocar, atendente ou administradora alteram — fale conosco pelo botão de WhatsApp no rodapé.'}
+              ? 'Como administradora, você altera e-mails (o seu e o das outras contas) no painel de Perfis: a troca só vale depois do código confirmado no e-mail novo, e o e-mail antigo recebe aviso.'
+              : 'O e-mail já foi cadastrado e não pode ser alterado por você. Se precisar trocar, só a administradora altera — fale conosco pelo botão de WhatsApp no rodapé.'}
           </p>
         )}
       </section>
