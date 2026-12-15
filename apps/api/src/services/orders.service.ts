@@ -1549,7 +1549,7 @@ export class OrdersService {
     return dtoContratado;
   }
 
-  /** Histórico de pagamentos do pedido (base da tela da Rodada 3). */
+  /** Histórico de pagamentos do pedido (tela da Rodada 3). */
   async listarPagamentos(usuario: TokenPayload, id: number) {
     const pedido = await this.buscarAcessivel(usuario, id);
     const pagamentos = (await this.pagamentosDoPedido(id)) ?? [];
@@ -1676,7 +1676,11 @@ export class OrdersService {
     return { payment: pagamentoDto(confirmado ?? pagamento), order: dtoPedido };
   }
 
-  /** Equipe estorna: sai da conta, histórico preservado. */
+  /**
+   * Equipe estorna confirmado ou RECUSA pendente informado pelo
+   * cliente (Passo 8, Rodada 3): nos dois casos sai da conta e o
+   * histórico fica; recusado é o estornado que nunca foi confirmado.
+   */
   async estornarPagamento(
     usuario: TokenPayload,
     id: number,
@@ -1689,13 +1693,16 @@ export class OrdersService {
     const pagamento = await this.orders.buscarPagamento?.(id, paymentId);
     if (!pagamento) throw new BusinessRuleError('PAGAMENTO_NAO_ENCONTRADO');
     if (pagamento.status === 'estornado') throw new BusinessRuleError('PAGAMENTO_JA_ESTORNADO');
+    const recusando = pagamento.status === 'pendente';
     const carimbo = agora();
     const estornado = await this.orders.atualizarPagamento?.(paymentId, {
       status: 'estornado',
       reversedById: usuario.sub,
       reversedByName: usuario.name,
       reversedAt: carimbo,
-      notes: dto.notes ? `${pagamento.notes} Estorno: ${dto.notes}`.trim() : pagamento.notes,
+      notes: dto.notes
+        ? `${pagamento.notes} ${recusando ? 'Recusa' : 'Estorno'}: ${dto.notes}`.trim()
+        : pagamento.notes,
       updatedAt: carimbo,
     });
     const { pedido: atualizado, resumo } = await this.sincronizarPagamentoDoPedido(pedido, usuario, {
@@ -1703,9 +1710,13 @@ export class OrdersService {
     });
     await this.notifications?.notificarPedido(usuario, atualizado, {
       tipo: 'pagamento',
-      titulo: `Pagamento estornado: ${atualizado.code}`,
-      mensagem: `${formatarReais(pagamento.amountCents)} (${pagamento.method}) estornado por ${usuario.name}. Falta pagar ${formatarReais(resumo.remainingCents)}.`,
-      dedupe: `pagamento:${id}:${paymentId}:estornado`,
+      titulo: recusando
+        ? `Pagamento informado recusado: ${atualizado.code}`
+        : `Pagamento estornado: ${atualizado.code}`,
+      mensagem: recusando
+        ? `${formatarReais(pagamento.amountCents)} (${pagamento.method}) informado não foi confirmado pela equipe. Falta pagar ${formatarReais(resumo.remainingCents)}.`
+        : `${formatarReais(pagamento.amountCents)} (${pagamento.method}) estornado por ${usuario.name}. Falta pagar ${formatarReais(resumo.remainingCents)}.`,
+      dedupe: `pagamento:${id}:${paymentId}:${recusando ? 'recusado' : 'estornado'}`,
     });
     const dtoPedido = await this.montarUm(atualizado);
     if (eixosDoPedido(atualizado).paymentStatus !== eixosAntes.paymentStatus) {

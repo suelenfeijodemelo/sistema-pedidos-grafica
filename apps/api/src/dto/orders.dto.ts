@@ -166,7 +166,7 @@ export const excluirPedidosLoteSchema = z.object({
 export type ExcluirPedidosLoteDto = z.infer<typeof excluirPedidosLoteSchema>;
 
 /**
- * Registrar pagamento (Passo 8, Rodada 2 — base da tela da Rodada 3):
+ * Registrar pagamento (Passo 8, Rodadas 2–3 — tabela e tela):
  * cliente informa valor/forma e fica pendente; equipe registra já
  * confirmado. Valor sempre em centavos, calculado/conferido no servidor.
  */
