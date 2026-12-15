@@ -452,7 +452,16 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     cadastradas ⇒ 422 `OPCAO_PRODUTO_INVALIDA` no servidor, nunca fator
     1 silencioso; status personalizado inexistente no PATCH confere
     existência antes de gravar ⇒ 404 `STATUS_NAO_ENCONTRADO`, nunca
-    500. Decisão da dona em
+    500. Erros conhecidos nº 7–9 (pedido fechado não reabre sozinho)
+    foram **corrigidos** na Rodada 3 de correções (14/12/2026): editar
+    entrega/retirada valida o estado final antes de gravar (retirada só
+    com ponto existente/ativo ⇒ 422 `PONTO_RETIRADA_INVALIDO` sem
+    alterar o pedido; entrega limpa ponto/nome); aprovar arte ou
+    contratar criação de arte em pedido entregue/cancelado ⇒ 422
+    `PEDIDO_ENCERRADO` (`pedidoEncerrado` em `domain/status.ts`), sem
+    voltar etapa, sem cobrar e sem notificar — nunca remover essa
+    trava nem tratar entregue/cancelado como etapa reabrível por ação
+    de arte. Decisão da dona em
     14/12/2026: valor manual zerado/parcial abaixo de 50% nasce em
     `pagamento_pendente_aprovacao` — o código ainda diverge (erro
     conhecido nº 10), correção é rodada própria com OK dela.

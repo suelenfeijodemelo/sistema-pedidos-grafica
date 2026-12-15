@@ -560,6 +560,8 @@ Códigos de erro (catálogo completo em
 | `SEM_PERMISSAO`              | 403  | Perfil sem permissão para a ação                          |
 | `PEDIDO_NAO_ENCONTRADO`      | 404  | Pedido inexistente                                        |
 | `ARTE_SEM_LAYOUT`            | 422  | Aprovar arte sem layout de aprovação anexado              |
+| `PEDIDO_ENCERRADO`           | 422  | Aprovar/contratar arte em pedido entregue ou cancelado    |
+| `PONTO_RETIRADA_INVALIDO`    | 422  | Retirada sem ponto existente e ativo                      |
 | `CLIENTE_SINAL_50`           | 422  | Cliente tentando finalizar sem 50% de sinal               |
 | `MEDIDAS_OBRIGATORIAS`       | 422  | Banner/adesivo sem largura/altura                         |
 | `PRECO_M2_NAO_CONFIGURADO`   | 422  | Produto por m² sem preço do m² na tabela                  |
@@ -717,11 +719,12 @@ falha se rota nova entrar sem teste. Depois de publicar no dev,
 `npm run test:fumaca` confere o link publicado com poucas requisições
 só de leitura, sem criar dado, sem e-mail/WhatsApp e recusando rodar
 contra produção. Erro conhecido fica `it.fails` listado no
-`docs/TESTES.md` §8, nunca ajustando o teste para passar; os seis
+`docs/TESTES.md` §8, nunca ajustando o teste para passar; os nove
 primeiros já foram corrigidos (Rodada 1: segurança e permissão;
 Rodada 2: pedido só aceita produto ativo e opções cadastradas, status
-personalizado inexistente é 404), com os testes valendo sem
-`it.fails`.
+personalizado inexistente é 404; Rodada 3: pedido entregue/cancelado
+não reabre por aprovação/contratação de arte e editar retirada exige
+ponto ativo), com os testes valendo sem `it.fails`.
 
 O GitHub Actions roda esse mesmo `npm run check` em push para `main`/`dev`
 e em pull request (`.github/workflows/ci.yml`, Node.js 22), sem deploy e

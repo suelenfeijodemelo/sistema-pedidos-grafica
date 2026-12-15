@@ -12,6 +12,15 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ### Corrigido
 
+- **Erros conhecidos nº 7–9 — pedido fechado não reabre sozinho
+  (Rodada 3 de correções)**: editar entrega/retirada valida o estado
+  final antes de gravar — retirada só com ponto existente e ativo
+  (422 `PONTO_RETIRADA_INVALIDO`, sem alterar o pedido) e voltar para
+  entrega limpa ponto/nome; aprovar arte de pedido entregue/cancelado
+  e contratar criação de arte em pedido cancelado/entregue respondem
+  422 `PEDIDO_ENCERRADO`, sem voltar etapa, sem somar valor e sem
+  reabrir. Testes de integração sem `it.fails`; resta só o erro
+  conhecido nº 10 (`docs/TESTES.md` §8). Manual §39.
 - **Erros conhecidos nº 4–6 — pedido só aceita o que existe (Rodada 2
   de correções)**: produto inativo não entra em pedido novo nem pela
   API direta (422 `PRODUTO_INATIVO`, sem criar pedido); tamanho, cores

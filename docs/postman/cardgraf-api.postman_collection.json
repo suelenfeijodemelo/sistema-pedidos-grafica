@@ -800,7 +800,7 @@
                 "{{orderId}}"
               ]
             },
-            "description": "Status fixo ou custom:<id>. Ir para em_producao exige arte aprovada.",
+            "description": "Status fixo ou custom:<id>. Ir para em_producao exige arte aprovada. Editar para retirada exige pickupPointId existente e ativo (422 PONTO_RETIRADA_INVALIDO); voltar para entrega limpa o ponto.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"status\": \"aguardando_pagamento\"\n}",
@@ -834,7 +834,7 @@
                 "approve"
               ]
             },
-            "description": "Sem layout: 422 ARTE_SEM_LAYOUT. Com layout: vai para em_producao e registra quem aprovou.",
+            "description": "Sem layout: 422 ARTE_SEM_LAYOUT. Pedido entregue/cancelado: 422 PEDIDO_ENCERRADO, sem voltar etapa. Com layout e pedido aberto: aprova a arte e registra quem aprovou.",
             "body": {
               "mode": "raw",
               "raw": "{}",
@@ -1391,6 +1391,7 @@
                 "art-service"
               ]
             },
+            "description": "Contrata a criação de arte uma única vez. Pedido cancelado/entregue: 422 PEDIDO_ENCERRADO, sem somar valor nem reabrir.",
             "body": {
               "mode": "raw",
               "raw": "{}"

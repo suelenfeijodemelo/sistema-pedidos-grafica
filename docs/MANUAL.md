@@ -2293,8 +2293,21 @@ fator 1 silencioso (opção válida segue calculando igual; tamanho vazio
 continua sendo "não informado" por compatibilidade da API); (6)
 `PATCH /api/orders/:id` com status personalizado inexistente confere a
 existência antes de gravar e responde 404 `STATUS_NAO_ENCONTRADO`,
-nunca 500 de chave estrangeira. Restam os erros conhecidos nº 7–10 no
-`docs/TESTES.md` §8.
+nunca 500 de chave estrangeira.
+
+**Rodada 3 de correções — pedido fechado não reabre sozinho
+(14/12/2026, com OK da dona):** os erros conhecidos nº 7, 8 e 9 foram
+corrigidos na raiz, no servidor, e os testes passaram a valer sem
+`it.fails`: (7) editar entrega/retirada valida o estado final antes de
+gravar — retirada só com ponto existente e ativo; ponto
+inexistente/inativo ou retirada sem ponto responde 422
+`PONTO_RETIRADA_INVALIDO` e não altera o pedido, e voltar para entrega
+limpa ponto/nome; (8) aprovar arte de pedido entregue ou cancelado
+responde 422 `PEDIDO_ENCERRADO`, sem voltar a etapa nem trocar
+quem/quando aprovou; (9) contratar criação de arte em pedido cancelado
+ou entregue responde 422 `PEDIDO_ENCERRADO`, sem somar valor e sem
+reabrir. O código novo também abre modal na tela. Resta só o erro
+conhecido nº 10 no `docs/TESTES.md` §8.
 
 Com a Rodada 3, **todas as 69 rotas** têm casos completos de integração
 e o guarda-chuva continua falhando se rota nova entrar sem teste. Não
