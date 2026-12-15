@@ -93,6 +93,28 @@ export interface FluxoPedidoInfo {
   currentStep: number | null;
 }
 
+/** Pagamento do pedido (tabela payments, Passo 8 Rodada 2). */
+export interface PagamentoPedido {
+  id: number;
+  orderId: number;
+  amountCents: number;
+  method: string;
+  installments: number;
+  interestCents: number;
+  /** pendente (informado) | confirmado (conta como pago) | estornado */
+  status: string;
+  origin: string;
+  legacyEntry: number | null;
+  notes: string;
+  createdByName: string;
+  confirmedByName: string | null;
+  confirmedAt: string | null;
+  reversedByName: string | null;
+  reversedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Pedido {
   id: number;
   code: string;
@@ -131,8 +153,14 @@ export interface Pedido {
   entry2InterestCents: number;
   interestCents: number;
   amountDueCents: number;
-  /** Falta pagar depois da 1ª entrada (total − 1ª entrada). */
+  /** Falta pagar: total − pagamentos confirmados. */
   remainingCents: number;
+  /** Soma dos pagamentos confirmados. */
+  paidCents?: number;
+  /** Informado aguardando confirmação (não conta como pago). */
+  pendingPaymentCents?: number;
+  /** Histórico de pagamentos (pendente/confirmado/estornado). */
+  payments?: PagamentoPedido[];
   /** Arte contratada: previsão de envio da arte para aprovação. */
   artApprovalDueDate: string | null;
   /** Arte contratada: previsão do contato do designer no WhatsApp. */

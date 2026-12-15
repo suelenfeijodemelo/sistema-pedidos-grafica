@@ -4,6 +4,7 @@ import type {
   ClienteResumo,
   EnderecoCep,
   EnderecoUsuario,
+  PagamentoPedido,
   Pedido,
   Perfil,
   PontoRetirada,
@@ -269,6 +270,30 @@ export const ordersService = {
   clientes: () => api<{ clients: ClienteResumo[] }>('/api/clients'),
   resumo: () => api<Resumo>('/api/summary'),
   contratarArte: (id: number) => api<{ order: Pedido }>(`/api/orders/${id}/art-service`, json({})),
+  // Pagamentos (Passo 8, Rodada 2 — tela "Registrar pagamento" é a Rodada 3).
+  listarPagamentos: (id: number) =>
+    api<{
+      payments: PagamentoPedido[];
+      paidCents: number;
+      pendingPaymentCents: number;
+      remainingCents: number;
+      paymentStatus: string;
+    }>(`/api/orders/${id}/payments`),
+  registrarPagamento: (
+    id: number,
+    dados: { amountCents: number; method: string; installments?: number; notes?: string },
+  ) =>
+    api<{ payment: PagamentoPedido; order: Pedido }>(`/api/orders/${id}/payments`, json(dados)),
+  confirmarPagamento: (id: number, paymentId: number) =>
+    api<{ payment: PagamentoPedido; order: Pedido }>(
+      `/api/orders/${id}/payments/${paymentId}/confirm`,
+      json({}),
+    ),
+  estornarPagamento: (id: number, paymentId: number, notes = '') =>
+    api<{ payment: PagamentoPedido; order: Pedido }>(
+      `/api/orders/${id}/payments/${paymentId}/reverse`,
+      json({ notes }),
+    ),
   statusArmazenamento: () => api<{ disponivel: boolean }>('/api/storage/status'),
   /** Busca o endereço pelo CEP (8 dígitos); erro vem com código/mensagem. */
   // O envelope { data } já é aberto pelo apiClient: volta o endereço direto.
