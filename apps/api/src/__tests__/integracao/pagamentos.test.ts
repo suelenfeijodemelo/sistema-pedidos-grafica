@@ -6,11 +6,11 @@ import { SqliteD1Adapter } from '../../local/d1-adapters';
 import { criarAmbiente, type AmbienteTeste, type RespostaTeste } from './ajuda';
 
 /**
- * Passo 8, Rodada 2 — tabela de pagamentos (payments): várias
- * parcelas/formas, pendente não conta como pago, estorno sai da
- * conta com histórico preservado, status recalculado da soma
+ * Passo 8, Rodadas 2–3 — tabela de pagamentos (payments) e a base da
+ * tela "Registrar pagamento": várias parcelas/formas, pendente não
+ * conta como pago, equipe confirma ou recusa o informado, estorno sai
+ * da conta com histórico preservado, status recalculado da soma
  * confirmada e migration V14 convertendo as entradas atuais.
- * A tela "Registrar pagamento" é a Rodada 3; aqui é a API/base.
  */
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -274,6 +274,110 @@ describe('pagamentos do pedido (GET/POST /api/orders/:id/payments)', () => {
     const resumo = await amb.chamar('GET', '/api/summary', { token: admin.token });
     expect(dados(resumo).receivableCents).toBe(5000);
     expect(dados(resumo).byPaymentStatus).toMatchObject({ pago_50: 1 });
+  });
+});
+
+describe('cliente informa e equipe recusa (Rodada 3)', () => {
+  it('informado avisa a equipe no sininho; recusa não conta como pago e libera informar de novo', async () => {
+    const { amb, admin, atendente, cliente, outroCliente, produto } = await ambiente();
+    const criado = await amb.chamar('POST', '/api/orders', {
+      token: cliente.token,
+      corpo: {
+        items: [{ productId: produto.id, quantity: 1 }],
+        paidOption: 'pago_50',
+        artOption: 'enviar',
+      },
+    });
+    const pedido = dados(criado).order as Dados;
+    const sinal = (pedido.payments as Dados[])[0];
+    await amb.chamar('POST', `/api/orders/${pedido.id}/payments/${sinal.id}/confirm`, {
+      token: atendente.token,
+      corpo: {},
+    });
+
+    // Cliente informa o restante: pendente, falta pagar não abate e a
+    // equipe (adm/atendente) recebe o aviso no sininho.
+    const informado = await amb.chamar('POST', `/api/orders/${pedido.id}/payments`, {
+      token: cliente.token,
+      corpo: { amountCents: 5000, method: 'Pix', notes: 'Pix do restante' },
+    });
+    expect(informado.status).toBe(201);
+    const pagamento = dados(informado).payment as Dados;
+    expect(pagamento).toMatchObject({ status: 'pendente', origin: 'cliente' });
+    expect(dados(informado).order).toMatchObject({
+      paymentStatus: 'pago_50',
+      paidCents: 5000,
+      pendingPaymentCents: 5000,
+      remainingCents: 5000,
+    });
+    for (const token of [admin.token, atendente.token]) {
+      const sininho = await amb.chamar('GET', '/api/notifications', { token });
+      const titulos = (dados(sininho).notifications as Dados[]).map((n) => n.title);
+      expect(titulos.some((t: string) => t.includes('Pagamento informado'))).toBe(true);
+    }
+
+    // Outro cliente não informa aqui; o dono não confirma nem recusa o
+    // próprio pagamento informado.
+    expect(
+      (
+        await amb.chamar('POST', `/api/orders/${pedido.id}/payments`, {
+          token: outroCliente.token,
+          corpo: { amountCents: 1000, method: 'Pix' },
+        })
+      ).status,
+    ).toBe(403);
+    for (const acao of ['confirm', 'reverse']) {
+      expect(
+        (
+          await amb.chamar('POST', `/api/orders/${pedido.id}/payments/${pagamento.id}/${acao}`, {
+            token: cliente.token,
+            corpo: {},
+          })
+        ).status,
+      ).toBe(403);
+    }
+
+    // Equipe recusa: histórico preservado como recusado (estornado sem
+    // confirmação), pago/falta pagar intactos e teto liberado.
+    const recusado = await amb.chamar(
+      'POST',
+      `/api/orders/${pedido.id}/payments/${pagamento.id}/reverse`,
+      { token: atendente.token, corpo: { notes: 'Pagamento informado recusado pela equipe.' } },
+    );
+    expect(recusado.status).toBe(200);
+    expect(dados(recusado).payment).toMatchObject({
+      status: 'estornado',
+      confirmedAt: null,
+      reversedByName: expect.any(String),
+    });
+    expect(dados(recusado).payment.notes).toContain('Recusa:');
+    expect(dados(recusado).order).toMatchObject({
+      paymentStatus: 'pago_50',
+      paidCents: 5000,
+      pendingPaymentCents: 0,
+      remainingCents: 5000,
+    });
+    const historico = await amb.chamar('GET', `/api/orders/${pedido.id}/payments`, {
+      token: cliente.token,
+    });
+    expect(dados(historico).payments).toHaveLength(2);
+
+    // Depois da recusa, o cliente pode informar de novo e a equipe confirma.
+    const reinformado = await amb.chamar('POST', `/api/orders/${pedido.id}/payments`, {
+      token: cliente.token,
+      corpo: { amountCents: 5000, method: 'Pix' },
+    });
+    expect(reinformado.status).toBe(201);
+    const confirmado = await amb.chamar(
+      'POST',
+      `/api/orders/${pedido.id}/payments/${dados(reinformado).payment.id}/confirm`,
+      { token: admin.token, corpo: {} },
+    );
+    expect(dados(confirmado).order).toMatchObject({
+      paymentStatus: 'pago',
+      paidCents: 10000,
+      remainingCents: 0,
+    });
   });
 });
 
