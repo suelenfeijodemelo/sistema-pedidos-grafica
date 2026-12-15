@@ -265,12 +265,14 @@ export interface OpcoesStatusInicial {
  *    todos os perfis (cliente, atendente, designer e administradora);
  * 2. pago / parcela única / 1ª entrada cobre o total => 'pago';
  * 3. sinal travado de 50% => 'pago_50';
- * 4. 1ª entrada menor que 50% do total (inclui zerada) =>
- *    'aguardando_pagamento';
+ * 4. valor manual zerado ou parcial abaixo de 50% do total =>
+ *    'pagamento_pendente_aprovacao' (decisão da dona em 14/12/2026,
+ *    docs/REGRAS.md regra 18);
  * 5. valor manual de 50% ou mais (sem travar a opção) =>
  *    'pedido_em_verificacao' (a equipe confere o valor/comprovante).
- * 'pagamento_pendente_aprovacao' continua status válido (legado/filtro),
- * só não é mais o status inicial.
+ * 'aguardando_pagamento' continua sendo a 1ª etapa do fluxo exibido e
+ * status válido para pedidos antigos/ajuste da equipe; o manual abaixo
+ * do sinal mínimo nasce aguardando a aprovação do pagamento.
  */
 export function statusInicialPedido(op: OpcoesStatusInicial): StatusFixo {
   const pagoTotal =
@@ -286,6 +288,6 @@ export function statusInicialPedido(op: OpcoesStatusInicial): StatusFixo {
   }
   if (pagoTotal) return 'pago';
   if (op.paidOption === 'pago_50') return 'pago_50';
-  if (!sinalMinimo) return 'aguardando_pagamento';
+  if (!sinalMinimo) return 'pagamento_pendente_aprovacao';
   return 'pedido_em_verificacao';
 }

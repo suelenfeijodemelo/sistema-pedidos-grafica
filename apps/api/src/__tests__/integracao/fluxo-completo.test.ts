@@ -268,10 +268,10 @@ describe('fluxo da equipe no balcão até a exclusão', () => {
       },
     });
     let pedido = dados(criado).order as Dados;
-    // Status inicial do manual zerado: decisão da Suelen é
-    // "pagamento pendente de aprovação" (it.fails abaixo, erro nº 10
-    // em docs/TESTES.md §8); aqui não fixamos o status divergente.
+    // Status inicial do manual zerado: "pagamento pendente de
+    // aprovação" (decisão da Suelen, docs/REGRAS.md regra 18).
     expect(pedido).toMatchObject({
+      status: 'pagamento_pendente_aprovacao',
       remainingCents: 10000,
       attendantId: Number(atendente.user.id),
     });
@@ -320,9 +320,9 @@ describe('fluxo da equipe no balcão até a exclusão', () => {
     ).toBe(404);
   });
   // Decisão da Suelen (14/12/2026): manual zerado nasce em
-  // "pagamento pendente de aprovação"; o código ainda nasce em
-  // "aguardando pagamento" — erro conhecido nº 10 (TESTES.md §8).
-  it.fails('manual zerado nasce em pagamento pendente de aprovação', async () => {
+  // "pagamento pendente de aprovação" (erro conhecido nº 10,
+  // corrigido na Rodada 4 de correções).
+  it('manual zerado nasce em pagamento pendente de aprovação', async () => {
     const amb = criarAmbiente();
     const admin = await amb.criarAdmin();
     const atendente = await amb.criarPerfil(admin.token, 'atendente');

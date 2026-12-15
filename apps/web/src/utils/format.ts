@@ -372,8 +372,9 @@ export function temPixComValor(entradas: { amountCents: number; method: string }
 /**
  * Status com que o pedido nasce ao concluir (espelho do servidor):
  * contratar a arte → Pedido em verificação (sempre, independente do
- * valor pago); Pago 50% → Pago 50%; Pago → Pago; valor manual zerado →
- * Pagamento pendente de aprovação; valor manual parcial → Pedido em
+ * valor pago); Pago 50% → Pago 50%; Pago → Pago; valor manual zerado
+ * ou parcial abaixo de 50% → Pagamento pendente de aprovação (decisão
+ * da dona em 14/12/2026); valor manual de 50% ou mais → Pedido em
  * verificação.
  */
 export function statusAoConcluir(op: {
@@ -387,18 +388,13 @@ export function statusAoConcluir(op: {
   // Criação de arte contratada: nasce em Pedido em verificação,
   // independente do valor pago (etapa 4 do fluxo com arte).
   if (op.artOption === 'contratar') chave = 'pedido_em_verificacao';
-  // Sem nenhum pagamento (e sem arte contratada) nasce aguardando
-  // pagamento, 1ª etapa do fluxo.
-  else if (
-    op.entry1AmountCents <= 0 &&
-    op.paidOption !== 'pago' &&
-    op.paidOption !== 'pago_50' &&
-    !op.singlePayment
-  )
-    chave = 'aguardando_pagamento';
   else if (op.singlePayment || op.paidOption === 'pago') chave = 'pago';
   else if (op.paidOption === 'pago_50') chave = 'pago_50';
   else if (op.totalCents > 0 && op.entry1AmountCents >= op.totalCents) chave = 'pago';
+  // Manual zerado/parcial abaixo de 50%: pagamento pendente de
+  // aprovação (mesma precedência do servidor).
+  else if (op.totalCents > 0 && op.entry1AmountCents * 2 < op.totalCents)
+    chave = 'pagamento_pendente_aprovacao';
   else chave = 'pedido_em_verificacao';
   return { chave, rotulo: STATUS_ROTULOS[chave]?.rotulo ?? chave };
 }

@@ -490,12 +490,12 @@ export class OrdersService {
         mensagem: `Criação de arte contratada: o pedido entra em verificação (independente do valor pago); o designer entra em contato até ${dataPrevistaEntrega(1, new Date(criadoEm))} (1 dia útil) e a arte fica para aprovação até ${dataPrevistaEntrega(4, new Date(criadoEm))} (4 dias úteis).`,
         dedupe: `pedido_em_verificacao:${pedido.id}`,
       });
-    } else if (statusInicial === 'aguardando_pagamento') {
+    } else if (statusInicial === 'pagamento_pendente_aprovacao') {
       await this.notifications?.notificarPedido(usuario, criado, {
-        tipo: 'aguardando_pagamento',
-        titulo: `Aguardando pagamento: ${codigo}`,
-        mensagem: `O pedido de ${formatarReais(totalCents)} aguarda o pagamento do sinal (mínimo de 50%) para seguir.`,
-        dedupe: `aguardando_pagamento:${pedido.id}`,
+        tipo: 'pagamento_pendente_aprovacao',
+        titulo: `Pagamento pendente de aprovação: ${codigo}`,
+        mensagem: `O pedido de ${formatarReais(totalCents)} foi registrado com valor manual abaixo do sinal mínimo de 50% e aguarda aprovação do pagamento para seguir.`,
+        dedupe: `pagamento_pendente_aprovacao:${pedido.id}`,
       });
     } else if (statusInicial === 'pedido_em_verificacao') {
       await this.notifications?.notificarPedido(usuario, criado, {

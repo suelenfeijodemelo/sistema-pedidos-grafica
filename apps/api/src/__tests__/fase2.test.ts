@@ -382,19 +382,19 @@ describe('Fase 2 — cliente paga 50% + arte R$ 40', () => {
     expect(arte?.mensagem).toContain('4 dias úteis');
   });
 
-  it('equipe sem pagamento: nasce aguardando pagamento e notifica', async () => {
+  it('equipe sem pagamento: nasce pagamento pendente de aprovação e notifica', async () => {
     const { service, notificacoes } = montarOrders();
     const admin: TokenPayload = { sub: 1, name: 'Suelen', role: 'admin', canDelete: true, exp: 0 };
     const dto = await service.criar(
       admin,
       criarPedidoSchema.parse({ clientName: 'Maria', items: [{ productId: 1, quantity: 10 }] }),
     );
-    expect(dto.status).toBe('aguardando_pagamento');
+    expect(dto.status).toBe('pagamento_pendente_aprovacao');
     expect(dto.entry1AmountCents).toBe(0);
     expect(dto.entry2AmountCents).toBe(0); // manual zerado, sem auto-completar
     expect(dto.remainingCents).toBe(dto.totalCents);
     expect(dto.dueDate).toBeNull();
-    expect(notificacoes.some((n) => n.tipo === 'aguardando_pagamento')).toBe(true);
+    expect(notificacoes.some((n) => n.tipo === 'pagamento_pendente_aprovacao')).toBe(true);
   });
 
   it('contratarArte em pedido existente muda p/ pedido em verificação e notifica', async () => {
@@ -479,16 +479,16 @@ describe('status inicial do pedido (precedências) e filtros do cliente', () => 
       statusInicialPedido({ paidOption: '', entry1AmountCents: 10000, totalCents: 10000 }),
     ).toBe('pago');
   });
-  it('pago_50, aguardando pagamento (<50%) e manual >=50% em verificação', () => {
+  it('pago_50, pagamento pendente de aprovação (<50%) e manual >=50% em verificação', () => {
     expect(
       statusInicialPedido({ paidOption: 'pago_50', entry1AmountCents: 5000, totalCents: 10000 }),
     ).toBe('pago_50');
     expect(statusInicialPedido({ paidOption: '', entry1AmountCents: 0, totalCents: 10000 })).toBe(
-      'aguardando_pagamento',
+      'pagamento_pendente_aprovacao',
     );
     expect(
       statusInicialPedido({ paidOption: '', entry1AmountCents: 3000, totalCents: 10000 }),
-    ).toBe('aguardando_pagamento');
+    ).toBe('pagamento_pendente_aprovacao');
     expect(
       statusInicialPedido({ paidOption: '', entry1AmountCents: 5000, totalCents: 10000 }),
     ).toBe('pedido_em_verificacao');

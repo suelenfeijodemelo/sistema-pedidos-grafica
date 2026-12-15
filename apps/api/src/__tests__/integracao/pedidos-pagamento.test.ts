@@ -185,11 +185,11 @@ describe('registrar pedido e pagamento (POST /api/orders)', () => {
     expect(linhas[0].total).toBe(0);
   });
 
-  // Decisão da Suelen (14/12/2026, Rodada 3): valor manual zerado ou
-  // parcial abaixo de 50% nasce em "pagamento pendente de aprovação".
-  // O código ainda nasce em "aguardando_pagamento" — erro conhecido
-  // nº 10 em docs/TESTES.md §8, sem corrigir código nesta rodada.
-  it.fails('equipe: manual zerado/parcial abaixo de 50% nasce pagamento pendente de aprovação', async () => {
+  // Decisão da Suelen (14/12/2026, docs/REGRAS.md regra 18): valor
+  // manual zerado ou parcial abaixo de 50% nasce em "pagamento
+  // pendente de aprovação" (erro conhecido nº 10, corrigido na
+  // Rodada 4 de correções).
+  it('equipe: manual zerado/parcial abaixo de 50% nasce pagamento pendente de aprovação', async () => {
     const { amb, admin, atendente, designer } = await ambienteComEquipe();
     const produto = await criarProduto(amb, admin.token, { basePriceCents: 10000 });
 
