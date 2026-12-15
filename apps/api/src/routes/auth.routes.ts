@@ -83,7 +83,10 @@ export function rotasAuth() {
     });
   });
   app.post('/me/lgpd-accept', async (c) => {
-    const dto = await validarCorpo(c, aceitarLgpdSchema).catch(() => ({ version: undefined }));
+    // Corpo inválido é 400 VALIDACAO e NÃO registra aceite (erro
+    // conhecido nº 1 do docs/TESTES.md §8): nada de engolir o erro de
+    // validação com .catch como era antes.
+    const dto = await validarCorpo(c, aceitarLgpdSchema);
     return ok(c, await servicosDe(c).auth.aceitarLgpd(c.get('user'), dto.version));
   });
   return app;

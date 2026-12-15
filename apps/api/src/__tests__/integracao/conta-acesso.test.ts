@@ -514,16 +514,21 @@ describe('aceite LGPD', () => {
     expect(semLogin.status).toBe(401);
   });
 
-  // ERRO CONHECIDO 1 (docs/TESTES.md §8): corpo inválido é engolido pela
-  // rota (.catch) e o aceite é registrado como se estivesse tudo certo.
-  it.fails('corpo inválido no aceite LGPD deveria ser 400 VALIDACAO', async () => {
+  // Erro conhecido nº 1 (docs/TESTES.md §8), corrigido na Rodada 1 de
+  // correções: corpo inválido é 400 VALIDACAO e o aceite NÃO é registrado.
+  it('corpo inválido no aceite LGPD é 400 VALIDACAO e não registra', async () => {
     const { amb, cliente } = await ambienteComEquipe();
+    const antes = await amb.chamar('GET', '/api/me', { token: cliente.token });
     const r = await amb.chamar('POST', '/api/me/lgpd-accept', {
       token: cliente.token,
       corpo: { version: 12345 },
     });
     expect(r.status).toBe(400);
     expect(r.corpo.codigo).toBe('VALIDACAO');
+    const depois = await amb.chamar('GET', '/api/me', { token: cliente.token });
+    expect(depois.corpo.data?.user?.lgpdAcceptedAt ?? null).toBe(
+      antes.corpo.data?.user?.lgpdAcceptedAt ?? null,
+    );
   });
 });
 
