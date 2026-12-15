@@ -288,6 +288,18 @@ O sistema organiza esse fluxo de ponta a ponta:
   pendente de aprovação (decisão da dona em 14/12/2026); manual ≥50% →
   verificação; pago total → pago. Conversão dos pedidos antigos na
   tabela do `docs/REGRAS.md` e no manual §41.
+- **Tabela de pagamentos** (Passo 8, migration V14): cada pagamento é
+  uma linha em `payments` (valor em centavos, forma, parcelas/juros,
+  status pendente/confirmado/estornado, datas e quem confirmou/estornou),
+  aceitando várias parcelas e formas misturadas no mesmo pedido. Só o
+  **confirmado** conta como pago: o que o cliente informa fica pendente
+  aguardando a equipe, estorno sai da conta sem apagar o histórico e o
+  status de pagamento/falta pagar/a receber saem da soma confirmada.
+  API pronta para a tela da Rodada 3: `GET/POST /api/orders/:id/payments`
+  e `POST .../payments/:paymentId/confirm|reverse`. Pedidos antigos
+  foram convertidos pela V14: cada entrada registrada virou pagamento
+  confirmado, sem inventar pagamento onde a entrada era zerada.
+  Manual §42.
 - **Atrasado automático** ao passar do prazo sem entregar, com caixa de
   entrega colorida de alerta (o status real não é apagado).
 - Lista de pedidos compacta; anexos (layout de aprovação, produção,
@@ -621,6 +633,7 @@ produção. Nunca se edita migration aplicada; cria-se a próxima.
 | `V11`     | Fila de notificações externas (e-mail/WhatsApp ao cliente)                |
 | `V12`     | Ficha de cliente arquivada fora da seleção                                |
 | `V13`     | Status de produção e de pagamento independentes (Passo 8, Rodada 1)      |
+| `V14`     | Tabela de pagamentos `payments` (Passo 8, Rodada 2)                      |
 
 ```bash
 npm run db:migrate:local          # aplicar no banco local
@@ -727,7 +740,7 @@ sem banco. Além deles, os **testes de integração**
 [`docs/TESTES.md`](docs/TESTES.md)) chamam a aplicação Hono de verdade
 sobre **SQLite real** (adaptador local, migrations versionadas, sem mocks
 de repositório): um guarda-chuva falha se existir rota da API sem teste,
-todas as 69 rotas têm casos completos por perfil (conta/acesso,
+todas as 73 rotas têm casos completos por perfil (conta/acesso,
 catálogo/status, pedidos/pagamento/arte/anexos/exclusão,
 personalização/pontos/clientes, notificações e CEP), incluindo fluxos
 ponta a ponta com e sem criação de arte, e o guarda-chuva de cobertura

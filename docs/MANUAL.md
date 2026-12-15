@@ -2422,8 +2422,75 @@ eixo certo. A lista filtra pelo legado ou pelos dois eixos combinados
 agrega `byProductionStatus` e `byPaymentStatus`. Notificações internas,
 e-mail/WhatsApp e orçamento mostram produção e pagamento.
 
-Ainda **não** entrou (próximas rodadas do Passo 8): a tabela de
-pagamentos com várias parcelas/formas (Rodada 2) e a tela "Registrar
-pagamento" com histórico e estorno (Rodada 3). Produção continua com o
-comportamento antigo até a Suelen escrever `PUBLICAR` (aí: backup
-antes, CI verde, migration V13 listada e conferência no ar).
+A tabela de pagamentos entrou na Rodada 2 (§42). Ainda **não** entrou
+a tela "Registrar pagamento" com histórico e estorno (Rodada 3).
+Produção continua com o comportamento antigo até a Suelen escrever
+`PUBLICAR` (aí: backup antes, CI verde, migrations V13/V14 listadas e
+conferência no ar).
+
+
+## 42. Passo 8, Rodada 2 — tabela de pagamentos (15/12/2026)
+
+Antes, o pagamento do pedido morava só nas duas entradas gravadas no
+próprio pedido. Agora cada pagamento é uma linha da tabela `payments`
+(migration **V14**, D1 e Postgres, publicada só no dev nesta rodada),
+com pedido, valor em centavos, forma de pagamento, parcelas e juros do
+cartão, situação (**pendente**, **confirmado** ou **estornado**), origem,
+datas de criação/confirmação/estorno e quem confirmou ou estornou. Um
+pedido aceita **várias parcelas e formas misturadas**: por exemplo,
+R$ 100,00 no Pix hoje e R$ 100,00 em dinheiro na retirada.
+
+A regra central é simples: **só pagamento confirmado conta como pago**.
+
+- O que o **cliente informa** (ao registrar o pedido ou depois) nasce
+  **pendente**, aguardando confirmação da equipe, e não abate do falta
+  pagar. Exemplo: pedido de R$ 200,00 com R$ 100,00 informados pelo
+  cliente mostra pago R$ 0,00, aguardando confirmação R$ 100,00 e falta
+  pagar R$ 200,00. Quando a equipe confirma, vira pago R$ 100,00,
+  falta pagar R$ 100,00 e o status de pagamento vira Pago 50%.
+- O que a **equipe registra** já nasce confirmado. As entradas do
+  formulário atual continuam funcionando e cada uma vira uma linha de
+  `payments`; editar entrada pela equipe sincroniza a linha dela e
+  zerar uma entrada estorna a linha ativa, sem apagar o histórico.
+- **Estorno** tira o valor da conta sem apagar a linha: fica registrado
+  quem estornou, quando e a nota. Se o estorno derrubar a soma abaixo
+  de 50% ou do total, os carimbos de confirmação e o prazo deixam de
+  valer, porque o prazo só conta com pagamento confirmado.
+- O **status de pagamento** é calculado da soma confirmada: total
+  confirmado = Pago; 50% ou mais = Pago 50%; confirmado abaixo do
+  sinal, valor pendente informado ou manual zerado = Pagamento pendente
+  de aprovação; nada consta = Aguardando pagamento. Falta pagar e o
+  "a receber" do resumo também saem só dos confirmados.
+- As regras vivas continuam: impressão só após no mínimo 50%
+  **confirmado**; valor a pagar nunca aparece zerado nem como já pago;
+  contratar arte nunca marca valor como pago (o total sobe e o falta
+  pagar recalcula sobre os confirmados); cliente só finaliza informando
+  no mínimo 50% e não tem valor manual; prazo só após arte aprovada e
+  pagamento confirmado.
+
+**Pedidos que já existiam** foram convertidos pela V14 sem inventar
+pagamento: cada entrada registrada maior que zero virou uma linha de
+pagamento confirmado preservando valor, forma, parcelas e juros
+(origem `migracao`, entrada legada 1 ou 2); entrada zerada não virou
+nada. Exemplo: pedido de R$ 200,00 com entradas de R$ 30,00 e
+R$ 50,00 vira dois pagamentos confirmados, pago R$ 80,00, falta pagar
+R$ 120,00 e status pendente de aprovação. As colunas de entrada do
+pedido continuam como projeção legada para a tela atual.
+
+Na API, a base da próxima tela já está pronta (a tela "Registrar
+pagamento" com histórico e estorno é a **Rodada 3**, ainda não feita):
+
+- `GET /api/orders/:id/payments` — histórico + pago confirmado,
+  aguardando confirmação e falta pagar (equipe ou cliente dono).
+- `POST /api/orders/:id/payments` — cliente informa (pendente) ou
+  equipe registra (confirmado), com valor em centavos conferido no
+  servidor e sem passar do falta pagar.
+- `POST /api/orders/:id/payments/:paymentId/confirm` — só equipe.
+- `POST /api/orders/:id/payments/:paymentId/reverse` — só equipe,
+  com nota opcional do estorno.
+
+Erros próprios: `PAGAMENTO_NAO_ENCONTRADO` (404),
+`PAGAMENTO_VALOR_INVALIDO`, `PAGAMENTO_JA_CONFIRMADO` e
+`PAGAMENTO_JA_ESTORNADO` (422). Produção continua com o comportamento
+antigo até a Suelen escrever `PUBLICAR` (aí: backup antes, CI verde,
+migrations V13/V14 listadas e conferência no ar).

@@ -6,16 +6,17 @@ casos de conta/acesso; a Rodada 2 cobriu catálogo/produtos, status,
 pedidos/pagamento/arte/anexos/exclusão e os fluxos completos; a Rodada 3
 fechou personalização/pontos/clientes, notificações e CEP, criou o
 teste de fumaça do ambiente dev e registrou a decisão da dona sobre o
-status inicial do valor manual (seção 8, item 10). **Todas as 69 rotas
-têm casos completos.** Serve para ninguém esquecer uma rota e para o
+status inicial do valor manual (seção 8, item 10). O Passo 8 separou
+produção/pagamento (Rodada 1) e criou a tabela de pagamentos com 4 rotas
+novas (Rodada 2). **Todas as 73 rotas têm casos completos.** Serve para ninguém esquecer uma rota e para o
 resultado esperado de cada teste vir da **regra combinada**, não do
 comportamento atual do código.
 
-> **Contagem conferida no código em 14/12/2026:** são **69 rotas** `/api`,
-> não 68. O arquivo `apps/api/src/routes/orders.routes.ts` tem **14** rotas
-> (inclui `GET /api/storage/status`, `GET /api/clients` e
-> `GET /api/summary`), e não 13. Este documento lista as 69; nenhuma foi
-> omitida para fechar a conta antiga.
+> **Contagem conferida no código em 15/12/2026:** são **73 rotas** `/api`.
+> Eram 69 até o Passo 8, Rodada 2, que acrescentou as 4 rotas de
+> pagamentos do pedido. `orders.routes.ts` tem **18** rotas (inclui
+> `GET /api/storage/status`, `GET /api/clients`, `GET /api/summary` e as
+> 4 de `payments`). Este documento lista as 73.
 
 ## 1. O que é um teste de integração aqui
 
@@ -80,7 +81,7 @@ Onde fica cada peça (Rodada 1, sem dependência nova — custo zero,
   pela API. E-mail/WhatsApp desligados, igual ao ambiente dev; quando o
   fluxo precisa do código de 6 dígitos, o teste grava o **hash** do
   código direto no banco real, como o envio faria.
-- `apps/api/src/__tests__/integracao/rotas.ts` — inventário das 69 rotas
+- `apps/api/src/__tests__/integracao/rotas.ts` — inventário das 73 rotas
   com cobertura/rodada de cada uma.
 - `apps/api/src/__tests__/integracao/cobertura-rotas.test.ts` — o
   guarda-chuva da seção 6 + varredura sem login de todas as rotas.
@@ -111,6 +112,13 @@ Onde fica cada peça (Rodada 1, sem dependência nova — custo zero,
   resumo por eixo e a migration V13 aplicada sobre banco pré-V13 com um
   pedido por status antigo, conferindo o SQL contra o espelho
   `migrarStatusLegado`.
+- `apps/api/src/__tests__/integracao/pagamentos.test.ts` — Passo 8,
+  Rodada 2: várias parcelas/formas no mesmo pedido, pagamento informado
+  pelo cliente pendente sem contar como pago, confirmação pela equipe,
+  estorno saindo da conta com histórico preservado, status de pagamento
+  recalculado em cada faixa, permissões/inválidos/inexistentes das 4
+  rotas novas, resumo/a receber só de confirmados e a migration V14
+  sobre banco pré-V14 convertendo as entradas atuais.
 - `scripts/fumaca.mjs` — teste de fumaça do ambiente dev (Rodada 3):
   poucas requisições só de leitura no link publicado (página/assets com
   Content-Type certo, saúde, vitrine, canais desligados, rota protegida
@@ -211,13 +219,13 @@ Implementado na Rodada 1 em `cobertura-rotas.test.ts`:
   neste documento e ganhar casos).
 - Este documento também é conferido: toda rota do inventário precisa
   aparecer nas tabelas da seção 7, senão o teste falha.
-- **Varredura sem login de todas as 69 rotas:** rota protegida sem login
+- **Varredura sem login de todas as 73 rotas:** rota protegida sem login
   responde 401 `NAO_AUTENTICADO`; rota pública não barra o visitante.
   É o caso mínimo de cada rota; os casos completos (sucesso, 403 por
   perfil, inválido, inexistente, dado de outro) entraram por rodada —
   conta/acesso na Rodada 1, catálogo/pedidos na 2 e
-  personalização/pontos/clientes/notificações/CEP na 3. Todas as 69
-  rotas estão cobertas; rota nova sem casos completos deve ser barrada
+  personalização/pontos/clientes/notificações/CEP na 3 e pagamentos
+  do Passo 8 na Rodada 2. Todas as 73 rotas estão cobertas; rota nova sem casos completos deve ser barrada
   na revisão, além do guarda-chuva.
 - Fora da conta, de propósito: o curinga `ALL /api/*` (404 de rota
   inexistente) e o curinga `ALL *` que serve o frontend (não é API).
@@ -230,11 +238,12 @@ atendente + designer (designer = mesmas permissões do atendente,
 públicas são só as de `middleware/auth.ts` (método + caminho exato);
 todas as outras exigem login antes de qualquer permissão.
 
-**Status de cobertura:** Rodadas 1–3 entregues — **todas as 69 rotas**
-com casos completos: conta/acesso (auth + users + health),
-catálogo/status/pedidos (products + statuses + orders),
+**Status de cobertura:** Rodadas 1–3 e Passo 8 (Rodadas 1–2)
+entregues — **todas as 73 rotas** com casos completos: conta/acesso
+(auth + users + health), catálogo/status/pedidos/pagamentos
+(products + statuses + orders + payments),
 personalização/pontos/clientes (config), notificações e CEP, mais
-fluxos ponta a ponta e a varredura sem login das 69 rotas.
+fluxos ponta a ponta e a varredura sem login das 73 rotas.
 
 ### 7.1 Conta e acesso — `auth.routes.ts` (15 rotas) · Rodada 1
 
@@ -289,7 +298,7 @@ fluxos ponta a ponta e a varredura sem login das 69 rotas.
 | PATCH  | `/api/statuses/:id` | equipe                                     | Equipe edita nome/cor; `AGENTS.md` regra 6                                                                                                                      | S equipe edita; 401; 403-cliente; 404; 400 inválido                                          | Rodada 2 |
 | DELETE | `/api/statuses/:id` | admin                                      | Só admin exclui status; pedidos dele voltam p/ `orcamento_enviado`; `AGENTS.md` regras 1/6                                                                      | S exclui e pedidos voltam p/ `orcamento_enviado`; 401; 403-atendente/designer/cliente; 404   | Rodada 2 |
 
-### 7.5 Pedidos e afins — `orders.routes.ts` (14 rotas) · Rodada 2
+### 7.5 Pedidos, pagamentos e afins — `orders.routes.ts` (18 rotas) · Rodada 2 + Passo 8
 
 | Método | Rota                                     | Perfis permitidos                                                    | Regra (referência)                                                                                                                                                                                                                                                            | Casos                                                                                                                                                                                                                                                                                                                                                                                                                             | Status   |
 | ------ | ---------------------------------------- | -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
@@ -304,6 +313,10 @@ fluxos ponta a ponta e a varredura sem login das 69 rotas.
 | GET    | `/api/orders/:id/files/:fileId/download` | equipe ou cliente dono                                               | Anexo só de quem acessa o pedido; `AGENTS.md` regras 3/7                                                                                                                                                                                                                      | S equipe e dono baixam com nome/tipo certos; ALHEIO ⇒ 403; 401; 404 pedido/arquivo/arquivo de outro pedido                                                                                                                                                                                                                                                                                                                        | Rodada 2 |
 | DELETE | `/api/orders/:id/files/:fileId`          | equipe                                                               | Excluir anexo é da equipe; `AGENTS.md` regra 7                                                                                                                                                                                                                                | S equipe exclui; 401; 403-cliente (inclusive dono); 404 pedido/arquivo                                                                                                                                                                                                                                                                                                                                                            | Rodada 2 |
 | POST   | `/api/orders/:id/art-service`            | equipe ou cliente dono (código atual)                                | Contratar criação de arte soma R$ 40,00 uma única vez e leva a `pedido_em_verificacao` (se não aprovada); `AGENTS.md` regras 4/11/25, manual §25. **Confirmar com a Suelen:** cliente pode contratar arte num pedido já criado por esta rota, ou só na finalização da compra? | S contrata, total/entradas recalculados no servidor; contratar de novo não cobra duas vezes; pedido já aprovado não volta de etapa; cancelado/entregue ⇒ `PEDIDO_ENCERRADO` sem cobrar/reabrir; ALHEIO ⇒ 403; 401; 404                                                                                                                                                                                                                                                                        | Rodada 2 |
+| GET    | `/api/orders/:id/payments`               | equipe ou cliente dono                                               | Histórico da tabela `payments` + `paidCents`/`pendingPaymentCents`/`remainingCents`; só confirmado conta como pago; manual §42, `AGENTS.md` regra 35 | S equipe e dono veem histórico e somas; ALHEIO ⇒ 403; 401; 404 pedido | Passo 8 R2 |
+| POST   | `/api/orders/:id/payments`               | equipe ou cliente dono                                               | Cliente informa e fica **pendente**; equipe registra **confirmado**; várias parcelas/formas; valor em centavos conferido no servidor, sem passar do falta pagar; cliente sem "a combinar"; manual §42 | S cliente pendente sem abater; S equipe confirmado abatendo; 401; ALHEIO ⇒ 403; 404 pedido; valor zero ⇒ 400; acima do devido ⇒ 422 `PAGAMENTO_VALOR_INVALIDO`; pedido cancelado recusado | Passo 8 R2 |
+| POST   | `/api/orders/:id/payments/:paymentId/confirm` | equipe                                                          | Confirmar é ato da equipe; recalcula status/carimbos/prazo pela soma confirmada; manual §42 | S atendente/designer/admin confirmam e status sobe de faixa; 401; 403-cliente inclusive dono; 404 pedido/pagamento (`PAGAMENTO_NAO_ENCONTRADO`); já confirmado ⇒ 422 `PAGAMENTO_JA_CONFIRMADO`; estornado ⇒ 422 `PAGAMENTO_JA_ESTORNADO` | Passo 8 R2 |
+| POST   | `/api/orders/:id/payments/:paymentId/reverse` | equipe                                                          | Estorno sai da conta sem apagar histórico, com quem/quando e nota; status/carimbos/prazo recalculam; manual §42 | S equipe estorna e falta pagar volta; histórico preservado; 401; 403-cliente inclusive dono; 404; já estornado ⇒ 422 `PAGAMENTO_JA_ESTORNADO` | Passo 8 R2 |
 | GET    | `/api/storage/status`                    | todos logados (código atual não restringe)                           | Avisa se o armazenamento (R2) está disponível; `AGENTS.md` regra 28, manual §28. **Confirmar com a Suelen:** cliente pode ver esse status, ou é só equipe?                                                                                                                    | S com e sem armazenamento (`disponivel` true/false); 401 visitante; caso do cliente conforme decisão dela                                                                                                                                                                                                                                                                                                                         | Rodada 2 |
 | GET    | `/api/clients`                           | equipe                                                               | Clientes agregados por pedidos (tela Clientes); ficha de funcionário fora; `AGENTS.md` regra 25, manual §24                                                                                                                                                                   | S equipe lista agregados; 401; 403-cliente; funcionário não aparece como cliente                                                                                                                                                                                                                                                                                                                                                  | Rodada 2 |
 | GET    | `/api/summary`                           | equipe                                                               | Resumo do painel agregado no banco; `AGENTS.md` regras 6/18                                                                                                                                                                                                                   | S equipe vê resumo (inclusive atrasados/status personalizados); 401; 403-cliente                                                                                                                                                                                                                                                                                                                                                  | Rodada 2 |

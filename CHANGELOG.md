@@ -12,6 +12,19 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ### Adicionado
 
+- **Passo 8, Rodada 2 — tabela de pagamentos `payments` (15/12/2026,
+  só no dev)**: migration **V14** (D1 e Postgres) cria `payments` com
+  pedido, valor em centavos, forma, parcelas/juros, status
+  pendente/confirmado/estornado, datas e quem confirmou/estornou,
+  aceitando várias parcelas e formas misturadas no mesmo pedido. Só
+  pagamento **confirmado** conta como pago: o que o cliente informa
+  fica pendente aguardando a equipe, estorno sai da conta sem apagar o
+  histórico e status de pagamento, falta pagar, a receber, carimbos e
+  prazo recalculam da soma confirmada. Pedidos atuais convertidos sem
+  inventar pagamento: cada entrada registrada virou linha confirmada e
+  entrada zerada não virou nada. API pronta para a tela da Rodada 3
+  (`GET/POST /api/orders/:id/payments`, confirmar e estornar), com
+  tipos/serviço no frontend e nenhuma tela nova. Manual §42.
 - **Passo 8, Rodada 1 — status de produção e de pagamento separados
   (15/12/2026, só no dev)**: o pedido ganha `productionStatus` e
   `paymentStatus` independentes (migration **V13** no D1 e no Postgres,
@@ -23,8 +36,8 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
   dos dois eixos; dois selos e dois seletores na tela; notificações,
   e-mail/WhatsApp e orçamento mostram produção e pagamento; resumo
   agrega por produção e por pagamento. Tabela de migração em
-  `docs/REGRAS.md` e manual §41. Tabela de pagamentos e tela "Registrar
-  pagamento" são as Rodadas 2 e 3, ainda não feitas.
+  `docs/REGRAS.md` e manual §41. A tabela de pagamentos entrou na
+  Rodada 2; a tela "Registrar pagamento" é a Rodada 3, ainda não feita.
 
 ### Corrigido
 

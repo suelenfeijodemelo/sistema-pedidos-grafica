@@ -42,6 +42,10 @@
     {
       "key": "fileId",
       "value": "1"
+    },
+    {
+      "key": "paymentId",
+      "value": "1"
     }
   ],
   "item": [
@@ -995,6 +999,137 @@
               ]
             },
             "description": "Exclui os pedidos selecionados respeitando a permissão por perfil (admin qualquer status; atendente/designer com permissão só cancelado). Retorna excluidos/naoExcluidos — quem não pode é pulado e contado. Ordenação da lista: GET /api/orders?ordenar=data_desc|data_asc|nome_asc|nome_desc."
+          }
+        },
+        {
+          "name": "Listar pagamentos do pedido (histórico e somas)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/{{orderId}}/payments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "{{orderId}}",
+                "payments"
+              ]
+            },
+            "description": "Histórico da tabela payments + paidCents (confirmado), pendingPaymentCents (aguardando confirmação) e remainingCents (falta pagar). Equipe ou cliente dono."
+          }
+        },
+        {
+          "name": "Registrar/informar pagamento (cliente pendente, equipe confirmado)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/{{orderId}}/payments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "{{orderId}}",
+                "payments"
+              ]
+            },
+            "description": "Cliente informa e fica pendente; equipe registra já confirmado. Valor em centavos, conferido no servidor e sem passar do falta pagar.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amountCents\": 10000,\n  \"method\": \"Pix\",\n  \"installments\": 1,\n  \"notes\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Confirmar pagamento (só equipe)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/{{orderId}}/payments/{{paymentId}}/confirm",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "{{orderId}}",
+                "payments",
+                "{{paymentId}}",
+                "confirm"
+              ]
+            },
+            "description": "Confirma um pagamento pendente e recalcula status de pagamento, falta pagar, carimbos e prazo pela soma confirmada.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Estornar pagamento (só equipe, histórico preservado)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/{{orderId}}/payments/{{paymentId}}/reverse",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "{{orderId}}",
+                "payments",
+                "{{paymentId}}",
+                "reverse"
+              ]
+            },
+            "description": "Estorna sem apagar o histórico; o valor sai da conta e status/falta pagar recalculam.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"notes\": \"valor devolvido\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
           }
         }
       ]

@@ -433,7 +433,7 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     não foi testado.
 
 34. **Testes de integração completos e fumaça do dev** (manual §39,
-    `docs/TESTES.md`): as 69 rotas têm casos completos de integração
+    `docs/TESTES.md`): as 73 rotas têm casos completos de integração
     (Hono real + SQLite real, sem mocks de repositório; Rodadas 1–3) e o
     guarda-chuva falha se existir rota sem teste. Esperado vem das
     regras, não do código: divergência é `it.fails` listado no
@@ -479,6 +479,15 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     um eixo nunca apaga o outro; PATCH aceita os dois eixos e o legado
     traduzido; linha do tempo de 9/12 etapas sai de `etapaFluxoEixos`.
     Conversão de pedidos antigos é determinística (`migrarStatusLegado`
-    espelha o SQL da V13, tabela em `docs/REGRAS.md`). Tabela de
-    pagamentos (Rodada 2) e tela "Registrar pagamento" (Rodada 3) ainda
-    não existem — não antecipar sem o OK da Suelen.
+    espelha o SQL da V13, tabela em `docs/REGRAS.md`). **Pagamentos**
+    (manual §42, migration V14, Passo 8 Rodada 2): cada pagamento é uma
+    linha em `payments` (pendente/confirmado/estornado, várias
+    parcelas/formas); só confirmado conta como pago — pendente informado
+    pelo cliente não abate, estorno sai da conta sem apagar histórico e
+    `paymentStatus`/falta pagar/a receber/carimbos/prazo recalculam da
+    soma confirmada (`resumirPagamentos`,
+    `statusPagamentoPorConfirmado`, `sincronizarPagamentoDoPedido`).
+    Cliente informa pendente; equipe registra confirmado e é quem
+    confirma/estorna. Entradas legadas viraram pagamentos confirmados na
+    V14, sem inventar onde era zerado. A tela "Registrar pagamento"
+    (Rodada 3) ainda não existe — não antecipar sem o OK da Suelen.
