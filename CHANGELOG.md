@@ -12,6 +12,16 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ### Corrigido
 
+- **Erro conhecido nº 10 — status do valor manual (Rodada 4 de
+  correções, última)**: valor manual zerado ou parcial abaixo de 50%
+  do total nasce em **Pagamento pendente de aprovação** no servidor
+  (`statusInicialPedido`, decisão da dona em `docs/REGRAS.md` regra
+  18), com a prévia da tela e a notificação inicial alinhadas. Manual
+  de 50% ou mais segue em Pedido em verificação, arte contratada
+  sempre em verificação e Pago 50%/Pago inalterados. As duas
+  marcações `it.fails` viraram testes normais e a lista de erros
+  conhecidos do `docs/TESTES.md` §8 ficou **zerada** (itens 1–10
+  corrigidos). Manual §39.
 - **Erros conhecidos nº 7–9 — pedido fechado não reabre sozinho
   (Rodada 3 de correções)**: editar entrega/retirada valida o estado
   final antes de gravar — retirada só com ponto existente e ativo

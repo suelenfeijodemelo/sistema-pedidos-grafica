@@ -160,7 +160,7 @@ que a pessoa usa o sistema:
 3. **Pedido da equipe:** atendente/designer/admin registram para cliente
    de balcão ou cadastrado, com valor manual (zerado ou parcial abaixo
    de 50% ⇒ `pagamento_pendente_aprovacao`, decisão da dona em
-   14/12/2026 — código ainda diverge, erro nº 10 na seção 8; manual de
+   14/12/2026, corrigido na Rodada 4 de correções; manual de
    50% ou mais ⇒ `pedido_em_verificacao`),
    produto por m² (banner/adesivo, com/sem recorte), CEP preenchendo
    endereço, entrega ou retirada em ponto ativo.
@@ -356,8 +356,10 @@ corrigir código. **Correções (com OK da dona, 14/12/2026):** Rodada 1
 de correções (segurança e permissão) corrigiu os itens **1, 2 e 3** e a
 Rodada 2 de correções (pedido só aceita o que existe) corrigiu os itens
 **4, 5 e 6** e a Rodada 3 de correções (pedido fechado não reabre
-sozinho) corrigiu os itens **7, 8 e 9** — os `it.fails` viraram testes
-normais valendo; resta só o item 10.
+sozinho) corrigiu os itens **7, 8 e 9** e a Rodada 4 de correções
+(status do valor manual) corrigiu o item **10** — os `it.fails`
+viraram testes normais valendo e a **lista de erros conhecidos ficou
+zerada** (nenhum `it.fails` restante).
 
 | #   | Rota                                     | Regra                                                                                                 | O que acontece hoje                                                                                                                                                                                      | Desde                 |
 | --- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
@@ -371,7 +373,7 @@ normais valendo; resta só o item 10.
 | ~~7~~ | ~~`PATCH /api/orders/:id` | Retirada exige ponto ativo válido, igual à criação (`PONTO_RETIRADA_INVALIDO`, `AGENTS.md` regra 29) | Editar para retirada com ponto inexistente ou sem ponto é aceito (200), gravando nome do ponto vazio~~ | **CORRIGIDO** na Rodada 3 de correções (14/12/2026): estado final validado antes de gravar; ponto inexistente/inativo ou retirada sem ponto ⇒ 422 `PONTO_RETIRADA_INVALIDO`, sem alterar o pedido; voltar para entrega limpa ponto/nome |
 | ~~8~~ | ~~`POST /api/orders/:id/approve` | Fluxo não volta de etapa depois de entregue; reaprovar preserva aprovação/prazo (manual §21/§23) | Aprovar arte de pedido já entregue volta o status para `arte_aprovada`~~ | **CORRIGIDO** na Rodada 3 de correções (14/12/2026): entregue/cancelado ⇒ 422 `PEDIDO_ENCERRADO` antes de gravar, sem voltar etapa nem trocar quem/quando aprovou |
 | ~~9~~ | ~~`POST /api/orders/:id/art-service` | Contratar arte é do fluxo de compra/produção; pedido cancelado não gera cobrança nova (manual §25) | Contratar arte em pedido cancelado soma R$ 40,00 e volta o pedido para `pedido_em_verificacao`~~ | **CORRIGIDO** na Rodada 3 de correções (14/12/2026): cancelado/entregue ⇒ 422 `PEDIDO_ENCERRADO`, sem somar arte, sem mudar total/status |
-| 10 | `POST /api/orders` (valor manual) | Decisão da dona em 14/12/2026: manual zerado/parcial abaixo de 50% nasce em `pagamento_pendente_aprovacao` (`docs/REGRAS.md` regra 18, manual §19.4) | O código (`statusInicialPedido`) ainda nasce em `aguardando_pagamento` para zerado/parcial abaixo de 50% | Rodada 3 (14/12/2026) |
+| ~~10~~ | ~~`POST /api/orders` (valor manual) | Decisão da dona em 14/12/2026: manual zerado/parcial abaixo de 50% nasce em `pagamento_pendente_aprovacao` (`docs/REGRAS.md` regra 18, manual §19.4) | O código (`statusInicialPedido`) ainda nasce em `aguardando_pagamento` para zerado/parcial abaixo de 50%~~ | **CORRIGIDO** na Rodada 4 de correções (14/12/2026): servidor, espelho da tela e notificação alinhados; manual ≥50% em verificação, arte contratada sempre em verificação, pago 50%/pago inalterados |
 
 ## 9. Dúvidas marcadas “confirmar com a Suelen”
 
@@ -401,5 +403,5 @@ comportamento como certo:
    **decidido pela dona em 14/12/2026**: nasce em
    `pagamento_pendente_aprovacao`. Documentos corrigidos
    (`docs/REGRAS.md` regra 18, `AGENTS.md` regra 4, manual §19.4/§21.1,
-   Postman) e testes ajustados para o esperado decidido; o código ainda
-   diverge, como erro conhecido nº 10 na seção 8.
+   Postman) e testes ajustados para o esperado decidido; o código foi
+   corrigido na Rodada 4 de correções (erro conhecido nº 10, seção 8).

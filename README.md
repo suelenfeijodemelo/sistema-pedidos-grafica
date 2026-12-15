@@ -279,8 +279,8 @@ O sistema organiza esse fluxo de ponta a ponta:
   o status inicial segue o fluxo no servidor (`statusInicialPedido`):
   arte contratada → pedido em verificação (independente do valor pago,
   em todos os perfis); sem arte: manual zerado/parcial abaixo de 50% →
-  pagamento pendente de aprovação (decisão da dona em 14/12/2026;
-  código ainda diverge, erro conhecido em `docs/TESTES.md` §8);
+  pagamento pendente de aprovação (decisão da dona em 14/12/2026,
+  corrigido na Rodada 4 de correções — `docs/TESTES.md` §8 zerado);
   manual ≥50% → pedido em verificação; pago total → pago.
 - **Atrasado automático** ao passar do prazo sem entregar, com caixa de
   entrega colorida de alerta (o status real não é apagado).

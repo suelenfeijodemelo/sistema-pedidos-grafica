@@ -57,9 +57,9 @@ este documento, o assistente deve avisar antes de executar.
     ou parcial abaixo de 50% do total nasce em **Pagamento pendente de
     aprovação** (`pagamento_pendente_aprovacao`). Manual de 50% ou mais
     segue em Pedido em verificação e arte contratada continua sempre em
-    Pedido em verificação. O código ainda nasce em Aguardando pagamento
-    nesse caso — erro conhecido nº 10 em `docs/TESTES.md` §8, correção
-    em rodada própria com OK dela.
+    Pedido em verificação. Corrigido na Rodada 4 de correções
+    (14/12/2026, com OK dela): era o erro conhecido nº 10 em
+    `docs/TESTES.md` §8.
 
 ## Ambientes
 

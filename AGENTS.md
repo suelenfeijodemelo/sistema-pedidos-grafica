@@ -461,7 +461,11 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     `PEDIDO_ENCERRADO` (`pedidoEncerrado` em `domain/status.ts`), sem
     voltar etapa, sem cobrar e sem notificar — nunca remover essa
     trava nem tratar entregue/cancelado como etapa reabrível por ação
-    de arte. Decisão da dona em
-    14/12/2026: valor manual zerado/parcial abaixo de 50% nasce em
-    `pagamento_pendente_aprovacao` — o código ainda diverge (erro
-    conhecido nº 10), correção é rodada própria com OK dela.
+    de arte. Erro conhecido nº 10 também foi **corrigido** na Rodada 4
+    de correções (14/12/2026): valor manual zerado/parcial abaixo de
+    50% nasce em `pagamento_pendente_aprovacao` no servidor
+    (`statusInicialPedido`), com espelho na tela (`statusAoConcluir`) e
+    notificação própria; manual ≥50% segue em verificação, arte
+    contratada sempre em verificação, pago 50%/pago inalterados. Com
+    isso, a lista de erros conhecidos do `docs/TESTES.md` §8 ficou
+    zerada (itens 1–10 corrigidos).

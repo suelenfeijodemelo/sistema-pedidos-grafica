@@ -2267,9 +2267,9 @@ O que a Rodada 3 entregou:
   `FUMACA_BASE_URL=http://localhost:8787 npm run test:fumaca`.
 - **Decisão da dona registrada**: valor manual zerado/parcial abaixo de
   50% nasce em **Pagamento pendente de aprovação** (seções 19.4/21.1,
-  `docs/REGRAS.md` regra 18). O código ainda nasce em Aguardando
-  pagamento: erro conhecido nº 10 no `docs/TESTES.md` §8, marcado
-  `it.fails`, sem corrigir código nesta rodada.
+  `docs/REGRAS.md` regra 18). Na época o código ainda nascia em
+  Aguardando pagamento (erro conhecido nº 10 no `docs/TESTES.md` §8);
+  corrigido na Rodada 4 de correções, abaixo.
 
 **Rodada 1 de correções — segurança e permissão (14/12/2026, com OK
 da dona):** os erros conhecidos nº 1, 2 e 3 foram corrigidos na raiz e
@@ -2306,8 +2306,20 @@ limpa ponto/nome; (8) aprovar arte de pedido entregue ou cancelado
 responde 422 `PEDIDO_ENCERRADO`, sem voltar a etapa nem trocar
 quem/quando aprovou; (9) contratar criação de arte em pedido cancelado
 ou entregue responde 422 `PEDIDO_ENCERRADO`, sem somar valor e sem
-reabrir. O código novo também abre modal na tela. Resta só o erro
-conhecido nº 10 no `docs/TESTES.md` §8.
+reabrir. O código novo também abre modal na tela.
+
+**Rodada 4 de correções — status do valor manual (14/12/2026, com OK
+da dona):** o erro conhecido nº 10, último da lista, foi corrigido na
+raiz, no servidor: valor manual zerado ou parcial abaixo de 50% do
+total nasce em **Pagamento pendente de aprovação**
+(`statusInicialPedido`, decisão da dona registrada na regra 18 de
+`docs/REGRAS.md`), com a prévia da tela (`statusAoConcluir`) e a
+notificação inicial alinhadas ao mesmo status. Os casos vizinhos não
+mudaram: manual de 50% ou mais segue em **Pedido em verificação**,
+arte contratada sempre em verificação independente do valor, Pago 50%
+e Pago iguais. As duas marcações `it.fails` viraram testes normais e a
+**lista de erros conhecidos do `docs/TESTES.md` §8 ficou zerada**
+(itens 1–10 corrigidos).
 
 Com a Rodada 3, **todas as 69 rotas** têm casos completos de integração
 e o guarda-chuva continua falhando se rota nova entrar sem teste. Não
