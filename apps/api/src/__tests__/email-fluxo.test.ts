@@ -19,6 +19,7 @@ import type { ConfigRepository } from '../repositories/config.repository';
 import type { NotificationsRepository } from '../repositories/notifications.repository';
 import type { OrdersRepository, PedidoRegistro } from '../repositories/orders.repository';
 import type { ProductsRepository } from '../repositories/products.repository';
+import type { StatusesRepository } from '../repositories/statuses.repository';
 import type { Storage } from '../repositories/storage';
 import type { UsersRepository, UsuarioRegistro } from '../repositories/users.repository';
 import { criarToken, hashSenha, validarToken, type TokenPayload } from '../security/auth';
@@ -762,7 +763,15 @@ describe('fluxo do pedido e prazo após aprovação', () => {
       {} as ProductsRepository,
       {} as Storage,
       async () => undefined,
-      undefined,
+      {
+        config: {} as ConfigRepository,
+        users: {} as UsersRepository,
+        // Status personalizado 9 existe neste dublê (o service confere
+        // a existência antes de gravar — erro conhecido nº 6).
+        statuses: {
+          buscarPorId: vi.fn(async (id: number) => ({ id })),
+        } as unknown as StatusesRepository,
+      },
       notifications,
     );
     return { service, eventos };

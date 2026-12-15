@@ -78,7 +78,7 @@ export function criarServicos(env: Bindings) {
       productsRepo,
       storage,
       () => products.semearCatalogoSeVazio(),
-      { config: configRepo, users: usersRepo },
+      { config: configRepo, users: usersRepo, statuses: statusesRepo },
       notifications,
       notificacoesExternas,
     ),

@@ -29,6 +29,7 @@ import {
   tipoPessoaPorDocumento,
 } from '../domain/pagamento';
 import type { ConfigRepository } from '../repositories/config.repository';
+import type { StatusesRepository } from '../repositories/statuses.repository';
 import type { UsersRepository } from '../repositories/users.repository';
 import { parseVariations } from '../dto/products.dto';
 import {
@@ -72,7 +73,11 @@ export class OrdersService {
     private products: ProductsRepository,
     private storage: Storage,
     private semearCatalogo: () => Promise<void>,
-    private extras?: { config: ConfigRepository; users: UsersRepository },
+    private extras?: {
+      config: ConfigRepository;
+      users: UsersRepository;
+      statuses?: StatusesRepository;
+    },
     private notifications?: NotificationsService,
     private externas?: NotificacoesExternasService,
   ) {}
@@ -540,6 +545,13 @@ export class OrdersService {
         const customId = Number(dto.status.replace('custom:', ''));
         if (!Number.isInteger(customId) || customId <= 0)
           throw new ValidationError(undefined, undefined, 'STATUS_INVALIDO');
+        // Conferir a existência ANTES de gravar: status personalizado
+        // inexistente é 404 claro, nunca estouro de chave estrangeira
+        // virando 500 no banco.
+        const statusPersonalizado = this.extras?.statuses
+          ? await this.extras.statuses.buscarPorId(customId)
+          : undefined;
+        if (!statusPersonalizado) throw notFound('Status');
         alteracoes.customStatusId = customId;
       } else if ((STATUS_FIXOS as readonly string[]).includes(dto.status)) {
         // Confirmação de pagamento (etapas do fluxo): exige o mínimo.

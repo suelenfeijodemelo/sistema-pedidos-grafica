@@ -859,8 +859,8 @@ describe('atualizar pedido (PATCH /api/orders/:id)', () => {
     expect(Number(notificacoesCliente[0].total)).toBeGreaterThan(0);
   });
 
-  // Erros conhecidos (docs/TESTES.md §8).
-  it.fails('status personalizado inexistente deveria ser 400/404, nunca 500', async () => {
+  // Corrigido na Rodada 2 de correções (erro conhecido nº 6).
+  it('status personalizado inexistente é 404, nunca 500', async () => {
     const { amb, admin, atendente } = await ambienteComEquipe();
     const produto = await criarProduto(amb, admin.token);
     const pedido = await criarPedido(amb, atendente.token, produto.id);
@@ -868,9 +868,13 @@ describe('atualizar pedido (PATCH /api/orders/:id)', () => {
       token: atendente.token,
       corpo: { status: 'custom:999999' },
     });
-    expect([400, 404]).toContain(r.status);
-    expect(r.corpo.codigo).toBeTruthy();
-    expect(r.corpo.codigo).not.toBe('ERRO_INTERNO');
+    expect(r.status).toBe(404);
+    expect(r.corpo.codigo).toBe('STATUS_NAO_ENCONTRADO');
+    // Pedido não foi alterado pela tentativa.
+    const depois = await amb.chamar('GET', `/api/orders/${pedido.id}`, {
+      token: atendente.token,
+    });
+    expect(dados(depois).order.customStatusId).toBeNull();
   });
 
   it.fails('editar retirada para ponto inexistente/sem ponto deveria ser recusado', async () => {
