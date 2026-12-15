@@ -65,6 +65,7 @@ function armazenamentoMemoria() {
 
 export interface RespostaTeste {
   status: number;
+  cabecalhos: Headers;
   corpo: {
     data?: Record<string, unknown> & { user?: Record<string, unknown>; token?: string };
     codigo?: string;
@@ -84,6 +85,16 @@ export interface AmbienteTeste {
     metodo: string,
     caminho: string,
     opcoes?: { token?: string; corpo?: unknown },
+  ) => Promise<RespostaTeste>;
+  /** Upload multipart real (foto/gabarito/anexo), sem fingir o arquivo. */
+  chamarFormulario: (
+    metodo: string,
+    caminho: string,
+    opcoes?: {
+      token?: string;
+      campos?: Record<string, string>;
+      arquivo?: { nome: string; tipo: string; conteudo: string | Uint8Array };
+    },
   ) => Promise<RespostaTeste>;
   /** Cria a administradora pelo setup real e devolve sessão + dados. */
   criarAdmin: () => Promise<{ token: string; user: Record<string, unknown> }>;
@@ -108,14 +119,15 @@ export interface AmbienteTeste {
 }
 
 /** Ambiente novo e isolado: banco vazio + migrations, sem e-mail/WhatsApp. */
-export function criarAmbiente(): AmbienteTeste {
+export function criarAmbiente(opcoesAmbiente: { semArmazenamento?: boolean } = {}): AmbienteTeste {
   contadorAmbiente += 1;
   const sufixo = `${contadorAmbiente}${Math.floor(Math.random() * 1e6)}`;
   const db = new SqliteD1Adapter(':memory:');
   aplicarMigrations(db);
   const env = {
     DB: db,
-    FILES: armazenamentoMemoria(),
+    // Sem FILES = R2 não ativado: a API deve avisar, nunca fingir anexo.
+    FILES: opcoesAmbiente.semArmazenamento ? undefined : armazenamentoMemoria(),
     ASSETS: { fetch: async () => new Response('nao encontrado', { status: 404 }) },
     JWT_SECRET: SEGREDO_TESTE,
     APP_NAME: 'CardGraf SG (teste)',
@@ -143,7 +155,43 @@ export function criarAmbiente(): AmbienteTeste {
     } catch {
       corpo = {};
     }
-    return { status: resposta.status, corpo, texto };
+    return { status: resposta.status, cabecalhos: resposta.headers, corpo, texto };
+  };
+
+  const chamarFormulario: AmbienteTeste['chamarFormulario'] = async (
+    metodo,
+    caminho,
+    opcoes = {},
+  ) => {
+    const formulario = new FormData();
+    for (const [campo, valor] of Object.entries(opcoes.campos ?? {})) formulario.set(campo, valor);
+    if (opcoes.arquivo) {
+      formulario.set(
+        'arquivo',
+        new File([opcoes.arquivo.conteudo as never], opcoes.arquivo.nome, {
+          type: opcoes.arquivo.tipo,
+        }),
+      );
+    }
+    const resposta = await app.fetch(
+      new Request(`http://teste.local${caminho}`, {
+        method: metodo,
+        headers: {
+          ...(opcoes.token ? { Authorization: `Bearer ${opcoes.token}` } : {}),
+          'CF-Connecting-IP': `10.0.${contadorAmbiente % 250}.${(contadorAmbiente * 7) % 250}`,
+        },
+        body: formulario,
+      }),
+      env as never,
+    );
+    const texto = await resposta.text();
+    let corpo: RespostaTeste['corpo'];
+    try {
+      corpo = JSON.parse(texto) as RespostaTeste['corpo'];
+    } catch {
+      corpo = {};
+    }
+    return { status: resposta.status, cabecalhos: resposta.headers, corpo, texto };
   };
 
   const login: AmbienteTeste['login'] = (identificador, senha = SENHA_TESTE) =>
@@ -154,6 +202,7 @@ export function criarAmbiente(): AmbienteTeste {
     db,
     sufixo,
     chamar,
+    chamarFormulario,
     login,
     async criarAdmin() {
       const r = await chamar('POST', '/api/setup', {

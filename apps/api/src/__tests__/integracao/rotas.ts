@@ -8,8 +8,10 @@
  * `cobertura` diz até onde o teste de integração já vai:
  * - `conta-e-acesso`: casos completos (sucesso, sem login, perfil sem
  *   permissão, inválido, inexistente, dado de outro) — Rodada 1.
+ * - `catalogo-pedidos`: casos completos de produtos, status e pedidos
+ *   — Rodada 2.
  * - `sem-login`: por enquanto só o caso "sem login" da varredura geral;
- *   os casos completos entram nas Rodadas 2 e 3 (ver docs/TESTES.md).
+ *   os casos completos entram na Rodada 3 (ver docs/TESTES.md).
  */
 export interface RotaApi {
   metodo: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -17,7 +19,7 @@ export interface RotaApi {
   rota: string;
   /** Pública = visitante sem login pode chamar (middleware/auth.ts). */
   publica: boolean;
-  cobertura: 'conta-e-acesso' | 'sem-login';
+  cobertura: 'conta-e-acesso' | 'catalogo-pedidos' | 'sem-login';
   /** Rodada em que os casos completos entram. */
   rodada: 1 | 2 | 3;
 }
@@ -29,12 +31,20 @@ const conta = (metodo: RotaApi['metodo'], rota: string, publica = false): RotaAp
   cobertura: 'conta-e-acesso',
   rodada: 1,
 });
-const depois = (
-  rodada: 2 | 3,
-  metodo: RotaApi['metodo'],
-  rota: string,
-  publica = false,
-): RotaApi => ({ metodo, rota, publica, cobertura: 'sem-login', rodada });
+const catalogoPedidos = (metodo: RotaApi['metodo'], rota: string, publica = false): RotaApi => ({
+  metodo,
+  rota,
+  publica,
+  cobertura: 'catalogo-pedidos',
+  rodada: 2,
+});
+const depois = (rodada: 3, metodo: RotaApi['metodo'], rota: string, publica = false): RotaApi => ({
+  metodo,
+  rota,
+  publica,
+  cobertura: 'sem-login',
+  rodada,
+});
 
 export const TODAS_ROTAS_API: RotaApi[] = [
   // Saúde do sistema (app.ts)
@@ -64,38 +74,38 @@ export const TODAS_ROTAS_API: RotaApi[] = [
   conta('DELETE', '/api/users/:id'),
 
   // Catálogo/produtos — products.routes.ts (Rodada 2)
-  depois(2, 'GET', '/api/products', true),
-  depois(2, 'POST', '/api/products'),
-  depois(2, 'PATCH', '/api/products/:id'),
-  depois(2, 'DELETE', '/api/products/:id'),
-  depois(2, 'POST', '/api/products/:id/photo'),
-  depois(2, 'POST', '/api/products/:id/template'),
-  depois(2, 'POST', '/api/products/:id/variations/:variationId/photo'),
-  depois(2, 'GET', '/api/products/:id/variations/:variationId/photo', true),
-  depois(2, 'GET', '/api/products/:id/photo', true),
-  depois(2, 'GET', '/api/products/:id/template'),
+  catalogoPedidos('GET', '/api/products', true),
+  catalogoPedidos('POST', '/api/products'),
+  catalogoPedidos('PATCH', '/api/products/:id'),
+  catalogoPedidos('DELETE', '/api/products/:id'),
+  catalogoPedidos('POST', '/api/products/:id/photo'),
+  catalogoPedidos('POST', '/api/products/:id/template'),
+  catalogoPedidos('POST', '/api/products/:id/variations/:variationId/photo'),
+  catalogoPedidos('GET', '/api/products/:id/variations/:variationId/photo', true),
+  catalogoPedidos('GET', '/api/products/:id/photo', true),
+  catalogoPedidos('GET', '/api/products/:id/template'),
 
   // Status personalizados — statuses.routes.ts (Rodada 2)
-  depois(2, 'GET', '/api/statuses'),
-  depois(2, 'POST', '/api/statuses'),
-  depois(2, 'PATCH', '/api/statuses/:id'),
-  depois(2, 'DELETE', '/api/statuses/:id'),
+  catalogoPedidos('GET', '/api/statuses'),
+  catalogoPedidos('POST', '/api/statuses'),
+  catalogoPedidos('PATCH', '/api/statuses/:id'),
+  catalogoPedidos('DELETE', '/api/statuses/:id'),
 
   // Pedidos — orders.routes.ts (Rodada 2)
-  depois(2, 'GET', '/api/orders'),
-  depois(2, 'POST', '/api/orders'),
-  depois(2, 'POST', '/api/orders/bulk-delete'),
-  depois(2, 'GET', '/api/orders/:id'),
-  depois(2, 'PATCH', '/api/orders/:id'),
-  depois(2, 'DELETE', '/api/orders/:id'),
-  depois(2, 'POST', '/api/orders/:id/approve'),
-  depois(2, 'POST', '/api/orders/:id/files'),
-  depois(2, 'GET', '/api/orders/:id/files/:fileId/download'),
-  depois(2, 'DELETE', '/api/orders/:id/files/:fileId'),
-  depois(2, 'POST', '/api/orders/:id/art-service'),
-  depois(2, 'GET', '/api/storage/status'),
-  depois(2, 'GET', '/api/clients'),
-  depois(2, 'GET', '/api/summary'),
+  catalogoPedidos('GET', '/api/orders'),
+  catalogoPedidos('POST', '/api/orders'),
+  catalogoPedidos('POST', '/api/orders/bulk-delete'),
+  catalogoPedidos('GET', '/api/orders/:id'),
+  catalogoPedidos('PATCH', '/api/orders/:id'),
+  catalogoPedidos('DELETE', '/api/orders/:id'),
+  catalogoPedidos('POST', '/api/orders/:id/approve'),
+  catalogoPedidos('POST', '/api/orders/:id/files'),
+  catalogoPedidos('GET', '/api/orders/:id/files/:fileId/download'),
+  catalogoPedidos('DELETE', '/api/orders/:id/files/:fileId'),
+  catalogoPedidos('POST', '/api/orders/:id/art-service'),
+  catalogoPedidos('GET', '/api/storage/status'),
+  catalogoPedidos('GET', '/api/clients'),
+  catalogoPedidos('GET', '/api/summary'),
 
   // Personalizar, pontos de retirada e clientes — config.routes.ts (Rodada 3)
   depois(3, 'GET', '/api/appearance', true),
