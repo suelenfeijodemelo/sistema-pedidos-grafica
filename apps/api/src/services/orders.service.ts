@@ -139,6 +139,14 @@ export class OrdersService {
     const itens = dto.items.map((item) => {
       const registro = porId.get(item.productId);
       if (!registro) throw badRequest(`Produto ${item.productId} não encontrado.`);
+      // Produto desativado sai do catálogo e também não entra em pedido
+      // novo pela API direta — a regra vale no servidor, não só na tela.
+      if (registro.active !== 1) {
+        throw new BusinessRuleError(
+          'PRODUTO_INATIVO',
+          `"${registro.name}" está inativo e não está à venda. Escolha outro produto ou fale com a CardGraf.`,
+        );
+      }
       const produto = produtoDto(registro);
       const variacao = parseVariations(registro.variations).find(
         (v) =>

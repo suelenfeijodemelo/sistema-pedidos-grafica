@@ -484,8 +484,8 @@ describe('registrar pedido e pagamento (POST /api/orders)', () => {
     expect(r.corpo.codigo).toBe('CLIENTE_ARQUIVADO');
   });
 
-  // Erros conhecidos (docs/TESTES.md §8): esperado é recusar; hoje aceita.
-  it.fails('produto inativo não deveria poder ser pedido pela API', async () => {
+  // Corrigido na Rodada 2 de correções (erro conhecido nº 4).
+  it('produto inativo não pode ser pedido pela API', async () => {
     const { amb, admin, cliente } = await ambienteComEquipe();
     const produto = await criarProduto(amb, admin.token);
     await amb.chamar('PATCH', `/api/products/${produto.id}`, {
@@ -500,7 +500,10 @@ describe('registrar pedido e pagamento (POST /api/orders)', () => {
         artOption: 'enviar',
       },
     });
-    expect(r.status).toBeGreaterThanOrEqual(400);
+    expect(r.status).toBe(422);
+    expect(r.corpo.codigo).toBe('PRODUTO_INATIVO');
+    const linhas = await amb.consultar('SELECT COUNT(*) AS total FROM orders');
+    expect(linhas[0].total).toBe(0);
   });
 
   it.fails('tamanho/cores/variação fora das opções do produto deveriam ser recusados', async () => {

@@ -146,6 +146,11 @@ export const CODIGOS_ERRO = {
     mensagem:
       'Este cliente foi excluído do sistema e a ficha dele é só histórico. Cadastre o cliente de novo para registrar um pedido.',
   },
+  PRODUTO_INATIVO: {
+    http: 422,
+    mensagem:
+      'Este produto está inativo e não está à venda. Escolha outro produto ou fale com a CardGraf.',
+  },
   PONTO_RETIRADA_INVALIDO: {
     http: 422,
     mensagem: 'Escolha um ponto de retirada válido ou selecione entrega.',
