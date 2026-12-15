@@ -10,6 +10,22 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ## [Não lançado]
 
+### Adicionado
+
+- **Passo 8, Rodada 1 — status de produção e de pagamento separados
+  (15/12/2026, só no dev)**: o pedido ganha `productionStatus` e
+  `paymentStatus` independentes (migration **V13** no D1 e no Postgres,
+  com conversão determinística dos pedidos existentes e a coluna antiga
+  `status` preservada como projeção de compatibilidade). Um pedido pode
+  estar em produção e pago 50% ao mesmo tempo; editar um eixo não apaga
+  o outro; o PATCH aceita os dois eixos e o `status` legado traduzido;
+  filtros por eixo combináveis; linha do tempo de 9/12 etapas montada
+  dos dois eixos; dois selos e dois seletores na tela; notificações,
+  e-mail/WhatsApp e orçamento mostram produção e pagamento; resumo
+  agrega por produção e por pagamento. Tabela de migração em
+  `docs/REGRAS.md` e manual §41. Tabela de pagamentos e tela "Registrar
+  pagamento" são as Rodadas 2 e 3, ainda não feitas.
+
 ### Corrigido
 
 - **Passo 7 — correções pequenas (15/12/2026, só no dev)**: (1) contratar

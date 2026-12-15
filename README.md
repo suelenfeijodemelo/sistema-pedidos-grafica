@@ -271,17 +271,23 @@ O sistema organiza esse fluxo de ponta a ponta:
 
 ### Status, produção e clientes
 
-- Status fixos (orçamento enviado, **aguardando pagamento**, pago 50%,
-  **pedido em verificação**, **arte em processo de criação**, arte em
-  aprovação, **arte aprovada**, em produção, pronto, pago, entregue,
-  cancelado e o legado pagamento pendente de aprovação) + **status
-  personalizados** (nome/cor) no seletor, filtros e resumo. Ao concluir,
-  o status inicial segue o fluxo no servidor (`statusInicialPedido`):
-  arte contratada → pedido em verificação (independente do valor pago,
-  em todos os perfis); sem arte: manual zerado/parcial abaixo de 50% →
-  pagamento pendente de aprovação (decisão da dona em 14/12/2026,
-  corrigido na Rodada 4 de correções — `docs/TESTES.md` §8 zerado);
-  manual ≥50% → pedido em verificação; pago total → pago.
+- **Status de produção e de pagamento independentes** (Passo 8,
+  migration V13): `productionStatus` (orçamento enviado, **pedido em
+  verificação**, **arte em processo de criação**, arte em aprovação,
+  **arte aprovada**, em produção, pronto, entregue, cancelado) e
+  `paymentStatus` (**aguardando pagamento**, pagamento pendente de
+  aprovação, pago 50%, pago) — um pedido pode estar em produção e pago
+  50% ao mesmo tempo, sem um eixo esconder o outro. A coluna antiga
+  `status` é projeção de compatibilidade; **status personalizados**
+  (nome/cor) são rótulo da produção. Dois selos e dois seletores na
+  tela, filtros por eixo combináveis e linha do tempo de 9/12 etapas
+  montada dos dois eixos. Ao concluir, os eixos iniciais seguem o fluxo
+  no servidor (`statusesIniciaisPedido`): arte contratada → verificação
+  (independente do valor pago, em todos os perfis); sem arte: manual
+  zerado/parcial abaixo de 50% → produção em orçamento + pagamento
+  pendente de aprovação (decisão da dona em 14/12/2026); manual ≥50% →
+  verificação; pago total → pago. Conversão dos pedidos antigos na
+  tabela do `docs/REGRAS.md` e no manual §41.
 - **Atrasado automático** ao passar do prazo sem entregar, com caixa de
   entrega colorida de alerta (o status real não é apagado).
 - Lista de pedidos compacta; anexos (layout de aprovação, produção,
@@ -609,6 +615,12 @@ produção. Nunca se edita migration aplicada; cria-se a próxima.
 | `V5`      | Notificações internas + índices de concorrência                           |
 | `V6`      | CEP/endereço estruturado do pedido                                        |
 | `V7`      | E-mail/verificação/reset de senha + `session_version` (revoga sessões)    |
+| `V8`      | Vitrine personalizável da página inicial                                  |
+| `V9`      | Rodapé editável, perfil com edição única, pagamento confirmado            |
+| `V10`     | Perfil designer, funcionários × clientes                                  |
+| `V11`     | Fila de notificações externas (e-mail/WhatsApp ao cliente)                |
+| `V12`     | Ficha de cliente arquivada fora da seleção                                |
+| `V13`     | Status de produção e de pagamento independentes (Passo 8, Rodada 1)      |
 
 ```bash
 npm run db:migrate:local          # aplicar no banco local
@@ -633,7 +645,10 @@ npm run db:migrate:remote         # aplicar no D1 de produção
   que o **prazo em dias úteis começa a contar** e a data prevista nasce.
   Produção sem aprovação é bloqueada na API.
 - **Status efetivo calculado**: “atrasado” e status personalizados são
-  derivados na leitura, sem apagar o status real gravado.
+  derivados na leitura, sem apagar os eixos gravados. Produção e
+  pagamento são colunas separadas (V13) porque são fatos independentes
+  do negócio: normalizar os dois num campo só obrigava um a esconder o
+  outro.
 - **Cliente protegido de si mesmo**: só finaliza com 50% de sinal, sem
   “a combinar”, com dados do perfil logado e prazo do produto.
 

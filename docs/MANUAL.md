@@ -2365,3 +2365,65 @@ Três correções aprovadas pela Suelen, publicadas só no ambiente dev:
    sessão (`sessionVersion`) incrementa: qualquer acesso aberto antes
    da mudança deixa de valer (401) e a pessoa entra de novo já com o
    perfil novo. Vale também para senha trocada pela adm.
+
+## 41. Passo 8, Rodada 1 — status de produção e de pagamento separados (15/12/2026)
+
+Antes, um status só misturava produção e pagamento: "em produção"
+escondia que só metade estava paga, e "pago 50%" escondia em que etapa
+a produção estava. Agora o pedido tem **dois status independentes**
+(migration V13, publicada só no dev nesta rodada):
+
+- **Status de produção**: orçamento enviado → pedido em verificação →
+  arte em processo de criação → arte em aprovação → arte aprovada → em
+  produção → pronto → entregue (ou cancelado). Status personalizado da
+  equipe continua sendo um rótulo sobre a produção.
+- **Status de pagamento**: aguardando pagamento, pagamento pendente de
+  aprovação, pago 50% ou pago. A confirmação pela equipe continua
+  registrada à parte (sinal e total, com quem/quando).
+
+Exemplo: pedido de R$ 200,00 com sinal de R$ 100,00 confirmado e arte
+aprovada pode estar **em produção** e **pago 50%** ao mesmo tempo, com
+falta pagar de R$ 100,00 na retirada ou antes da entrega. Na lista e no
+detalhe aparecem dois selos (Produção e Pagamento) e dois seletores
+separados para a equipe, além dos botões de confirmar o sinal e o
+pagamento total. Mudar um eixo **não apaga o outro**: registrar o
+restante não volta a produção, e avançar a produção não marca nada
+como pago.
+
+A **linha do tempo** continua a mesma (9 etapas sem criação de arte,
+12 com criação), montada a partir dos dois status e das confirmações.
+As regras vivas continuam valendo: arte só aprova com layout anexado;
+impressão só após o mínimo de 50% pago e confirmado; prazo só conta
+após arte aprovada **e** pagamento confirmado; arte contratada entra em
+pedido em verificação independente do valor pago; valor a pagar nunca
+aparece zerado nem como já pago; contratar arte nunca marca valor como
+pago (o eixo de pagamento é recalculado sobre o total novo: pago 50% de
+R$ 100,00 que contrata arte vira pendente de aprovação no total de
+R$ 140,00, devendo R$ 90,00).
+
+**Pedidos que já existiam** foram convertidos pela migration V13 de
+forma determinística, sem apagar o histórico (a coluna antiga `status`
+é preservada como projeção de compatibilidade para filtros e clientes
+antigos da API). A tabela completa de conversão está em
+`docs/REGRAS.md` (Tabela 3) e no cabeçalho da migration
+`apps/api/migrations/V13__status_producao_pagamento.sql` (equivalente
+Postgres em `migrations-postgres/`). Resumo: status antigo de produção
+vira o eixo de produção e o pagamento é derivado dos valores/carimbos;
+status antigo de pagamento vira o eixo de pagamento com produção em
+orçamento enviado; "pago" com arte aprovada vira pronto + pago;
+confirmação final vira pronto + pago.
+
+Na API, o pedido expõe `productionStatus`, `paymentStatus` e os rótulos
+(`productionStatusLabel`, `paymentStatusLabel`), além do `status`
+legado. O PATCH aceita `productionStatus` e `paymentStatus` (juntos ou
+separados) e continua aceitando o `status` legado, traduzido para o
+eixo certo. A lista filtra pelo legado ou pelos dois eixos combinados
+(`?productionStatus=em_producao&paymentStatus=pago_50`), e o resumo
+agrega `byProductionStatus` e `byPaymentStatus`. Notificações internas,
+e-mail/WhatsApp e orçamento mostram produção e pagamento.
+
+Ainda **não** entrou (próximas rodadas do Passo 8): a tabela de
+pagamentos com várias parcelas/formas (Rodada 2) e a tela "Registrar
+pagamento" com histórico e estorno (Rodada 3). Produção continua com o
+comportamento antigo até a Suelen escrever `PUBLICAR` (aí: backup
+antes, CI verde, migration V13 listada e conferência no ar).

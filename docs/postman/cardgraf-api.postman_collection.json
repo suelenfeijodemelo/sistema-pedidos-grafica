@@ -716,12 +716,12 @@
       "name": "Pedidos",
       "item": [
         {
-          "name": "Listar pedidos (paginado, busca e filtro)",
+          "name": "Listar pedidos (paginado, busca, status legado e eixos)",
           "request": {
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/api/orders?page=1&limit=50&busca=&status=",
+              "raw": "{{baseUrl}}/api/orders?page=1&limit=50&busca=&status=&productionStatus=&paymentStatus=",
               "host": [
                 "{{baseUrl}}"
               ],
@@ -780,7 +780,7 @@
           }
         },
         {
-          "name": "Alterar status do pedido",
+          "name": "Alterar status de produção e/ou pagamento (eixos independentes)",
           "request": {
             "method": "PATCH",
             "header": [
@@ -803,7 +803,7 @@
             "description": "Status fixo ou custom:<id>. Ir para em_producao exige arte aprovada. Editar para retirada exige pickupPointId existente e ativo (422 PONTO_RETIRADA_INVALIDO); voltar para entrega limpa o ponto.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"status\": \"aguardando_pagamento\"\n}",
+              "raw": "{\n  \"productionStatus\": \"em_producao\",\n  \"paymentStatus\": \"pago_50\",\n  \"_legado\": \"O campo status continua aceito e é traduzido para o eixo certo; productionStatus/paymentStatus podem vir juntos ou separados.\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

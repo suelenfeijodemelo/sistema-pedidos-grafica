@@ -104,6 +104,13 @@ Onde fica cada peça (Rodada 1, sem dependência nova — custo zero,
 - `apps/api/src/__tests__/integracao/notificacoes-cep.test.ts` — casos
   completos de notificações e CEP (Rodada 3); a consulta externa de CEP
   é substituída por resposta falsa no `fetch`, sem rede real.
+- `apps/api/src/__tests__/integracao/status-eixos.test.ts` — Passo 8,
+  Rodada 1: combinações dos eixos de produção/pagamento (em produção +
+  pago 50%, pagar o restante sem voltar a produção), arte contratada
+  recalculando o eixo de pagamento sem marcar pago, filtros por eixo,
+  resumo por eixo e a migration V13 aplicada sobre banco pré-V13 com um
+  pedido por status antigo, conferindo o SQL contra o espelho
+  `migrarStatusLegado`.
 - `scripts/fumaca.mjs` — teste de fumaça do ambiente dev (Rodada 3):
   poucas requisições só de leitura no link publicado (página/assets com
   Content-Type certo, saúde, vitrine, canais desligados, rota protegida

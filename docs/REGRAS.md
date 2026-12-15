@@ -127,6 +127,36 @@ este documento, o assistente deve avisar antes de executar.
 | Status personalizados (nome/cor): equipe cria e edita, só adm exclui; ao excluir, os pedidos voltam para Orçamento enviado. Status inexistente na edição é recusado sem alterar o pedido. | Status "Aguardando material" com 3 pedidos excluído pela adm: os 3 voltam para Orçamento enviado. | `apps/api/src/services/statuses.service.ts`; conferência em `orders.service.ts` — `atualizar` |
 | Atrasado é status efetivo automático, sem apagar o status real, e só quando o prazo já está contando. | Pedido em produção com previsão ontem: aparece Atrasado, mas o status gravado continua Em produção. | `statusEfetivo` em `domain/status.ts` |
 | Status fora do fluxo (cancelado, atrasado, personalizado) não têm etapa na linha do tempo; pagamento pendente e orçamento enviado apontam para Aguardando pagamento. | Pedido cancelado de R$ 200,00: linha do tempo sem etapa atual. | `etapaFluxo` em `domain/status.ts` |
+| **Produção e pagamento são eixos independentes** (Passo 8, Rodada 1, migration V13): `productionStatus` (orçamento enviado, verificação, arte em criação/aprovação/aprovada, em produção, pronto, entregue, cancelado) e `paymentStatus` (aguardando pagamento, pagamento pendente de aprovação, pago 50%, pago). Um não esconde o outro; a coluna antiga `status` é projeção de compatibilidade e o personalizado é rótulo da produção. | Pedido de R$ 200,00 em produção com sinal de R$ 100,00: produção **Em produção** e pagamento **Pago 50%** ao mesmo tempo, falta pagar R$ 100,00. | `STATUS_PRODUCAO`/`STATUS_PAGAMENTO`/`eixosDoPedido` em `domain/status.ts`; colunas em `db/schema.ts`; edição em `orders.service.ts` — `atualizar` |
+| Editar um eixo não apaga o outro; o campo legado `status` é traduzido para o eixo certo e `productionStatus`/`paymentStatus` podem vir juntos no mesmo PATCH. Filtros aceitam o legado e os dois eixos combinados. | PATCH só com `paymentStatus: 'pago'` num pedido em produção: produção continua Em produção. Filtro `productionStatus=em_producao&paymentStatus=pago_50` acha esse pedido. | `atualizar`/`listar` em `orders.service.ts`; filtros em `repositories/orders.repository.ts`; DTO em `dto/orders.dto.ts` |
+| A linha do tempo de 9/12 etapas continua igual, montada dos dois eixos + confirmações de pagamento. | Em produção + pago 50% mostra a etapa Em produção; pronto + pago mostra a etapa Pago; confirmação final mostra a etapa própria antes de Entregue. | `etapaFluxoEixos`/`fluxoPedido` em `domain/status.ts` |
+
+#### Migração dos pedidos atuais (V13, determinística, sem perder histórico)
+
+A coluna antiga `status` é preservada. Cada pedido existente é convertido assim
+(espelho testável em `migrarStatusLegado`, `domain/status.ts`):
+
+| Status antigo | Produção nova | Pagamento novo |
+| --- | --- | --- |
+| Orçamento enviado | Orçamento enviado | Derivado dos valores (aguardando se nada consta) |
+| Aguardando pagamento | Orçamento enviado | Aguardando pagamento |
+| Pagamento pendente de aprovação | Orçamento enviado | Pagamento pendente de aprovação |
+| Pago 50% | Orçamento enviado | Pago 50% |
+| Pagamento confirmado (sinal) | Orçamento enviado | Pago 50% (pago se o total já consta) |
+| Pedido em verificação | Pedido em verificação | Derivado (zerado vira pendente de aprovação) |
+| Arte em criação/aprovação/aprovada | A mesma | Derivado dos valores/carimbos |
+| Em produção / Pronto | A mesma | Pago 50% no mínimo (pago se o total consta) |
+| Pago (arte não aprovada) | Orçamento enviado | Pago |
+| Pago (arte aprovada) | Pronto | Pago |
+| Pagamento confirmado (final) | Pronto | Pago |
+| Entregue | Entregue | Derivado (pago se o total/confirmação final consta) |
+| Cancelado | Cancelado | Derivado dos valores, sem inventar pagamento |
+
+"Derivado" significa: pago se confirmação final, opção pago ou 1ª entrada
+cobre o total; pago 50% se sinal registrado/confirmado; pendente de aprovação
+se há valor abaixo do sinal; aguardando se nada consta. Exemplo: pedido antigo
+"Em produção" de R$ 200,00 com 1ª entrada de R$ 100,00 vira produção Em
+produção + pagamento Pago 50%, falta pagar R$ 100,00.
 
 ### Tabela 4 — Prazo
 

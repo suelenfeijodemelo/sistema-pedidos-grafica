@@ -470,3 +470,15 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     contratada sempre em verificação, pago 50%/pago inalterados. Com
     isso, a lista de erros conhecidos do `docs/TESTES.md` §8 ficou
     zerada (itens 1–10 corrigidos).
+
+35. **Status de produção × pagamento** (manual §41, migration V13, Passo 8
+    Rodada 1): `productionStatus` e `paymentStatus` são eixos
+    independentes (`STATUS_PRODUCAO`/`STATUS_PAGAMENTO`/`eixosDoPedido`
+    em `domain/status.ts`); a coluna antiga `status` é só projeção de
+    compatibilidade e status personalizado é rótulo da produção. Editar
+    um eixo nunca apaga o outro; PATCH aceita os dois eixos e o legado
+    traduzido; linha do tempo de 9/12 etapas sai de `etapaFluxoEixos`.
+    Conversão de pedidos antigos é determinística (`migrarStatusLegado`
+    espelha o SQL da V13, tabela em `docs/REGRAS.md`). Tabela de
+    pagamentos (Rodada 2) e tela "Registrar pagamento" (Rodada 3) ainda
+    não existem — não antecipar sem o OK da Suelen.
