@@ -10,6 +10,17 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ## [Não lançado]
 
+### Documentação
+
+- **Tabelas de regras no `docs/REGRAS.md` (15/12/2026, sem alterar
+  código)**: preço, pagamento, status, prazo e permissões por perfil,
+  cada regra com exemplo com valores em reais e onde está no código
+  (arquivo e função), levantadas do código da branch `dev` conferido
+  contra README e manual. Onde as fontes divergem, ficou a seção
+  "Contradições para a Suelen decidir" com 14 itens numerados e a
+  pergunta de cada um — nenhuma versão foi escolhida e nenhum código
+  foi corrigido nesta rodada.
+
 ### Corrigido
 
 - **Erro conhecido nº 10 — status do valor manual (Rodada 4 de
