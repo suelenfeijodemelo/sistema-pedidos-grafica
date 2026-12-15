@@ -106,6 +106,11 @@ export interface Pedido {
   document: string;
   paymentMethod: string;
   status: string;
+  /** Passo 8: produção e pagamento independentes. */
+  productionStatus: string;
+  paymentStatus: string;
+  productionStatusLabel: string;
+  paymentStatusLabel: string;
   customStatusId: number | null;
   effectiveStatus: string;
   subtotalCents: number;
@@ -433,6 +438,8 @@ export interface Resumo {
   receivableCents: number;
   overdue: number;
   byStatus: Record<string, number>;
+  byProductionStatus: Record<string, number>;
+  byPaymentStatus: Record<string, number>;
 }
 
 /** Resposta da busca de CEP (GET /api/cep/:cep). */

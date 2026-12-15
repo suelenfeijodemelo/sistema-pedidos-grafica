@@ -54,21 +54,41 @@ export function SeloStatus({
   pedido: Pedido;
   personalizados: StatusPersonalizado[];
 }) {
-  let rotulo = STATUS_ROTULOS[pedido.effectiveStatus]?.rotulo ?? pedido.effectiveStatus;
-  let cor = STATUS_ROTULOS[pedido.effectiveStatus]?.cor ?? '#666';
-  if (pedido.effectiveStatus.startsWith('custom:')) {
-    const encontrado = personalizados.find((s) => `custom:${s.id}` === pedido.effectiveStatus);
+  // Passo 8: dois selos, produção e pagamento, sem um esconder o outro.
+  // Atrasado substitui o selo de produção; personalizado é o rótulo da
+  // produção definido pela equipe.
+  let rotuloProducao =
+    pedido.productionStatusLabel ??
+    STATUS_ROTULOS[pedido.productionStatus]?.rotulo ??
+    pedido.productionStatus;
+  let corProducao = STATUS_ROTULOS[pedido.productionStatus]?.cor ?? '#666';
+  if (pedido.effectiveStatus === 'atrasado') {
+    rotuloProducao = 'Atrasado';
+    corProducao = STATUS_ROTULOS.atrasado.cor;
+  } else if (pedido.customStatusId) {
+    const encontrado = personalizados.find((s) => s.id === pedido.customStatusId);
     if (encontrado) {
-      rotulo = encontrado.name;
-      cor = encontrado.color;
+      rotuloProducao = encontrado.name;
+      corProducao = encontrado.color;
     }
   }
-  return (
+  const rotuloPagamento =
+    pedido.paymentStatusLabel ??
+    STATUS_ROTULOS[pedido.paymentStatus]?.rotulo ??
+    pedido.paymentStatus;
+  const corPagamento = STATUS_ROTULOS[pedido.paymentStatus]?.cor ?? '#666';
+  const selo = (rotulo: string, cor: string, prefixo: string) => (
     <span
       className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold text-white"
       style={{ background: cor }}
     >
-      ● {rotulo}
+      ● {prefixo}: {rotulo}
+    </span>
+  );
+  return (
+    <span className="inline-flex flex-wrap gap-1.5">
+      {selo(rotuloProducao, corProducao, 'Produção')}
+      {selo(rotuloPagamento, corPagamento, 'Pagamento')}
     </span>
   );
 }
@@ -80,7 +100,7 @@ export function SeloStatus({
  * depois, data + dias úteis com cor conforme a proximidade.
  */
 export function CaixaEntrega({ pedido }: { pedido: Pedido }) {
-  if (pedido.status === 'cancelado' || pedido.deadlineState === 'cancelado') return null;
+  if ((pedido.productionStatus ?? pedido.status) === 'cancelado' || pedido.deadlineState === 'cancelado') return null;
   if (
     !arteJaAprovada(pedido) ||
     !pedido.dueDate ||
@@ -95,7 +115,7 @@ export function CaixaEntrega({ pedido }: { pedido: Pedido }) {
   }
   const hoje = new Date().toISOString().slice(0, 10);
   const dias = Math.round((Date.parse(pedido.dueDate) - Date.parse(hoje)) / 86400000);
-  const entregue = pedido.status === 'entregue';
+  const entregue = (pedido.productionStatus ?? pedido.status) === 'entregue';
   const diasUteis =
     pedido.productionDays != null
       ? ` • ${pedido.productionDays} dias úteis da aprovação da arte e confirmação de pagamento`

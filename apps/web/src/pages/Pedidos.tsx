@@ -6,6 +6,8 @@ import { ordersService } from '../services/cardgrafService';
 import type { Pedido, StatusPersonalizado, Usuario } from '../types';
 import {
   AVISO_COMPROVANTE_PIX,
+  STATUS_PAGAMENTO,
+  STATUS_PRODUCAO,
   STATUS_ROTULOS,
   dataBR,
   descricaoItemPedido,
@@ -57,6 +59,16 @@ function DetalhePedido({
     }
   }
 
+  async function mudarEixo(eixos: { productionStatus?: string; paymentStatus?: string }) {
+    setErro('');
+    try {
+      await ordersService.atualizarEixos(pedido.id, eixos);
+      recarregar();
+    } catch (err) {
+      toasts.erro(err);
+    }
+  }
+
   async function aprovarArte() {
     setErro('');
     try {
@@ -95,7 +107,7 @@ function DetalhePedido({
     }
   }
 
-  const valorStatus = pedido.customStatusId ? `custom:${pedido.customStatusId}` : pedido.status;
+  const valorProducao = pedido.customStatusId ? `custom:${pedido.customStatusId}` : pedido.productionStatus;
 
   return (
     <div className="mt-3 space-y-3 border-t cg-borda pt-3">
@@ -135,6 +147,8 @@ function DetalhePedido({
                 },
               ]
             : []),
+          { rotulo: 'Produção', valor: pedido.productionStatusLabel },
+          { rotulo: 'Pagamento', valor: pedido.paymentStatusLabel },
           { rotulo: 'Atendente', valor: pedido.attendantName || '—' },
         ].map((item) => (
           <div key={item.rotulo} className="min-w-0">
@@ -279,30 +293,62 @@ function DetalhePedido({
 
       {equipe && (
         <>
-          <Campo rotulo="Status do pedido">
-            <select
-              className={classeInput}
-              value={valorStatus}
-              onChange={(e) => mudarStatus(e.target.value)}
-            >
-              {Object.entries(STATUS_ROTULOS)
-                .filter(([chave]) => chave !== 'atrasado')
-                .map(([chave, { rotulo }]) => (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Campo rotulo="Status de produção">
+              <select
+                className={classeInput}
+                value={valorProducao}
+                onChange={(e) =>
+                  e.target.value.startsWith('custom:')
+                    ? void mudarStatus(e.target.value)
+                    : void mudarEixo({ productionStatus: e.target.value })
+                }
+              >
+                {STATUS_PRODUCAO.map((chave) => (
                   <option key={chave} value={chave}>
-                    {rotulo}
+                    {STATUS_ROTULOS[chave]?.rotulo ?? chave}
                   </option>
                 ))}
-              {personalizados.map((s) => (
-                <option key={s.id} value={`custom:${s.id}`}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          </Campo>
+                {personalizados.map((s) => (
+                  <option key={s.id} value={`custom:${s.id}`}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </Campo>
+            <Campo rotulo="Status de pagamento">
+              <select
+                className={classeInput}
+                value={pedido.paymentStatus}
+                onChange={(e) => void mudarEixo({ paymentStatus: e.target.value })}
+              >
+                {STATUS_PAGAMENTO.map((chave) => (
+                  <option key={chave} value={chave}>
+                    {STATUS_ROTULOS[chave]?.rotulo ?? chave}
+                  </option>
+                ))}
+              </select>
+            </Campo>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {!pedido.paymentConfirmedAt && (
+              <Botao variante="claro" onClick={() => void mudarStatus('pagamento_confirmado')}>
+                Confirmar pagamento do sinal
+              </Botao>
+            )}
+            {!pedido.paymentFinalConfirmedAt && (
+              <Botao
+                variante="claro"
+                onClick={() => void mudarStatus('pagamento_confirmado_final')}
+              >
+                Confirmar pagamento total
+              </Botao>
+            )}
+          </div>
 
           {!pedido.approvedBy &&
             !['cancelado', 'entregue', 'arte_aprovada', 'em_producao', 'pronto'].includes(
-              pedido.status,
+              pedido.productionStatus,
             ) && (
               <div className="rounded-2xl border-2 border-orange-300 bg-orange-50 p-3">
                 <p className="font-bold text-orange-900">Arte em aprovação</p>
@@ -317,7 +363,7 @@ function DetalhePedido({
               </div>
             )}
 
-          {pedido.status === 'arte_aprovada' && (
+          {pedido.productionStatus === 'arte_aprovada' && (
             <div className="rounded-2xl border-2 border-green-300 bg-green-50 p-3">
               <p className="font-bold text-green-950">
                 {pagamentoJaConfirmado(pedido)
@@ -491,7 +537,7 @@ function DetalhePedido({
       {equipe &&
         (usuario.role === 'atendente' || usuario.role === 'designer') &&
         usuario.canDelete &&
-        pedido.status !== 'cancelado' && (
+        pedido.productionStatus !== 'cancelado' && (
           <p className="cg-descricao">
             Para excluir, o pedido precisa estar com status “Cancelado”.
           </p>

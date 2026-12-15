@@ -24,6 +24,24 @@ export const STATUS_ROTULOS: Record<string, { rotulo: string; cor: string }> = {
   atrasado: { rotulo: 'Atrasado', cor: '#dc2626' },
 };
 
+export const STATUS_PRODUCAO = [
+  'orcamento_enviado',
+  'pedido_em_verificacao',
+  'arte_em_criacao',
+  'arte_em_aprovacao',
+  'arte_aprovada',
+  'em_producao',
+  'pronto',
+  'entregue',
+  'cancelado',
+] as const;
+export const STATUS_PAGAMENTO = [
+  'aguardando_pagamento',
+  'pagamento_pendente_aprovacao',
+  'pago_50',
+  'pago',
+] as const;
+
 export const FORMAS_PAGAMENTO = [
   'Pix',
   'Dinheiro',
@@ -124,6 +142,8 @@ export const FLUXO_COM_CRIACAO_ARTE = [
 
 export interface DadosFluxoPedido {
   status?: string | null;
+  productionStatus?: string | null;
+  paymentStatus?: string | null;
   effectiveStatus?: string | null;
   artOption?: string | null;
   artFeeCents?: number | null;
@@ -214,10 +234,13 @@ export function arteJaAprovada(pedido: {
   approvedAt?: string | null;
   deadlineState?: string | null;
   status?: string | null;
+  productionStatus?: string | null;
 }): boolean {
   if (pedido.approvedAt) return true;
   if (pedido.deadlineState === 'contando' || pedido.deadlineState === 'entregue') return true;
-  return ['arte_aprovada', 'em_producao', 'pronto', 'entregue'].includes(pedido.status ?? '');
+  return ['arte_aprovada', 'em_producao', 'pronto', 'entregue'].includes(
+    pedido.productionStatus ?? pedido.status ?? '',
+  );
 }
 
 /** O pagamento (sinal) já foi confirmado pela equipe? */
@@ -226,18 +249,12 @@ export function pagamentoJaConfirmado(pedido: {
   paymentFinalConfirmedAt?: string | null;
   deadlineState?: string | null;
   status?: string | null;
+  productionStatus?: string | null;
 }): boolean {
   if (pedido.paymentConfirmedAt || pedido.paymentFinalConfirmedAt) return true;
   if (pedido.deadlineState === 'contando' || pedido.deadlineState === 'entregue') return true;
-  return [
-    'pagamento_confirmado',
-    'arte_em_criacao',
-    'arte_em_aprovacao',
-    'em_producao',
-    'pronto',
-    'pagamento_confirmado_final',
-    'entregue',
-  ].includes(pedido.status ?? '');
+  if (['em_producao', 'pronto', 'entregue'].includes(pedido.productionStatus ?? '')) return true;
+  return ['pagamento_confirmado', 'pagamento_confirmado_final'].includes(pedido.status ?? '');
 }
 
 /**
@@ -253,19 +270,20 @@ export function textoPrazoEntrega(pedido: {
   paymentFinalConfirmedAt?: string | null;
   deadlineState?: string | null;
   status?: string | null;
+  productionStatus?: string | null;
 }): string {
   const dias = pedido.productionDays;
   const rotuloDias = dias != null ? `${dias} dias úteis` : 'dias úteis do produto';
-  if (pedido.status === 'cancelado' || pedido.deadlineState === 'cancelado')
+  if ((pedido.productionStatus ?? pedido.status) === 'cancelado' || pedido.deadlineState === 'cancelado')
     return 'Prazo de entrega: pedido cancelado.';
   const contando =
     pedido.deadlineState === 'contando' ||
     pedido.deadlineState === 'entregue' ||
-    pedido.status === 'entregue' ||
+    (pedido.productionStatus ?? pedido.status) === 'entregue' ||
     (arteJaAprovada(pedido) && pagamentoJaConfirmado(pedido));
   if (contando) {
     if (pedido.dueDate)
-      return pedido.status === 'entregue'
+      return (pedido.productionStatus ?? pedido.status) === 'entregue'
         ? `Prazo de entrega: ${dataBR(pedido.dueDate)} (${rotuloDias}, contados da aprovação da arte e confirmação de pagamento) • entregue`
         : `Prazo de entrega: ${dataBR(pedido.dueDate)} (${rotuloDias}, contados da aprovação da arte e confirmação de pagamento)`;
     return `Prazo de entrega: ${rotuloDias} contados da aprovação da arte e confirmação de pagamento.`;

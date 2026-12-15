@@ -314,20 +314,27 @@ export function AbaResumo({ personalizados }: { personalizados: StatusPersonaliz
           </div>
         ))}
       </div>
-      <div className="cg-card min-w-0 rounded-3xl p-4 shadow sm:p-5 lg:p-6">
-        <h3 className="cg-titulo mb-2">Pedidos por status</h3>
-        {Object.entries(resumo.byStatus).map(([chave, quantidade]) => (
-          <div
-            key={chave}
-            className="flex justify-between border-b border-neutral-100 py-1.5 text-sm last:border-0"
-          >
-            <span>{rotuloDe(chave)}</span>
-            <strong>{quantidade}</strong>
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+        {[
+          { titulo: 'Pedidos por status de produção', dados: resumo.byProductionStatus ?? {} },
+          { titulo: 'Pedidos por status de pagamento', dados: resumo.byPaymentStatus ?? {} },
+        ].map((bloco) => (
+          <div key={bloco.titulo} className="cg-card min-w-0 rounded-3xl p-4 shadow sm:p-5 lg:p-6">
+            <h3 className="cg-titulo mb-2">{bloco.titulo}</h3>
+            {Object.entries(bloco.dados).map(([chave, quantidade]) => (
+              <div
+                key={chave}
+                className="flex justify-between border-b border-neutral-100 py-1.5 text-sm last:border-0"
+              >
+                <span>{rotuloDe(chave)}</span>
+                <strong>{quantidade}</strong>
+              </div>
+            ))}
+            {Object.keys(bloco.dados).length === 0 && (
+              <p className="cg-descricao">Nenhum pedido ainda.</p>
+            )}
           </div>
         ))}
-        {Object.keys(resumo.byStatus).length === 0 && (
-          <p className="cg-descricao">Nenhum pedido ainda.</p>
-        )}
       </div>
     </div>
   );

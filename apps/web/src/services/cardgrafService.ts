@@ -244,6 +244,10 @@ export const ordersService = {
   },
   criar: (dados: NovoPedido) => api<{ order: Pedido }>('/api/orders', json(dados)),
   atualizarStatus: (id: number, status: string) => api(`/api/orders/${id}`, jsonPatch({ status })),
+  atualizarEixos: (
+    id: number,
+    eixos: { productionStatus?: string; paymentStatus?: string; status?: string },
+  ) => api(`/api/orders/${id}`, jsonPatch(eixos)),
   aprovarArte: (id: number) => api(`/api/orders/${id}/approve`, json({})),
   excluir: (id: number) => api(`/api/orders/${id}`, { method: 'DELETE' }),
   /** Exclusão em massa da seleção; servidor pula quem não tem permissão e conta. */
