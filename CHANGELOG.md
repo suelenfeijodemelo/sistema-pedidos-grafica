@@ -10,6 +10,18 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ## [Não lançado]
 
+### Corrigido
+
+- **Erros conhecidos nº 1–3 — segurança e permissão (Rodada 1 de
+  correções)**: aceite LGPD com corpo inválido agora responde 400
+  `VALIDACAO` e não registra o aceite; editar perfil nunca deixa
+  cliente com permissão de exclusão (`canDelete`), inclusive ao
+  rebaixar funcionário; e perfil/permissão são relidos do banco a cada
+  requisição, então rebaixar atendente/designer para cliente derruba a
+  permissão do token antigo na hora. Testes de integração sem
+  `it.fails`; restam os erros conhecidos nº 4–10 (`docs/TESTES.md` §8).
+  Manual §39.
+
 ### Adicionado
 
 - **Testes de integração da API — Rodada 3 (personalizar, notificações,

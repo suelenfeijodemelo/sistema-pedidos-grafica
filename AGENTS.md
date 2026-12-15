@@ -439,7 +439,13 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     `docs/TESTES.md` §8, nunca ajustar o teste para passar. Depois de
     publicar no dev, rodar `npm run test:fumaca` (só leitura, poucas
     requisições, sem dado nenhum, canais desligados conferidos e
-    recusa explícita de rodar contra produção). Decisão da dona em
+    recusa explícita de rodar contra produção). Erros conhecidos
+    nº 1–3 (LGPD corpo inválido, cliente com `canDelete` na edição e
+    token antigo após rebaixar perfil) foram **corrigidos** na Rodada 1
+    de correções (14/12/2026): perfil/`canDelete` são relidos do banco
+    a cada requisição (`sessaoAtual` em `auth.service.ts` — nunca
+    voltar a confiar no perfil gravado no token) e a edição de perfil
+    força `canDelete` igual à criação. Decisão da dona em
     14/12/2026: valor manual zerado/parcial abaixo de 50% nasce em
     `pagamento_pendente_aprovacao` — o código ainda diverge (erro
     conhecido nº 10), correção é rodada própria com OK dela.

@@ -2271,6 +2271,18 @@ O que a Rodada 3 entregou:
   pagamento: erro conhecido nº 10 no `docs/TESTES.md` §8, marcado
   `it.fails`, sem corrigir código nesta rodada.
 
+**Rodada 1 de correções — segurança e permissão (14/12/2026, com OK
+da dona):** os erros conhecidos nº 1, 2 e 3 foram corrigidos na raiz e
+os testes passaram a valer sem `it.fails`: (1) aceite LGPD com corpo
+inválido responde 400 `VALIDACAO` e não registra aceite (saiu o
+`.catch` que engolia o erro); (2) editar perfil nunca deixa cliente
+com `canDelete=true` — a edição força igual à criação, inclusive ao
+rebaixar funcionário com a permissão ligada; (3) perfil e `canDelete`
+são relidos do banco a cada requisição (`sessaoAtual`), então
+rebaixar atendente/designer para cliente derruba a permissão do token
+antigo na hora, sem esperar expirar e sem deslogar a pessoa. Restam
+os erros conhecidos nº 4–10 no `docs/TESTES.md` §8.
+
 Com a Rodada 3, **todas as 69 rotas** têm casos completos de integração
 e o guarda-chuva continua falhando se rota nova entrar sem teste. Não
 há teste com D1/R2 reais da Cloudflare, consulta de CEP real

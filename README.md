@@ -717,7 +717,9 @@ falha se rota nova entrar sem teste. Depois de publicar no dev,
 `npm run test:fumaca` confere o link publicado com poucas requisições
 só de leitura, sem criar dado, sem e-mail/WhatsApp e recusando rodar
 contra produção. Erro conhecido fica `it.fails` listado no
-`docs/TESTES.md` §8, nunca ajustando o teste para passar.
+`docs/TESTES.md` §8, nunca ajustando o teste para passar; os três
+primeiros (segurança e permissão) já foram corrigidos na Rodada 1 de
+correções, com os testes valendo sem `it.fails`.
 
 O GitHub Actions roda esse mesmo `npm run check` em push para `main`/`dev`
 e em pull request (`.github/workflows/ci.yml`, Node.js 22), sem deploy e
