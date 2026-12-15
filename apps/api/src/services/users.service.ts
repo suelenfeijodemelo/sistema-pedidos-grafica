@@ -210,8 +210,23 @@ export class UsersService {
       alteracoes.emailVerifiedAt = null;
     }
     if (dto.role && dto.role !== existente.role) definir('role', dto.role);
-    if (typeof dto.canDelete === 'boolean' && (dto.canDelete ? 1 : 0) !== existente.canDelete)
-      definir('canDelete', dto.canDelete ? 1 : 0);
+    // Mesma regra da criação, também na edição (erro conhecido nº 2 do
+    // docs/TESTES.md §8): cliente NUNCA pode excluir — nem pedindo
+    // canDelete=true no PATCH, nem sendo rebaixado de funcionário com a
+    // permissão ligada; admin sempre pode; atendente/designer conforme
+    // liberado (sem pedido novo, mantém o que já tinha).
+    const papelFinal = dto.role ?? existente.role;
+    const canDeleteFinal =
+      papelFinal === 'admin'
+        ? 1
+        : papelFinal === 'cliente'
+          ? 0
+          : typeof dto.canDelete === 'boolean'
+            ? dto.canDelete
+              ? 1
+              : 0
+            : existente.canDelete;
+    if (canDeleteFinal !== existente.canDelete) definir('canDelete', canDeleteFinal);
     if (dto.whatsapp !== undefined && dto.whatsapp !== existente.whatsapp)
       definir('whatsapp', normalizarWhatsappBr(dto.whatsapp));
     if (dto.document !== undefined && dto.document !== existente.document)

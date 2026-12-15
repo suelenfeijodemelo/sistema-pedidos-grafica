@@ -670,9 +670,10 @@ describe('editar perfil (PATCH /api/users/:id)', () => {
     expect(duplicado.corpo.codigo).toBe('EMAIL_JA_CADASTRADO');
   });
 
-  // ERRO CONHECIDO 2 (docs/TESTES.md §8): na criação o cliente nasce sem
-  // poder excluir, mas o PATCH da adm aceita canDelete=true p/ cliente.
-  it.fails('adm não deveria deixar cliente com canDelete=true', async () => {
+  // Erro conhecido nº 2 (docs/TESTES.md §8), corrigido na Rodada 1 de
+  // correções: a edição força canDelete=false para cliente, igual à
+  // criação — inclusive ao rebaixar funcionário com a permissão ligada.
+  it('adm não deixa cliente com canDelete=true na edição', async () => {
     const { amb, admin, cliente } = await ambienteComEquipe();
     await amb.chamar('PATCH', `/api/users/${cliente.user.id}`, {
       token: admin.token,
@@ -681,6 +682,24 @@ describe('editar perfil (PATCH /api/users/:id)', () => {
     const lista = await amb.chamar('GET', '/api/users', { token: admin.token });
     const users = lista.corpo.data?.users as unknown as Record<string, unknown>[];
     expect(users.find((u) => u.id === cliente.user.id)?.canDelete).toBe(false);
+  });
+
+  it('rebaixar funcionário com canDelete para cliente desliga a permissão', async () => {
+    const amb = criarAmbiente();
+    const admin = await amb.criarAdmin();
+    const atendente = await amb.criarPerfil(admin.token, 'atendente', { canDelete: true });
+    expect(atendente.user.canDelete).toBe(true);
+    const r = await amb.chamar('PATCH', `/api/users/${atendente.user.id}`, {
+      token: admin.token,
+      corpo: { role: 'cliente', canDelete: true },
+    });
+    expect(r.status).toBe(200);
+    const lista = await amb.chamar('GET', '/api/users', { token: admin.token });
+    const users = lista.corpo.data?.users as unknown as Record<string, unknown>[];
+    expect(users.find((u) => u.id === atendente.user.id)).toMatchObject({
+      role: 'cliente',
+      canDelete: false,
+    });
   });
 
   // Erro conhecido nº 3 (docs/TESTES.md §8), corrigido na Rodada 1 de
