@@ -2164,3 +2164,54 @@ sem exclusão). Publicação em produção só com a palavra `PUBLICAR`:
 antes, backup privado, CI verde conferido e migrations pendentes
 listadas; depois, sistema conferido no ar. Passo a passo completo em
 [`docs/OPERACAO.md`](OPERACAO.md) §8, para a dona aplicar/rodar sozinha.
+
+## 39. Testes de integração da API (Rodada 1: conta e acesso)
+
+Pedido da dona (14/12/2026): testes de integração de **todas** as rotas
+da API, chamando a aplicação Hono de verdade com **banco SQLite real**
+(adaptadores de `apps/api/src/local`), sem mocks de repositório. O mapa
+completo — método, rota, perfis, regra e casos das **69 rotas** — fica em
+[`docs/TESTES.md`](TESTES.md); esta seção é o resumo de como rodar e do
+que já entrou.
+
+Como rodar (Linux Mint e Windows, na raiz do projeto):
+
+```bash
+npm run test:integracao  # só integração
+npm test                 # unitários + integração (é o que o CI roda)
+npm run check            # typecheck + lint + testes + build
+```
+
+O que a Rodada 1 entregou:
+
+- **Base** em `apps/api/src/__tests__/integracao/ajuda.ts`: app real
+  (middlewares, rotas, services, repositories) sobre SQLite real em
+  memória com as migrations versionadas; só dados falsos; e-mail e
+  WhatsApp desligados, igual ao ambiente dev — nenhum envio é fingido.
+  Quando o fluxo precisa do código de 6 dígitos, o teste grava o hash
+  do código direto no banco, como o envio faria.
+- **Guarda-chuva de cobertura** (`cobertura-rotas.test.ts`): lê as rotas
+  do código e **falha se existir rota sem teste** ou fora do
+  `docs/TESTES.md`. Inclui a varredura sem login das 69 rotas: protegida
+  responde 401, pública não barra o visitante.
+- **Conta e acesso completos** (`conta-acesso.test.ts`): setup, canais
+  de código, cadastro público, verificação/reenvio/recuperação, login,
+  troca de senha, meu perfil, troca única de e-mail, aceite LGPD e
+  painel de perfis — sucesso, sem login, cada perfil sem permissão,
+  dados inválidos, registro inexistente e cliente tentando mexer no
+  dado de outro.
+
+O resultado esperado vem das regras (`docs/REGRAS.md`, `AGENTS.md` e
+este manual), não do código atual. Divergência vira **erro conhecido**
+com `it.fails` e linha no `docs/TESTES.md` §8 — na Rodada 1 foram 3
+(aceite LGPD engolindo corpo inválido; PATCH deixando cliente com
+`canDelete=true`; rebaixar perfil sem derrubar a permissão do token
+antigo). Corrigir é rodada própria, com o OK da dona; nunca ajustar o
+teste para passar.
+
+Não testado ainda nesta rodada: casos completos de catálogo/produtos,
+pedidos/pagamento/arte/entrega/exclusão (Rodada 2) e personalização,
+pontos de retirada, clientes, notificações e CEP (Rodada 3), além do
+teste de fumaça no ambiente dev — tudo mapeado no `docs/TESTES.md`.
+Nenhuma dependência nova foi instalada (custo zero) e produção não foi
+tocada: é só teste e documentação, na branch `dev`.

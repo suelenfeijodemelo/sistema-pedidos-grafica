@@ -24,7 +24,8 @@ permissões e visão do cliente com catálogo. Produção: **Cloudflare gratuita
 npm install            # dependências (workspaces apps/api e apps/web)
 npm run typecheck      # TypeScript backend + frontend
 npm run lint           # ESLint
-npm test               # testes unitários (Vitest) — regras críticas
+npm test               # unitários + integração (Vitest) — regras críticas
+npm run test:integracao # só integração: Hono real + SQLite real (docs/TESTES.md)
 npm run test:coverage  # cobertura (domínio deve ficar perto de 100%)
 npm run build          # compila o frontend e confere o backend
 npm run check          # tudo acima, em sequência
@@ -194,6 +195,7 @@ chore: migration V3 da Fase 2
 
 - [ ] `npm run check` verde (typecheck + lint + testes + build)
 - [ ] Regra nova/alterada tem teste unitário (domínio ou service com mock)
+- [ ] Rota nova/alterada entra no inventário de integração (`__tests__/integracao/rotas.ts`) e no `docs/TESTES.md` — o guarda-chuva falha sem isso; erro conhecido = `it.fails` listado, nunca ajustar o teste
 - [ ] Entrada nova tem DTO com Zod; saída nova não vaza campo interno
 - [ ] Erro novo tem código no catálogo + mensagem pt-BR + toast/modal na tela
 - [ ] Listagem nova é paginada e sem N+1; filtro novo tem índice (migration)

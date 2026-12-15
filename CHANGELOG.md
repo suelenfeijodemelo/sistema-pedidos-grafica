@@ -12,6 +12,18 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ### Adicionado
 
+- **Testes de integração da API — Rodada 1 (conta e acesso)**:
+  `docs/TESTES.md` mapeia as **69 rotas** da API (método, perfis, regra e
+  casos); base em `apps/api/src/__tests__/integracao/` chama a aplicação
+  Hono real sobre **SQLite real** (adaptador local + migrations, sem
+  mocks de repositório, só dados falsos, e-mail/WhatsApp desligados como
+  no dev); guarda-chuva **falha se existir rota sem teste** e varredura
+  sem login cobre as 69 rotas; conta/acesso (auth + perfis + health) com
+  casos completos por perfil. Comando novo `npm run test:integracao`
+  (também roda no `npm test`/CI). Três erros conhecidos marcados
+  `it.fails` e listados no `docs/TESTES.md` §8, sem corrigir código
+  nesta rodada. Manual §39.
+
 - **Relatório final obrigatório e publicação protegida**: regras 15–17
   em `docs/REGRAS.md` — ao final de todo pedido com alterações, dizer o
   que mudou, o que foi testado de verdade, o que não foi e o link de

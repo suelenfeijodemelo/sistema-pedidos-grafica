@@ -67,8 +67,10 @@ olhar no código:
 - **Banco relacional + migrations versionadas estilo Flyway** (V1–V4,
   imutáveis), dinheiro em centavos, medidas em milímetros, snapshot de
   preço no item do pedido.
-- **Testes unitários** das regras críticas com mocks de repositório
-  (Vitest), mais typecheck, lint e build num comando só (`npm run check`).
+- **Testes unitários** das regras críticas com mocks de repositório e
+  **testes de integração** da API com SQLite real e guarda-chuva de
+  cobertura de rotas (Vitest, `docs/TESTES.md`), mais typecheck, lint e
+  build num comando só (`npm run check`).
 
 **Frontend React/TypeScript**
 
@@ -685,9 +687,8 @@ surpresa) e o passo seguinte é o plano pago de US$ 5/mês.
 ## Testes e qualidade
 
 ```bash
-npm test               # testes unitários (Vitest)
-
-- **Lista de pedidos:** seleção em massa (todos de um status), exclusão em lote com permissão por perfil, ordenação por data/nome no servidor e cards compactos (manual §26).
+npm test                 # unitários + integração (Vitest)
+npm run test:integracao  # só integração: app Hono real + SQLite real
 npm run test:carga     # carga local: 10/20/50/100 usuários simultâneos
 npm run test:coverage  # cobertura (domínio perto de 100%)
 npm run check          # typecheck + lint + testes + build — antes de entregar
@@ -699,15 +700,25 @@ podem quebrar: cálculo/desconto, **área/preço por m²/recorte**, sinal de
 50% e arte de R$ 40, duas entradas e juros, permissões de exclusão,
 aprovação de arte, atrasado, status, **visibilidade/geração de
 notificações por perfil, rate limit**, DTOs/erros e a tradução de SQL do
-modo local — usando mocks de repositório para testar services sem banco.
+modo local — os unitários usam mocks de repositório para testar services
+sem banco. Além deles, os **testes de integração**
+(`apps/api/src/__tests__/integracao/`, mapa completo em
+[`docs/TESTES.md`](docs/TESTES.md)) chamam a aplicação Hono de verdade
+sobre **SQLite real** (adaptador local, migrations versionadas, sem mocks
+de repositório): um guarda-chuva falha se existir rota da API sem teste,
+todas as 69 rotas têm o caso sem login e conta/acesso (auth + perfis) já
+tem casos completos por perfil. Erro conhecido fica `it.fails` listado no
+`docs/TESTES.md` §8, nunca ajustando o teste para passar.
 
 O GitHub Actions roda esse mesmo `npm run check` em push para `main`/`dev`
 e em pull request (`.github/workflows/ci.yml`, Node.js 22), sem deploy e
 sem segredos; detalhes no manual §35.
 
-Limitação honesta: ainda **não há testes end-to-end** de navegador nem de
-integração com o D1/R2 reais; a validação de ponta a ponta é manual no
-link publicado.
+Limitação honesta: ainda **não há testes end-to-end** de navegador nem
+com o D1/R2 reais da Cloudflare (a integração usa SQLite local real);
+casos completos de catálogo/pedidos/personalização entram nas próximas
+rodadas (ver `docs/TESTES.md`) e a validação visual é manual no link
+publicado.
 
 ## Rodar local (resumo — detalhes no [manual](docs/MANUAL.md))
 
