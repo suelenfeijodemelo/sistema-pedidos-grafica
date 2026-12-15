@@ -12,6 +12,18 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ### Adicionado
 
+- **Testes de integração da API — Rodada 2 (catálogo e pedidos)**:
+  casos completos de produtos/status (vitrine pública, só adm gerencia,
+  m²/recorte no cadastro, foto/gabarito com upload real) e de pedidos
+  (cálculo no servidor, 50%/100%, valor manual só da equipe, falta
+  pagar, total zero recusado, m² com snapshot, cliente só vê os
+  próprios, produção só com arte aprovada + pagamento confirmado,
+  anexos, contratar arte uma vez, exclusão individual/em lote,
+  armazenamento, clientes e resumo), mais fluxos ponta a ponta
+  cadastro → pedido → arte → aprovação → pagamento → entrega →
+  exclusão, com e sem criação de arte. Seis erros conhecidos novos
+  marcados `it.fails` e listados no `docs/TESTES.md` §8 (itens 4–9),
+  sem corrigir código nesta rodada. Manual §39.
 - **Testes de integração da API — Rodada 1 (conta e acesso)**:
   `docs/TESTES.md` mapeia as **69 rotas** da API (método, perfis, regra e
   casos); base em `apps/api/src/__tests__/integracao/` chama a aplicação
@@ -61,7 +73,6 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
   próprios, migrations V1–V12 aplicadas só no banco dev, e-mail e
   WhatsApp desligados e nenhum dado de cliente. Dry-run conferiu banco
   e bucket dev antes da publicação. Manual §34.
-
 
 ### Pendente (honestidade)
 

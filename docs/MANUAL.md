@@ -2165,7 +2165,7 @@ antes, backup privado, CI verde conferido e migrations pendentes
 listadas; depois, sistema conferido no ar. Passo a passo completo em
 [`docs/OPERACAO.md`](OPERACAO.md) §8, para a dona aplicar/rodar sozinha.
 
-## 39. Testes de integração da API (Rodada 1: conta e acesso)
+## 39. Testes de integração da API (Rodadas 1–2: conta, catálogo e pedidos)
 
 Pedido da dona (14/12/2026): testes de integração de **todas** as rotas
 da API, chamando a aplicação Hono de verdade com **banco SQLite real**
@@ -2201,17 +2201,43 @@ O que a Rodada 1 entregou:
   dados inválidos, registro inexistente e cliente tentando mexer no
   dado de outro.
 
+O que a Rodada 2 entregou:
+
+- **Catálogo/produtos e status completos** (`catalogo-produtos.test.ts`):
+  vitrine pública sem gabarito/internos, só adm cadastra/edita/exclui,
+  produto por unidade e por m² (banner/adesivo, recorte no cadastro),
+  foto/gabarito/foto de variação com upload multipart real, status
+  personalizados (equipe cria/edita, só adm exclui e pedidos voltam
+  para `orcamento_enviado`).
+- **Pedidos/pagamento completos** (`pedidos-pagamento.test.ts`):
+  registro com cálculo no servidor, 50%/100%, valor manual só da
+  equipe, falta pagar, total zero recusado, m²/recorte com snapshot,
+  lista/detalhe com cliente só vendo os próprios, atualização de
+  status/pagamento/entrega, produção só com arte aprovada + pagamento
+  confirmado, anexos por perfil, contratar arte uma única vez,
+  exclusão individual/em lote por permissão, armazenamento, clientes
+  agregados e resumo.
+- **Fluxos completos** (`fluxo-completo.test.ts`): cadastro →
+  verificação → pedido → arte → aprovação → pagamento → produção →
+  entrega → exclusão, com e sem criação de arte, e o fluxo da equipe
+  no balcão — prazo só contando após arte aprovada + pagamento
+  confirmado.
+
 O resultado esperado vem das regras (`docs/REGRAS.md`, `AGENTS.md` e
 este manual), não do código atual. Divergência vira **erro conhecido**
 com `it.fails` e linha no `docs/TESTES.md` §8 — na Rodada 1 foram 3
 (aceite LGPD engolindo corpo inválido; PATCH deixando cliente com
 `canDelete=true`; rebaixar perfil sem derrubar a permissão do token
-antigo). Corrigir é rodada própria, com o OK da dona; nunca ajustar o
-teste para passar.
+antigo) e na Rodada 2 mais 6 (produto inativo ou opção fora do
+cadastro aceitos no pedido; status personalizado inexistente gerando
+500; editar retirada para ponto inválido aceito; aprovar arte de
+pedido entregue voltando a etapa; contratar arte em pedido cancelado
+cobrando de novo). Corrigir é rodada própria, com o OK da dona; nunca
+ajustar o teste para passar.
 
-Não testado ainda nesta rodada: casos completos de catálogo/produtos,
-pedidos/pagamento/arte/entrega/exclusão (Rodada 2) e personalização,
-pontos de retirada, clientes, notificações e CEP (Rodada 3), além do
-teste de fumaça no ambiente dev — tudo mapeado no `docs/TESTES.md`.
-Nenhuma dependência nova foi instalada (custo zero) e produção não foi
-tocada: é só teste e documentação, na branch `dev`.
+Não testado ainda: casos completos de personalização, pontos de
+retirada, clientes, notificações e CEP (Rodada 3), além do teste de
+fumaça no ambiente dev — tudo mapeado no `docs/TESTES.md`. Também não
+há teste com D1/R2 reais da Cloudflare nem leitura visual no aparelho
+nesta rodada. Nenhuma dependência nova foi instalada (custo zero) e
+produção não foi tocada: é só teste e documentação, na branch `dev`.

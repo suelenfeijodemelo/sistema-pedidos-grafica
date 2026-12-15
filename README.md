@@ -706,9 +706,11 @@ sem banco. Além deles, os **testes de integração**
 [`docs/TESTES.md`](docs/TESTES.md)) chamam a aplicação Hono de verdade
 sobre **SQLite real** (adaptador local, migrations versionadas, sem mocks
 de repositório): um guarda-chuva falha se existir rota da API sem teste,
-todas as 69 rotas têm o caso sem login e conta/acesso (auth + perfis) já
-tem casos completos por perfil. Erro conhecido fica `it.fails` listado no
-`docs/TESTES.md` §8, nunca ajustando o teste para passar.
+todas as 69 rotas têm o caso sem login e conta/acesso, catálogo/status e
+pedidos/pagamento/arte/anexos/exclusão já têm casos completos por perfil,
+incluindo fluxos ponta a ponta com e sem criação de arte. Erro conhecido
+fica `it.fails` listado no `docs/TESTES.md` §8, nunca ajustando o teste
+para passar.
 
 O GitHub Actions roda esse mesmo `npm run check` em push para `main`/`dev`
 e em pull request (`.github/workflows/ci.yml`, Node.js 22), sem deploy e
@@ -716,9 +718,9 @@ sem segredos; detalhes no manual §35.
 
 Limitação honesta: ainda **não há testes end-to-end** de navegador nem
 com o D1/R2 reais da Cloudflare (a integração usa SQLite local real);
-casos completos de catálogo/pedidos/personalização entram nas próximas
-rodadas (ver `docs/TESTES.md`) e a validação visual é manual no link
-publicado.
+casos completos de personalização/pontos/clientes, notificações e CEP
+entram na Rodada 3 (ver `docs/TESTES.md`) e a validação visual é manual
+no link publicado.
 
 ## Rodar local (resumo — detalhes no [manual](docs/MANUAL.md))
 
