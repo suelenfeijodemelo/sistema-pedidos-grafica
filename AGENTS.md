@@ -26,6 +26,7 @@ npm run typecheck      # TypeScript backend + frontend
 npm run lint           # ESLint
 npm test               # unitários + integração (Vitest) — regras críticas
 npm run test:integracao # só integração: Hono real + SQLite real (docs/TESTES.md)
+npm run test:fumaca    # fumaça só leitura do link dev (nunca produção)
 npm run test:coverage  # cobertura (domínio deve ficar perto de 100%)
 npm run build          # compila o frontend e confere o backend
 npm run check          # tudo acima, em sequência
@@ -88,8 +89,9 @@ Abas pesadas são carregadas com `React.lazy` (code splitting).
    arte contratada → `pedido_em_verificacao` SEMPRE, independente do
    valor pago e do perfil (etapa 4 do fluxo com arte, após a etapa 3
    `pagamento_confirmado`; manual §25); pago/única → `pago`; `pago_50`;
-   valor manual zerado → `pagamento_pendente_aprovacao`; manual parcial →
-   `pedido_em_verificacao`); a arte **só aprova com layout de
+   valor manual zerado ou parcial abaixo de 50% →
+   `pagamento_pendente_aprovacao` (decisão da Suelen em 14/12/2026;
+   manual de 50% ou mais → `pedido_em_verificacao`); a arte **só aprova com layout de
    aprovação anexado**, registrando quem aprovou e quando, e vai para
    `em_producao`. Mudar direto para produção sem aprovação é bloqueado.
 5. Passou do prazo sem entregar/cancelar ⇒ status efetivo `atrasado`
@@ -269,7 +271,8 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
   `null` e **só conta após `arte_aprovada`** (layout anexado, quem/quando,
   dias úteis a partir da aprovação); antes disso DTO expõe `dueDate=null`,
   `deadlineState='aguardando_aprovacao_arte'` e nada fica "atrasado".
-  Status inicial: sem sinal 50% → `aguardando_pagamento`.
+  Status inicial: valor manual zerado/parcial abaixo de 50% →
+  `pagamento_pendente_aprovacao` (decisão da Suelen em 14/12/2026).
 - **Notificações**: pedido novo de cliente → admin + **todos** atendentes;
   mudança de status → equipe + cliente dono, sem autonotificar; clique
   abre o pedido (`orderId`/`link` no DTO).
@@ -427,3 +430,16 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     edita (criar a próxima no D1 e no Postgres); dinheiro em centavos no
     servidor; erro corrigido ganha teste; relatar testes reais e o que
     não foi testado.
+
+34. **Testes de integração completos e fumaça do dev** (manual §39,
+    `docs/TESTES.md`): as 69 rotas têm casos completos de integração
+    (Hono real + SQLite real, sem mocks de repositório; Rodadas 1–3) e o
+    guarda-chuva falha se existir rota sem teste. Esperado vem das
+    regras, não do código: divergência é `it.fails` listado no
+    `docs/TESTES.md` §8, nunca ajustar o teste para passar. Depois de
+    publicar no dev, rodar `npm run test:fumaca` (só leitura, poucas
+    requisições, sem dado nenhum, canais desligados conferidos e
+    recusa explícita de rodar contra produção). Decisão da dona em
+    14/12/2026: valor manual zerado/parcial abaixo de 50% nasce em
+    `pagamento_pendente_aprovacao` — o código ainda diverge (erro
+    conhecido nº 10), correção é rodada própria com OK dela.

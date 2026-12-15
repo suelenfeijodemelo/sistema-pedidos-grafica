@@ -278,8 +278,10 @@ O sistema organiza esse fluxo de ponta a ponta:
   personalizados** (nome/cor) no seletor, filtros e resumo. Ao concluir,
   o status inicial segue o fluxo no servidor (`statusInicialPedido`):
   arte contratada → pedido em verificação (independente do valor pago,
-  em todos os perfis); sem arte: sem sinal de 50% → aguardando
-  pagamento; manual ≥50% → pedido em verificação; pago total → pago.
+  em todos os perfis); sem arte: manual zerado/parcial abaixo de 50% →
+  pagamento pendente de aprovação (decisão da dona em 14/12/2026;
+  código ainda diverge, erro conhecido em `docs/TESTES.md` §8);
+  manual ≥50% → pedido em verificação; pago total → pago.
 - **Atrasado automático** ao passar do prazo sem entregar, com caixa de
   entrega colorida de alerta (o status real não é apagado).
 - Lista de pedidos compacta; anexos (layout de aprovação, produção,
@@ -689,6 +691,7 @@ surpresa) e o passo seguinte é o plano pago de US$ 5/mês.
 ```bash
 npm test                 # unitários + integração (Vitest)
 npm run test:integracao  # só integração: app Hono real + SQLite real
+npm run test:fumaca      # fumaça só leitura do link dev (nunca produção)
 npm run test:carga     # carga local: 10/20/50/100 usuários simultâneos
 npm run test:coverage  # cobertura (domínio perto de 100%)
 npm run check          # typecheck + lint + testes + build — antes de entregar
@@ -706,21 +709,25 @@ sem banco. Além deles, os **testes de integração**
 [`docs/TESTES.md`](docs/TESTES.md)) chamam a aplicação Hono de verdade
 sobre **SQLite real** (adaptador local, migrations versionadas, sem mocks
 de repositório): um guarda-chuva falha se existir rota da API sem teste,
-todas as 69 rotas têm o caso sem login e conta/acesso, catálogo/status e
-pedidos/pagamento/arte/anexos/exclusão já têm casos completos por perfil,
-incluindo fluxos ponta a ponta com e sem criação de arte. Erro conhecido
-fica `it.fails` listado no `docs/TESTES.md` §8, nunca ajustando o teste
-para passar.
+todas as 69 rotas têm casos completos por perfil (conta/acesso,
+catálogo/status, pedidos/pagamento/arte/anexos/exclusão,
+personalização/pontos/clientes, notificações e CEP), incluindo fluxos
+ponta a ponta com e sem criação de arte, e o guarda-chuva de cobertura
+falha se rota nova entrar sem teste. Depois de publicar no dev,
+`npm run test:fumaca` confere o link publicado com poucas requisições
+só de leitura, sem criar dado, sem e-mail/WhatsApp e recusando rodar
+contra produção. Erro conhecido fica `it.fails` listado no
+`docs/TESTES.md` §8, nunca ajustando o teste para passar.
 
 O GitHub Actions roda esse mesmo `npm run check` em push para `main`/`dev`
 e em pull request (`.github/workflows/ci.yml`, Node.js 22), sem deploy e
 sem segredos; detalhes no manual §35.
 
 Limitação honesta: ainda **não há testes end-to-end** de navegador nem
-com o D1/R2 reais da Cloudflare (a integração usa SQLite local real);
-casos completos de personalização/pontos/clientes, notificações e CEP
-entram na Rodada 3 (ver `docs/TESTES.md`) e a validação visual é manual
-no link publicado.
+com o D1/R2 reais da Cloudflare (a integração usa SQLite local real e a
+consulta de CEP é substituída por resposta falsa); a validação visual
+continua manual no link publicado, com a fumaça conferindo que ele
+responde.
 
 ## Rodar local (resumo — detalhes no [manual](docs/MANUAL.md))
 

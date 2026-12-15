@@ -12,6 +12,26 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ### Adicionado
 
+- **Testes de integração da API — Rodada 3 (personalizar, notificações,
+  CEP e fumaça do dev)**: casos completos de aparência/imagens (só adm
+  salva, PUT parcial preservando o resto, leitura pública com ETag,
+  validações `IMAGEM_*`), pontos de retirada (só adm gerencia,
+  `todos=1` só dela) e fichas de cliente (equipe, funcionário fora,
+  arquivado fora da seleção, reativação só adm); notificações por
+  perfil geradas por ações reais, marcar/limpar só as próprias e CEP
+  autenticado com reserva (consulta externa substituída por resposta
+  falsa, sem rede real). Com isso, **todas as 69 rotas** têm casos
+  completos de integração. Comando novo `npm run test:fumaca`: poucas
+  requisições só de leitura no link do ambiente dev após publicar
+  (página/assets com Content-Type certo, saúde, vitrine, canais
+  desligados, rota protegida barrando visitante), sem criar dado, sem
+  login, sem e-mail/WhatsApp e recusando rodar contra produção.
+  Decisão da dona registrada: valor manual zerado/parcial abaixo de 50%
+  nasce em **Pagamento pendente de aprovação** (`docs/REGRAS.md` regra
+  18); o código ainda diverge, marcado `it.fails` como erro conhecido
+  nº 10 no `docs/TESTES.md` §8, sem corrigir código nesta rodada.
+  Manual §39.
+
 - **Testes de integração da API — Rodada 2 (catálogo e pedidos)**:
   casos completos de produtos/status (vitrine pública, só adm gerencia,
   m²/recorte no cadastro, foto/gabarito com upload real) e de pedidos

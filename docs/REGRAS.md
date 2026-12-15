@@ -52,6 +52,14 @@ este documento, o assistente deve avisar antes de executar.
     pela dona em 14/12/2026: pull request obrigatório + status check
     `check` aprovado, sem force push e sem exclusão); depois, conferir
     o sistema no ar.
+18. **Status inicial do valor manual** (decisão da Suelen em
+    14/12/2026): pedido registrado pela equipe com valor manual zerado
+    ou parcial abaixo de 50% do total nasce em **Pagamento pendente de
+    aprovação** (`pagamento_pendente_aprovacao`). Manual de 50% ou mais
+    segue em Pedido em verificação e arte contratada continua sempre em
+    Pedido em verificação. O código ainda nasce em Aguardando pagamento
+    nesse caso — erro conhecido nº 10 em `docs/TESTES.md` §8, correção
+    em rodada própria com OK dela.
 
 ## Ambientes
 

@@ -1050,9 +1050,10 @@ blocos da arte foram corrigidos para não estourar no celular (perfil adm).
 Precedência (regra no servidor, `statusInicialPedido`): contratou criação de
 arte → **Pedido em verificação** (sempre, independente do valor pago;
 atualizado na seção 25); pago/parcela única → **Pago**;
-pago 50% → **Pago 50%**; valor manual zerado (ainda não pagou) →
-**Pagamento pendente de aprovação**; valor manual parcial → **Pedido em
-verificação** (a equipe confere valor/comprovante). Os status novos aparecem
+pago 50% → **Pago 50%**; valor manual zerado ou parcial abaixo de 50%
+→ **Pagamento pendente de aprovação** (decisão da dona em 14/12/2026);
+valor manual de 50% ou mais → **Pedido em verificação** (a equipe
+confere valor/comprovante). Os status novos aparecem
 em filtros (inclusive do cliente), seletor da equipe e notificações.
 
 ### 19.5 Prazo só em dias úteis
@@ -1158,9 +1159,10 @@ antes de registrar o pedido.)
 Status antigos continuam válidos (ex.: "pagamento pendente de aprovação"
 conta como Aguardando pagamento na linha do tempo). Com **criação de arte
 contratada**, o pedido nasce em **Pedido em verificação**, independente do
-valor pago (seção 25). Sem arte contratada: sem sinal de 50% nasce em
-**Aguardando pagamento**; valor manual de 50% ou mais vai para **Pedido em
-verificação**; pago total nasce **Pago**.
+valor pago (seção 25). Sem arte contratada: valor manual zerado ou
+parcial abaixo de 50% nasce em **Pagamento pendente de aprovação**
+(decisão da dona em 14/12/2026); valor manual de 50% ou mais vai para
+**Pedido em verificação**; pago total nasce **Pago**.
 
 ### 21.2 Prazo de produção (atualizado na seção 23)
 
@@ -2165,7 +2167,7 @@ antes, backup privado, CI verde conferido e migrations pendentes
 listadas; depois, sistema conferido no ar. Passo a passo completo em
 [`docs/OPERACAO.md`](OPERACAO.md) §8, para a dona aplicar/rodar sozinha.
 
-## 39. Testes de integração da API (Rodadas 1–2: conta, catálogo e pedidos)
+## 39. Testes de integração da API (Rodadas 1–3: todas as 69 rotas)
 
 Pedido da dona (14/12/2026): testes de integração de **todas** as rotas
 da API, chamando a aplicação Hono de verdade com **banco SQLite real**
@@ -2180,6 +2182,7 @@ Como rodar (Linux Mint e Windows, na raiz do projeto):
 npm run test:integracao  # só integração
 npm test                 # unitários + integração (é o que o CI roda)
 npm run check            # typecheck + lint + testes + build
+npm run test:fumaca      # fumaça só leitura do link dev (ver abaixo)
 ```
 
 O que a Rodada 1 entregou:
@@ -2235,9 +2238,42 @@ pedido entregue voltando a etapa; contratar arte em pedido cancelado
 cobrando de novo). Corrigir é rodada própria, com o OK da dona; nunca
 ajustar o teste para passar.
 
-Não testado ainda: casos completos de personalização, pontos de
-retirada, clientes, notificações e CEP (Rodada 3), além do teste de
-fumaça no ambiente dev — tudo mapeado no `docs/TESTES.md`. Também não
-há teste com D1/R2 reais da Cloudflare nem leitura visual no aparelho
-nesta rodada. Nenhuma dependência nova foi instalada (custo zero) e
-produção não foi tocada: é só teste e documentação, na branch `dev`.
+O que a Rodada 3 entregou:
+
+- **Personalização, pontos e clientes completos**
+  (`personalizar-pontos-clientes.test.ts`): aparência pública com
+  padrões, só adm salva (PUT parcial preservando o resto — Personalizar
+  nunca quebra), imagem do aparelho com leitura pública/ETag e
+  validações `IMAGEM_*`, pontos de retirada só adm gerencia com
+  `todos=1` só dela, fichas de cliente da equipe com funcionário fora,
+  arquivado fora da seleção e reativação só adm.
+- **Notificações e CEP completos** (`notificacoes-cep.test.ts`):
+  sininho por perfil gerado por ações reais (cadastrar cliente,
+  registrar pedido, mudar status), marcar lida/todas e limpar lidas só
+  as próprias, alheia como 404 e não lida recusada; CEP autenticado
+  com endereço normalizado, inválido/não encontrado/indisponível e a
+  reserva funcionando — a consulta externa é substituída por resposta
+  falsa no teste, sem rede real.
+- **Teste de fumaça do dev** (`npm run test:fumaca`,
+  `scripts/fumaca.mjs`): depois de cada publicação no ambiente dev,
+  poucas requisições **só de leitura** no link
+  https://cardgraf-sistema-dev.cardgraf-sg.workers.dev — página inicial
+  e JS/CSS com Content-Type certo (o erro da seção 20), saúde da API,
+  vitrine pública, canais de e-mail/WhatsApp desligados e rota
+  protegida barrando visitante. Não cria dado nenhum, não faz login,
+  não envia e-mail/WhatsApp e **recusa rodar contra produção**. Ele
+  prova que o link publicado responde e serve a tela; regra de negócio
+  quem prova é a integração local. Para outro endereço (ex.: local):
+  `FUMACA_BASE_URL=http://localhost:8787 npm run test:fumaca`.
+- **Decisão da dona registrada**: valor manual zerado/parcial abaixo de
+  50% nasce em **Pagamento pendente de aprovação** (seções 19.4/21.1,
+  `docs/REGRAS.md` regra 18). O código ainda nasce em Aguardando
+  pagamento: erro conhecido nº 10 no `docs/TESTES.md` §8, marcado
+  `it.fails`, sem corrigir código nesta rodada.
+
+Com a Rodada 3, **todas as 69 rotas** têm casos completos de integração
+e o guarda-chuva continua falhando se rota nova entrar sem teste. Não
+há teste com D1/R2 reais da Cloudflare, consulta de CEP real
+(ViaCEP/BrasilAPI) nem leitura visual no aparelho nesta rodada.
+Nenhuma dependência nova foi instalada (custo zero) e produção não foi
+tocada: é só teste e documentação, na branch `dev`.
