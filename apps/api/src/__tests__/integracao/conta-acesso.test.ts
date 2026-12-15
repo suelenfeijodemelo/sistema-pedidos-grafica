@@ -683,10 +683,10 @@ describe('editar perfil (PATCH /api/users/:id)', () => {
     expect(users.find((u) => u.id === cliente.user.id)?.canDelete).toBe(false);
   });
 
-  // ERRO CONHECIDO 3 (docs/TESTES.md §8): rebaixar atendente p/ cliente
-  // não revoga o token antigo — ele segue com permissão de atendente
-  // até expirar (7 dias), porque a sessão só confere existência + sv.
-  it.fails('rebaixar perfil deveria derrubar a permissão do token antigo', async () => {
+  // Erro conhecido nº 3 (docs/TESTES.md §8), corrigido na Rodada 1 de
+  // correções: perfil/canDelete são relidos do banco a cada requisição,
+  // então o token antigo de atendente passa a valer como cliente na hora.
+  it('rebaixar perfil derruba a permissão do token antigo na hora', async () => {
     const { amb, admin, atendente, cliente } = await ambienteComEquipe();
     const rebaixar = await amb.chamar('PATCH', `/api/users/${atendente.user.id}`, {
       token: admin.token,
@@ -698,6 +698,9 @@ describe('editar perfil (PATCH /api/users/:id)', () => {
       corpo: { email: `rebaixado${amb.sufixo}@teste.local` },
     });
     expect(tentativa.status).toBe(403);
+    const meuPerfil = await amb.chamar('GET', '/api/me', { token: atendente.token });
+    expect(meuPerfil.status).toBe(200);
+    expect(meuPerfil.corpo.data?.user).toMatchObject({ role: 'cliente', canDelete: false });
   });
 });
 

@@ -146,11 +146,27 @@ export class AuthService {
    * Confere a sessão no banco (1 busca pela PK por requisição autenticada):
    * usuário excluído ou `sv` diferente (senha trocada/redefinida) revoga o
    * token. Token antigo sem `sv` vale 0, igual às contas existentes.
+   *
+   * Perfil e permissão de exclusão vêm SEMPRE do banco, nunca do token:
+   * se a adm rebaixar um atendente para cliente (ou tirar o `canDelete`),
+   * o token antigo passa a valer com o perfil novo na hora, sem esperar
+   * expirar (erro conhecido nº 3 do docs/TESTES.md §8, corrigido).
+   * Devolve o payload atualizado, ou null se a sessão não vale mais.
    */
-  async conferirSessao(payload: TokenPayload): Promise<boolean> {
+  async sessaoAtual(payload: TokenPayload): Promise<TokenPayload | null> {
     const registro = await this.users.buscarPorId(payload.sub);
-    if (!registro) return false;
-    return (registro.sessionVersion ?? 0) === (payload.sv ?? 0);
+    if (!registro) return null;
+    if ((registro.sessionVersion ?? 0) !== (payload.sv ?? 0)) return null;
+    return {
+      ...payload,
+      name: registro.name,
+      role: registro.role as TokenPayload['role'],
+      canDelete: registro.canDelete === 1,
+    };
+  }
+
+  async conferirSessao(payload: TokenPayload): Promise<boolean> {
+    return (await this.sessaoAtual(payload)) !== null;
   }
 
   private async garantirEmailUnico(email: string, excetoId?: number) {

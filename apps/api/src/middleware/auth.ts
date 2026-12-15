@@ -60,10 +60,11 @@ export const autenticacao: MiddlewareHandler<AppEnv> = async (c, next) => {
     // Conferência no banco (1 busca pela PK): usuário excluído ou senha
     // trocada/redefinida (session_version mudou, claim `sv` do token)
     // revoga a sessão. Token antigo sem `sv` vale 0 = contas existentes,
-    // ninguém é deslogado pela migração. Role/canDelete seguem do token.
+    // ninguém é deslogado pela migração. Perfil/canDelete são relidos do
+    // banco a cada requisição: rebaixar o perfil vale na hora, mesmo com
+    // token antigo (docs/TESTES.md §8, erro nº 3 corrigido).
     try {
-      const sessaoValida = await c.get('servicos').auth.conferirSessao(usuario);
-      if (!sessaoValida) usuario = null;
+      usuario = await c.get('servicos').auth.sessaoAtual(usuario);
     } catch {
       // Falha ao conferir = token não reconhecido: rota pública segue
       // como visitante; rota protegida responde 401 abaixo.
