@@ -1255,7 +1255,7 @@ describe('anexos do pedido (files)', () => {
 });
 
 describe('contratar arte em pedido já criado (art-service)', () => {
-  it('soma R$ 40 uma única vez, recalcula entradas e vai para verificação', async () => {
+  it('soma R$ 40 uma única vez sem marcar como pago e vai para verificação', async () => {
     const { amb, admin, atendente, cliente, outroCliente } = await ambienteComEquipe();
     const produto = await criarProduto(amb, admin.token, { basePriceCents: 10000 });
     const pedido = await criarPedido(amb, cliente.token, produto.id, {
@@ -1289,9 +1289,12 @@ describe('contratar arte em pedido já criado (art-service)', () => {
       artOption: 'contratar',
       artFeeCents: 4000,
       totalCents: 14000,
-      entry1AmountCents: 7000,
+      // Passo 7: a 1ª entrada paga (R$ 50) não muda; a arte entra
+      // inteira no falta pagar (R$ 50 restantes + R$ 40 da arte).
+      entry1AmountCents: 5000,
       entry2AmountCents: 0,
-      remainingCents: 7000,
+      remainingCents: 9000,
+      paidOption: '',
     });
     const deNovo = await amb.chamar('POST', `/api/orders/${pedido.id}/art-service`, {
       token: admin.token,

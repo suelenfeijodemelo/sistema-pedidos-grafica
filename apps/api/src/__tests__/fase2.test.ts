@@ -413,9 +413,33 @@ describe('Fase 2 — cliente paga 50% + arte R$ 40', () => {
     expect(dto.status).toBe('pedido_em_verificacao');
     expect(dto.artFeeCents).toBe(4000);
     expect(dto.totalCents).toBe(criadoDto.totalCents + 4000);
+    // Passo 7: contratar arte não é pagamento — a 1ª entrada paga fica
+    // igual e os R$ 40,00 inteiros entram no falta pagar.
+    expect(dto.entry1AmountCents).toBe(criadoDto.entry1AmountCents);
+    expect(dto.remainingCents).toBe(criadoDto.remainingCents + 4000);
+    expect(dto.paidOption).toBe('');
     expect(dto.artApprovalDueDate).not.toBeNull();
     expect(dto.designerContactDueDate).not.toBeNull();
     expect(notificacoes.some((n) => n.tipo === 'pedido_em_verificacao')).toBe(true);
+  });
+
+  it('contratarArte em pedido já pago não marca a arte como paga', async () => {
+    const { service } = montarOrders();
+    const criadoDto = await service.criar(
+      cliente,
+      criarPedidoSchema.parse({
+        items: [{ productId: 1, quantity: 10 }],
+        artOption: 'enviar',
+        paidOption: 'pago',
+        entry1Method: 'Pix',
+      }),
+    );
+    expect(criadoDto.remainingCents).toBe(0);
+    const dto = await service.contratarArte(cliente, criadoDto.id);
+    expect(dto.entry1AmountCents).toBe(criadoDto.entry1AmountCents);
+    expect(dto.totalCents).toBe(criadoDto.totalCents + 4000);
+    expect(dto.remainingCents).toBe(4000);
+    expect(dto.paidOption).toBe('');
   });
 });
 

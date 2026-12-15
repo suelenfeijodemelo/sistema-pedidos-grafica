@@ -1018,19 +1018,20 @@ export class OrdersService {
     this.exigirPedidoAberto(pedido, 'contratar criação de arte');
     if (pedido.artFeeCents > 0) return this.montarUm(pedido);
     const totalCents = pedido.totalCents + VALOR_CRIACAO_ARTE_CENTAVOS;
+    // Passo 7: contratar a arte NÃO é pagamento. A 1ª entrada (o que já
+    // foi pago) fica exatamente como estava — nunca recalculada a partir
+    // de 'pago'/'pago_50' sobre o total novo, o que marcava a arte como
+    // paga sem pagamento. Os R$ 40,00 entram inteiros no falta pagar:
+    // somados à 2ª entrada planejada, se houver; senão no restante
+    // (remainingCents = total novo − 1ª entrada). Por isso a opção
+    // travada deixa de valer e o pedido volta ao modo manual ('').
     const entradas = montarDuasEntradas({
       totalCents,
-      paidOption: pedido.paidOption,
-      entry1AmountCents:
-        pedido.entry1AmountCents > 0
-          ? pedido.entry1AmountCents + Math.round(VALOR_CRIACAO_ARTE_CENTAVOS / 2)
-          : 0,
-      // Manual não auto-completa mais: a outra metade da arte entra na
-      // 2ª entrada só se ela já estava planejada; senão fica no
-      // restante (remainingCents = total − 1ª entrada).
+      paidOption: '',
+      entry1AmountCents: pedido.entry1AmountCents,
       entry2AmountCents:
         pedido.entry2AmountCents > 0
-          ? pedido.entry2AmountCents + Math.round(VALOR_CRIACAO_ARTE_CENTAVOS / 2)
+          ? pedido.entry2AmountCents + VALOR_CRIACAO_ARTE_CENTAVOS
           : 0,
       entry1Method: pedido.entry1Method || 'Pix',
       entry2Method: pedido.entry2Method || pedido.entry1Method || 'Pix',
@@ -1046,6 +1047,7 @@ export class OrdersService {
       status: novoStatus,
       customStatusId: pedido.approvedAt ? pedido.customStatusId : null,
       artOption: 'contratar',
+      paidOption: '',
       artFeeCents: VALOR_CRIACAO_ARTE_CENTAVOS,
       entry1AmountCents: entradas.entry1.amountCents,
       entry1Method: entradas.entry1.method,
