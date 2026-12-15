@@ -2280,8 +2280,21 @@ com `canDelete=true` — a edição força igual à criação, inclusive ao
 rebaixar funcionário com a permissão ligada; (3) perfil e `canDelete`
 são relidos do banco a cada requisição (`sessaoAtual`), então
 rebaixar atendente/designer para cliente derruba a permissão do token
-antigo na hora, sem esperar expirar e sem deslogar a pessoa. Restam
-os erros conhecidos nº 4–10 no `docs/TESTES.md` §8.
+antigo na hora, sem esperar expirar e sem deslogar a pessoa.
+
+**Rodada 2 de correções — pedido só aceita o que existe (14/12/2026,
+com OK da dona):** os erros conhecidos nº 4, 5 e 6 foram corrigidos na
+raiz, no servidor, e os testes passaram a valer sem `it.fails`:
+(4) produto inativo não entra em pedido novo nem pela API direta —
+`POST /api/orders` responde 422 `PRODUTO_INATIVO` e não cria pedido;
+(5) tamanho, cores ou variação informados fora das opções cadastradas
+do produto respondem 422 `OPCAO_PRODUTO_INVALIDA`, sem calcular com
+fator 1 silencioso (opção válida segue calculando igual; tamanho vazio
+continua sendo "não informado" por compatibilidade da API); (6)
+`PATCH /api/orders/:id` com status personalizado inexistente confere a
+existência antes de gravar e responde 404 `STATUS_NAO_ENCONTRADO`,
+nunca 500 de chave estrangeira. Restam os erros conhecidos nº 7–10 no
+`docs/TESTES.md` §8.
 
 Com a Rodada 3, **todas as 69 rotas** têm casos completos de integração
 e o guarda-chuva continua falhando se rota nova entrar sem teste. Não

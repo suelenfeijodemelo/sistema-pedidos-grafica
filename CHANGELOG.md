@@ -12,6 +12,16 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ### Corrigido
 
+- **Erros conhecidos nº 4–6 — pedido só aceita o que existe (Rodada 2
+  de correções)**: produto inativo não entra em pedido novo nem pela
+  API direta (422 `PRODUTO_INATIVO`, sem criar pedido); tamanho, cores
+  ou variação fora das opções cadastradas do produto são recusados no
+  servidor (422 `OPCAO_PRODUTO_INVALIDA`), sem fator 1 silencioso e
+  com opção válida calculando igual; e status personalizado
+  inexistente no `PATCH /api/orders/:id` responde 404
+  `STATUS_NAO_ENCONTRADO`, nunca 500. Testes de integração sem
+  `it.fails`; restam os erros conhecidos nº 7–10 (`docs/TESTES.md` §8).
+  Manual §39.
 - **Erros conhecidos nº 1–3 — segurança e permissão (Rodada 1 de
   correções)**: aceite LGPD com corpo inválido agora responde 400
   `VALIDACAO` e não registra o aceite; editar perfil nunca deixa

@@ -353,8 +353,10 @@ escrito). Correção é rodada própria, com o OK dela — a Rodada 1 só
 listou, não corrigiu código do sistema. A Rodada 2 também só listou
 (itens 4–9) e a Rodada 3 idem (item 10, da decisão da dona), sem
 corrigir código. **Correções (com OK da dona, 14/12/2026):** Rodada 1
-de correções (segurança e permissão) corrigiu os itens **1, 2 e 3** —
-os `it.fails` viraram testes normais valendo; restam os itens 4–10.
+de correções (segurança e permissão) corrigiu os itens **1, 2 e 3** e a
+Rodada 2 de correções (pedido só aceita o que existe) corrigiu os itens
+**4, 5 e 6** — os `it.fails` viraram testes normais valendo; restam os
+itens 7–10.
 
 | #   | Rota                                     | Regra                                                                                                 | O que acontece hoje                                                                                                                                                                                      | Desde                 |
 | --- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
@@ -362,9 +364,9 @@ os `it.fails` viraram testes normais valendo; restam os itens 4–10.
 | ~~2~~ | ~~`PATCH /api/users/:id`                   | Cliente nunca pode excluir (`canDelete` forçado na criação; `AGENTS.md` regras 2/25)                  | O PATCH da adm aceita `canDelete: true` para cliente e grava — a criação força `false`, a edição não~~ | **CORRIGIDO** na Rodada 1 de correções (14/12/2026) |
 | ~~3~~ | ~~`PATCH /api/users/:id` (troca de perfil) | Permissão segue o perfil atual; designer = atendente, cliente não usa o painel (`AGENTS.md` regra 25) | Rebaixar atendente para cliente não revoga o token antigo: ele segue com permissão de atendente até expirar (7 dias), porque a sessão só confere existência + `session_version`, e o perfil vem do token~~ | **CORRIGIDO** na Rodada 1 de correções (14/12/2026) |
 
-| 4 | `POST /api/orders` | Catálogo só mostra produto ativo; produto desativado não está à venda (`listarAtivos`, manual §17) | Pedido com produto inativo é aceito (201) chamando a API direto, mesmo fora do catálogo | Rodada 2 (14/12/2026) |
-| 5 | `POST /api/orders` | Tamanho/cores/variação são as opções cadastradas do produto, com fator/preço próprios (`AGENTS.md` regras 12/14) | Tamanho, cores ou variação fora das opções são aceitos com fator 1 (preço-base), em vez de recusados | Rodada 2 (14/12/2026) |
-| 6 | `PATCH /api/orders/:id` | Registro inexistente ⇒ 404/400 com código, nunca 500 (convenção da seção 4) | `status: "custom:999999"` estoura a chave estrangeira no banco e responde 500 `ERRO_INTERNO` | Rodada 2 (14/12/2026) |
+| ~~4~~ | ~~`POST /api/orders` | Catálogo só mostra produto ativo; produto desativado não está à venda (`listarAtivos`, manual §17) | Pedido com produto inativo é aceito (201) chamando a API direto, mesmo fora do catálogo~~ | **CORRIGIDO** na Rodada 2 de correções (14/12/2026): 422 `PRODUTO_INATIVO`, sem criar pedido |
+| ~~5~~ | ~~`POST /api/orders` | Tamanho/cores/variação são as opções cadastradas do produto, com fator/preço próprios (`AGENTS.md` regras 12/14) | Tamanho, cores ou variação fora das opções são aceitos com fator 1 (preço-base), em vez de recusados~~ | **CORRIGIDO** na Rodada 2 de correções (14/12/2026): 422 `OPCAO_PRODUTO_INVALIDA` no servidor |
+| ~~6~~ | ~~`PATCH /api/orders/:id` | Registro inexistente ⇒ 404/400 com código, nunca 500 (convenção da seção 4) | `status: "custom:999999"` estoura a chave estrangeira no banco e responde 500 `ERRO_INTERNO`~~ | **CORRIGIDO** na Rodada 2 de correções (14/12/2026): existência conferida antes de gravar, 404 `STATUS_NAO_ENCONTRADO` |
 | 7 | `PATCH /api/orders/:id` | Retirada exige ponto ativo válido, igual à criação (`PONTO_RETIRADA_INVALIDO`, `AGENTS.md` regra 29) | Editar para retirada com ponto inexistente ou sem ponto é aceito (200), gravando nome do ponto vazio | Rodada 2 (14/12/2026) |
 | 8 | `POST /api/orders/:id/approve` | Fluxo não volta de etapa depois de entregue; reaprovar preserva aprovação/prazo (manual §21/§23) | Aprovar arte de pedido já entregue volta o status para `arte_aprovada` | Rodada 2 (14/12/2026) |
 | 9 | `POST /api/orders/:id/art-service` | Contratar arte é do fluxo de compra/produção; pedido cancelado não gera cobrança nova (manual §25) | Contratar arte em pedido cancelado soma R$ 40,00 e volta o pedido para `pedido_em_verificacao` | Rodada 2 (14/12/2026) |

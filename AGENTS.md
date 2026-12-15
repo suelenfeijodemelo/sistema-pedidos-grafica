@@ -445,7 +445,14 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     de correções (14/12/2026): perfil/`canDelete` são relidos do banco
     a cada requisição (`sessaoAtual` em `auth.service.ts` — nunca
     voltar a confiar no perfil gravado no token) e a edição de perfil
-    força `canDelete` igual à criação. Decisão da dona em
+    força `canDelete` igual à criação. Erros conhecidos nº 4–6 (pedido
+    só aceita o que existe) também foram **corrigidos** na Rodada 2 de
+    correções (14/12/2026): produto inativo ⇒ 422 `PRODUTO_INATIVO` sem
+    criar pedido; tamanho/cores/variação informados fora das opções
+    cadastradas ⇒ 422 `OPCAO_PRODUTO_INVALIDA` no servidor, nunca fator
+    1 silencioso; status personalizado inexistente no PATCH confere
+    existência antes de gravar ⇒ 404 `STATUS_NAO_ENCONTRADO`, nunca
+    500. Decisão da dona em
     14/12/2026: valor manual zerado/parcial abaixo de 50% nasce em
     `pagamento_pendente_aprovacao` — o código ainda diverge (erro
     conhecido nº 10), correção é rodada própria com OK dela.
