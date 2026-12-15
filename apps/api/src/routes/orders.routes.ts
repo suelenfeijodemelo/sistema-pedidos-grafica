@@ -2,7 +2,9 @@ import { Hono } from 'hono';
 import {
   atualizarPedidoSchema,
   criarPedidoSchema,
+  estornarPagamentoSchema,
   excluirPedidosLoteSchema,
+  registrarPagamentoSchema,
   listarPedidosQuerySchema,
   TIPOS_ARQUIVO_PEDIDO,
   type TipoArquivoPedido,
@@ -101,6 +103,43 @@ export function rotasOrders() {
     return ok(c, { ok: true });
   });
 
+  // Pagamentos (Passo 8, Rodada 2): histórico, registrar (cliente
+  // informa pendente; equipe confirma), confirmar e estornar.
+  app.get('/orders/:id/payments', async (c) =>
+    ok(c, await servicosDe(c).orders.listarPagamentos(c.get('user'), idDaRota(c))),
+  );
+  app.post('/orders/:id/payments', async (c) =>
+    ok(
+      c,
+      await servicosDe(c).orders.registrarPagamento(
+        c.get('user'),
+        idDaRota(c),
+        await validarCorpo(c, registrarPagamentoSchema),
+      ),
+      201,
+    ),
+  );
+  app.post('/orders/:id/payments/:paymentId/confirm', async (c) =>
+    ok(
+      c,
+      await servicosDe(c).orders.confirmarPagamento(
+        c.get('user'),
+        idDaRota(c),
+        idDaRota(c, 'paymentId'),
+      ),
+    ),
+  );
+  app.post('/orders/:id/payments/:paymentId/reverse', async (c) =>
+    ok(
+      c,
+      await servicosDe(c).orders.estornarPagamento(
+        c.get('user'),
+        idDaRota(c),
+        idDaRota(c, 'paymentId'),
+        await validarCorpo(c, estornarPagamentoSchema),
+      ),
+    ),
+  );
   app.post('/orders/:id/art-service', async (c) =>
     ok(c, { order: await servicosDe(c).orders.contratarArte(c.get('user'), idDaRota(c)) }),
   );

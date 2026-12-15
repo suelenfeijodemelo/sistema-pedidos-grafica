@@ -4,6 +4,7 @@ import { schema, type Db } from '../db/client';
 export type PedidoRegistro = typeof schema.orders.$inferSelect;
 export type ItemRegistro = typeof schema.orderItems.$inferSelect;
 export type ArquivoRegistro = typeof schema.orderFiles.$inferSelect;
+export type PagamentoRegistro = typeof schema.payments.$inferSelect;
 
 export interface FiltroPedidos {
   clientUserId?: number;
@@ -68,6 +69,20 @@ export interface OrdersRepository {
   itensDosPedidos(orderIds: number[]): Promise<ItemRegistro[]>;
   arquivosDosPedidos(orderIds: number[]): Promise<ArquivoRegistro[]>;
   arquivosDoPedido(orderId: number): Promise<ArquivoRegistro[]>;
+  /**
+   * Pagamentos (Passo 8, Rodada 2). Opcionais na interface para os
+   * testes unitários antigos com repositório falso continuarem
+   * montando o service; a implementação real (Drizzle) sempre tem.
+   */
+  pagamentosDosPedidos?(orderIds: number[]): Promise<PagamentoRegistro[]>;
+  registrarPagamento?(
+    dados: typeof schema.payments.$inferInsert,
+  ): Promise<PagamentoRegistro>;
+  atualizarPagamento?(
+    id: number,
+    dados: Partial<typeof schema.payments.$inferInsert>,
+  ): Promise<PagamentoRegistro | undefined>;
+  buscarPagamento?(orderId: number, paymentId: number): Promise<PagamentoRegistro | undefined>;
   temArquivoDoTipo(orderId: number, kind: string): Promise<boolean>;
   registrarArquivo(dados: typeof schema.orderFiles.$inferInsert): Promise<ArquivoRegistro>;
   buscarArquivo(orderId: number, fileId: number): Promise<ArquivoRegistro | undefined>;
@@ -205,8 +220,8 @@ export class DrizzleOrdersRepository implements OrdersRepository {
   async resumoAgregado(hoje: string) {
     // Uma consulta agregada no banco em vez de carregar todos os pedidos:
     // com 100 pessoas abrindo o resumo, a diferença é enorme no D1.
-    // A receber: 2ª entrada planejada (manual/antigo) ou, com a 2ª zerada
-    // do "pago 50%" novo, o restante total − 1ª entrada (sem juros).
+    // A receber: total − pagamentos confirmados da tabela payments
+    // (Passo 8, Rodada 2), sem juros; cancelado não recebe nada.
     const linhas = await this.db
       .select({
         status: schema.orders.status,
@@ -217,7 +232,9 @@ export class DrizzleOrdersRepository implements OrdersRepository {
         atrasado: sql<number>`CASE WHEN ${schema.orders.approvedAt} IS NOT NULL AND (${schema.orders.paymentConfirmedAt} IS NOT NULL OR ${schema.orders.paymentFinalConfirmedAt} IS NOT NULL OR ${schema.orders.productionStatus} IN ('em_producao','pronto','entregue') OR ${schema.orders.status} IN ('pagamento_confirmado','pagamento_confirmado_final')) AND ${schema.orders.dueDate} IS NOT NULL AND ${schema.orders.dueDate} < ${hoje} AND ${schema.orders.productionStatus} NOT IN ('entregue','cancelado') THEN 1 ELSE 0 END`,
         total: sql<number>`count(*)`,
         vendido: sql<number>`COALESCE(SUM(CASE WHEN ${schema.orders.productionStatus} <> 'cancelado' THEN ${schema.orders.totalCents} ELSE 0 END),0)`,
-        receber: sql<number>`COALESCE(SUM(CASE WHEN ${schema.orders.productionStatus} = 'cancelado' THEN 0 WHEN ${schema.orders.entry2AmountCents} > 0 AND ${schema.orders.amountDueCents} > 0 THEN ${schema.orders.entry2AmountCents} + ${schema.orders.entry2InterestCents} WHEN ${schema.orders.entry1AmountCents} > 0 THEN CASE WHEN ${schema.orders.totalCents} > ${schema.orders.entry1AmountCents} THEN ${schema.orders.totalCents} - ${schema.orders.entry1AmountCents} ELSE 0 END WHEN ${schema.orders.paidOption} = 'pago' THEN 0 WHEN ${schema.orders.paidOption} = 'pago_50' THEN ${schema.orders.totalCents} - (${schema.orders.totalCents} / 2) ELSE ${schema.orders.totalCents} END),0)`,
+        // A receber = total − pagamentos CONFIRMADOS (Rodada 2);
+        // pendente/estornado nunca abatem o que falta pagar.
+        receber: sql<number>`COALESCE(SUM(CASE WHEN ${schema.orders.productionStatus} = 'cancelado' THEN 0 WHEN ${schema.orders.totalCents} > COALESCE((SELECT SUM(p.amount_cents) FROM payments p WHERE p.order_id = orders.id AND p.status = 'confirmado'), 0) THEN ${schema.orders.totalCents} - COALESCE((SELECT SUM(p.amount_cents) FROM payments p WHERE p.order_id = orders.id AND p.status = 'confirmado'), 0) ELSE 0 END),0)`,
       })
       .from(schema.orders)
       .groupBy(schema.orders.status, schema.orders.productionStatus, schema.orders.paymentStatus, schema.orders.customStatusId, sql`5`);
@@ -255,7 +272,7 @@ export class DrizzleOrdersRepository implements OrdersRepository {
         whatsapp: schema.orders.whatsapp,
         orders: sql<number>`count(*)`,
         totalCents: sql<number>`COALESCE(SUM(${schema.orders.totalCents}),0)`,
-        receivableCents: sql<number>`COALESCE(SUM(CASE WHEN ${schema.orders.productionStatus} = 'cancelado' THEN 0 WHEN ${schema.orders.entry2AmountCents} > 0 AND ${schema.orders.amountDueCents} > 0 THEN ${schema.orders.entry2AmountCents} + ${schema.orders.entry2InterestCents} WHEN ${schema.orders.entry1AmountCents} > 0 THEN CASE WHEN ${schema.orders.totalCents} > ${schema.orders.entry1AmountCents} THEN ${schema.orders.totalCents} - ${schema.orders.entry1AmountCents} ELSE 0 END WHEN ${schema.orders.paidOption} = 'pago' THEN 0 WHEN ${schema.orders.paidOption} = 'pago_50' THEN ${schema.orders.totalCents} - (${schema.orders.totalCents} / 2) ELSE ${schema.orders.totalCents} END),0)`,
+        receivableCents: sql<number>`COALESCE(SUM(CASE WHEN ${schema.orders.productionStatus} = 'cancelado' THEN 0 WHEN ${schema.orders.totalCents} > COALESCE((SELECT SUM(p.amount_cents) FROM payments p WHERE p.order_id = orders.id AND p.status = 'confirmado'), 0) THEN ${schema.orders.totalCents} - COALESCE((SELECT SUM(p.amount_cents) FROM payments p WHERE p.order_id = orders.id AND p.status = 'confirmado'), 0) ELSE 0 END),0)`,
         lastOrderAt: sql<string>`MAX(${schema.orders.createdAt})`,
       })
       .from(schema.orders)
@@ -319,6 +336,7 @@ export class DrizzleOrdersRepository implements OrdersRepository {
     for (let i = 0; i < ids.length; i += IDS_POR_LOTE) {
       const lote = ids.slice(i, i + IDS_POR_LOTE);
       await this.db.delete(schema.orderFiles).where(inArray(schema.orderFiles.orderId, lote));
+      await this.db.delete(schema.payments).where(inArray(schema.payments.orderId, lote));
       await this.db.delete(schema.orderItems).where(inArray(schema.orderItems.orderId, lote));
       await this.db.delete(schema.orders).where(inArray(schema.orders.id, lote));
     }
@@ -337,6 +355,7 @@ export class DrizzleOrdersRepository implements OrdersRepository {
   }
   async excluir(id: number) {
     await this.db.delete(schema.orderFiles).where(eq(schema.orderFiles.orderId, id));
+    await this.db.delete(schema.payments).where(eq(schema.payments.orderId, id));
     await this.db.delete(schema.orderItems).where(eq(schema.orderItems.orderId, id));
     await this.db.delete(schema.orders).where(eq(schema.orders.id, id));
   }
@@ -386,6 +405,35 @@ export class DrizzleOrdersRepository implements OrdersRepository {
   }
   async excluirArquivo(fileId: number) {
     await this.db.delete(schema.orderFiles).where(eq(schema.orderFiles.id, fileId));
+  }
+  pagamentosDosPedidos(orderIds: number[]) {
+    return orderIds.length
+      ? this.db
+          .select()
+          .from(schema.payments)
+          .where(inArray(schema.payments.orderId, orderIds))
+          .orderBy(asc(schema.payments.createdAt), asc(schema.payments.id))
+      : Promise.resolve([]);
+  }
+  async registrarPagamento(dados: typeof schema.payments.$inferInsert) {
+    const [p] = await this.db.insert(schema.payments).values(dados).returning();
+    return p;
+  }
+  async atualizarPagamento(id: number, dados: Partial<typeof schema.payments.$inferInsert>) {
+    const [p] = await this.db
+      .update(schema.payments)
+      .set(dados)
+      .where(eq(schema.payments.id, id))
+      .returning();
+    return p;
+  }
+  async buscarPagamento(orderId: number, paymentId: number) {
+    const [p] = await this.db
+      .select()
+      .from(schema.payments)
+      .where(and(eq(schema.payments.id, paymentId), eq(schema.payments.orderId, orderId)))
+      .limit(1);
+    return p;
   }
   async liberarStatusPersonalizado(customStatusId: number, agora: string) {
     await this.db

@@ -313,6 +313,14 @@ export interface OpcoesStatusInicial {
   /** Valor da 1ª entrada já calculado (centavos). */
   entry1AmountCents: number;
   totalCents: number;
+  /**
+   * Passo 8, Rodada 2: soma dos pagamentos CONFIRMADOS. Quando vem
+   * informada, ela manda no status — opção travada ou valor informado
+   * pelo cliente (pendente) nunca marca como pago sozinho.
+   */
+  confirmedCents?: number;
+  /** Valor informado aguardando confirmação (não conta como pago). */
+  pendingCents?: number;
 }
 
 /**
@@ -335,6 +343,23 @@ export interface OpcoesStatusInicial {
  * do sinal mínimo nasce aguardando a aprovação do pagamento.
  */
 export function statusInicialPedido(op: OpcoesStatusInicial): StatusFixo {
+  if (op.artOption === 'contratar') {
+    return 'pedido_em_verificacao';
+  }
+  // Rodada 2: com a soma confirmada conhecida, só ela marca pago.
+  // Cliente informando 50%/100% nasce pendente até a equipe confirmar.
+  if (op.confirmedCents !== undefined) {
+    if (op.totalCents > 0 && op.confirmedCents >= op.totalCents) return 'pago';
+    if (op.totalCents > 0 && op.confirmedCents * 2 >= op.totalCents) {
+      // Manual confirmado de 50%+ (sem opção travada) entra em
+      // verificação p/ a equipe conferir; opção travada da equipe
+      // aparece como Pago 50%.
+      return op.paidOption === 'pago_50' || op.singlePayment
+        ? 'pago_50'
+        : 'pedido_em_verificacao';
+    }
+    return 'pagamento_pendente_aprovacao';
+  }
   const pagoTotal =
     op.paidOption === 'pago' ||
     op.singlePayment === true ||
@@ -343,13 +368,38 @@ export function statusInicialPedido(op: OpcoesStatusInicial): StatusFixo {
     pagoTotal ||
     op.paidOption === 'pago_50' ||
     (op.totalCents > 0 && op.entry1AmountCents * 2 >= op.totalCents);
-  if (op.artOption === 'contratar') {
-    return 'pedido_em_verificacao';
-  }
   if (pagoTotal) return 'pago';
   if (op.paidOption === 'pago_50') return 'pago_50';
   if (!sinalMinimo) return 'pagamento_pendente_aprovacao';
   return 'pedido_em_verificacao';
+}
+
+/**
+ * Status de pagamento calculado SOMENTE da soma confirmada
+ * (Passo 8, Rodada 2): total confirmado = pago; 50% ou mais = pago
+ * 50%; confirmado abaixo do sinal, valor pendente informado ou manual
+ * zerado = pagamento pendente de aprovação; nada consta = aguardando.
+ */
+export function statusPagamentoPorConfirmado(op: {
+  totalCents: number;
+  confirmedCents: number;
+  pendingCents?: number;
+  manualZeradoPendente?: boolean;
+  /** Preserva pendente/aguardando de pedido antigo sem pagamento. */
+  statusAtual?: string | null;
+}): StatusPagamento {
+  const total = Math.max(0, op.totalCents);
+  const confirmado = Math.max(0, op.confirmedCents);
+  if (total > 0 && confirmado >= total) return 'pago';
+  if (total > 0 && confirmado * 2 >= total) return 'pago_50';
+  if (
+    confirmado > 0 ||
+    (op.pendingCents ?? 0) > 0 ||
+    op.manualZeradoPendente ||
+    op.statusAtual === 'pagamento_pendente_aprovacao'
+  )
+    return 'pagamento_pendente_aprovacao';
+  return 'aguardando_pagamento';
 }
 
 /** Status de pagamento derivado dos valores registrados (centavos). */
@@ -394,18 +444,27 @@ export interface StatusIniciaisPedido {
 export function statusesIniciaisPedido(
   op: OpcoesStatusInicial & { equipeConfirmouPagamento?: boolean },
 ): StatusIniciaisPedido {
-  const paymentStatus = statusPagamentoPorValores({
-    totalCents: op.totalCents,
-    entry1AmountCents: op.entry1AmountCents,
-    paidOption: op.paidOption,
-    singlePayment: op.singlePayment,
-    manualZeradoPendente: true,
-  });
+  const paymentStatus =
+    op.confirmedCents !== undefined
+      ? statusPagamentoPorConfirmado({
+          totalCents: op.totalCents,
+          confirmedCents: op.confirmedCents,
+          pendingCents: op.pendingCents,
+          manualZeradoPendente: true,
+        })
+      : statusPagamentoPorValores({
+          totalCents: op.totalCents,
+          entry1AmountCents: op.entry1AmountCents,
+          paidOption: op.paidOption,
+          singlePayment: op.singlePayment,
+          manualZeradoPendente: true,
+        });
+  const baseSinal = op.confirmedCents ?? op.entry1AmountCents;
   const manualSinal =
     !op.paidOption &&
     !op.singlePayment &&
     op.totalCents > 0 &&
-    op.entry1AmountCents * 2 >= op.totalCents;
+    baseSinal * 2 >= op.totalCents;
   const productionStatus: StatusProducao =
     op.artOption === 'contratar' || manualSinal || (paymentStatus === 'pago' && op.equipeConfirmouPagamento)
       ? 'pedido_em_verificacao'

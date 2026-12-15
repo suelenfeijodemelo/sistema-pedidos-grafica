@@ -59,6 +59,20 @@ export const CODIGOS_ERRO = {
     http: 422,
     mensagem: 'Você pode ter no máximo 2 endereços cadastrados.',
   },
+  PAGAMENTO_NAO_ENCONTRADO: { http: 404, mensagem: 'Pagamento não encontrado.' },
+  PAGAMENTO_VALOR_INVALIDO: {
+    http: 422,
+    mensagem:
+      'Informe um valor de pagamento maior que R$ 0,00 e que não passe do que falta pagar neste pedido.',
+  },
+  PAGAMENTO_JA_CONFIRMADO: {
+    http: 422,
+    mensagem: 'Este pagamento já está confirmado. Para corrigir, estorne e registre de novo.',
+  },
+  PAGAMENTO_JA_ESTORNADO: {
+    http: 422,
+    mensagem: 'Este pagamento já foi estornado e não volta para a conta.',
+  },
   PAGAMENTO_NAO_CONFIRMADO: {
     http: 422,
     mensagem:

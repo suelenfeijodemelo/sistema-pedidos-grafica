@@ -26,6 +26,9 @@ import {
   dataPrevistaEntrega,
   montarDuasEntradas,
   prazoProducaoDias,
+  resumirPagamentos,
+  simularParcelas,
+  ehCartaoCredito,
   tipoPessoaPorDocumento,
 } from '../domain/pagamento';
 import type { ConfigRepository } from '../repositories/config.repository';
@@ -39,11 +42,10 @@ import {
   ehStatusProducao,
   estadoPrazo,
   hojeISO,
-  pagamentoConfirmado,
   pedidoEncerrado,
   rotuloStatusFixo,
   statusLegadoDosEixos,
-  statusPagamentoPorValores,
+  statusPagamentoPorConfirmado,
   statusesIniciaisPedido,
   type StatusPagamento,
   type StatusProducao,
@@ -52,18 +54,25 @@ import { AVISO_PRAZO_PRODUCAO } from '../domain/rodape';
 import { rotuloStatus } from '../domain/notifications';
 import type { NotificationsService } from './notifications.service';
 import type { NotificacoesExternasService } from './notificacoes-externas.service';
-import type { OrdersRepository, PedidoRegistro } from '../repositories/orders.repository';
+import type {
+  OrdersRepository,
+  PagamentoRegistro,
+  PedidoRegistro,
+} from '../repositories/orders.repository';
 import type { ProductsRepository } from '../repositories/products.repository';
 import type { Storage } from '../repositories/storage';
 import type { TokenPayload } from '../security/auth';
 import {
   arquivoDto,
+  pagamentoDto,
   pedidoDto,
   type AtualizarPedidoDto,
   type CriarPedidoDto,
   type ExcluirPedidosLoteDto,
+  type EstornarPagamentoDto,
   type ListarPedidosQuery,
   type PedidoDto,
+  type RegistrarPagamentoDto,
   type TipoArquivoPedido,
 } from '../dto/orders.dto';
 import { produtoDto } from '../dto/products.dto';
@@ -94,21 +103,155 @@ export class OrdersService {
   /** Monta DTOs de vários pedidos com 2 consultas em lote (sem N+1). */
   private async montarVarios(pedidos: PedidoRegistro[]): Promise<PedidoDto[]> {
     const ids = pedidos.map((p) => p.id);
-    const [itens, arquivos] = await Promise.all([
+    const [itens, arquivos, pagamentos] = await Promise.all([
       this.orders.itensDosPedidos(ids),
       this.orders.arquivosDosPedidos(ids),
+      // Pagamentos em lote (sem N+1): paidCents/falta pagar saem só
+      // dos confirmados da tabela payments.
+      this.orders.pagamentosDosPedidos?.(ids),
     ]);
     return pedidos.map((pedido) =>
       pedidoDto(
         pedido,
         itens.filter((i) => i.orderId === pedido.id),
         arquivos.filter((a) => a.orderId === pedido.id),
+        pagamentos?.filter((pagamento) => pagamento.orderId === pedido.id),
       ),
     );
   }
 
-  private async montarUm(pedido: PedidoRegistro): Promise<PedidoDto> {
-    return (await this.montarVarios([pedido]))[0];
+  /** Pagamentos gravados do pedido ([] em repositório falso antigo). */
+  private async pagamentosDoPedido(id: number): Promise<PagamentoRegistro[] | undefined> {
+    return this.orders.pagamentosDosPedidos?.([id]);
+  }
+
+  /**
+   * Entradas legadas como pagamentos confirmados. Só é usado quando o
+   * repositório não expõe a tabela payments (dublês unitários antigos);
+   * no banco real, quem manda é sempre a tabela.
+   */
+  private pagamentosLegados(pedido: PedidoRegistro): PagamentoRegistro[] {
+    return ([1, 2] as const)
+      .filter((n) => (n === 1 ? pedido.entry1AmountCents : pedido.entry2AmountCents) > 0)
+      .map((n) => ({
+        id: -n,
+        orderId: pedido.id,
+        amountCents: n === 1 ? pedido.entry1AmountCents : pedido.entry2AmountCents,
+        method: n === 1 ? pedido.entry1Method : pedido.entry2Method,
+        installments: n === 1 ? pedido.entry1Installments : pedido.entry2Installments,
+        interestCents: n === 1 ? pedido.entry1InterestCents : pedido.entry2InterestCents,
+        status: 'confirmado',
+        origin: 'migracao',
+        legacyEntry: n,
+        notes: '',
+        createdById: null,
+        createdByName: '',
+        confirmedById: null,
+        confirmedByName: pedido.paymentConfirmedBy,
+        confirmedAt: pedido.paymentConfirmedAt ?? pedido.createdAt,
+        reversedById: null,
+        reversedByName: null,
+        reversedAt: null,
+        createdAt: pedido.createdAt,
+        updatedAt: pedido.updatedAt,
+      }));
+  }
+
+  /** Resumo dos pagamentos; sem tabela (fake antigo), usa as entradas. */
+  private resumoDosPagamentos(
+    pedido: PedidoRegistro,
+    pagamentos: PagamentoRegistro[] | undefined,
+    totalCents = pedido.totalCents,
+  ) {
+    return resumirPagamentos(
+      pagamentos ?? [
+        { amountCents: pedido.entry1AmountCents, status: 'confirmado' },
+        { amountCents: pedido.entry2AmountCents, status: 'confirmado' },
+      ],
+      totalCents,
+    );
+  }
+
+  /**
+   * Recalcula status/carimbos de pagamento a partir da soma CONFIRMADA
+   * e grava no pedido. Pendente/estornado nunca contam como pago;
+   * sinal confirmado exige 50% confirmado e a confirmação final exige
+   * o total confirmado. Se um estorno derrubar a soma, os carimbos e
+   * o prazo deixam de valer (o prazo só conta com pagamento confirmado).
+   */
+  private async sincronizarPagamentoDoPedido(
+    pedido: PedidoRegistro,
+    usuario: TokenPayload,
+    opcoes: {
+      manualZeradoPendente?: boolean;
+      statusLegado?: string;
+      totalCents?: number;
+    } = {},
+  ): Promise<{ pedido: PedidoRegistro; resumo: ReturnType<typeof resumirPagamentos> }> {
+    const pagamentos = await this.pagamentosDoPedido(pedido.id);
+    const totalCents = opcoes.totalCents ?? pedido.totalCents;
+    const resumo = this.resumoDosPagamentos(pedido, pagamentos, totalCents);
+    const eixos = eixosDoPedido(pedido);
+    const paymentStatus = statusPagamentoPorConfirmado({
+      totalCents,
+      confirmedCents: resumo.confirmedCents,
+      pendingCents: resumo.pendingCents,
+      manualZeradoPendente: opcoes.manualZeradoPendente,
+      statusAtual: eixos.paymentStatus,
+    });
+    const sinalConfirmado = totalCents > 0 && resumo.confirmedCents * 2 >= totalCents;
+    const totalConfirmado = totalCents > 0 && resumo.confirmedCents >= totalCents;
+    const carimbo = agora();
+    const confirmadoEm = sinalConfirmado ? (pedido.paymentConfirmedAt ?? carimbo) : null;
+    const finalEm = totalConfirmado
+      ? (pedido.paymentFinalConfirmedAt ?? confirmadoEm ?? carimbo)
+      : null;
+    const alteracoes: Record<string, unknown> = {
+      paymentStatus,
+      paymentConfirmedAt: confirmadoEm,
+      paymentConfirmedBy: sinalConfirmado
+        ? (pedido.paymentConfirmedBy ?? usuario.name)
+        : null,
+      paymentFinalConfirmedAt: finalEm,
+      paymentFinalConfirmedBy: totalConfirmado
+        ? (pedido.paymentFinalConfirmedBy ?? usuario.name)
+        : null,
+      depositPercent:
+        totalCents > 0 ? Math.round((resumo.confirmedCents / totalCents) * 100) : 0,
+      updatedAt: carimbo,
+    };
+    if (opcoes.totalCents !== undefined) alteracoes.totalCents = totalCents;
+    alteracoes.status =
+      opcoes.statusLegado ?? statusLegadoDosEixos(eixos.productionStatus, paymentStatus);
+    // Prazo nasce/recalcula quando arte aprovada + sinal confirmado
+    // coexistem; sem sinal confirmado, não há prazo contando.
+    if (pedido.approvedAt && confirmadoEm) {
+      const base = new Date(
+        Math.max(new Date(pedido.approvedAt).getTime(), new Date(confirmadoEm).getTime()),
+      );
+      alteracoes.dueDate =
+        pedido.dueDate && pedido.paymentConfirmedAt
+          ? pedido.dueDate
+          : dataPrevistaEntrega(pedido.productionDays ?? 7, base);
+    } else if (!sinalConfirmado) {
+      alteracoes.dueDate = null;
+    }
+    const atualizado = await this.orders.atualizar(pedido.id, alteracoes);
+    return { pedido: atualizado ?? { ...pedido, ...alteracoes } as PedidoRegistro, resumo };
+  }
+
+  private async montarUm(
+    pedido: PedidoRegistro,
+    pagamentosFornecidos?: PagamentoRegistro[],
+  ): Promise<PedidoDto> {
+    const [itens, arquivos, pagamentos] = await Promise.all([
+      this.orders.itensDosPedidos([pedido.id]),
+      this.orders.arquivosDosPedidos([pedido.id]),
+      pagamentosFornecidos === undefined
+        ? this.pagamentosDoPedido(pedido.id)
+        : Promise.resolve(pagamentosFornecidos),
+    ]);
+    return pedidoDto(pedido, itens, arquivos, pagamentos);
   }
 
   private async buscarAcessivel(usuario: TokenPayload, id: number): Promise<PedidoRegistro> {
@@ -409,14 +552,22 @@ export class OrdersService {
     // (etapa 4, após "Pagamento confirmado"), independente do valor pago.
     // criadoEm único: os prazos da arte contratada (DTO) derivam do
     // createdAt gravado.
+    // Rodada 2: equipe registrando já confirma o pagamento; cliente
+    // apenas INFORMA (pendente) e a equipe confirma depois. Só a soma
+    // confirmada marca Pago 50%/Pago e libera impressão/prazo.
+    const informadoCents = entradas.entry1.amountCents + entradas.entry2.amountCents;
+    const confirmedCents = ehCliente ? 0 : informadoCents;
+    const pendingCents = ehCliente ? informadoCents : 0;
     const equipeConfirmouPagamento =
-      !ehCliente && entradas.entry1.amountCents * 2 >= totalCents && totalCents > 0;
+      !ehCliente && confirmedCents * 2 >= totalCents && totalCents > 0;
     const iniciais = statusesIniciaisPedido({
       artOption: dto.artOption,
       paidOption: paidOptionEfetiva,
       singlePayment: dto.singlePayment,
       entry1AmountCents: entradas.entry1.amountCents,
       totalCents,
+      confirmedCents,
+      pendingCents,
       equipeConfirmouPagamento,
     });
     const statusInicial = iniciais.status;
@@ -442,7 +593,7 @@ export class OrdersService {
       subtotalCents: calculado.subtotalCents,
       discountCents: calculado.discountCents,
       totalCents,
-      depositPercent: entradas.depositPercent,
+      depositPercent: totalCents > 0 ? Math.round((confirmedCents / totalCents) * 100) : 0,
       // Guarda a opção que realmente travou o cálculo (pagamento único e
       // manual de 100% contam como 'pago'); manual parcial continua ''
       // para não virar um "pago 50%" travado numa edição futura.
@@ -471,6 +622,10 @@ export class OrdersService {
       // "Pagamento confirmado"). Sem arte aprovada, prazo não nasce.
       paymentConfirmedAt: equipeConfirmouPagamento ? criadoEm : null,
       paymentConfirmedBy: equipeConfirmouPagamento ? usuario.name : null,
+      paymentFinalConfirmedAt:
+        !ehCliente && confirmedCents >= totalCents ? criadoEm : null,
+      paymentFinalConfirmedBy:
+        !ehCliente && confirmedCents >= totalCents ? usuario.name : null,
       // Prazo de produção só conta após a aprovação da arte e a
       // confirmação de pagamento: na criação é sempre null e um
       // dto.dueDate enviado é ignorado de propósito.
@@ -484,6 +639,36 @@ export class OrdersService {
     const codigo = `CG-${String(pedido.id).padStart(4, '0')}`;
     await this.orders.atualizar(pedido.id, { code: codigo });
     await this.orders.inserirItens(itens.map((i) => ({ ...i, orderId: pedido.id })));
+    // Cada entrada registrada vira uma linha em payments. Cliente:
+    // pendente aguardando confirmação. Equipe: confirmado na hora.
+    const pagamentosCriados: PagamentoRegistro[] = [];
+    for (const [indice, entrada] of [entradas.entry1, entradas.entry2].entries()) {
+      if (entrada.amountCents <= 0) continue;
+      const dadosPagamento = {
+        orderId: pedido.id,
+        amountCents: entrada.amountCents,
+        method: entrada.method || forma1,
+        installments: entrada.installments,
+        interestCents: entrada.interestCents,
+        status: ehCliente ? 'pendente' : 'confirmado',
+        origin: ehCliente ? 'cliente' : `entrada${indice + 1}`,
+        legacyEntry: indice + 1,
+        notes: ehCliente
+          ? 'Pagamento informado pelo cliente no registro do pedido.'
+          : 'Pagamento registrado pela equipe no registro do pedido.',
+        createdById: usuario.sub,
+        createdByName: usuario.name,
+        confirmedById: ehCliente ? null : usuario.sub,
+        confirmedByName: ehCliente ? null : usuario.name,
+        confirmedAt: ehCliente ? null : criadoEm,
+        createdAt: criadoEm,
+        updatedAt: criadoEm,
+      };
+      const registrado = await this.orders.registrarPagamento?.(dadosPagamento);
+      pagamentosCriados.push(
+        registrado ?? ({ ...dadosPagamento, id: -(indice + 1) } as PagamentoRegistro),
+      );
+    }
     const criado = { ...pedido, code: codigo };
     // Notificações para todos os envolvidos (equipe toda + cliente dono,
     // sem autonotificar quem criou), coerentes com o status inicial.
@@ -500,7 +685,7 @@ export class OrdersService {
         mensagem: `Criação de arte contratada: o pedido entra em verificação (independente do valor pago); o designer entra em contato até ${dataPrevistaEntrega(1, new Date(criadoEm))} (1 dia útil) e a arte fica para aprovação até ${dataPrevistaEntrega(4, new Date(criadoEm))} (4 dias úteis).`,
         dedupe: `pedido_em_verificacao:${pedido.id}`,
       });
-    } else if (statusInicial === 'pagamento_pendente_aprovacao') {
+    } else if (statusInicial === 'pagamento_pendente_aprovacao' && !ehCliente) {
       await this.notifications?.notificarPedido(usuario, criado, {
         tipo: 'pagamento_pendente_aprovacao',
         titulo: `Pagamento pendente de aprovação: ${codigo}`,
@@ -515,12 +700,16 @@ export class OrdersService {
         dedupe: `pedido_em_verificacao:${pedido.id}`,
       });
     }
-    if (entradas.entry1.amountCents > 0) {
+    if (informadoCents > 0) {
       await this.notifications?.notificarPedido(usuario, criado, {
         tipo: 'pagamento',
-        titulo: `Pagamento no pedido ${codigo}`,
-        mensagem: `Primeira entrada de ${formatarReais(entradas.entry1.amountCents)} (${entradas.entry1.method}).`,
-        dedupe: `pagamento:${pedido.id}:entrada1:${entradas.entry1.amountCents}`,
+        titulo: ehCliente
+          ? `Pagamento informado no pedido ${codigo}`
+          : `Pagamento no pedido ${codigo}`,
+        mensagem: ehCliente
+          ? `${clientName} informou ${formatarReais(informadoCents)} (${entradas.entry1.method}); aguardando confirmação da equipe para contar como pago.`
+          : `Pagamento confirmado de ${formatarReais(informadoCents)} (${entradas.entry1.method}). Falta pagar ${formatarReais(Math.max(0, totalCents - confirmedCents))}.`,
+        dedupe: `pagamento:${pedido.id}:registro:${informadoCents}:${ehCliente ? 'pendente' : 'confirmado'}`,
       });
     }
     await this.notifications?.notificarPedido(usuario, criado, {
@@ -535,7 +724,7 @@ export class OrdersService {
           : `Entrega para ${clientName}. ${AVISO_PRAZO_PRODUCAO}`,
       dedupe: `entrega_retirada:${pedido.id}:${dto.deliveryType}`,
     });
-    const dtoCriado = await this.montarUm(criado);
+    const dtoCriado = await this.montarUm(criado, pagamentosCriados);
     // E-mail (PDF do orçamento) + WhatsApp ao cliente; falha de envio
     // nunca derruba o pedido já registrado (fila V11, manual §31).
     await this.externas?.notificarPedidoRegistrado(dtoCriado);
@@ -546,6 +735,27 @@ export class OrdersService {
     if (!ehEquipe(usuario)) throw forbidden();
     const pedido = await this.buscarAcessivel(usuario, id);
     const alteracoes: Record<string, unknown> = { updatedAt: agora() };
+    // Rodada 2: trabalha numa projeção dos pagamentos e só grava
+    // depois de todas as validações — PATCH recusado não confirma nem
+    // estorna pagamento como efeito colateral.
+    const pagamentosGravados = await this.pagamentosDoPedido(id);
+    const pagamentosAntes = pagamentosGravados ?? this.pagamentosLegados(pedido);
+    const pagamentosProjetados: PagamentoRegistro[] = pagamentosAntes.map((pagamento) => ({
+      ...pagamento,
+    }));
+    let proximoIdTemporario = -1;
+    const resumoProjetado = () => resumirPagamentos(pagamentosProjetados, pedido.totalCents);
+    const confirmarPendentesProjetados = (limiteCents?: number) => {
+      for (const pagamento of pagamentosProjetados) {
+        if (limiteCents !== undefined && resumoProjetado().confirmedCents >= limiteCents) break;
+        if (pagamento.status !== 'pendente') continue;
+        pagamento.status = 'confirmado';
+        pagamento.confirmedById = usuario.sub;
+        pagamento.confirmedByName = usuario.name;
+        pagamento.confirmedAt = agora();
+        pagamento.updatedAt = pagamento.confirmedAt;
+      }
+    };
 
     // Entrega/retirada é validada pelo estado FINAL da edição, antes de
     // gravar qualquer campo: retirada exige ponto existente e ativo,
@@ -574,22 +784,9 @@ export class OrdersService {
       }
     }
 
-    // Valores de pagamento DEPOIS desta edição (p/ confirmar/prazo).
-    const entrada1Depois = dto.entry1AmountCents ?? pedido.entry1AmountCents;
-    const entrada2Depois = dto.entry2AmountCents ?? pedido.entry2AmountCents;
-    const totalPagoDepois =
-      pedido.totalCents > 0 && entrada1Depois + entrada2Depois >= pedido.totalCents;
     let aprovadoEmDepois: string | null = pedido.approvedAt;
     let confirmadoEmDepois: string | null = pedido.paymentConfirmedAt;
     let confirmouAgora = false;
-    const confirmarSinal = () => {
-      if (!confirmadoEmDepois) {
-        confirmadoEmDepois = agora();
-        confirmouAgora = true;
-        alteracoes.paymentConfirmedAt = confirmadoEmDepois;
-        alteracoes.paymentConfirmedBy = usuario.name;
-      }
-    };
 
     // Passo 8: produção e pagamento independentes. O campo legado
     // `status` continua aceito e é traduzido para o eixo certo;
@@ -602,19 +799,86 @@ export class OrdersService {
     let confirmacaoSolicitada: 'sinal' | 'final' | null = null;
     let pagamentoExplicito = false;
     let statusSolicitado = '';
-    const paidOptionDepois = dto.singlePayment ? 'pago' : (dto.paidOption ?? pedido.paidOption);
-    // Só a opção travada NESTE PATCH recalcula a entrada; opção antiga
-    // não confirma pagamento que o valor registrado não sustenta.
-    const entrada1EfetivaDepois =
-      dto.singlePayment || dto.paidOption === 'pago'
-        ? pedido.totalCents
-        : dto.paidOption === 'pago_50'
-          ? Math.ceil(pedido.totalCents / 2)
-          : entrada1Depois;
-    const sinalEfetivoDepois =
-      pedido.totalCents > 0 && entrada1EfetivaDepois * 2 >= pedido.totalCents;
-    const totalEfetivoDepois =
-      totalPagoDepois || entrada1EfetivaDepois >= pedido.totalCents;
+    const mexeuPagamento =
+      dto.entry1AmountCents !== undefined ||
+      dto.entry2AmountCents !== undefined ||
+      dto.entry1Method ||
+      dto.entry2Method ||
+      dto.entry1Installments ||
+      dto.entry2Installments ||
+      dto.singlePayment !== undefined ||
+      typeof dto.paidOption === 'string';
+    // Entradas legadas editadas pela equipe sincronizam as linhas
+    // legacyEntry 1/2 de payments como CONFIRMADAS (equipe registrando
+    // confirma); zerar uma entrada estorna a linha, sem apagar o
+    // histórico. Pagamentos extras fora das entradas não são tocados.
+    let entradasDepois: ReturnType<typeof montarDuasEntradas> | null = null;
+    if (mexeuPagamento) {
+      entradasDepois = montarDuasEntradas({
+        totalCents: pedido.totalCents,
+        paidOption: dto.paidOption ?? pedido.paidOption,
+        entry1AmountCents: dto.entry1AmountCents ?? pedido.entry1AmountCents,
+        entry2AmountCents: dto.entry2AmountCents ?? pedido.entry2AmountCents,
+        entry1Method: dto.entry1Method || pedido.entry1Method || dto.paymentMethod || 'Pix',
+        entry2Method: dto.entry2Method || pedido.entry2Method || dto.paymentMethod || 'Pix',
+        entry1Installments: dto.entry1Installments ?? pedido.entry1Installments,
+        entry2Installments: dto.entry2Installments ?? pedido.entry2Installments,
+        singlePayment: dto.singlePayment,
+      });
+      for (const [indice, entrada] of [entradasDepois.entry1, entradasDepois.entry2].entries()) {
+        const legado = indice + 1;
+        const existente = pagamentosProjetados.find(
+          (pagamento) => pagamento.legacyEntry === legado && pagamento.status !== 'estornado',
+        );
+        if (entrada.amountCents <= 0) {
+          if (existente) {
+            existente.status = 'estornado';
+            existente.reversedById = usuario.sub;
+            existente.reversedByName = usuario.name;
+            existente.reversedAt = agora();
+            existente.updatedAt = existente.reversedAt;
+            existente.notes = `${existente.notes} Estornado ao zerar a ${legado}ª entrada.`.trim();
+          }
+          continue;
+        }
+        if (existente) {
+          existente.amountCents = entrada.amountCents;
+          existente.method = entrada.method || 'Pix';
+          existente.installments = entrada.installments;
+          existente.interestCents = entrada.interestCents;
+          existente.status = 'confirmado';
+          existente.origin = `entrada${legado}`;
+          existente.confirmedById = existente.confirmedById ?? usuario.sub;
+          existente.confirmedByName = existente.confirmedByName ?? usuario.name;
+          existente.confirmedAt = existente.confirmedAt ?? agora();
+          existente.updatedAt = agora();
+        } else {
+          pagamentosProjetados.push({
+            id: proximoIdTemporario--,
+            orderId: id,
+            amountCents: entrada.amountCents,
+            method: entrada.method || 'Pix',
+            installments: entrada.installments,
+            interestCents: entrada.interestCents,
+            status: 'confirmado',
+            origin: `entrada${legado}`,
+            legacyEntry: legado,
+            notes: `Pagamento registrado pela equipe na ${legado}ª entrada.`,
+            createdById: usuario.sub,
+            createdByName: usuario.name,
+            confirmedById: usuario.sub,
+            confirmedByName: usuario.name,
+            confirmedAt: agora(),
+            reversedById: null,
+            reversedByName: null,
+            reversedAt: null,
+            createdAt: agora(),
+            updatedAt: agora(),
+          });
+        }
+      }
+    }
+    const sinalMinimoCents = Math.ceil(pedido.totalCents / 2);
 
     if (dto.status) {
       statusSolicitado = dto.status;
@@ -630,7 +894,7 @@ export class OrdersService {
       } else if ((STATUS_FIXOS as readonly string[]).includes(dto.status)) {
         if (dto.status === 'pagamento_confirmado') {
           confirmacaoSolicitada = 'sinal';
-          pagamentoDepois = totalEfetivoDepois ? 'pago' : 'pago_50';
+          pagamentoDepois = 'pago_50';
           pagamentoExplicito = true;
         } else if (dto.status === 'pagamento_confirmado_final') {
           confirmacaoSolicitada = 'final';
@@ -658,26 +922,6 @@ export class OrdersService {
       statusSolicitado = dto.paymentStatus;
     }
 
-    if (confirmacaoSolicitada === 'sinal') {
-      if (!sinalEfetivoDepois) throw new BusinessRuleError('PAGAMENTO_NAO_CONFIRMADO');
-      confirmarSinal();
-    }
-    if (confirmacaoSolicitada === 'final') {
-      if (!totalEfetivoDepois) {
-        throw new BusinessRuleError(
-          'PAGAMENTO_NAO_CONFIRMADO',
-          'O pagamento total ainda não consta. Registre o restante antes de confirmar o pagamento total.',
-        );
-      }
-      confirmarSinal();
-      if (!pedido.paymentFinalConfirmedAt) {
-        alteracoes.paymentFinalConfirmedAt = agora();
-        alteracoes.paymentFinalConfirmedBy = usuario.name;
-      }
-    }
-    // Avançar produção/arte ou registrar pagamento total com o sinal
-    // mínimo registrado confirma o pagamento implicitamente; sem
-    // sinal, produção trava (abaixo).
     const producaoSolicitada =
       dto.productionStatus ??
       (dto.status && ehStatusProducao(dto.status) ? dto.status : undefined);
@@ -686,21 +930,94 @@ export class OrdersService {
       ['arte_em_criacao', 'arte_em_aprovacao', 'arte_aprovada', 'em_producao', 'pronto', 'entregue'].includes(
         producaoSolicitada,
       );
-    if ((avancaFluxo || (pagamentoExplicito && pagamentoDepois === 'pago')) && sinalEfetivoDepois)
-      confirmarSinal();
-    if (
-      producaoSolicitada === 'entregue' &&
-      totalEfetivoDepois &&
-      !pedido.paymentFinalConfirmedAt
-    ) {
-      alteracoes.paymentFinalConfirmedAt = agora();
-      alteracoes.paymentFinalConfirmedBy = usuario.name;
+    // Confirmar é ato da equipe sobre os pagamentos pendentes: sinal
+    // confirma pendentes até atingir 50%; final/entregue confirma
+    // todos. Avançar arte/produção confirma o sinal informado.
+    // Status de pagamento explícito também confirma pendentes até a
+    // faixa pedida — nunca marca pago sem soma confirmada que sustente.
+    if (confirmacaoSolicitada === 'sinal') confirmarPendentesProjetados(sinalMinimoCents);
+    if (confirmacaoSolicitada === 'final' || producaoSolicitada === 'entregue')
+      confirmarPendentesProjetados();
+    if (avancaFluxo) confirmarPendentesProjetados(sinalMinimoCents);
+    if (pagamentoExplicito && pagamentoDepois === 'pago_50')
+      confirmarPendentesProjetados(sinalMinimoCents);
+    if (pagamentoExplicito && pagamentoDepois === 'pago') confirmarPendentesProjetados();
+
+    const resumoDepois = resumoProjetado();
+    const sinalEfetivoDepois =
+      pedido.totalCents > 0 && resumoDepois.confirmedCents * 2 >= pedido.totalCents;
+    const totalEfetivoDepois =
+      pedido.totalCents > 0 && resumoDepois.confirmedCents >= pedido.totalCents;
+    const mexeuPagamentoOuStatus =
+      mexeuPagamento || pagamentoExplicito || confirmacaoSolicitada !== null || avancaFluxo;
+    if (mexeuPagamentoOuStatus) {
+      const calculado = statusPagamentoPorConfirmado({
+        totalCents: pedido.totalCents,
+        confirmedCents: resumoDepois.confirmedCents,
+        pendingCents: resumoDepois.pendingCents,
+        statusAtual: eixosAntes.paymentStatus,
+      });
+      if (pagamentoExplicito && !confirmacaoSolicitada) {
+        const ordem: StatusPagamento[] = [
+          'aguardando_pagamento',
+          'pagamento_pendente_aprovacao',
+          'pago_50',
+          'pago',
+        ];
+        if (ordem.indexOf(pagamentoDepois) < ordem.indexOf(calculado)) {
+          throw new BusinessRuleError(
+            'PAGAMENTO_NAO_CONFIRMADO',
+            `O status de pagamento é calculado dos pagamentos confirmados (${rotuloStatusFixo(calculado)}). Para voltar, estorne o pagamento.`,
+          );
+        }
+        if (ordem.indexOf(pagamentoDepois) > ordem.indexOf(calculado)) {
+          throw new BusinessRuleError(
+            'PAGAMENTO_NAO_CONFIRMADO',
+            'Ainda não há pagamento confirmado suficiente para esse status. Registre/confirme o pagamento primeiro.',
+          );
+        }
+        // Equipe pode marcar pendente de aprovação mesmo sem valor
+        // (manual zerado aguardando conferência).
+        pagamentoDepois =
+          pagamentoDepois === 'pagamento_pendente_aprovacao' && calculado === 'aguardando_pagamento'
+            ? 'pagamento_pendente_aprovacao'
+            : calculado;
+      } else {
+        pagamentoDepois = calculado;
+      }
+      confirmadoEmDepois = sinalEfetivoDepois
+        ? (pedido.paymentConfirmedAt ?? agora())
+        : null;
+      confirmouAgora = Boolean(sinalEfetivoDepois && !pedido.paymentConfirmedAt);
+      alteracoes.paymentConfirmedAt = confirmadoEmDepois;
+      alteracoes.paymentConfirmedBy = sinalEfetivoDepois
+        ? (pedido.paymentConfirmedBy ?? usuario.name)
+        : null;
+      alteracoes.paymentFinalConfirmedAt = totalEfetivoDepois
+        ? (pedido.paymentFinalConfirmedAt ?? confirmadoEmDepois ?? agora())
+        : null;
+      alteracoes.paymentFinalConfirmedBy = totalEfetivoDepois
+        ? (pedido.paymentFinalConfirmedBy ?? usuario.name)
+        : null;
+      alteracoes.depositPercent =
+        pedido.totalCents > 0
+          ? Math.round((resumoDepois.confirmedCents / pedido.totalCents) * 100)
+          : 0;
+      if (!sinalEfetivoDepois) alteracoes.dueDate = null;
+    }
+    if (confirmacaoSolicitada === 'sinal' && !sinalEfetivoDepois) {
+      throw new BusinessRuleError('PAGAMENTO_NAO_CONFIRMADO');
+    }
+    if (confirmacaoSolicitada === 'final' && !totalEfetivoDepois) {
+      throw new BusinessRuleError(
+        'PAGAMENTO_NAO_CONFIRMADO',
+        'O pagamento total ainda não consta. Registre o restante antes de confirmar o pagamento total.',
+      );
     }
     if (producaoSolicitada === 'em_producao') {
       if (!pedido.approvedAt) throw new BusinessRuleError('ARTE_NAO_APROVADA');
-      if (!confirmadoEmDepois && !pagamentoConfirmado(pedido)) {
-        throw new BusinessRuleError('PAGAMENTO_NAO_CONFIRMADO');
-      }
+      // Impressão só após mínimo de 50% CONFIRMADO.
+      if (!sinalEfetivoDepois) throw new BusinessRuleError('PAGAMENTO_NAO_CONFIRMADO');
     }
     if (
       producaoDepois === 'arte_aprovada' &&
@@ -721,7 +1038,7 @@ export class OrdersService {
     // Confirmação nova depois da aprovação recalcula (o prazo só
     // começou a contar agora); aprovação nova, idem.
     const aprovouAgora = Boolean(aprovadoEmDepois && !pedido.approvedAt);
-    if (aprovadoEmDepois && (confirmadoEmDepois || pagamentoConfirmado(pedido))) {
+    if (aprovadoEmDepois && confirmadoEmDepois) {
       if (!pedido.dueDate || aprovouAgora || confirmouAgora) {
         const base = new Date(
           Math.max(
@@ -735,8 +1052,7 @@ export class OrdersService {
     if (typeof dto.dueDate === 'string' && dto.dueDate) {
       // Prazo manual só com arte aprovada + pagamento confirmado (ou
       // aprovando/confirmando neste mesmo PATCH, como ajuste fino).
-      const podePrazo =
-        Boolean(aprovadoEmDepois) && Boolean(confirmadoEmDepois || pagamentoConfirmado(pedido));
+      const podePrazo = Boolean(aprovadoEmDepois) && Boolean(confirmadoEmDepois);
       if (!podePrazo) {
         throw new BusinessRuleError('PRAZO_ANTES_ARTE_APROVADA');
       }
@@ -746,32 +1062,12 @@ export class OrdersService {
     }
     if (dto.paymentMethod) alteracoes.paymentMethod = dto.paymentMethod;
     if (typeof dto.paidOption === 'string') alteracoes.paidOption = dto.paidOption;
-    if (typeof dto.depositPercent === 'number') alteracoes.depositPercent = dto.depositPercent;
-    const mexeuPagamento =
-      dto.entry1AmountCents !== undefined ||
-      dto.entry2AmountCents !== undefined ||
-      dto.entry1Method ||
-      dto.entry2Method ||
-      dto.entry1Installments ||
-      dto.entry2Installments ||
-      dto.singlePayment !== undefined ||
-      typeof dto.paidOption === 'string';
-    // Restante recalculado (p/ a notificação); null = pagamento não mexeu.
-    let restanteAtualizado: number | null = null;
-    if (mexeuPagamento) {
-      // Precedência: pagamento único > 'pago'/'pago_50' travados (ignoram
-      // manual divergente) > manual. Ver domain/pagamento.ts.
-      const entradas = montarDuasEntradas({
-        totalCents: pedido.totalCents,
-        paidOption: dto.paidOption ?? pedido.paidOption,
-        entry1AmountCents: dto.entry1AmountCents ?? pedido.entry1AmountCents,
-        entry2AmountCents: dto.entry2AmountCents ?? pedido.entry2AmountCents,
-        entry1Method: dto.entry1Method || pedido.entry1Method || dto.paymentMethod || 'Pix',
-        entry2Method: dto.entry2Method || pedido.entry2Method || dto.paymentMethod || 'Pix',
-        entry1Installments: dto.entry1Installments ?? pedido.entry1Installments,
-        entry2Installments: dto.entry2Installments ?? pedido.entry2Installments,
-        singlePayment: dto.singlePayment,
-      });
+    if (typeof dto.depositPercent === 'number' && !mexeuPagamentoOuStatus)
+      alteracoes.depositPercent = dto.depositPercent;
+    // Restante recalculado só dos confirmados (p/ a notificação).
+    const restanteAtualizado = mexeuPagamentoOuStatus ? resumoDepois.remainingCents : null;
+    if (mexeuPagamento && entradasDepois) {
+      const entradas = entradasDepois;
       alteracoes.entry1AmountCents = entradas.entry1.amountCents;
       alteracoes.entry1Method = entradas.entry1.method;
       alteracoes.entry1Installments = entradas.entry1.installments;
@@ -782,29 +1078,8 @@ export class OrdersService {
       alteracoes.entry2InterestCents = entradas.entry2.interestCents;
       alteracoes.interestCents = entradas.interestCents;
       alteracoes.amountDueCents = entradas.amountDueCents;
-      alteracoes.depositPercent = entradas.depositPercent;
       alteracoes.paymentMethod = entradas.entry1.method || entradas.entry2.method;
-      // Pagamento único vence paidOption: grava 'pago' p/ ficar coerente
-      // com a 1ª entrada de 100% e a 2ª zerada.
       if (dto.singlePayment) alteracoes.paidOption = 'pago';
-      restanteAtualizado = entradas.remainingCents;
-      // Eixo de pagamento acompanha os valores registrados, salvo
-      // quando a equipe informou o status de pagamento explicitamente
-      // neste mesmo PATCH (correção manual vence a derivação).
-      if (!pagamentoExplicito) {
-        pagamentoDepois =
-          entradas.entry1.amountCents + entradas.entry2.amountCents >= pedido.totalCents &&
-          entradas.entry2.amountCents > 0 &&
-          paidOptionDepois !== 'pago_50'
-            ? 'pago'
-            : statusPagamentoPorValores({
-                totalCents: pedido.totalCents,
-                entry1AmountCents: entradas.entry1.amountCents,
-                entry2AmountCents: entradas.entry2.amountCents,
-                paidOption: paidOptionDepois,
-                singlePayment: dto.singlePayment,
-              });
-      }
     }
     // Grava os dois eixos + projeção legada sempre que status ou
     // pagamento mexeram. Confirmação explícita mantém a etapa legada
@@ -852,6 +1127,18 @@ export class OrdersService {
       alteracoes.addressReference = dto.addressReference;
     if (typeof dto.whatsapp === 'string') alteracoes.whatsapp = dto.whatsapp;
 
+    // Grava só as diferenças da projeção de pagamentos, depois de
+    // todas as validações acima.
+    const pagamentosPorId = new Map(pagamentosAntes.map((pagamento) => [pagamento.id, pagamento]));
+    for (const pagamento of pagamentosGravados === undefined ? [] : pagamentosProjetados) {
+      if (pagamento.id < 0) {
+        const { id: _temporario, ...dados } = pagamento;
+        await this.orders.registrarPagamento?.(dados);
+      } else if (JSON.stringify(pagamentosPorId.get(pagamento.id)) !== JSON.stringify(pagamento)) {
+        const { id: pagamentoId, orderId: _pedidoId, ...dados } = pagamento;
+        await this.orders.atualizarPagamento?.(pagamentoId, dados);
+      }
+    }
     const atualizado = await this.orders.atualizar(id, alteracoes);
     const depois = atualizado!;
     const carimbo = depois.updatedAt;
@@ -902,7 +1189,7 @@ export class OrdersService {
         titulo: `Pagamento atualizado: ${depois.code}`,
         // Restante = o que falta pagar na retirada (remainingCents), não
         // o amountDueCents (que é o total + juros do pedido inteiro).
-        mensagem: `Entradas: ${formatarReais(depois.entry1AmountCents)} + ${formatarReais(depois.entry2AmountCents)}. Restante: ${formatarReais(restanteAtualizado ?? Math.max(0, depois.totalCents - depois.entry1AmountCents))}.`,
+        mensagem: `Pago confirmado: ${formatarReais(resumoDepois.confirmedCents)}${resumoDepois.pendingCents > 0 ? `; aguardando confirmação: ${formatarReais(resumoDepois.pendingCents)}` : ''}. Falta pagar: ${formatarReais(restanteAtualizado ?? resumoDepois.remainingCents)}.`,
         dedupe: `pagamento:${id}:${carimbo}`,
       });
     }
@@ -917,7 +1204,10 @@ export class OrdersService {
         dedupe: `entrega_retirada:${id}:${carimbo}`,
       });
     }
-    const dtoDepois = await this.montarUm(depois);
+    const dtoDepois = await this.montarUm(
+      depois,
+      pagamentosGravados === undefined ? pagamentosProjetados : undefined,
+    );
     // Cada atualização de eixo avisa o cliente por e-mail/WhatsApp,
     // com produção e pagamento no texto.
     if (mudouEixo && (dto.status || dto.productionStatus || dto.paymentStatus)) {
@@ -957,9 +1247,31 @@ export class OrdersService {
       throw new BusinessRuleError('ARTE_SEM_LAYOUT');
     }
     const aprovadoEm = pedido.approvedAt ?? agora();
-    const sinalMinimo = pedido.totalCents > 0 && pedido.entry1AmountCents * 2 >= pedido.totalCents;
-    const confirmadoEm = pedido.paymentConfirmedAt ?? (sinalMinimo ? agora() : null);
-    const contando = Boolean(confirmadoEm || pagamentoConfirmado(pedido));
+    // Aprovar a arte é ato da equipe: confirma pagamentos pendentes
+    // até o sinal mínimo. Sem 50% confirmado, prazo não conta.
+    const pagamentosAprovacao = await this.pagamentosDoPedido(id);
+    if (pagamentosAprovacao) {
+      let confirmado = resumirPagamentos(pagamentosAprovacao, pedido.totalCents).confirmedCents;
+      for (const pagamento of pagamentosAprovacao) {
+        if (confirmado * 2 >= pedido.totalCents) break;
+        if (pagamento.status !== 'pendente') continue;
+        const carimbo = agora();
+        await this.orders.atualizarPagamento?.(pagamento.id, {
+          status: 'confirmado',
+          confirmedById: usuario.sub,
+          confirmedByName: usuario.name,
+          confirmedAt: carimbo,
+          updatedAt: carimbo,
+        });
+        pagamento.status = 'confirmado';
+        confirmado += pagamento.amountCents;
+      }
+    }
+    const resumoAprovacao = this.resumoDosPagamentos(pedido, pagamentosAprovacao);
+    const sinalMinimo =
+      pedido.totalCents > 0 && resumoAprovacao.confirmedCents * 2 >= pedido.totalCents;
+    const confirmadoEm = sinalMinimo ? (pedido.paymentConfirmedAt ?? agora()) : null;
+    const contando = Boolean(confirmadoEm);
     const prazo = !contando
       ? null
       : pedido.approvedAt && pedido.dueDate && pedido.paymentConfirmedAt
@@ -974,17 +1286,31 @@ export class OrdersService {
             ),
           );
     const eixosAprovacao = eixosDoPedido(pedido);
+    const pagamentoAprovacao = statusPagamentoPorConfirmado({
+      totalCents: pedido.totalCents,
+      confirmedCents: resumoAprovacao.confirmedCents,
+      pendingCents: resumoAprovacao.pendingCents,
+      statusAtual: eixosAprovacao.paymentStatus,
+    });
     const atualizado = await this.orders.atualizar(id, {
       status: 'arte_aprovada',
-      // Só a produção muda; o pagamento continua como estava.
       productionStatus: 'arte_aprovada',
-      paymentStatus: eixosAprovacao.paymentStatus,
+      paymentStatus: pagamentoAprovacao,
       customStatusId: null,
       approvedBy: pedido.approvedBy ?? usuario.name,
       approvedAt: aprovadoEm,
-      ...(confirmadoEm && !pedido.paymentConfirmedAt
-        ? { paymentConfirmedAt: confirmadoEm, paymentConfirmedBy: usuario.name }
-        : {}),
+      paymentConfirmedAt: confirmadoEm,
+      paymentConfirmedBy: confirmadoEm
+        ? (pedido.paymentConfirmedBy ?? usuario.name)
+        : null,
+      paymentFinalConfirmedAt:
+        resumoAprovacao.confirmedCents >= pedido.totalCents
+          ? (pedido.paymentFinalConfirmedAt ?? confirmadoEm)
+          : null,
+      paymentFinalConfirmedBy:
+        resumoAprovacao.confirmedCents >= pedido.totalCents
+          ? (pedido.paymentFinalConfirmedBy ?? usuario.name)
+          : null,
       dueDate: prazo,
       updatedAt: agora(),
     });
@@ -1002,7 +1328,7 @@ export class OrdersService {
         dtoAprovado,
         pedido.status,
         atualizado!.updatedAt,
-        `Arte aprovada · ${rotuloStatus(eixosAprovacao.paymentStatus)}`,
+        `Arte aprovada · ${rotuloStatus(pagamentoAprovacao)}`,
       );
     }
     return dtoAprovado;
@@ -1136,17 +1462,14 @@ export class OrdersService {
     // foi pago) fica exatamente como estava — nunca recalculada a partir
     // de 'pago'/'pago_50' sobre o total novo, o que marcava a arte como
     // paga sem pagamento. Os R$ 40,00 entram inteiros no falta pagar:
-    // somados à 2ª entrada planejada, se houver; senão no restante
-    // (remainingCents = total novo − 1ª entrada). Por isso a opção
+    // inteiros no falta pagar (total novo − pagamentos confirmados),
+    // sem somar em nenhuma entrada/pagamento. Por isso a opção
     // travada deixa de valer e o pedido volta ao modo manual ('').
     const entradas = montarDuasEntradas({
       totalCents,
       paidOption: '',
       entry1AmountCents: pedido.entry1AmountCents,
-      entry2AmountCents:
-        pedido.entry2AmountCents > 0
-          ? pedido.entry2AmountCents + VALOR_CRIACAO_ARTE_CENTAVOS
-          : 0,
+      entry2AmountCents: pedido.entry2AmountCents,
       entry1Method: pedido.entry1Method || 'Pix',
       entry2Method: pedido.entry2Method || pedido.entry1Method || 'Pix',
       entry1Installments: pedido.entry1Installments,
@@ -1162,9 +1485,12 @@ export class OrdersService {
     // Pagamento recalculado sobre o total novo, sem marcar a arte como
     // paga: pago 50% pode virar pendente se a entrada ficou abaixo do
     // sinal do total novo; pago pode virar pago 50%.
-    const novoPagamento = statusPagamentoPorValores({
+    const pagamentosArte = await this.pagamentosDoPedido(id);
+    const resumoArte = this.resumoDosPagamentos(pedido, pagamentosArte, totalCents);
+    const novoPagamento = statusPagamentoPorConfirmado({
       totalCents,
-      entry1AmountCents: entradas.entry1.amountCents,
+      confirmedCents: resumoArte.confirmedCents,
+      pendingCents: resumoArte.pendingCents,
       manualZeradoPendente: true,
     });
     const novoStatus = pedido.approvedAt
@@ -1187,7 +1513,18 @@ export class OrdersService {
       entry2InterestCents: entradas.entry2.interestCents,
       interestCents: entradas.interestCents,
       amountDueCents: entradas.amountDueCents,
-      depositPercent: entradas.depositPercent,
+      depositPercent:
+        totalCents > 0 ? Math.round((resumoArte.confirmedCents / totalCents) * 100) : 0,
+      // Carimbos acompanham a soma confirmada sobre o total novo.
+      paymentConfirmedAt:
+        resumoArte.confirmedCents * 2 >= totalCents ? pedido.paymentConfirmedAt : null,
+      paymentConfirmedBy:
+        resumoArte.confirmedCents * 2 >= totalCents ? pedido.paymentConfirmedBy : null,
+      paymentFinalConfirmedAt:
+        resumoArte.confirmedCents >= totalCents ? pedido.paymentFinalConfirmedAt : null,
+      paymentFinalConfirmedBy:
+        resumoArte.confirmedCents >= totalCents ? pedido.paymentFinalConfirmedBy : null,
+      dueDate: resumoArte.confirmedCents * 2 >= totalCents ? pedido.dueDate : null,
       updatedAt: agora(),
     });
     const criadoEmBruto = new Date(pedido.createdAt);
@@ -1210,6 +1547,176 @@ export class OrdersService {
       );
     }
     return dtoContratado;
+  }
+
+  /** Histórico de pagamentos do pedido (base da tela da Rodada 3). */
+  async listarPagamentos(usuario: TokenPayload, id: number) {
+    const pedido = await this.buscarAcessivel(usuario, id);
+    const pagamentos = (await this.pagamentosDoPedido(id)) ?? [];
+    const resumo = this.resumoDosPagamentos(pedido, pagamentos);
+    return {
+      payments: pagamentos.map(pagamentoDto),
+      paidCents: resumo.confirmedCents,
+      pendingPaymentCents: resumo.pendingCents,
+      remainingCents: resumo.remainingCents,
+      paymentStatus: eixosDoPedido(pedido).paymentStatus,
+    };
+  }
+
+  /**
+   * Registra um pagamento (várias parcelas/formas no mesmo pedido).
+   * Cliente informa e fica PENDENTE até a equipe confirmar; equipe
+   * registra já CONFIRMADO. Só confirmado abate o falta pagar.
+   */
+  async registrarPagamento(usuario: TokenPayload, id: number, dto: RegistrarPagamentoDto) {
+    const pedido = await this.buscarAcessivel(usuario, id);
+    const eixosAntes = eixosDoPedido(pedido);
+    if (eixosAntes.productionStatus === 'cancelado') {
+      throw new BusinessRuleError('PEDIDO_ENCERRADO', 'Este pedido foi cancelado e não recebe pagamento novo.');
+    }
+    const ehCliente = usuario.role === 'cliente';
+    if (ehCliente && dto.method.toLowerCase() === 'a combinar') {
+      throw badRequest('Escolha uma forma de pagamento (não pode ser "a combinar").');
+    }
+    const pagamentos = (await this.pagamentosDoPedido(id)) ?? [];
+    const resumo = resumirPagamentos(pagamentos, pedido.totalCents);
+    const teto = pedido.totalCents - resumo.confirmedCents - resumo.pendingCents;
+    if (dto.amountCents <= 0 || dto.amountCents > teto) {
+      throw new BusinessRuleError('PAGAMENTO_VALOR_INVALIDO');
+    }
+    const sim = ehCartaoCredito(dto.method)
+      ? simularParcelas(dto.amountCents, dto.installments)
+      : { parcelas: 1, jurosCents: 0 };
+    const carimbo = agora();
+    const pagamento = await this.orders.registrarPagamento?.({
+      orderId: id,
+      amountCents: dto.amountCents,
+      method: dto.method,
+      installments: sim.parcelas,
+      interestCents: sim.jurosCents,
+      status: ehCliente ? 'pendente' : 'confirmado',
+      origin: ehCliente ? 'cliente' : 'equipe',
+      legacyEntry: null,
+      notes: dto.notes,
+      createdById: usuario.sub,
+      createdByName: usuario.name,
+      confirmedById: ehCliente ? null : usuario.sub,
+      confirmedByName: ehCliente ? null : usuario.name,
+      confirmedAt: ehCliente ? null : carimbo,
+      createdAt: carimbo,
+      updatedAt: carimbo,
+    });
+    if (!pagamento) throw new BusinessRuleError('ERRO_INTERNO');
+    const { pedido: atualizado, resumo: resumoDepois } =
+      await this.sincronizarPagamentoDoPedido(pedido, usuario);
+    await this.notifications?.notificarPedido(usuario, atualizado, {
+      tipo: 'pagamento',
+      titulo: ehCliente
+        ? `Pagamento informado: ${atualizado.code}`
+        : `Pagamento confirmado: ${atualizado.code}`,
+      mensagem: ehCliente
+        ? `${usuario.name} informou ${formatarReais(dto.amountCents)} (${dto.method}); aguardando confirmação da equipe. Falta pagar ${formatarReais(resumoDepois.remainingCents)}.`
+        : `${formatarReais(dto.amountCents)} (${dto.method}) confirmado. Falta pagar ${formatarReais(resumoDepois.remainingCents)}.`,
+      dedupe: `pagamento:${id}:${pagamento.id}:${pagamento.status}`,
+    });
+    const dtoPedido = await this.montarUm(atualizado);
+    if (eixosDoPedido(atualizado).paymentStatus !== eixosAntes.paymentStatus) {
+      await this.externas?.notificarStatusAlterado(
+        dtoPedido,
+        pedido.status,
+        atualizado.updatedAt,
+        `${rotuloStatus(eixosAntes.productionStatus)} · ${rotuloStatus(eixosDoPedido(atualizado).paymentStatus)}`,
+      );
+    }
+    return { payment: pagamentoDto(pagamento), order: dtoPedido };
+  }
+
+  /** Equipe confirma um pagamento informado (pendente -> confirmado). */
+  async confirmarPagamento(usuario: TokenPayload, id: number, paymentId: number) {
+    if (!ehEquipe(usuario)) throw forbidden();
+    const pedido = await this.buscarAcessivel(usuario, id);
+    const eixosAntes = eixosDoPedido(pedido);
+    if (eixosAntes.productionStatus === 'cancelado') {
+      throw new BusinessRuleError('PEDIDO_ENCERRADO', 'Este pedido foi cancelado e não recebe confirmação de pagamento.');
+    }
+    const pagamento = await this.orders.buscarPagamento?.(id, paymentId);
+    if (!pagamento) {
+      throw new BusinessRuleError('PAGAMENTO_NAO_ENCONTRADO');
+    }
+    if (pagamento.status === 'confirmado') throw new BusinessRuleError('PAGAMENTO_JA_CONFIRMADO');
+    if (pagamento.status === 'estornado') throw new BusinessRuleError('PAGAMENTO_JA_ESTORNADO');
+    const carimbo = agora();
+    const confirmado = await this.orders.atualizarPagamento?.(paymentId, {
+      status: 'confirmado',
+      confirmedById: usuario.sub,
+      confirmedByName: usuario.name,
+      confirmedAt: carimbo,
+      updatedAt: carimbo,
+    });
+    const { pedido: atualizado, resumo } = await this.sincronizarPagamentoDoPedido(
+      pedido,
+      usuario,
+
+    );
+    await this.notifications?.notificarPedido(usuario, atualizado, {
+      tipo: 'pagamento_confirmado',
+      titulo: `Pagamento confirmado: ${atualizado.code}`,
+      mensagem: `${formatarReais(pagamento.amountCents)} (${pagamento.method}) confirmado por ${usuario.name}. Falta pagar ${formatarReais(resumo.remainingCents)}.`,
+      dedupe: `pagamento:${id}:${paymentId}:confirmado`,
+    });
+    const dtoPedido = await this.montarUm(atualizado);
+    if (eixosDoPedido(atualizado).paymentStatus !== eixosAntes.paymentStatus) {
+      await this.externas?.notificarStatusAlterado(
+        dtoPedido,
+        pedido.status,
+        atualizado.updatedAt,
+        `${rotuloStatus(eixosAntes.productionStatus)} · ${rotuloStatus(eixosDoPedido(atualizado).paymentStatus)}`,
+      );
+    }
+    return { payment: pagamentoDto(confirmado ?? pagamento), order: dtoPedido };
+  }
+
+  /** Equipe estorna: sai da conta, histórico preservado. */
+  async estornarPagamento(
+    usuario: TokenPayload,
+    id: number,
+    paymentId: number,
+    dto: EstornarPagamentoDto,
+  ) {
+    if (!ehEquipe(usuario)) throw forbidden();
+    const pedido = await this.buscarAcessivel(usuario, id);
+    const eixosAntes = eixosDoPedido(pedido);
+    const pagamento = await this.orders.buscarPagamento?.(id, paymentId);
+    if (!pagamento) throw new BusinessRuleError('PAGAMENTO_NAO_ENCONTRADO');
+    if (pagamento.status === 'estornado') throw new BusinessRuleError('PAGAMENTO_JA_ESTORNADO');
+    const carimbo = agora();
+    const estornado = await this.orders.atualizarPagamento?.(paymentId, {
+      status: 'estornado',
+      reversedById: usuario.sub,
+      reversedByName: usuario.name,
+      reversedAt: carimbo,
+      notes: dto.notes ? `${pagamento.notes} Estorno: ${dto.notes}`.trim() : pagamento.notes,
+      updatedAt: carimbo,
+    });
+    const { pedido: atualizado, resumo } = await this.sincronizarPagamentoDoPedido(pedido, usuario, {
+      manualZeradoPendente: eixosAntes.paymentStatus === 'pagamento_pendente_aprovacao',
+    });
+    await this.notifications?.notificarPedido(usuario, atualizado, {
+      tipo: 'pagamento',
+      titulo: `Pagamento estornado: ${atualizado.code}`,
+      mensagem: `${formatarReais(pagamento.amountCents)} (${pagamento.method}) estornado por ${usuario.name}. Falta pagar ${formatarReais(resumo.remainingCents)}.`,
+      dedupe: `pagamento:${id}:${paymentId}:estornado`,
+    });
+    const dtoPedido = await this.montarUm(atualizado);
+    if (eixosDoPedido(atualizado).paymentStatus !== eixosAntes.paymentStatus) {
+      await this.externas?.notificarStatusAlterado(
+        dtoPedido,
+        pedido.status,
+        atualizado.updatedAt,
+        `${rotuloStatus(eixosAntes.productionStatus)} · ${rotuloStatus(eixosDoPedido(atualizado).paymentStatus)}`,
+      );
+    }
+    return { payment: pagamentoDto(estornado ?? pagamento), order: dtoPedido };
   }
 
   async clientes(usuario: TokenPayload) {

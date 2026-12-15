@@ -183,6 +183,47 @@ export const orders = sqliteTable(
   ],
 );
 
+/**
+ * Pagamentos do pedido (Passo 8, Rodada 2, migration V14): cada linha
+ * é uma parcela/forma. Só `confirmado` conta como pago/a receber;
+ * `pendente` é o que o cliente informou aguardando a equipe conferir;
+ * `estornado` sai da conta sem apagar o histórico. As colunas legadas
+ * entry1/entry2 do pedido continuam como projeção p/ a tela atual.
+ */
+export const payments = sqliteTable(
+  'payments',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    orderId: integer('order_id').notNull(),
+    amountCents: integer('amount_cents').notNull(),
+    method: text('method').notNull().default('Pix'),
+    installments: integer('installments').notNull().default(1),
+    interestCents: integer('interest_cents').notNull().default(0),
+    // 'pendente' | 'confirmado' | 'estornado'
+    status: text('status').notNull().default('pendente'),
+    // De onde veio: entrada1/entrada2 (legado), cliente, equipe, migracao.
+    origin: text('origin').notNull().default('equipe'),
+    // 1 ou 2 quando representa a entrada legada; nulo nas demais.
+    legacyEntry: integer('legacy_entry'),
+    notes: text('notes').notNull().default(''),
+    createdById: integer('created_by_id'),
+    createdByName: text('created_by_name').notNull().default(''),
+    confirmedById: integer('confirmed_by_id'),
+    confirmedByName: text('confirmed_by_name'),
+    confirmedAt: text('confirmed_at'),
+    reversedById: integer('reversed_by_id'),
+    reversedByName: text('reversed_by_name'),
+    reversedAt: text('reversed_at'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [
+    index('idx_payments_order_status').on(t.orderId, t.status),
+    index('idx_payments_order_created').on(t.orderId, t.createdAt),
+    index('idx_payments_status').on(t.status),
+  ],
+);
+
 export const orderItems = sqliteTable(
   'order_items',
   {
