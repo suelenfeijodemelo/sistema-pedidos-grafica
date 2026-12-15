@@ -31,13 +31,14 @@ export const ehEquipe = (u: TokenPayload) => ehFuncionario(u.role);
  */
 export function podeExcluirPedido(
   usuario: TokenPayload,
-  pedido: { status: string; customStatusId: number | null },
+  pedido: { status: string; productionStatus?: string | null; customStatusId: number | null },
 ): boolean {
   if (usuario.role === 'admin') return true;
   return (
     (usuario.role === 'atendente' || usuario.role === 'designer') &&
     usuario.canDelete &&
-    pedido.status === 'cancelado' &&
+    // Cancelado é do eixo de produção (Passo 8); legado é reserva.
+    (pedido.productionStatus || pedido.status) === 'cancelado' &&
     !pedido.customStatusId
   );
 }

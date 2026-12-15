@@ -397,6 +397,8 @@ describe('fluxo com pagamento confirmado e prazo', () => {
       document: '',
       paymentMethod: 'Pix',
       status: 'arte_aprovada',
+      productionStatus: 'arte_aprovada',
+      paymentStatus: 'pago_50',
       customStatusId: null,
       subtotalCents: 10000,
       discountCents: 0,

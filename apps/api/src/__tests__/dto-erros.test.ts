@@ -81,6 +81,8 @@ describe('DTOs e validações (Zod)', () => {
         document: '',
         paymentMethod: 'Pix',
         status: 'em_producao',
+        productionStatus: 'em_producao',
+        paymentStatus: 'pago_50',
         customStatusId: null,
         subtotalCents: 100,
         discountCents: 0,

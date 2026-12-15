@@ -29,6 +29,8 @@ function pedidoBase(extra: Partial<PedidoRegistro> = {}): PedidoRegistro {
     document: '',
     paymentMethod: 'Pix',
     status: 'arte_em_aprovacao',
+    productionStatus: 'arte_em_aprovacao',
+    paymentStatus: 'pago_50',
     customStatusId: null,
     subtotalCents: 10000,
     discountCents: 0,

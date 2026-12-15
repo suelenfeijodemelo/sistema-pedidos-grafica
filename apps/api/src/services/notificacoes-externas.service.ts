@@ -91,7 +91,7 @@ export class NotificacoesExternasService {
       await this.enfileirar(
         pedido,
         'status_alterado',
-        `status:${pedido.id}:${pedido.customStatusId ? `custom:${pedido.customStatusId}` : pedido.status}:${carimbo}`,
+        `status:${pedido.id}:${pedido.customStatusId ? `custom:${pedido.customStatusId}` : `${pedido.productionStatus ?? pedido.status}:${pedido.paymentStatus ?? ''}`}:${carimbo}`,
         { mensagem },
       );
       await this.processarPendentes();

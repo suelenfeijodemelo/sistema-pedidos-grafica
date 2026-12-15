@@ -40,6 +40,8 @@ function pedido(id: number, status: string, extra: Partial<PedidoRegistro> = {})
     document: '',
     paymentMethod: 'Pix',
     status,
+    productionStatus: status,
+    paymentStatus: 'pago_50',
     customStatusId: null,
     subtotalCents: 10000,
     discountCents: 0,

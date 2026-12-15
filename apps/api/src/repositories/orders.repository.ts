@@ -12,6 +12,9 @@ export interface FiltroPedidos {
   busca?: string;
   /** Status efetivo filtrado NO BANCO (fixo, custom:<id> ou atrasado). */
   statusEfetivo?: string;
+  /** Filtros por eixo (Passo 8), combináveis. */
+  productionStatus?: string;
+  paymentStatus?: string;
   /** Ordenação no SQL: data/nome, crescente/decrescente. */
   ordenar?: 'data_desc' | 'data_asc' | 'nome_asc' | 'nome_desc';
   hoje?: string;
@@ -39,6 +42,8 @@ export interface OrdersRepository {
     receivableCents: number;
     overdue: number;
     byStatus: Record<string, number>;
+    byProductionStatus: Record<string, number>;
+    byPaymentStatus: Record<string, number>;
   }>;
   agregacaoPorCliente(): Promise<AgregacaoCliente[]>;
   pedidosDoCliente(
@@ -67,7 +72,7 @@ export interface OrdersRepository {
   registrarArquivo(dados: typeof schema.orderFiles.$inferInsert): Promise<ArquivoRegistro>;
   buscarArquivo(orderId: number, fileId: number): Promise<ArquivoRegistro | undefined>;
   excluirArquivo(fileId: number): Promise<void>;
-  /** Ao excluir um status personalizado, pedidos nele voltam p/ orçamento enviado. */
+  /** Ao excluir um status personalizado, a produção volta p/ orçamento enviado (pagamento não muda). */
   liberarStatusPersonalizado(customStatusId: number, agora: string): Promise<void>;
 }
 
@@ -90,15 +95,17 @@ export class DrizzleOrdersRepository implements OrdersRepository {
     // (o prazo de produção conta após as duas confirmações).
     const pagamentoConfirmadoSql = or(
       isNotNull(schema.orders.paymentConfirmedAt),
-      sql`${schema.orders.status} IN ('pagamento_confirmado','em_producao','pronto','pagamento_confirmado_final','entregue')`,
+      isNotNull(schema.orders.paymentFinalConfirmedAt),
+      sql`${schema.orders.productionStatus} IN ('em_producao','pronto','entregue')`,
+      sql`${schema.orders.status} IN ('pagamento_confirmado','pagamento_confirmado_final')`,
     );
     const naoAtrasado = or(
       isNull(schema.orders.approvedAt),
       sql`NOT (${pagamentoConfirmadoSql})`,
       isNull(schema.orders.dueDate),
       sql`${schema.orders.dueDate} >= ${filtro.hoje ?? ''}`,
-      eq(schema.orders.status, 'entregue'),
-      eq(schema.orders.status, 'cancelado'),
+      eq(schema.orders.productionStatus, 'entregue'),
+      eq(schema.orders.productionStatus, 'cancelado'),
     );
     if (filtro.statusEfetivo === 'atrasado') {
       condicoes.push(
@@ -106,8 +113,8 @@ export class DrizzleOrdersRepository implements OrdersRepository {
         pagamentoConfirmadoSql,
         isNotNull(schema.orders.dueDate),
         lt(schema.orders.dueDate, filtro.hoje ?? ''),
-        ne(schema.orders.status, 'entregue'),
-        ne(schema.orders.status, 'cancelado'),
+        ne(schema.orders.productionStatus, 'entregue'),
+        ne(schema.orders.productionStatus, 'cancelado'),
       );
     } else if (filtro.statusEfetivo?.startsWith('custom:')) {
       const customId = Number(filtro.statusEfetivo.replace('custom:', ''));
@@ -115,10 +122,59 @@ export class DrizzleOrdersRepository implements OrdersRepository {
       // Pedido atrasado exibe "atrasado", não o personalizado.
       condicoes.push(naoAtrasado);
     } else if (filtro.statusEfetivo) {
-      condicoes.push(eq(schema.orders.status, filtro.statusEfetivo));
-      condicoes.push(isNull(schema.orders.customStatusId));
-      condicoes.push(naoAtrasado);
+      // Filtro legado traduzido para o eixo certo (Passo 8): valor de
+      // pagamento filtra payment_status (mesmo em produção/atrasado,
+      // sem um eixo esconder o outro); valor de produção filtra
+      // production_status; confirmações filtram pelos carimbos.
+      const v = filtro.statusEfetivo;
+      if (['aguardando_pagamento', 'pagamento_pendente_aprovacao', 'pago_50', 'pago'].includes(v)) {
+        condicoes.push(eq(schema.orders.paymentStatus, v));
+      } else if (v === 'pagamento_confirmado') {
+        condicoes.push(
+          or(
+            eq(schema.orders.status, 'pagamento_confirmado'),
+            and(pagamentoConfirmadoSql, eq(schema.orders.productionStatus, 'orcamento_enviado')),
+          ),
+          isNull(schema.orders.customStatusId),
+          naoAtrasado,
+        );
+      } else if (v === 'pagamento_confirmado_final') {
+        condicoes.push(
+          or(
+            eq(schema.orders.status, 'pagamento_confirmado_final'),
+            and(
+              isNotNull(schema.orders.paymentFinalConfirmedAt),
+              eq(schema.orders.productionStatus, 'pronto'),
+            ),
+          ),
+          isNull(schema.orders.customStatusId),
+          naoAtrasado,
+        );
+      } else if (
+        [
+          'orcamento_enviado',
+          'pedido_em_verificacao',
+          'arte_em_criacao',
+          'arte_em_aprovacao',
+          'arte_aprovada',
+          'em_producao',
+          'pronto',
+          'entregue',
+          'cancelado',
+        ].includes(v)
+      ) {
+        condicoes.push(eq(schema.orders.productionStatus, v));
+        condicoes.push(isNull(schema.orders.customStatusId));
+        condicoes.push(naoAtrasado);
+      } else {
+        condicoes.push(eq(schema.orders.status, v));
+        condicoes.push(isNull(schema.orders.customStatusId));
+        condicoes.push(naoAtrasado);
+      }
     }
+    if (filtro.productionStatus)
+      condicoes.push(eq(schema.orders.productionStatus, filtro.productionStatus));
+    if (filtro.paymentStatus) condicoes.push(eq(schema.orders.paymentStatus, filtro.paymentStatus));
     const where = condicoes.length ? and(...condicoes) : undefined;
     const [totalLinha] = await this.db
       .select({ total: sql<number>`count(*)` })
@@ -154,16 +210,20 @@ export class DrizzleOrdersRepository implements OrdersRepository {
     const linhas = await this.db
       .select({
         status: schema.orders.status,
+        productionStatus: schema.orders.productionStatus,
+        paymentStatus: schema.orders.paymentStatus,
         customStatusId: schema.orders.customStatusId,
         // Atrasado só com arte aprovada + pagamento confirmado.
-        atrasado: sql<number>`CASE WHEN ${schema.orders.approvedAt} IS NOT NULL AND (${schema.orders.paymentConfirmedAt} IS NOT NULL OR ${schema.orders.status} IN ('pagamento_confirmado','em_producao','pronto','pagamento_confirmado_final','entregue')) AND ${schema.orders.dueDate} IS NOT NULL AND ${schema.orders.dueDate} < ${hoje} AND ${schema.orders.status} NOT IN ('entregue','cancelado') THEN 1 ELSE 0 END`,
+        atrasado: sql<number>`CASE WHEN ${schema.orders.approvedAt} IS NOT NULL AND (${schema.orders.paymentConfirmedAt} IS NOT NULL OR ${schema.orders.paymentFinalConfirmedAt} IS NOT NULL OR ${schema.orders.productionStatus} IN ('em_producao','pronto','entregue') OR ${schema.orders.status} IN ('pagamento_confirmado','pagamento_confirmado_final')) AND ${schema.orders.dueDate} IS NOT NULL AND ${schema.orders.dueDate} < ${hoje} AND ${schema.orders.productionStatus} NOT IN ('entregue','cancelado') THEN 1 ELSE 0 END`,
         total: sql<number>`count(*)`,
-        vendido: sql<number>`COALESCE(SUM(CASE WHEN ${schema.orders.status} <> 'cancelado' THEN ${schema.orders.totalCents} ELSE 0 END),0)`,
-        receber: sql<number>`COALESCE(SUM(CASE WHEN ${schema.orders.status} = 'cancelado' THEN 0 WHEN ${schema.orders.entry2AmountCents} > 0 AND ${schema.orders.amountDueCents} > 0 THEN ${schema.orders.entry2AmountCents} + ${schema.orders.entry2InterestCents} WHEN ${schema.orders.entry1AmountCents} > 0 THEN CASE WHEN ${schema.orders.totalCents} > ${schema.orders.entry1AmountCents} THEN ${schema.orders.totalCents} - ${schema.orders.entry1AmountCents} ELSE 0 END WHEN ${schema.orders.paidOption} = 'pago' THEN 0 WHEN ${schema.orders.paidOption} = 'pago_50' THEN ${schema.orders.totalCents} - (${schema.orders.totalCents} / 2) ELSE ${schema.orders.totalCents} END),0)`,
+        vendido: sql<number>`COALESCE(SUM(CASE WHEN ${schema.orders.productionStatus} <> 'cancelado' THEN ${schema.orders.totalCents} ELSE 0 END),0)`,
+        receber: sql<number>`COALESCE(SUM(CASE WHEN ${schema.orders.productionStatus} = 'cancelado' THEN 0 WHEN ${schema.orders.entry2AmountCents} > 0 AND ${schema.orders.amountDueCents} > 0 THEN ${schema.orders.entry2AmountCents} + ${schema.orders.entry2InterestCents} WHEN ${schema.orders.entry1AmountCents} > 0 THEN CASE WHEN ${schema.orders.totalCents} > ${schema.orders.entry1AmountCents} THEN ${schema.orders.totalCents} - ${schema.orders.entry1AmountCents} ELSE 0 END WHEN ${schema.orders.paidOption} = 'pago' THEN 0 WHEN ${schema.orders.paidOption} = 'pago_50' THEN ${schema.orders.totalCents} - (${schema.orders.totalCents} / 2) ELSE ${schema.orders.totalCents} END),0)`,
       })
       .from(schema.orders)
-      .groupBy(schema.orders.status, schema.orders.customStatusId, sql`3`);
+      .groupBy(schema.orders.status, schema.orders.productionStatus, schema.orders.paymentStatus, schema.orders.customStatusId, sql`5`);
     const byStatus: Record<string, number> = {};
+    const byProductionStatus: Record<string, number> = {};
+    const byPaymentStatus: Record<string, number> = {};
     let totalOrders = 0,
       totalSoldCents = 0,
       receivableCents = 0,
@@ -175,12 +235,15 @@ export class DrizzleOrdersRepository implements OrdersRepository {
           ? `custom:${l.customStatusId}`
           : l.status;
       byStatus[efetivo] = (byStatus[efetivo] ?? 0) + l.total;
+      byProductionStatus[l.productionStatus] =
+        (byProductionStatus[l.productionStatus] ?? 0) + l.total;
+      byPaymentStatus[l.paymentStatus] = (byPaymentStatus[l.paymentStatus] ?? 0) + l.total;
       totalOrders += l.total;
       totalSoldCents += l.vendido;
       receivableCents += l.receber;
       if (l.atrasado) overdue += l.total;
     }
-    return { totalOrders, totalSoldCents, receivableCents, overdue, byStatus };
+    return { totalOrders, totalSoldCents, receivableCents, overdue, byStatus, byProductionStatus, byPaymentStatus };
   }
 
   async agregacaoPorCliente(): Promise<AgregacaoCliente[]> {
@@ -192,7 +255,7 @@ export class DrizzleOrdersRepository implements OrdersRepository {
         whatsapp: schema.orders.whatsapp,
         orders: sql<number>`count(*)`,
         totalCents: sql<number>`COALESCE(SUM(${schema.orders.totalCents}),0)`,
-        receivableCents: sql<number>`COALESCE(SUM(CASE WHEN ${schema.orders.status} = 'cancelado' THEN 0 WHEN ${schema.orders.entry2AmountCents} > 0 AND ${schema.orders.amountDueCents} > 0 THEN ${schema.orders.entry2AmountCents} + ${schema.orders.entry2InterestCents} WHEN ${schema.orders.entry1AmountCents} > 0 THEN CASE WHEN ${schema.orders.totalCents} > ${schema.orders.entry1AmountCents} THEN ${schema.orders.totalCents} - ${schema.orders.entry1AmountCents} ELSE 0 END WHEN ${schema.orders.paidOption} = 'pago' THEN 0 WHEN ${schema.orders.paidOption} = 'pago_50' THEN ${schema.orders.totalCents} - (${schema.orders.totalCents} / 2) ELSE ${schema.orders.totalCents} END),0)`,
+        receivableCents: sql<number>`COALESCE(SUM(CASE WHEN ${schema.orders.productionStatus} = 'cancelado' THEN 0 WHEN ${schema.orders.entry2AmountCents} > 0 AND ${schema.orders.amountDueCents} > 0 THEN ${schema.orders.entry2AmountCents} + ${schema.orders.entry2InterestCents} WHEN ${schema.orders.entry1AmountCents} > 0 THEN CASE WHEN ${schema.orders.totalCents} > ${schema.orders.entry1AmountCents} THEN ${schema.orders.totalCents} - ${schema.orders.entry1AmountCents} ELSE 0 END WHEN ${schema.orders.paidOption} = 'pago' THEN 0 WHEN ${schema.orders.paidOption} = 'pago_50' THEN ${schema.orders.totalCents} - (${schema.orders.totalCents} / 2) ELSE ${schema.orders.totalCents} END),0)`,
         lastOrderAt: sql<string>`MAX(${schema.orders.createdAt})`,
       })
       .from(schema.orders)
@@ -228,12 +291,12 @@ export class DrizzleOrdersRepository implements OrdersRepository {
           isNotNull(schema.orders.approvedAt),
           or(
             isNotNull(schema.orders.paymentConfirmedAt),
-            sql`${schema.orders.status} IN ('pagamento_confirmado','em_producao','pronto','pagamento_confirmado_final','entregue')`,
+            sql`(${schema.orders.productionStatus} IN ('em_producao','pronto','entregue') OR ${schema.orders.status} IN ('pagamento_confirmado','pagamento_confirmado_final'))`,
           ),
           isNotNull(schema.orders.dueDate),
           lt(schema.orders.dueDate, hoje),
-          ne(schema.orders.status, 'entregue'),
-          ne(schema.orders.status, 'cancelado'),
+          ne(schema.orders.productionStatus, 'entregue'),
+          ne(schema.orders.productionStatus, 'cancelado'),
         ),
       )
       .orderBy(schema.orders.dueDate)
@@ -327,7 +390,12 @@ export class DrizzleOrdersRepository implements OrdersRepository {
   async liberarStatusPersonalizado(customStatusId: number, agora: string) {
     await this.db
       .update(schema.orders)
-      .set({ customStatusId: null, status: 'orcamento_enviado', updatedAt: agora })
+      .set({
+        customStatusId: null,
+        status: 'orcamento_enviado',
+        productionStatus: 'orcamento_enviado',
+        updatedAt: agora,
+      })
       .where(eq(schema.orders.customStatusId, customStatusId));
   }
 }

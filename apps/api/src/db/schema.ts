@@ -126,6 +126,10 @@ export const orders = sqliteTable(
     document: text('document').notNull().default(''),
     paymentMethod: text('payment_method').notNull().default('A combinar'),
     status: text('status').notNull().default('arte_em_aprovacao'),
+    // Passo 8 (V13): produção e pagamento independentes. `status` é a
+    // projeção legada de compatibilidade; os eixos são a verdade.
+    productionStatus: text('production_status').notNull().default('orcamento_enviado'),
+    paymentStatus: text('payment_status').notNull().default('aguardando_pagamento'),
     customStatusId: integer('custom_status_id'),
     subtotalCents: integer('subtotal_cents').notNull().default(0),
     discountCents: integer('discount_cents').notNull().default(0),
@@ -173,6 +177,9 @@ export const orders = sqliteTable(
     index('idx_orders_client_name').on(t.clientName),
     index('idx_orders_custom_status').on(t.customStatusId),
     index('idx_orders_status_due').on(t.status, t.dueDate),
+    index('idx_orders_production_status').on(t.productionStatus),
+    index('idx_orders_payment_status').on(t.paymentStatus),
+    index('idx_orders_production_payment').on(t.productionStatus, t.paymentStatus),
   ],
 );
 

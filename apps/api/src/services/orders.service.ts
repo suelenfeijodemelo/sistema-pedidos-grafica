@@ -34,12 +34,19 @@ import type { UsersRepository } from '../repositories/users.repository';
 import { parseVariations } from '../dto/products.dto';
 import {
   STATUS_FIXOS,
+  eixosDoPedido,
+  ehStatusPagamento,
+  ehStatusProducao,
   estadoPrazo,
   hojeISO,
   pagamentoConfirmado,
   pedidoEncerrado,
   rotuloStatusFixo,
-  statusInicialPedido,
+  statusLegadoDosEixos,
+  statusPagamentoPorValores,
+  statusesIniciaisPedido,
+  type StatusPagamento,
+  type StatusProducao,
 } from '../domain/status';
 import { AVISO_PRAZO_PRODUCAO } from '../domain/rodape';
 import { rotuloStatus } from '../domain/notifications';
@@ -117,10 +124,11 @@ export class OrdersService {
    * ou notificação, para a tentativa não deixar efeito colateral.
    */
   private exigirPedidoAberto(pedido: PedidoRegistro, acao: string): void {
-    if (!pedidoEncerrado(pedido.status)) return;
+    const { productionStatus } = eixosDoPedido(pedido);
+    if (!pedidoEncerrado(productionStatus)) return;
     throw new BusinessRuleError(
       'PEDIDO_ENCERRADO',
-      `Este pedido já está ${rotuloStatusFixo(pedido.status).toLowerCase()} e não pode ${acao}. Fale com a CardGraf se precisar de um novo pedido.`,
+      `Este pedido já está ${rotuloStatusFixo(productionStatus).toLowerCase()} e não pode ${acao}. Fale com a CardGraf se precisar de um novo pedido.`,
     );
   }
 
@@ -134,6 +142,8 @@ export class OrdersService {
       customerId: usuario.role === 'cliente' ? undefined : query.customerId,
       busca: query.busca || undefined,
       statusEfetivo: query.status || undefined,
+      productionStatus: query.productionStatus || undefined,
+      paymentStatus: query.paymentStatus || undefined,
       ordenar: query.ordenar,
       hoje: hojeISO(),
       limit: query.limit,
@@ -399,13 +409,17 @@ export class OrdersService {
     // (etapa 4, após "Pagamento confirmado"), independente do valor pago.
     // criadoEm único: os prazos da arte contratada (DTO) derivam do
     // createdAt gravado.
-    const statusInicial = statusInicialPedido({
+    const equipeConfirmouPagamento =
+      !ehCliente && entradas.entry1.amountCents * 2 >= totalCents && totalCents > 0;
+    const iniciais = statusesIniciaisPedido({
       artOption: dto.artOption,
       paidOption: paidOptionEfetiva,
       singlePayment: dto.singlePayment,
       entry1AmountCents: entradas.entry1.amountCents,
       totalCents,
+      equipeConfirmouPagamento,
     });
+    const statusInicial = iniciais.status;
     const criadoEm = agora();
     const pedido = await this.orders.criar({
       // Sufixo aleatório: com muita gente criando pedido no mesmo milissegundo,
@@ -423,6 +437,8 @@ export class OrdersService {
       document,
       paymentMethod: entradas.entry1.method || entradas.entry2.method || forma1,
       status: statusInicial,
+      productionStatus: iniciais.productionStatus,
+      paymentStatus: iniciais.paymentStatus,
       subtotalCents: calculado.subtotalCents,
       discountCents: calculado.discountCents,
       totalCents,
@@ -453,14 +469,8 @@ export class OrdersService {
       // Equipe registrando com sinal mínimo já confirma o pagamento;
       // cliente registrando, a equipe confirma depois (status
       // "Pagamento confirmado"). Sem arte aprovada, prazo não nasce.
-      paymentConfirmedAt:
-        !ehCliente && entradas.entry1.amountCents * 2 >= totalCents && totalCents > 0
-          ? criadoEm
-          : null,
-      paymentConfirmedBy:
-        !ehCliente && entradas.entry1.amountCents * 2 >= totalCents && totalCents > 0
-          ? usuario.name
-          : null,
+      paymentConfirmedAt: equipeConfirmouPagamento ? criadoEm : null,
+      paymentConfirmedBy: equipeConfirmouPagamento ? usuario.name : null,
       // Prazo de produção só conta após a aprovação da arte e a
       // confirmação de pagamento: na criação é sempre null e um
       // dto.dueDate enviado é ignorado de propósito.
@@ -567,7 +577,6 @@ export class OrdersService {
     // Valores de pagamento DEPOIS desta edição (p/ confirmar/prazo).
     const entrada1Depois = dto.entry1AmountCents ?? pedido.entry1AmountCents;
     const entrada2Depois = dto.entry2AmountCents ?? pedido.entry2AmountCents;
-    const sinalMinimoDepois = pedido.totalCents > 0 && entrada1Depois * 2 >= pedido.totalCents;
     const totalPagoDepois =
       pedido.totalCents > 0 && entrada1Depois + entrada2Depois >= pedido.totalCents;
     let aprovadoEmDepois: string | null = pedido.approvedAt;
@@ -582,79 +591,129 @@ export class OrdersService {
       }
     };
 
+    // Passo 8: produção e pagamento independentes. O campo legado
+    // `status` continua aceito e é traduzido para o eixo certo;
+    // productionStatus/paymentStatus podem vir juntos e vencem o
+    // legado no eixo correspondente. Um eixo nunca apaga o outro.
+    const eixosAntes = eixosDoPedido(pedido);
+    let producaoDepois: StatusProducao = eixosAntes.productionStatus;
+    let pagamentoDepois: StatusPagamento = eixosAntes.paymentStatus;
+    let customDepois: number | null = pedido.customStatusId;
+    let confirmacaoSolicitada: 'sinal' | 'final' | null = null;
+    let pagamentoExplicito = false;
+    let statusSolicitado = '';
+    const paidOptionDepois = dto.singlePayment ? 'pago' : (dto.paidOption ?? pedido.paidOption);
+    // Só a opção travada NESTE PATCH recalcula a entrada; opção antiga
+    // não confirma pagamento que o valor registrado não sustenta.
+    const entrada1EfetivaDepois =
+      dto.singlePayment || dto.paidOption === 'pago'
+        ? pedido.totalCents
+        : dto.paidOption === 'pago_50'
+          ? Math.ceil(pedido.totalCents / 2)
+          : entrada1Depois;
+    const sinalEfetivoDepois =
+      pedido.totalCents > 0 && entrada1EfetivaDepois * 2 >= pedido.totalCents;
+    const totalEfetivoDepois =
+      totalPagoDepois || entrada1EfetivaDepois >= pedido.totalCents;
+
     if (dto.status) {
+      statusSolicitado = dto.status;
       if (dto.status.startsWith('custom:')) {
         const customId = Number(dto.status.replace('custom:', ''));
         if (!Number.isInteger(customId) || customId <= 0)
           throw new ValidationError(undefined, undefined, 'STATUS_INVALIDO');
-        // Conferir a existência ANTES de gravar: status personalizado
-        // inexistente é 404 claro, nunca estouro de chave estrangeira
-        // virando 500 no banco.
         const statusPersonalizado = this.extras?.statuses
           ? await this.extras.statuses.buscarPorId(customId)
           : undefined;
         if (!statusPersonalizado) throw notFound('Status');
-        alteracoes.customStatusId = customId;
+        customDepois = customId;
       } else if ((STATUS_FIXOS as readonly string[]).includes(dto.status)) {
-        // Confirmação de pagamento (etapas do fluxo): exige o mínimo.
         if (dto.status === 'pagamento_confirmado') {
-          if (!sinalMinimoDepois) throw new BusinessRuleError('PAGAMENTO_NAO_CONFIRMADO');
-          confirmarSinal();
+          confirmacaoSolicitada = 'sinal';
+          pagamentoDepois = totalEfetivoDepois ? 'pago' : 'pago_50';
+          pagamentoExplicito = true;
+        } else if (dto.status === 'pagamento_confirmado_final') {
+          confirmacaoSolicitada = 'final';
+          pagamentoDepois = 'pago';
+          pagamentoExplicito = true;
+        } else if (ehStatusPagamento(dto.status)) {
+          pagamentoDepois = dto.status;
+          pagamentoExplicito = true;
+        } else if (ehStatusProducao(dto.status)) {
+          producaoDepois = dto.status;
+          customDepois = null;
         }
-        if (dto.status === 'pagamento_confirmado_final') {
-          if (!totalPagoDepois && pedido.paidOption !== 'pago') {
-            throw new BusinessRuleError(
-              'PAGAMENTO_NAO_CONFIRMADO',
-              'O pagamento total ainda não consta. Registre o restante antes de confirmar o pagamento total.',
-            );
-          }
-          confirmarSinal();
-          if (!pedido.paymentFinalConfirmedAt) {
-            alteracoes.paymentFinalConfirmedAt = agora();
-            alteracoes.paymentFinalConfirmedBy = usuario.name;
-          }
-        }
-        // Avançar para arte/produção/pronto/pago/entregue com o sinal
-        // mínimo registrado confirma o pagamento implicitamente (a
-        // equipe conferiu para avançar); sem sinal, produção trava.
-        const avancaFluxo = [
-          'arte_em_criacao',
-          'arte_em_aprovacao',
-          'arte_aprovada',
-          'em_producao',
-          'pronto',
-          'pago',
-          'entregue',
-        ].includes(dto.status);
-        if (avancaFluxo && sinalMinimoDepois) confirmarSinal();
-        if (dto.status === 'entregue' && totalPagoDepois && !pedido.paymentFinalConfirmedAt) {
-          alteracoes.paymentFinalConfirmedAt = agora();
-          alteracoes.paymentFinalConfirmedBy = usuario.name;
-        }
-        // Trava: produção exige arte aprovada E pagamento confirmado.
-        if (dto.status === 'em_producao') {
-          if (!pedido.approvedAt) throw new BusinessRuleError('ARTE_NAO_APROVADA');
-          if (!confirmadoEmDepois && !pagamentoConfirmado(pedido)) {
-            throw new BusinessRuleError('PAGAMENTO_NAO_CONFIRMADO');
-          }
-        }
-        if (dto.status === 'arte_aprovada') {
-          // Mesma regra do botão aprovar: só com layout de aprovação
-          // anexado. Reaprovar mantém aprovação/prazo originais.
-          const temLayout = await this.orders.temArquivoDoTipo(id, 'layout_aprovacao');
-          if (!podeAprovarArte(temLayout)) {
-            throw new BusinessRuleError('ARTE_SEM_LAYOUT');
-          }
-          if (!pedido.approvedAt) {
-            aprovadoEmDepois = agora();
-            alteracoes.approvedBy = usuario.name;
-            alteracoes.approvedAt = aprovadoEmDepois;
-          }
-        }
-        alteracoes.status = dto.status;
-        alteracoes.customStatusId = null;
       } else {
         throw new ValidationError(undefined, undefined, 'STATUS_INVALIDO');
+      }
+    }
+    if (dto.productionStatus) {
+      producaoDepois = dto.productionStatus;
+      customDepois = null;
+      statusSolicitado = dto.productionStatus;
+    }
+    if (dto.paymentStatus) {
+      pagamentoDepois = dto.paymentStatus;
+      pagamentoExplicito = true;
+      statusSolicitado = dto.paymentStatus;
+    }
+
+    if (confirmacaoSolicitada === 'sinal') {
+      if (!sinalEfetivoDepois) throw new BusinessRuleError('PAGAMENTO_NAO_CONFIRMADO');
+      confirmarSinal();
+    }
+    if (confirmacaoSolicitada === 'final') {
+      if (!totalEfetivoDepois) {
+        throw new BusinessRuleError(
+          'PAGAMENTO_NAO_CONFIRMADO',
+          'O pagamento total ainda não consta. Registre o restante antes de confirmar o pagamento total.',
+        );
+      }
+      confirmarSinal();
+      if (!pedido.paymentFinalConfirmedAt) {
+        alteracoes.paymentFinalConfirmedAt = agora();
+        alteracoes.paymentFinalConfirmedBy = usuario.name;
+      }
+    }
+    // Avançar produção/arte ou registrar pagamento total com o sinal
+    // mínimo registrado confirma o pagamento implicitamente; sem
+    // sinal, produção trava (abaixo).
+    const producaoSolicitada =
+      dto.productionStatus ??
+      (dto.status && ehStatusProducao(dto.status) ? dto.status : undefined);
+    const avancaFluxo =
+      producaoSolicitada !== undefined &&
+      ['arte_em_criacao', 'arte_em_aprovacao', 'arte_aprovada', 'em_producao', 'pronto', 'entregue'].includes(
+        producaoSolicitada,
+      );
+    if ((avancaFluxo || (pagamentoExplicito && pagamentoDepois === 'pago')) && sinalEfetivoDepois)
+      confirmarSinal();
+    if (
+      producaoSolicitada === 'entregue' &&
+      totalEfetivoDepois &&
+      !pedido.paymentFinalConfirmedAt
+    ) {
+      alteracoes.paymentFinalConfirmedAt = agora();
+      alteracoes.paymentFinalConfirmedBy = usuario.name;
+    }
+    if (producaoSolicitada === 'em_producao') {
+      if (!pedido.approvedAt) throw new BusinessRuleError('ARTE_NAO_APROVADA');
+      if (!confirmadoEmDepois && !pagamentoConfirmado(pedido)) {
+        throw new BusinessRuleError('PAGAMENTO_NAO_CONFIRMADO');
+      }
+    }
+    if (
+      producaoDepois === 'arte_aprovada' &&
+      (dto.status === 'arte_aprovada' || dto.productionStatus === 'arte_aprovada')
+    ) {
+      const temLayout = await this.orders.temArquivoDoTipo(id, 'layout_aprovacao');
+      if (!podeAprovarArte(temLayout)) {
+        throw new BusinessRuleError('ARTE_SEM_LAYOUT');
+      }
+      if (!pedido.approvedAt) {
+        aprovadoEmDepois = agora();
+        alteracoes.approvedBy = usuario.name;
+        alteracoes.approvedAt = aprovadoEmDepois;
       }
     }
     // Prazo de produção: nasce quando arte aprovada + pagamento
@@ -729,6 +788,60 @@ export class OrdersService {
       // com a 1ª entrada de 100% e a 2ª zerada.
       if (dto.singlePayment) alteracoes.paidOption = 'pago';
       restanteAtualizado = entradas.remainingCents;
+      // Eixo de pagamento acompanha os valores registrados, salvo
+      // quando a equipe informou o status de pagamento explicitamente
+      // neste mesmo PATCH (correção manual vence a derivação).
+      if (!pagamentoExplicito) {
+        pagamentoDepois =
+          entradas.entry1.amountCents + entradas.entry2.amountCents >= pedido.totalCents &&
+          entradas.entry2.amountCents > 0 &&
+          paidOptionDepois !== 'pago_50'
+            ? 'pago'
+            : statusPagamentoPorValores({
+                totalCents: pedido.totalCents,
+                entry1AmountCents: entradas.entry1.amountCents,
+                entry2AmountCents: entradas.entry2.amountCents,
+                paidOption: paidOptionDepois,
+                singlePayment: dto.singlePayment,
+              });
+      }
+    }
+    // Grava os dois eixos + projeção legada sempre que status ou
+    // pagamento mexeram. Confirmação explícita mantém a etapa legada
+    // própria (pagamento confirmado/final) sem apagar os eixos.
+    const mexeuEixo =
+      dto.status !== undefined ||
+      dto.productionStatus !== undefined ||
+      dto.paymentStatus !== undefined ||
+      mexeuPagamento;
+    if (mexeuEixo) {
+      alteracoes.productionStatus = producaoDepois;
+      alteracoes.paymentStatus = pagamentoDepois;
+      alteracoes.customStatusId = customDepois;
+      alteracoes.status =
+        customDepois !== null && dto.status?.startsWith('custom:')
+          ? pedido.status
+          : confirmacaoSolicitada === 'final' &&
+              producaoDepois !== 'entregue' &&
+              producaoDepois !== 'cancelado'
+            ? 'pagamento_confirmado_final'
+            : confirmacaoSolicitada === 'sinal' &&
+                !['em_producao', 'pronto', 'entregue', 'cancelado'].includes(producaoDepois)
+              ? 'pagamento_confirmado'
+              : pedido.status === 'pagamento_confirmado' &&
+                  !['em_producao', 'pronto', 'entregue', 'cancelado'].includes(producaoDepois) &&
+                  !dto.status &&
+                  !dto.productionStatus &&
+                  !dto.paymentStatus
+                ? 'pagamento_confirmado'
+                : pedido.status === 'pagamento_confirmado_final' &&
+                    producaoDepois === 'pronto' &&
+                    pagamentoDepois === 'pago' &&
+                    !dto.status &&
+                    !dto.productionStatus &&
+                    !dto.paymentStatus
+                  ? 'pagamento_confirmado_final'
+                  : statusLegadoDosEixos(producaoDepois, pagamentoDepois);
     }
     if (typeof dto.notes === 'string') alteracoes.notes = dto.notes;
     if (typeof dto.address === 'string') alteracoes.address = dto.address;
@@ -742,47 +855,45 @@ export class OrdersService {
     const atualizado = await this.orders.atualizar(id, alteracoes);
     const depois = atualizado!;
     const carimbo = depois.updatedAt;
-    // Toda mudança de status notifica todos os envolvidos (equipe toda +
-    // cliente dono, sem o ator) — inclusive sair de um status personalizado.
-    if (
-      dto.status &&
-      !dto.status.startsWith('custom:') &&
-      (dto.status !== pedido.status || pedido.customStatusId !== null)
-    ) {
+    // Toda mudança de eixo notifica os envolvidos, dizendo os dois
+    // status (produção + pagamento) para um não esconder o outro.
+    const eixosDepois = eixosDoPedido(depois);
+    const mudouEixo =
+      eixosDepois.productionStatus !== eixosAntes.productionStatus ||
+      eixosDepois.paymentStatus !== eixosAntes.paymentStatus ||
+      depois.customStatusId !== pedido.customStatusId ||
+      depois.status !== pedido.status;
+    if (mudouEixo && (dto.status || dto.productionStatus || dto.paymentStatus)) {
+      const chave = statusSolicitado || depois.status;
       const tipo =
-        dto.status === 'orcamento_enviado'
+        chave === 'orcamento_enviado'
           ? 'orcamento'
-          : dto.status === 'arte_em_aprovacao'
+          : chave === 'arte_em_aprovacao'
             ? 'arte_em_aprovacao'
-            : dto.status === 'arte_em_criacao'
+            : chave === 'arte_em_criacao'
               ? 'arte_em_criacao'
-              : dto.status === 'arte_aprovada'
+              : chave === 'arte_aprovada'
                 ? 'arte_aprovada'
-                : dto.status === 'pagamento_pendente_aprovacao'
+                : chave === 'pagamento_pendente_aprovacao'
                   ? 'pagamento_pendente_aprovacao'
-                  : dto.status === 'aguardando_pagamento'
+                  : chave === 'aguardando_pagamento'
                     ? 'aguardando_pagamento'
-                    : dto.status === 'pedido_em_verificacao'
+                    : chave === 'pedido_em_verificacao'
                       ? 'pedido_em_verificacao'
-                      : dto.status === 'pagamento_confirmado' ||
-                          dto.status === 'pagamento_confirmado_final'
+                      : chave === 'pagamento_confirmado' || chave === 'pagamento_confirmado_final'
                         ? 'pagamento_confirmado'
-                        : dto.status === 'pago' || dto.status === 'pago_50'
+                        : chave === 'pago' || chave === 'pago_50'
                           ? 'pagamento'
                           : 'status_alterado';
       await this.notifications?.notificarPedido(usuario, depois, {
         tipo,
-        titulo: `Pedido ${depois.code}: ${rotuloStatus(dto.status)}`,
-        mensagem: `O status mudou de ${rotuloStatus(pedido.status)} para ${rotuloStatus(dto.status)}.`,
-        dedupe: `status:${id}:${dto.status}:${carimbo}`,
-      });
-    }
-    if (dto.status?.startsWith('custom:')) {
-      await this.notifications?.notificarPedido(usuario, depois, {
-        tipo: 'status_alterado',
-        titulo: `Pedido ${depois.code} atualizado`,
-        mensagem: 'O status do pedido foi alterado pela equipe.',
-        dedupe: `status:${id}:${dto.status}:${carimbo}`,
+        titulo: `Pedido ${depois.code}: ${rotuloStatus(chave)}`,
+        mensagem:
+          `Produção: ${rotuloStatus(eixosDepois.productionStatus)} · ` +
+          `Pagamento: ${rotuloStatus(eixosDepois.paymentStatus)} ` +
+          `(antes: produção ${rotuloStatus(eixosAntes.productionStatus)}, ` +
+          `pagamento ${rotuloStatus(eixosAntes.paymentStatus)}).`,
+        dedupe: `status:${id}:${eixosDepois.productionStatus}:${eixosDepois.paymentStatus}:${depois.customStatusId ?? ''}:${carimbo}`,
       });
     }
     if (mexeuPagamento) {
@@ -807,18 +918,16 @@ export class OrdersService {
       });
     }
     const dtoDepois = await this.montarUm(depois);
-    // Cada atualização de status avisa o cliente por e-mail/WhatsApp.
-    if (
-      dto.status &&
-      (dto.status.startsWith('custom:')
-        ? pedido.customStatusId !== depois.customStatusId
-        : dto.status !== pedido.status || pedido.customStatusId !== null)
-    ) {
+    // Cada atualização de eixo avisa o cliente por e-mail/WhatsApp,
+    // com produção e pagamento no texto.
+    if (mudouEixo && (dto.status || dto.productionStatus || dto.paymentStatus)) {
       await this.externas?.notificarStatusAlterado(
         dtoDepois,
         pedido.status,
         carimbo,
-        dto.status.startsWith('custom:') ? 'Status atualizado' : undefined,
+        dto.status?.startsWith('custom:')
+          ? 'Status atualizado'
+          : `${rotuloStatus(eixosDepois.productionStatus)} · ${rotuloStatus(eixosDepois.paymentStatus)}`,
       );
     }
     return dtoDepois;
@@ -864,8 +973,12 @@ export class OrdersService {
               ),
             ),
           );
+    const eixosAprovacao = eixosDoPedido(pedido);
     const atualizado = await this.orders.atualizar(id, {
       status: 'arte_aprovada',
+      // Só a produção muda; o pagamento continua como estava.
+      productionStatus: 'arte_aprovada',
+      paymentStatus: eixosAprovacao.paymentStatus,
       customStatusId: null,
       approvedBy: pedido.approvedBy ?? usuario.name,
       approvedAt: aprovadoEm,
@@ -884,11 +997,12 @@ export class OrdersService {
       dedupe: `arte_aprovada:${id}:${atualizado!.approvedAt}`,
     });
     const dtoAprovado = await this.montarUm(atualizado!);
-    if (pedido.status !== 'arte_aprovada' || pedido.customStatusId !== null) {
+    if (eixosAprovacao.productionStatus !== 'arte_aprovada' || pedido.customStatusId !== null) {
       await this.externas?.notificarStatusAlterado(
         dtoAprovado,
         pedido.status,
         atualizado!.updatedAt,
+        `Arte aprovada · ${rotuloStatus(eixosAprovacao.paymentStatus)}`,
       );
     }
     return dtoAprovado;
@@ -1041,10 +1155,26 @@ export class OrdersService {
     // Contratar a criação (também em pedido já criado) leva o pedido a
     // "Pedido em verificação" — etapa 4 do fluxo com arte, independente
     // do valor pago. Pedido já com arte aprovada não volta de etapa.
-    const novoStatus = pedido.approvedAt ? pedido.status : 'pedido_em_verificacao';
+    const eixosArte = eixosDoPedido(pedido);
+    const novaProducao: StatusProducao = pedido.approvedAt
+      ? eixosArte.productionStatus
+      : 'pedido_em_verificacao';
+    // Pagamento recalculado sobre o total novo, sem marcar a arte como
+    // paga: pago 50% pode virar pendente se a entrada ficou abaixo do
+    // sinal do total novo; pago pode virar pago 50%.
+    const novoPagamento = statusPagamentoPorValores({
+      totalCents,
+      entry1AmountCents: entradas.entry1.amountCents,
+      manualZeradoPendente: true,
+    });
+    const novoStatus = pedido.approvedAt
+      ? statusLegadoDosEixos(novaProducao, novoPagamento)
+      : 'pedido_em_verificacao';
     const atualizado = await this.orders.atualizar(id, {
       totalCents,
       status: novoStatus,
+      productionStatus: novaProducao,
+      paymentStatus: novoPagamento,
       customStatusId: pedido.approvedAt ? pedido.customStatusId : null,
       artOption: 'contratar',
       paidOption: '',
@@ -1071,11 +1201,12 @@ export class OrdersService {
       });
     }
     const dtoContratado = await this.montarUm(atualizado!);
-    if (novoStatus !== pedido.status) {
+    if (novaProducao !== eixosArte.productionStatus || novoPagamento !== eixosArte.paymentStatus) {
       await this.externas?.notificarStatusAlterado(
         dtoContratado,
         pedido.status,
         atualizado!.updatedAt,
+        `${rotuloStatus(novaProducao)} · ${rotuloStatus(novoPagamento)}`,
       );
     }
     return dtoContratado;

@@ -22,6 +22,42 @@ export const STATUS_FIXOS = [
 ] as const;
 export type StatusFixo = (typeof STATUS_FIXOS)[number];
 
+/**
+ * Passo 8 (Rodada 1): produção e pagamento são acompanhamentos
+ * INDEPENDENTES. Um pedido pode estar, ao mesmo tempo, "em produção"
+ * (productionStatus) e "pago 50%" (paymentStatus), sem um esconder o
+ * outro. A coluna antiga `status` continua gravada como projeção de
+ * compatibilidade (filtros/notificações/clientes antigos), mas a fonte
+ * da verdade passa a ser estes dois campos. Status personalizado é um
+ * rótulo da equipe sobre a produção (customStatusId), sem apagar
+ * nenhum dos dois eixos.
+ */
+export const STATUS_PRODUCAO = [
+  'orcamento_enviado',
+  'pedido_em_verificacao',
+  'arte_em_criacao',
+  'arte_em_aprovacao',
+  'arte_aprovada',
+  'em_producao',
+  'pronto',
+  'entregue',
+  'cancelado',
+] as const;
+export type StatusProducao = (typeof STATUS_PRODUCAO)[number];
+
+export const STATUS_PAGAMENTO = [
+  'aguardando_pagamento',
+  'pagamento_pendente_aprovacao',
+  'pago_50',
+  'pago',
+] as const;
+export type StatusPagamento = (typeof STATUS_PAGAMENTO)[number];
+
+export const ehStatusProducao = (v: string): v is StatusProducao =>
+  (STATUS_PRODUCAO as readonly string[]).includes(v);
+export const ehStatusPagamento = (v: string): v is StatusPagamento =>
+  (STATUS_PAGAMENTO as readonly string[]).includes(v);
+
 /** Rótulos em pt-BR de cada status fixo (e do efetivo 'atrasado'). */
 export const ROTULOS_STATUS: Record<string, string> = {
   orcamento_enviado: 'Orçamento enviado',
@@ -156,15 +192,20 @@ export function etapaFluxo(
 /** Fluxo completo do pedido para o DTO (etapas + etapa atual). */
 export function fluxoPedido(pedido: {
   status: string;
+  productionStatus?: string | null;
+  paymentStatus?: string | null;
   customStatusId: number | null;
   artOption?: string | null;
   approvedAt?: string | null;
+  paymentConfirmedAt?: string | null;
+  paymentFinalConfirmedAt?: string | null;
 }): FluxoPedido {
-  const statusAtual = pedido.customStatusId ? `custom:${pedido.customStatusId}` : pedido.status;
   return {
     comCriacaoArte: pedido.artOption === 'contratar',
     steps: etapasFluxo(pedido.artOption),
-    currentStep: etapaFluxo(statusAtual, pedido.artOption, Boolean(pedido.approvedAt)),
+    // Linha do tempo montada a partir dos DOIS eixos (produção +
+    // pagamento + confirmações), mantendo as 9/12 etapas de sempre.
+    currentStep: etapaFluxoEixos(pedido),
   };
 }
 
@@ -176,12 +217,15 @@ export function fluxoPedido(pedido: {
  */
 export function pagamentoConfirmado(pedido: {
   status: string;
+  productionStatus?: string | null;
   paymentConfirmedAt?: string | null;
+  paymentFinalConfirmedAt?: string | null;
 }): boolean {
-  if (pedido.paymentConfirmedAt) return true;
-  // Arte em criação/aprovação/aprovada NÃO inferem confirmação: no
-  // fluxo novo a arte pode andar antes de a equipe confirmar o sinal
-  // (pedidos antigos foram carimbados na migration V9).
+  if (pedido.paymentConfirmedAt || pedido.paymentFinalConfirmedAt) return true;
+  // Arte em criação/aprovação/aprovada NÃO inferem confirmação: a arte
+  // pode andar antes de a equipe confirmar o sinal. Produção/pronto/
+  // entregue só existem depois da confirmação (trava do service).
+  if (['em_producao', 'pronto', 'entregue'].includes(pedido.productionStatus ?? '')) return true;
   return [
     'pagamento_confirmado',
     'em_producao',
@@ -201,11 +245,14 @@ export type EstadoPrazo =
 
 export function estadoPrazo(pedido: {
   status: string;
+  productionStatus?: string | null;
   approvedAt?: string | null;
   paymentConfirmedAt?: string | null;
+  paymentFinalConfirmedAt?: string | null;
 }): EstadoPrazo {
-  if (pedido.status === 'cancelado') return 'cancelado';
-  if (pedido.status === 'entregue') return 'entregue';
+  const producao = pedido.productionStatus || pedido.status;
+  if (producao === 'cancelado') return 'cancelado';
+  if (producao === 'entregue') return 'entregue';
   if (!pedido.approvedAt) return 'aguardando_aprovacao_arte';
   if (!pagamentoConfirmado(pedido)) return 'aguardando_confirmacao_pagamento';
   return 'contando';
@@ -224,10 +271,13 @@ export function hojeISO(agora = new Date()): string {
 export function statusEfetivo(
   pedido: {
     status: string;
+    productionStatus?: string | null;
+    paymentStatus?: string | null;
     customStatusId: number | null;
     dueDate: string | null;
     approvedAt?: string | null;
     paymentConfirmedAt?: string | null;
+    paymentFinalConfirmedAt?: string | null;
   },
   hoje: string = hojeISO(),
 ): string {
@@ -235,12 +285,22 @@ export function statusEfetivo(
     estadoPrazo(pedido) === 'contando' &&
     pedido.dueDate &&
     pedido.dueDate < hoje &&
-    pedido.status !== 'entregue' &&
-    pedido.status !== 'cancelado'
+    (pedido.productionStatus || pedido.status) !== 'entregue' &&
+    (pedido.productionStatus || pedido.status) !== 'cancelado'
   ) {
     return 'atrasado';
   }
-  return pedido.customStatusId ? `custom:${pedido.customStatusId}` : pedido.status;
+  if (pedido.customStatusId) return `custom:${pedido.customStatusId}`;
+  // Eixo de produção manda na exibição quando já avançou; antes disso
+  // (orçamento) quem aparece é o eixo de pagamento/confirmação legado.
+  const producao = pedido.productionStatus;
+  if (producao && producao !== 'orcamento_enviado') {
+    if (producao === 'pronto' && pedido.paymentStatus === 'pago' && !pedido.paymentFinalConfirmedAt)
+      return 'pago';
+    if (producao === 'pedido_em_verificacao' && pedido.paymentStatus === 'pago') return 'pago';
+    return producao;
+  }
+  return pedido.status;
 }
 
 export interface OpcoesStatusInicial {
@@ -290,4 +350,240 @@ export function statusInicialPedido(op: OpcoesStatusInicial): StatusFixo {
   if (op.paidOption === 'pago_50') return 'pago_50';
   if (!sinalMinimo) return 'pagamento_pendente_aprovacao';
   return 'pedido_em_verificacao';
+}
+
+/** Status de pagamento derivado dos valores registrados (centavos). */
+export function statusPagamentoPorValores(op: {
+  totalCents: number;
+  entry1AmountCents: number;
+  entry2AmountCents?: number;
+  paidOption?: string | null;
+  singlePayment?: boolean;
+  /** Manual zerado nasce pendente de aprovação (regra 18), não aguardando. */
+  manualZeradoPendente?: boolean;
+}): StatusPagamento {
+  const total = op.totalCents;
+  if (
+    op.paidOption === 'pago' ||
+    op.singlePayment === true ||
+    (total > 0 && op.entry1AmountCents >= total)
+  )
+    return 'pago';
+  if (op.paidOption === 'pago_50' || (total > 0 && op.entry1AmountCents * 2 >= total))
+    return 'pago_50';
+  if (op.entry1AmountCents > 0 || op.manualZeradoPendente)
+    return 'pagamento_pendente_aprovacao';
+  return 'aguardando_pagamento';
+}
+
+export interface StatusIniciaisPedido {
+  productionStatus: StatusProducao;
+  paymentStatus: StatusPagamento;
+  /** Projeção legada gravada na coluna `status` (compatibilidade). */
+  status: StatusFixo;
+}
+
+/**
+ * Eixos com que o pedido NASCE. Produção começa em orçamento enviado
+ * (ainda não entrou em verificação) ou direto em verificação quando a
+ * regra manda: arte contratada sempre (independente do valor pago) e
+ * valor manual de 50% ou mais registrado pela equipe. Pagamento nasce
+ * pelo valor: pago, pago 50% ou pendente de aprovação (manual zerado
+ * ou abaixo de 50% — regra 18).
+ */
+export function statusesIniciaisPedido(
+  op: OpcoesStatusInicial & { equipeConfirmouPagamento?: boolean },
+): StatusIniciaisPedido {
+  const paymentStatus = statusPagamentoPorValores({
+    totalCents: op.totalCents,
+    entry1AmountCents: op.entry1AmountCents,
+    paidOption: op.paidOption,
+    singlePayment: op.singlePayment,
+    manualZeradoPendente: true,
+  });
+  const manualSinal =
+    !op.paidOption &&
+    !op.singlePayment &&
+    op.totalCents > 0 &&
+    op.entry1AmountCents * 2 >= op.totalCents;
+  const productionStatus: StatusProducao =
+    op.artOption === 'contratar' || manualSinal || (paymentStatus === 'pago' && op.equipeConfirmouPagamento)
+      ? 'pedido_em_verificacao'
+      : 'orcamento_enviado';
+  return { productionStatus, paymentStatus, status: statusInicialPedido(op) };
+}
+
+/**
+ * Conversão determinística do status único antigo para os dois eixos
+ * (migration V13; esta função é o espelho testável do SQL):
+ * - status de produção antigo vira productionStatus; o pagamento é
+ *   derivado dos valores/carimbos (pago se 1ª entrada cobre o total ou
+ *   confirmação final; pago 50% se sinal registrado/confirmado ou
+ *   produção já passou da trava; pendente se há valor abaixo do sinal;
+ *   aguardando se nada consta);
+ * - status de pagamento antigo vira paymentStatus e a produção fica em
+ *   orçamento enviado (ainda não entrou em verificação), exceto "pago"
+ *   com arte aprovada, que já estava pronto aguardando a confirmação
+ *   final;
+ * - pagamento confirmado (sinal) => produção em orçamento, pagamento
+ *   pago 50% (ou pago, se o total já consta); confirmação final =>
+ *   produção pronto, pagamento pago;
+ * - verificação mantém a produção e deriva o pagamento (zerado vira
+ *   pendente de aprovação: arte contratada/manual aguardando conferência);
+ * - cancelado/entregue mantêm a produção e derivam o pagamento dos
+ *   valores, sem inventar pagamento que não consta.
+ * Nenhum histórico é apagado: a coluna `status` antiga é preservada.
+ */
+export function migrarStatusLegado(pedido: {
+  status: string;
+  totalCents?: number;
+  entry1AmountCents?: number;
+  entry2AmountCents?: number;
+  paidOption?: string | null;
+  approvedAt?: string | null;
+  paymentConfirmedAt?: string | null;
+  paymentFinalConfirmedAt?: string | null;
+}): { productionStatus: StatusProducao; paymentStatus: StatusPagamento } {
+  const total = pedido.totalCents ?? 0;
+  const entrada1 = pedido.entry1AmountCents ?? 0;
+  const derivado = (): StatusPagamento => {
+    if (
+      pedido.paymentFinalConfirmedAt ||
+      pedido.paidOption === 'pago' ||
+      (total > 0 && entrada1 >= total)
+    )
+      return 'pago';
+    if (
+      pedido.paymentConfirmedAt ||
+      pedido.paidOption === 'pago_50' ||
+      (total > 0 && entrada1 * 2 >= total) ||
+      ['em_producao', 'pronto', 'entregue', 'pagamento_confirmado'].includes(pedido.status)
+    )
+      return 'pago_50';
+    if (entrada1 > 0) return 'pagamento_pendente_aprovacao';
+    return 'aguardando_pagamento';
+  };
+  switch (pedido.status) {
+    case 'aguardando_pagamento':
+    case 'pagamento_pendente_aprovacao':
+    case 'pago_50':
+      return { productionStatus: 'orcamento_enviado', paymentStatus: pedido.status };
+    case 'pago':
+      return {
+        productionStatus: pedido.approvedAt ? 'pronto' : 'orcamento_enviado',
+        paymentStatus: 'pago',
+      };
+    case 'pagamento_confirmado':
+      return {
+        productionStatus: 'orcamento_enviado',
+        paymentStatus: derivado() === 'pago' ? 'pago' : 'pago_50',
+      };
+    case 'pagamento_confirmado_final':
+      return { productionStatus: 'pronto', paymentStatus: 'pago' };
+    case 'pedido_em_verificacao': {
+      const pagamento = derivado();
+      return {
+        productionStatus: 'pedido_em_verificacao',
+        paymentStatus:
+          pagamento === 'aguardando_pagamento' ? 'pagamento_pendente_aprovacao' : pagamento,
+      };
+    }
+    default:
+      if (ehStatusProducao(pedido.status)) {
+        return { productionStatus: pedido.status, paymentStatus: derivado() };
+      }
+      return { productionStatus: 'orcamento_enviado', paymentStatus: derivado() };
+  }
+}
+
+/** Eixos do pedido, derivando do legado quando a linha ainda não tem os campos. */
+export function eixosDoPedido(pedido: {
+  status: string;
+  productionStatus?: string | null;
+  paymentStatus?: string | null;
+  totalCents?: number;
+  entry1AmountCents?: number;
+  entry2AmountCents?: number;
+  paidOption?: string | null;
+  approvedAt?: string | null;
+  paymentConfirmedAt?: string | null;
+  paymentFinalConfirmedAt?: string | null;
+}): { productionStatus: StatusProducao; paymentStatus: StatusPagamento } {
+  if (pedido.productionStatus && ehStatusProducao(pedido.productionStatus) && pedido.paymentStatus && ehStatusPagamento(pedido.paymentStatus)) {
+    return {
+      productionStatus: pedido.productionStatus,
+      paymentStatus: pedido.paymentStatus,
+    };
+  }
+  return migrarStatusLegado(pedido);
+}
+
+/**
+ * Etapa atual da linha do tempo (9/12 etapas) montada dos dois eixos:
+ * produção avançada manda; pronto + pago é a etapa "Pago"; confirmação
+ * final é a etapa própria antes da entrega; antes da verificação quem
+ * manda é o pagamento (aguardando/pendente, pago 50%, confirmado).
+ */
+export function etapaFluxoEixos(pedido: {
+  status: string;
+  productionStatus?: string | null;
+  paymentStatus?: string | null;
+  customStatusId?: number | null;
+  artOption?: string | null;
+  approvedAt?: string | null;
+  paymentConfirmedAt?: string | null;
+  paymentFinalConfirmedAt?: string | null;
+  totalCents?: number;
+  entry1AmountCents?: number;
+  paidOption?: string | null;
+}): number | null {
+  if (pedido.customStatusId) return null;
+  const { productionStatus: producao, paymentStatus: pagamento } = eixosDoPedido(pedido);
+  if (producao === 'cancelado') return null;
+  const comArte = pedido.artOption === 'contratar';
+  const fluxo: readonly string[] = comArte ? FLUXO_COM_CRIACAO_ARTE : FLUXO_SEM_CRIACAO_ARTE;
+  const indice = (chave: string) => {
+    const i = fluxo.indexOf(chave);
+    return i >= 0 ? i : null;
+  };
+  if (producao === 'entregue') return indice('entregue');
+  // Confirmação do sinal é etapa própria da linha do tempo, mesmo com
+  // a arte já aprovada (comportamento anterior preservado).
+  if (
+    pedido.status === 'pagamento_confirmado' &&
+    !['em_producao', 'pronto', 'cancelado'].includes(producao)
+  )
+    return indice('pagamento_confirmado');
+  if (pedido.paymentFinalConfirmedAt || pedido.status === 'pagamento_confirmado_final')
+    return indice('pagamento_confirmado_final');
+  if (producao === 'pronto') return indice(pagamento === 'pago' ? 'pago' : 'pronto');
+  if (producao === 'em_producao') return indice('em_producao');
+  if (producao === 'arte_em_criacao' || producao === 'arte_em_aprovacao' || producao === 'arte_aprovada')
+    return comArte ? indice(producao) : indice('pedido_em_verificacao');
+  if (producao === 'pedido_em_verificacao') return indice('pedido_em_verificacao');
+  // Orçamento enviado: ainda não entrou em verificação.
+  if (pedido.status === 'pagamento_confirmado') return indice('pagamento_confirmado');
+  if (pagamento === 'pago') return indice('pedido_em_verificacao');
+  if (pagamento === 'pago_50') return indice('pago_50');
+  return indice('aguardando_pagamento');
+}
+
+/**
+ * Projeção legada (`status`) a partir dos eixos, para compatibilidade:
+ * produção avançada aparece; pronto/verificação com pagamento total
+ * aparece "Pago"; antes da verificação aparece o pagamento. As etapas
+ * de confirmação (pagamento_confirmado/final) continuam gravadas pelo
+ * service quando a equipe confirma, sem apagar os eixos.
+ */
+export function statusLegadoDosEixos(
+  productionStatus: StatusProducao,
+  paymentStatus: StatusPagamento,
+): StatusFixo {
+  if (productionStatus === 'orcamento_enviado') return paymentStatus;
+  if (
+    (productionStatus === 'pronto' || productionStatus === 'pedido_em_verificacao') &&
+    paymentStatus === 'pago'
+  )
+    return 'pago';
+  return productionStatus;
 }

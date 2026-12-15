@@ -2,9 +2,13 @@ import { z } from 'zod';
 import type { orderFiles, orderItems, orders } from '../db/schema';
 import { formatarCep, normalizarCep } from '../domain/cep';
 import {
+  STATUS_PAGAMENTO,
+  STATUS_PRODUCAO,
+  eixosDoPedido,
   estadoPrazo,
   fluxoPedido,
   pagamentoConfirmado,
+  rotuloStatusFixo,
   statusEfetivo,
   type EstadoPrazo,
   type FluxoPedido,
@@ -80,7 +84,13 @@ export const criarPedidoSchema = z.object({
   notes: z.string().max(1000).optional().default(''),
 });
 export const atualizarPedidoSchema = z.object({
+  // Legado: um status só (produção, pagamento, confirmação ou
+  // custom:<id>). Continua aceito e é traduzido para o eixo certo.
   status: z.string().max(40).optional(),
+  // Passo 8: eixos independentes. Podem vir juntos (ex.: em produção +
+  // pago 50%) e vencem o legado no eixo correspondente.
+  productionStatus: z.enum(STATUS_PRODUCAO).optional(),
+  paymentStatus: z.enum(STATUS_PAGAMENTO).optional(),
   dueDate: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -112,6 +122,9 @@ export const atualizarPedidoSchema = z.object({
 export const listarPedidosQuerySchema = paginacaoSchema.extend({
   busca: z.string().trim().max(120).optional().default(''),
   status: z.string().max(40).optional().default(''),
+  // Filtros por eixo (Passo 8), combináveis entre si e com a busca.
+  productionStatus: z.enum(STATUS_PRODUCAO).optional().or(z.literal('')),
+  paymentStatus: z.enum(STATUS_PAGAMENTO).optional().or(z.literal('')),
   // Ordenação da lista (pedido da Suelen): por data ou por nome do
   // cliente, crescente/decrescente — resolvida no servidor (SQL),
   // combinando com busca/filtro/paginação. Padrão: mais recentes.
@@ -189,6 +202,9 @@ export type DeadlineState = EstadoPrazo;
 
 export interface PedidoDto extends Omit<typeof orders.$inferSelect, 'dueDate'> {
   effectiveStatus: string;
+  /** Rótulos pt-BR dos dois eixos (Passo 8), p/ tela/orçamento/e-mail. */
+  productionStatusLabel: string;
+  paymentStatusLabel: string;
   /**
    * Prazo de produção: só existe com arte aprovada E pagamento
    * confirmado (mín. 50%). Antes disso é null — inclusive em pedido
@@ -233,15 +249,21 @@ export function pedidoDto(
   const arteContratada = pedido.artOption === 'contratar' && !Number.isNaN(criadoEm.getTime());
   const deadlineState: DeadlineState = estadoPrazo(pedido);
   const confirmado = pagamentoConfirmado(pedido);
+  // Eixos sempre presentes na saída (linha antiga sem os campos deriva
+  // do status legado, igual à migration V13).
+  const eixos = eixosDoPedido(pedido);
+  const comEixos = { ...pedido, ...eixos };
   return {
-    ...pedido,
+    ...comEixos,
+    productionStatusLabel: rotuloStatusFixo(eixos.productionStatus),
+    paymentStatusLabel: rotuloStatusFixo(eixos.paymentStatus),
     // Prazo só com arte aprovada + pagamento confirmado (ver dueDate).
     dueDate: deadlineState === 'contando' || deadlineState === 'entregue' ? pedido.dueDate : null,
     artApprovedAt: pedido.approvedAt ?? null,
     paymentConfirmed: confirmado,
     deadlineState,
-    flow: fluxoPedido(pedido),
-    effectiveStatus: statusEfetivo(pedido),
+    flow: fluxoPedido(comEixos),
+    effectiveStatus: statusEfetivo(comEixos),
     remainingCents: Math.max(0, pedido.totalCents - pedido.entry1AmountCents),
     artApprovalDueDate: arteContratada ? dataPrevistaEntrega(4, criadoEm) : null,
     designerContactDueDate: arteContratada ? dataPrevistaEntrega(1, criadoEm) : null,

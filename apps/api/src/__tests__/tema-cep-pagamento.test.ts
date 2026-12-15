@@ -543,6 +543,8 @@ describe('pedido: CEP gravado e sinal do cliente', () => {
       document: '',
       paymentMethod: 'Pix',
       status: 'arte_em_aprovacao',
+      productionStatus: 'arte_em_aprovacao',
+      paymentStatus: 'pagamento_pendente_aprovacao',
       customStatusId: null,
       subtotalCents: 10000,
       discountCents: 0,
