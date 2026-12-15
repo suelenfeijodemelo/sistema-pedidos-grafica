@@ -84,7 +84,7 @@ export interface AmbienteTeste {
   chamar: (
     metodo: string,
     caminho: string,
-    opcoes?: { token?: string; corpo?: unknown },
+    opcoes?: { token?: string; corpo?: unknown; cabecalhos?: Record<string, string> },
   ) => Promise<RespostaTeste>;
   /** Upload multipart real (foto/gabarito/anexo), sem fingir o arquivo. */
   chamarFormulario: (
@@ -141,6 +141,7 @@ export function criarAmbiente(opcoesAmbiente: { semArmazenamento?: boolean } = {
         headers: {
           ...(opcoes.corpo !== undefined ? { 'Content-Type': 'application/json' } : {}),
           ...(opcoes.token ? { Authorization: `Bearer ${opcoes.token}` } : {}),
+          ...(opcoes.cabecalhos ?? {}),
           // IP único por ambiente: rate limit de um teste não vaza p/ outro.
           'CF-Connecting-IP': `10.0.${contadorAmbiente % 250}.${(contadorAmbiente * 7) % 250}`,
         },

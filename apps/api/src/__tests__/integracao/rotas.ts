@@ -10,8 +10,9 @@
  *   permissão, inválido, inexistente, dado de outro) — Rodada 1.
  * - `catalogo-pedidos`: casos completos de produtos, status e pedidos
  *   — Rodada 2.
- * - `sem-login`: por enquanto só o caso "sem login" da varredura geral;
- *   os casos completos entram na Rodada 3 (ver docs/TESTES.md).
+ * - `personalizar-notificacoes-cep`: casos completos de aparência,
+ *   pontos de retirada, clientes, notificações e CEP — Rodada 3.
+ *   Com isso, as 69 rotas têm casos completos (ver docs/TESTES.md).
  */
 export interface RotaApi {
   metodo: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -19,7 +20,7 @@ export interface RotaApi {
   rota: string;
   /** Pública = visitante sem login pode chamar (middleware/auth.ts). */
   publica: boolean;
-  cobertura: 'conta-e-acesso' | 'catalogo-pedidos' | 'sem-login';
+  cobertura: 'conta-e-acesso' | 'catalogo-pedidos' | 'personalizar-notificacoes-cep';
   /** Rodada em que os casos completos entram. */
   rodada: 1 | 2 | 3;
 }
@@ -38,12 +39,12 @@ const catalogoPedidos = (metodo: RotaApi['metodo'], rota: string, publica = fals
   cobertura: 'catalogo-pedidos',
   rodada: 2,
 });
-const depois = (rodada: 3, metodo: RotaApi['metodo'], rota: string, publica = false): RotaApi => ({
+const rodada3 = (metodo: RotaApi['metodo'], rota: string, publica = false): RotaApi => ({
   metodo,
   rota,
   publica,
-  cobertura: 'sem-login',
-  rodada,
+  cobertura: 'personalizar-notificacoes-cep',
+  rodada: 3,
 });
 
 export const TODAS_ROTAS_API: RotaApi[] = [
@@ -108,32 +109,32 @@ export const TODAS_ROTAS_API: RotaApi[] = [
   catalogoPedidos('GET', '/api/summary'),
 
   // Personalizar, pontos de retirada e clientes — config.routes.ts (Rodada 3)
-  depois(3, 'GET', '/api/appearance', true),
-  depois(3, 'PUT', '/api/appearance'),
+  rodada3('GET', '/api/appearance', true),
+  rodada3('PUT', '/api/appearance'),
   // Só logo/banner/vitrine são públicas; os demais destinos exigem login.
-  depois(3, 'GET', '/api/appearance/images/:destino', true),
-  depois(3, 'PUT', '/api/appearance/images/:destino'),
-  depois(3, 'DELETE', '/api/appearance/images/:destino'),
-  depois(3, 'GET', '/api/pickup-points', true),
-  depois(3, 'POST', '/api/pickup-points'),
-  depois(3, 'PATCH', '/api/pickup-points/:id'),
-  depois(3, 'DELETE', '/api/pickup-points/:id'),
-  depois(3, 'GET', '/api/customers'),
-  depois(3, 'POST', '/api/customers/:id/reativar'),
-  depois(3, 'GET', '/api/customers/:id'),
-  depois(3, 'POST', '/api/customers'),
-  depois(3, 'PATCH', '/api/customers/:id'),
+  rodada3('GET', '/api/appearance/images/:destino', true),
+  rodada3('PUT', '/api/appearance/images/:destino'),
+  rodada3('DELETE', '/api/appearance/images/:destino'),
+  rodada3('GET', '/api/pickup-points', true),
+  rodada3('POST', '/api/pickup-points'),
+  rodada3('PATCH', '/api/pickup-points/:id'),
+  rodada3('DELETE', '/api/pickup-points/:id'),
+  rodada3('GET', '/api/customers'),
+  rodada3('POST', '/api/customers/:id/reativar'),
+  rodada3('GET', '/api/customers/:id'),
+  rodada3('POST', '/api/customers'),
+  rodada3('PATCH', '/api/customers/:id'),
 
   // Notificações — notifications.routes.ts (Rodada 3)
-  depois(3, 'GET', '/api/notifications'),
-  depois(3, 'GET', '/api/notifications/unread-count'),
-  depois(3, 'PATCH', '/api/notifications/:id/read'),
-  depois(3, 'POST', '/api/notifications/read-all'),
-  depois(3, 'DELETE', '/api/notifications/read'),
-  depois(3, 'DELETE', '/api/notifications/:id'),
+  rodada3('GET', '/api/notifications'),
+  rodada3('GET', '/api/notifications/unread-count'),
+  rodada3('PATCH', '/api/notifications/:id/read'),
+  rodada3('POST', '/api/notifications/read-all'),
+  rodada3('DELETE', '/api/notifications/read'),
+  rodada3('DELETE', '/api/notifications/:id'),
 
   // CEP — cep.routes.ts (Rodada 3)
-  depois(3, 'GET', '/api/cep/:cep'),
+  rodada3('GET', '/api/cep/:cep'),
 ];
 
 /** Troca os parâmetros por valores concretos para a varredura sem login. */
