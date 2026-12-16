@@ -166,6 +166,11 @@ export const orders = sqliteTable(
     paymentConfirmedBy: text('payment_confirmed_by'),
     paymentFinalConfirmedAt: text('payment_final_confirmed_at'),
     paymentFinalConfirmedBy: text('payment_final_confirmed_by'),
+    // Passo 9 (V15): chave de idempotência da tentativa de finalizar,
+    // com escopo de quem registrou ("u<id>:<chave>"). Índice único
+    // parcial no banco: reenvio da mesma tentativa devolve o pedido já
+    // criado em vez de duplicar. Nunca sai em DTO.
+    idempotencyKey: text('idempotency_key'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },

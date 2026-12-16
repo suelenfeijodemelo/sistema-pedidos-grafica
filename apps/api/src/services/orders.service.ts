@@ -209,15 +209,12 @@ export class OrdersService {
     const alteracoes: Record<string, unknown> = {
       paymentStatus,
       paymentConfirmedAt: confirmadoEm,
-      paymentConfirmedBy: sinalConfirmado
-        ? (pedido.paymentConfirmedBy ?? usuario.name)
-        : null,
+      paymentConfirmedBy: sinalConfirmado ? (pedido.paymentConfirmedBy ?? usuario.name) : null,
       paymentFinalConfirmedAt: finalEm,
       paymentFinalConfirmedBy: totalConfirmado
         ? (pedido.paymentFinalConfirmedBy ?? usuario.name)
         : null,
-      depositPercent:
-        totalCents > 0 ? Math.round((resumo.confirmedCents / totalCents) * 100) : 0,
+      depositPercent: totalCents > 0 ? Math.round((resumo.confirmedCents / totalCents) * 100) : 0,
       updatedAt: carimbo,
     };
     if (opcoes.totalCents !== undefined) alteracoes.totalCents = totalCents;
@@ -237,7 +234,7 @@ export class OrdersService {
       alteracoes.dueDate = null;
     }
     const atualizado = await this.orders.atualizar(pedido.id, alteracoes);
-    return { pedido: atualizado ?? { ...pedido, ...alteracoes } as PedidoRegistro, resumo };
+    return { pedido: atualizado ?? ({ ...pedido, ...alteracoes } as PedidoRegistro), resumo };
   }
 
   private async montarUm(
@@ -300,6 +297,16 @@ export class OrdersService {
   }
 
   async criar(usuario: TokenPayload, dto: CriarPedidoDto): Promise<PedidoDto> {
+    // Passo 9 — idempotência: a mesma tentativa de finalizar reenviada
+    // (toque duplo, retry após queda de rede) devolve o pedido já
+    // criado, sem duplicar pedido/pagamento/notificação. A chave tem
+    // escopo de quem registrou: a chave de outra pessoa nunca alcança
+    // o pedido dela.
+    const chaveIdempotencia = dto.idempotencyKey ? `u${usuario.sub}:${dto.idempotencyKey}` : null;
+    if (chaveIdempotencia && this.orders.buscarPorChaveIdempotencia) {
+      const existente = await this.orders.buscarPorChaveIdempotencia(chaveIdempotencia);
+      if (existente) return this.montarUm(existente);
+    }
     await this.semearCatalogo();
     const ehCliente = usuario.role === 'cliente';
     const ids = [...new Set(dto.items.map((i) => i.productId))];
@@ -572,7 +579,7 @@ export class OrdersService {
     });
     const statusInicial = iniciais.status;
     const criadoEm = agora();
-    const pedido = await this.orders.criar({
+    const dadosPedido = {
       // Sufixo aleatório: com muita gente criando pedido no mesmo milissegundo,
       // TMP-<timestamp> colidia na coluna única. UUID não colide.
       code: `TMP-${crypto.randomUUID()}`,
@@ -622,10 +629,8 @@ export class OrdersService {
       // "Pagamento confirmado"). Sem arte aprovada, prazo não nasce.
       paymentConfirmedAt: equipeConfirmouPagamento ? criadoEm : null,
       paymentConfirmedBy: equipeConfirmouPagamento ? usuario.name : null,
-      paymentFinalConfirmedAt:
-        !ehCliente && confirmedCents >= totalCents ? criadoEm : null,
-      paymentFinalConfirmedBy:
-        !ehCliente && confirmedCents >= totalCents ? usuario.name : null,
+      paymentFinalConfirmedAt: !ehCliente && confirmedCents >= totalCents ? criadoEm : null,
+      paymentFinalConfirmedBy: !ehCliente && confirmedCents >= totalCents ? usuario.name : null,
       // Prazo de produção só conta após a aprovação da arte e a
       // confirmação de pagamento: na criação é sempre null e um
       // dto.dueDate enviado é ignorado de propósito.
@@ -633,19 +638,17 @@ export class OrdersService {
       notes: dto.notes,
       attendantId: ehCliente ? null : usuario.sub,
       attendantName: ehCliente ? '' : usuario.name,
+      // Chave de idempotência com escopo (Passo 9); null = sem chave.
+      idempotencyKey: chaveIdempotencia,
       createdAt: criadoEm,
       updatedAt: criadoEm,
-    });
-    const codigo = `CG-${String(pedido.id).padStart(4, '0')}`;
-    await this.orders.atualizar(pedido.id, { code: codigo });
-    await this.orders.inserirItens(itens.map((i) => ({ ...i, orderId: pedido.id })));
+    };
     // Cada entrada registrada vira uma linha em payments. Cliente:
     // pendente aguardando confirmação. Equipe: confirmado na hora.
-    const pagamentosCriados: PagamentoRegistro[] = [];
-    for (const [indice, entrada] of [entradas.entry1, entradas.entry2].entries()) {
-      if (entrada.amountCents <= 0) continue;
-      const dadosPagamento = {
-        orderId: pedido.id,
+    const pagamentosIniciais = [entradas.entry1, entradas.entry2]
+      .map((entrada, indice) => ({ entrada, indice }))
+      .filter(({ entrada }) => entrada.amountCents > 0)
+      .map(({ entrada, indice }) => ({
         amountCents: entrada.amountCents,
         method: entrada.method || forma1,
         installments: entrada.installments,
@@ -663,13 +666,51 @@ export class OrdersService {
         confirmedAt: ehCliente ? null : criadoEm,
         createdAt: criadoEm,
         updatedAt: criadoEm,
-      };
-      const registrado = await this.orders.registrarPagamento?.(dadosPagamento);
-      pagamentosCriados.push(
-        registrado ?? ({ ...dadosPagamento, id: -(indice + 1) } as PagamentoRegistro),
-      );
+      }));
+    // Passo 9: pedido + itens + pagamento inicial gravam num batch
+    // transacional só — tudo junto ou nada. Se uma corrida com a
+    // mesma chave de idempotência vencer primeiro (índice único), o
+    // batch inteiro desfaz e devolvemos o pedido que já existe.
+    let pedido: PedidoRegistro;
+    let pagamentosCriados: PagamentoRegistro[];
+    if (this.orders.criarPedidoCompleto) {
+      try {
+        const gravado = await this.orders.criarPedidoCompleto(
+          dadosPedido,
+          itens,
+          pagamentosIniciais,
+        );
+        pedido = gravado.pedido;
+        pagamentosCriados = gravado.pagamentos;
+      } catch (erro) {
+        if (chaveIdempotencia && this.orders.buscarPorChaveIdempotencia) {
+          const existente = await this.orders.buscarPorChaveIdempotencia(chaveIdempotencia);
+          if (existente) return this.montarUm(existente);
+        }
+        throw erro;
+      }
+    } else {
+      // Repositório falso de teste unitário antigo, sem batch: caminho
+      // sequencial equivalente (produção/dev sempre usam o batch).
+      pedido = await this.orders.criar(dadosPedido);
+      const codigoLegado = `CG-${String(pedido.id).padStart(4, '0')}`;
+      await this.orders.atualizar(pedido.id, { code: codigoLegado });
+      pedido = { ...pedido, code: codigoLegado };
+      await this.orders.inserirItens(itens.map((i) => ({ ...i, orderId: pedido.id })));
+      pagamentosCriados = [];
+      for (const [indice, dadosPagamento] of pagamentosIniciais.entries()) {
+        const registrado = await this.orders.registrarPagamento?.({
+          ...dadosPagamento,
+          orderId: pedido.id,
+        });
+        pagamentosCriados.push(
+          registrado ??
+            ({ ...dadosPagamento, orderId: pedido.id, id: -(indice + 1) } as PagamentoRegistro),
+        );
+      }
     }
-    const criado = { ...pedido, code: codigo };
+    const codigo = pedido.code;
+    const criado = pedido;
     // Notificações para todos os envolvidos (equipe toda + cliente dono,
     // sem autonotificar quem criou), coerentes com o status inicial.
     await this.notifications?.notificarPedido(usuario, criado, {
@@ -923,13 +964,17 @@ export class OrdersService {
     }
 
     const producaoSolicitada =
-      dto.productionStatus ??
-      (dto.status && ehStatusProducao(dto.status) ? dto.status : undefined);
+      dto.productionStatus ?? (dto.status && ehStatusProducao(dto.status) ? dto.status : undefined);
     const avancaFluxo =
       producaoSolicitada !== undefined &&
-      ['arte_em_criacao', 'arte_em_aprovacao', 'arte_aprovada', 'em_producao', 'pronto', 'entregue'].includes(
-        producaoSolicitada,
-      );
+      [
+        'arte_em_criacao',
+        'arte_em_aprovacao',
+        'arte_aprovada',
+        'em_producao',
+        'pronto',
+        'entregue',
+      ].includes(producaoSolicitada);
     // Confirmar é ato da equipe sobre os pagamentos pendentes: sinal
     // confirma pendentes até atingir 50%; final/entregue confirma
     // todos. Avançar arte/produção confirma o sinal informado.
@@ -985,9 +1030,7 @@ export class OrdersService {
       } else {
         pagamentoDepois = calculado;
       }
-      confirmadoEmDepois = sinalEfetivoDepois
-        ? (pedido.paymentConfirmedAt ?? agora())
-        : null;
+      confirmadoEmDepois = sinalEfetivoDepois ? (pedido.paymentConfirmedAt ?? agora()) : null;
       confirmouAgora = Boolean(sinalEfetivoDepois && !pedido.paymentConfirmedAt);
       alteracoes.paymentConfirmedAt = confirmadoEmDepois;
       alteracoes.paymentConfirmedBy = sinalEfetivoDepois
@@ -1300,9 +1343,7 @@ export class OrdersService {
       approvedBy: pedido.approvedBy ?? usuario.name,
       approvedAt: aprovadoEm,
       paymentConfirmedAt: confirmadoEm,
-      paymentConfirmedBy: confirmadoEm
-        ? (pedido.paymentConfirmedBy ?? usuario.name)
-        : null,
+      paymentConfirmedBy: confirmadoEm ? (pedido.paymentConfirmedBy ?? usuario.name) : null,
       paymentFinalConfirmedAt:
         resumoAprovacao.confirmedCents >= pedido.totalCents
           ? (pedido.paymentFinalConfirmedAt ?? confirmadoEm)
@@ -1572,7 +1613,10 @@ export class OrdersService {
     const pedido = await this.buscarAcessivel(usuario, id);
     const eixosAntes = eixosDoPedido(pedido);
     if (eixosAntes.productionStatus === 'cancelado') {
-      throw new BusinessRuleError('PEDIDO_ENCERRADO', 'Este pedido foi cancelado e não recebe pagamento novo.');
+      throw new BusinessRuleError(
+        'PEDIDO_ENCERRADO',
+        'Este pedido foi cancelado e não recebe pagamento novo.',
+      );
     }
     const ehCliente = usuario.role === 'cliente';
     if (ehCliente && dto.method.toLowerCase() === 'a combinar') {
@@ -1607,8 +1651,10 @@ export class OrdersService {
       updatedAt: carimbo,
     });
     if (!pagamento) throw new BusinessRuleError('ERRO_INTERNO');
-    const { pedido: atualizado, resumo: resumoDepois } =
-      await this.sincronizarPagamentoDoPedido(pedido, usuario);
+    const { pedido: atualizado, resumo: resumoDepois } = await this.sincronizarPagamentoDoPedido(
+      pedido,
+      usuario,
+    );
     await this.notifications?.notificarPedido(usuario, atualizado, {
       tipo: 'pagamento',
       titulo: ehCliente
@@ -1637,7 +1683,10 @@ export class OrdersService {
     const pedido = await this.buscarAcessivel(usuario, id);
     const eixosAntes = eixosDoPedido(pedido);
     if (eixosAntes.productionStatus === 'cancelado') {
-      throw new BusinessRuleError('PEDIDO_ENCERRADO', 'Este pedido foi cancelado e não recebe confirmação de pagamento.');
+      throw new BusinessRuleError(
+        'PEDIDO_ENCERRADO',
+        'Este pedido foi cancelado e não recebe confirmação de pagamento.',
+      );
     }
     const pagamento = await this.orders.buscarPagamento?.(id, paymentId);
     if (!pagamento) {
@@ -1653,11 +1702,7 @@ export class OrdersService {
       confirmedAt: carimbo,
       updatedAt: carimbo,
     });
-    const { pedido: atualizado, resumo } = await this.sincronizarPagamentoDoPedido(
-      pedido,
-      usuario,
-
-    );
+    const { pedido: atualizado, resumo } = await this.sincronizarPagamentoDoPedido(pedido, usuario);
     await this.notifications?.notificarPedido(usuario, atualizado, {
       tipo: 'pagamento_confirmado',
       titulo: `Pagamento confirmado: ${atualizado.code}`,
@@ -1705,9 +1750,13 @@ export class OrdersService {
         : pagamento.notes,
       updatedAt: carimbo,
     });
-    const { pedido: atualizado, resumo } = await this.sincronizarPagamentoDoPedido(pedido, usuario, {
-      manualZeradoPendente: eixosAntes.paymentStatus === 'pagamento_pendente_aprovacao',
-    });
+    const { pedido: atualizado, resumo } = await this.sincronizarPagamentoDoPedido(
+      pedido,
+      usuario,
+      {
+        manualZeradoPendente: eixosAntes.paymentStatus === 'pagamento_pendente_aprovacao',
+      },
+    );
     await this.notifications?.notificarPedido(usuario, atualizado, {
       tipo: 'pagamento',
       titulo: recusando

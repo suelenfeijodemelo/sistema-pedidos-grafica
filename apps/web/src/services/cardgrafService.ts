@@ -178,6 +178,12 @@ export const statusesService = {
 };
 
 export interface NovoPedido {
+  /**
+   * Chave de idempotência da tentativa (Passo 9): toque duplo/retry
+   * reenvia a mesma chave e o servidor devolve o pedido já criado,
+   * sem duplicar.
+   */
+  idempotencyKey?: string;
   clientName: string;
   customerId?: number | null;
   whatsapp: string;
@@ -282,8 +288,7 @@ export const ordersService = {
   registrarPagamento: (
     id: number,
     dados: { amountCents: number; method: string; installments?: number; notes?: string },
-  ) =>
-    api<{ payment: PagamentoPedido; order: Pedido }>(`/api/orders/${id}/payments`, json(dados)),
+  ) => api<{ payment: PagamentoPedido; order: Pedido }>(`/api/orders/${id}/payments`, json(dados)),
   confirmarPagamento: (id: number, paymentId: number) =>
     api<{ payment: PagamentoPedido; order: Pedido }>(
       `/api/orders/${id}/payments/${paymentId}/confirm`,

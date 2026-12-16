@@ -739,6 +739,7 @@ describe('fluxo do pedido e prazo após aprovação', () => {
       paymentConfirmedBy: null,
       paymentFinalConfirmedAt: null,
       paymentFinalConfirmedBy: null,
+      idempotencyKey: null,
       createdAt: '2026-12-13T00:00:00Z',
       updatedAt: '2026-12-13T00:00:00Z',
       ...extra,

@@ -26,18 +26,22 @@ export function rotasOrders() {
     );
     return ok(c, { orders: pedidos }, 200, meta);
   });
-  app.post('/orders', async (c) =>
-    ok(
+  app.post('/orders', async (c) => {
+    const dto = await validarCorpo(c, criarPedidoSchema);
+    // Passo 9: a chave de idempotência pode vir no corpo ou no
+    // cabeçalho Idempotency-Key (padrão de APIs); o corpo vence.
+    const chaveCabecalho = c.req.header('Idempotency-Key')?.trim();
+    return ok(
       c,
       {
-        order: await servicosDe(c).orders.criar(
-          c.get('user'),
-          await validarCorpo(c, criarPedidoSchema),
-        ),
+        order: await servicosDe(c).orders.criar(c.get('user'), {
+          ...dto,
+          idempotencyKey: dto.idempotencyKey ?? (chaveCabecalho || undefined),
+        }),
       },
       201,
-    ),
-  );
+    );
+  });
   // Exclusão em massa da seleção da lista (antes de /orders/:id).
   app.post('/orders/bulk-delete', async (c) =>
     ok(c, {

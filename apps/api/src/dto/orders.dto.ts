@@ -46,6 +46,17 @@ export const itemPedidoSchema = z.object({
 });
 const formaPagamento = z.string().trim().max(60);
 export const criarPedidoSchema = z.object({
+  // Passo 9: chave de idempotência da tentativa de finalizar. A tela
+  // gera uma por tentativa e reenvia a MESMA em toque duplo/retry —
+  // o servidor devolve o pedido já criado em vez de duplicar.
+  // Também aceita o cabeçalho Idempotency-Key (a rota preenche aqui).
+  idempotencyKey: z
+    .string()
+    .trim()
+    .min(8)
+    .max(128)
+    .regex(/^[A-Za-z0-9._-]+$/, 'Chave de idempotência inválida.')
+    .optional(),
   clientName: z.string().trim().max(120).optional(),
   customerId: z.number().int().positive().nullable().optional(),
   whatsapp: z.string().trim().max(30).optional().default(''),

@@ -159,6 +159,11 @@ export function FormularioPedido({
   const [armazenamentoOk, setArmazenamentoOk] = useState<boolean | null>(null);
   const [popupArte, setPopupArte] = useState(false);
   const confirmouSemArquivo = useRef(false);
+  // Passo 9: chave de idempotência da tentativa de finalizar. Toque
+  // duplo ou retry após queda de rede reenvia a MESMA chave (o
+  // servidor devolve o pedido já criado, sem duplicar); se a pessoa
+  // mudar o formulário, a impressão digital muda e nasce chave nova.
+  const tentativaEnvio = useRef<{ chave: string; impressao: string } | null>(null);
   const [obs, setObs] = useState('');
   const [salvando, setSalvando] = useState(false);
   const toasts = useToasts();
@@ -490,7 +495,7 @@ export function FormularioPedido({
     }
     setSalvando(true);
     try {
-      const resposta = await ordersService.criar({
+      const dadosPedido = {
         clientName: cliente,
         customerId,
         whatsapp,
@@ -547,7 +552,17 @@ export function FormularioPedido({
         // Sem prazo manual: a data nasce na aprovação da arte + confirmação do pagamento.
         dueDate: '',
         notes: obs,
+      };
+      const impressao = JSON.stringify(dadosPedido);
+      if (!tentativaEnvio.current || tentativaEnvio.current.impressao !== impressao) {
+        tentativaEnvio.current = { chave: crypto.randomUUID(), impressao };
+      }
+      const resposta = await ordersService.criar({
+        ...dadosPedido,
+        idempotencyKey: tentativaEnvio.current.chave,
       });
+      // Pedido registrado: a próxima tentativa é um pedido novo.
+      tentativaEnvio.current = null;
       const pedido = resposta.order;
       if (arteOpcao === 'enviar' && arteArquivo) {
         const formulario = new FormData();

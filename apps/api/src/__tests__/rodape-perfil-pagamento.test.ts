@@ -432,6 +432,7 @@ describe('fluxo com pagamento confirmado e prazo', () => {
       paymentConfirmedBy: null,
       paymentFinalConfirmedAt: null,
       paymentFinalConfirmedBy: null,
+      idempotencyKey: null,
       createdAt: '2026-12-09T00:00:00Z',
       updatedAt: '2026-12-10T00:00:00Z',
       ...extra,

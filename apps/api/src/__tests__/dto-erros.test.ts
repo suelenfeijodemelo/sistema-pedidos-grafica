@@ -117,6 +117,7 @@ describe('DTOs e validações (Zod)', () => {
         paymentConfirmedBy: 'Suelen',
         paymentFinalConfirmedAt: null,
         paymentFinalConfirmedBy: null,
+        idempotencyKey: null,
         createdAt: '2026-12-13',
         updatedAt: '2026-12-13',
       },

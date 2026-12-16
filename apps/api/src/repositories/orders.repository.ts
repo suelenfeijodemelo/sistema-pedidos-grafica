@@ -59,6 +59,20 @@ export interface OrdersRepository {
   /** Exclui vários pedidos (arquivos, itens e pedidos) em lotes seguros. */
   excluirVarios(ids: number[]): Promise<void>;
   criar(dados: typeof schema.orders.$inferInsert): Promise<PedidoRegistro>;
+  /**
+   * Passo 9: grava pedido + itens + pagamentos iniciais num único
+   * batch transacional (tudo junto ou nada) e já troca o código
+   * temporário pelo CG-#### dentro da mesma transação. Opcional na
+   * interface só para os fakes antigos de teste unitário; a
+   * implementação real (Drizzle/D1) sempre tem.
+   */
+  criarPedidoCompleto?(
+    pedido: typeof schema.orders.$inferInsert,
+    itens: Omit<typeof schema.orderItems.$inferInsert, 'orderId'>[],
+    pagamentos: Omit<typeof schema.payments.$inferInsert, 'orderId'>[],
+  ): Promise<{ pedido: PedidoRegistro; pagamentos: PagamentoRegistro[] }>;
+  /** Pedido já criado com esta chave de idempotência (Passo 9). */
+  buscarPorChaveIdempotencia?(chave: string): Promise<PedidoRegistro | undefined>;
   atualizar(
     id: number,
     dados: Partial<typeof schema.orders.$inferInsert>,
@@ -75,9 +89,7 @@ export interface OrdersRepository {
    * montando o service; a implementação real (Drizzle) sempre tem.
    */
   pagamentosDosPedidos?(orderIds: number[]): Promise<PagamentoRegistro[]>;
-  registrarPagamento?(
-    dados: typeof schema.payments.$inferInsert,
-  ): Promise<PagamentoRegistro>;
+  registrarPagamento?(dados: typeof schema.payments.$inferInsert): Promise<PagamentoRegistro>;
   atualizarPagamento?(
     id: number,
     dados: Partial<typeof schema.payments.$inferInsert>,
@@ -237,7 +249,13 @@ export class DrizzleOrdersRepository implements OrdersRepository {
         receber: sql<number>`COALESCE(SUM(CASE WHEN ${schema.orders.productionStatus} = 'cancelado' THEN 0 WHEN ${schema.orders.totalCents} > COALESCE((SELECT SUM(p.amount_cents) FROM payments p WHERE p.order_id = orders.id AND p.status = 'confirmado'), 0) THEN ${schema.orders.totalCents} - COALESCE((SELECT SUM(p.amount_cents) FROM payments p WHERE p.order_id = orders.id AND p.status = 'confirmado'), 0) ELSE 0 END),0)`,
       })
       .from(schema.orders)
-      .groupBy(schema.orders.status, schema.orders.productionStatus, schema.orders.paymentStatus, schema.orders.customStatusId, sql`5`);
+      .groupBy(
+        schema.orders.status,
+        schema.orders.productionStatus,
+        schema.orders.paymentStatus,
+        schema.orders.customStatusId,
+        sql`5`,
+      );
     const byStatus: Record<string, number> = {};
     const byProductionStatus: Record<string, number> = {};
     const byPaymentStatus: Record<string, number> = {};
@@ -260,7 +278,15 @@ export class DrizzleOrdersRepository implements OrdersRepository {
       receivableCents += l.receber;
       if (l.atrasado) overdue += l.total;
     }
-    return { totalOrders, totalSoldCents, receivableCents, overdue, byStatus, byProductionStatus, byPaymentStatus };
+    return {
+      totalOrders,
+      totalSoldCents,
+      receivableCents,
+      overdue,
+      byStatus,
+      byProductionStatus,
+      byPaymentStatus,
+    };
   }
 
   async agregacaoPorCliente(): Promise<AgregacaoCliente[]> {
@@ -344,6 +370,72 @@ export class DrizzleOrdersRepository implements OrdersRepository {
   async criar(dados: typeof schema.orders.$inferInsert) {
     const [p] = await this.db.insert(schema.orders).values(dados).returning();
     return p;
+  }
+  async buscarPorChaveIdempotencia(chave: string) {
+    const [p] = await this.db
+      .select()
+      .from(schema.orders)
+      .where(eq(schema.orders.idempotencyKey, chave))
+      .limit(1);
+    return p;
+  }
+  /**
+   * Pedido completo num batch só (Passo 9). O D1 executa batch como
+   * transação: se qualquer gravação falhar (item inválido, chave de
+   * idempotência repetida numa corrida etc.), nada fica gravado —
+   * nunca sobra pedido sem itens ou pagamento sem pedido. Localmente
+   * os adaptadores SQLite/Postgres fazem o mesmo com BEGIN/COMMIT.
+   *
+   * Itens/pagamentos apontam para o pedido por subconsulta no código
+   * temporário único (o id só existe depois do INSERT, mas tudo vai
+   * na mesma transação) e o código final CG-#### também nasce dentro
+   * do batch. Itens em lotes de 4 pelo limite de variáveis do D1.
+   */
+  async criarPedidoCompleto(
+    pedido: typeof schema.orders.$inferInsert,
+    itens: Omit<typeof schema.orderItems.$inferInsert, 'orderId'>[],
+    pagamentos: Omit<typeof schema.payments.$inferInsert, 'orderId'>[],
+  ) {
+    const idDoPedido = sql`(SELECT id FROM orders WHERE code = ${pedido.code})`;
+    const ITENS_POR_LOTE = 4;
+    const comandos: unknown[] = [this.db.insert(schema.orders).values(pedido).returning()];
+    for (let i = 0; i < itens.length; i += ITENS_POR_LOTE) {
+      comandos.push(
+        this.db.insert(schema.orderItems).values(
+          itens.slice(i, i + ITENS_POR_LOTE).map((item) => ({
+            ...item,
+            orderId: idDoPedido as unknown as number,
+          })),
+        ),
+      );
+    }
+    for (const pagamento of pagamentos) {
+      comandos.push(
+        this.db
+          .insert(schema.payments)
+          .values({ ...pagamento, orderId: idDoPedido as unknown as number })
+          .returning(),
+      );
+    }
+    comandos.push(
+      this.db
+        .update(schema.orders)
+        .set({ code: sql`'CG-' || printf('%04d', id)` })
+        .where(eq(schema.orders.code, pedido.code))
+        .returning(),
+    );
+    const resultados = (await this.db.batch(comandos as [never, ...never[]])) as unknown as Record<
+      string,
+      unknown
+    >[][];
+    const pedidoFinal = resultados[resultados.length - 1]?.[0] as unknown as PedidoRegistro;
+    const pagamentosCriados = pagamentos.map(
+      (_, indice) =>
+        resultados[
+          resultados.length - 1 - pagamentos.length + indice
+        ]?.[0] as unknown as PagamentoRegistro,
+    );
+    return { pedido: pedidoFinal, pagamentos: pagamentosCriados };
   }
   async atualizar(id: number, dados: Partial<typeof schema.orders.$inferInsert>) {
     const [p] = await this.db
