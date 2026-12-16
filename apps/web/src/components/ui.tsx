@@ -1,6 +1,12 @@
 import type React from 'react';
 import type { Pedido, StatusPersonalizado } from '../types';
-import { STATUS_ROTULOS, arteJaAprovada, dataBR, textoPrazoEntrega } from '../utils/format';
+import {
+  STATUS_ROTULOS,
+  arteJaAprovada,
+  dataBR,
+  hojeRecife,
+  textoPrazoEntrega,
+} from '../utils/format';
 
 /** Componentes pequenos e reutilizáveis da interface. */
 export function Botao(
@@ -100,7 +106,11 @@ export function SeloStatus({
  * depois, data + dias úteis com cor conforme a proximidade.
  */
 export function CaixaEntrega({ pedido }: { pedido: Pedido }) {
-  if ((pedido.productionStatus ?? pedido.status) === 'cancelado' || pedido.deadlineState === 'cancelado') return null;
+  if (
+    (pedido.productionStatus ?? pedido.status) === 'cancelado' ||
+    pedido.deadlineState === 'cancelado'
+  )
+    return null;
   if (
     !arteJaAprovada(pedido) ||
     !pedido.dueDate ||
@@ -113,7 +123,8 @@ export function CaixaEntrega({ pedido }: { pedido: Pedido }) {
       </div>
     );
   }
-  const hoje = new Date().toISOString().slice(0, 10);
+  // "Hoje" no fuso da loja (America/Recife), igual ao servidor (Passo 9).
+  const hoje = hojeRecife();
   const dias = Math.round((Date.parse(pedido.dueDate) - Date.parse(hoje)) / 86400000);
   const entregue = (pedido.productionStatus ?? pedido.status) === 'entregue';
   const diasUteis =

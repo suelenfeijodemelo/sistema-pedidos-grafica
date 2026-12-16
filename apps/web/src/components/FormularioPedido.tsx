@@ -1196,8 +1196,8 @@ export function FormularioPedido({
             <p className="mt-1 cg-descricao break-words">
               Status ao concluir: <strong>Pedido em verificação</strong> (independente do valor
               pago). Nossa equipe cria a arte e envia para a sua aprovação em até{' '}
-              <strong>4 dias úteis (sábado e domingo não contam)</strong>. O designer entra em
-              contato no seu WhatsApp em até <strong>1 dia útil</strong> para receber os dados da
+              <strong>4 dias úteis (sábado, domingo e feriado não contam)</strong>. O designer entra
+              em contato no seu WhatsApp em até <strong>1 dia útil</strong> para receber os dados da
               arte (texto, logo, cores e referências).
             </p>
             <button
@@ -1248,8 +1248,9 @@ export function FormularioPedido({
                 <span className="block cg-descricao break-words">
                   Nossa equipe cria a arte e soma {reais(VALOR_CRIACAO_ARTE_CENTAVOS)} ao total do
                   pedido. Status ao concluir: Pedido em verificação (independente do valor pago),
-                  com envio para aprovação em até 4 dias úteis (sábado e domingo não contam) e
-                  contato do designer no WhatsApp em até 1 dia útil para receber os dados da arte.
+                  com envio para aprovação em até 4 dias úteis (sábado, domingo e feriado não
+                  contam) e contato do designer no WhatsApp em até 1 dia útil para receber os dados
+                  da arte.
                 </span>
               </span>
             </label>
@@ -1269,7 +1270,8 @@ export function FormularioPedido({
       <p className="cg-descricao -mt-1 break-words">
         O fluxo começa após registrar o pedido: aí a etapa atual passa a ser marcada conforme
         pagamento e arte. Prazo de entrega: o prazo de produção conta após a aprovação da arte e
-        confirmação de pagamento ({calculo.maiorPrazo} dias úteis, sábado e domingo não contam).
+        confirmação de pagamento ({calculo.maiorPrazo} dias úteis, sábado, domingo e feriado não
+        contam).
       </p>
 
       <fieldset className="min-w-0 space-y-3 rounded-2xl border cg-borda p-3 sm:p-4">

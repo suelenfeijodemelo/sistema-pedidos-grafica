@@ -88,17 +88,61 @@ export function dataBR(iso: string | null): string {
 }
 
 /**
- * Prazo em dias úteis: sábado e domingo não contam.
- * Avança um dia de calendário por vez contando só seg–sex, até
- * completar a quantidade pedida (espelho da regra do servidor).
+ * Feriados nacionais (fixos + Sexta-feira Santa pela Páscoa) —
+ * espelho de apps/api/src/domain/datas.ts (Passo 9). Carnaval e
+ * Corpus Christi são ponto facultativo e feriados municipais ainda
+ * não entram, até a dona confirmar quais dias a gráfica fecha.
+ */
+function domingoDePascoa(ano: number): string {
+  const a = ano % 19;
+  const b = Math.floor(ano / 100);
+  const c = ano % 100;
+  const d = Math.floor(b / 4);
+  const e = b % 4;
+  const f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4);
+  const k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const mes = Math.floor((h + l - 7 * m + 114) / 31);
+  const dia = ((h + l - 7 * m + 114) % 31) + 1;
+  return `${ano}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+}
+
+export function ehFeriadoNacional(dataISO: string): boolean {
+  const ano = dataISO.slice(0, 4);
+  const fixos = ['01-01', '04-21', '05-01', '09-07', '10-12', '11-02', '11-15', '11-20', '12-25'];
+  if (fixos.some((mesDia) => dataISO === `${ano}-${mesDia}`)) return true;
+  const [a, m, d] = domingoDePascoa(Number(ano)).split('-').map(Number);
+  const sextaSanta = new Date(Date.UTC(a, m - 1, d - 2)).toISOString().slice(0, 10);
+  return dataISO === sextaSanta;
+}
+
+/** "Hoje" (AAAA-MM-DD) no fuso da loja, America/Recife (Passo 9). */
+export function hojeRecife(agora = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Recife',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(agora);
+}
+
+/**
+ * Prazo em dias úteis: sábado, domingo e feriado nacional não contam.
+ * Espelho da regra do servidor (domain/datas.ts).
  */
 export function adicionarDiasUteis(base: Date, diasUteis: number): Date {
-  const data = new Date(base.getFullYear(), base.getMonth(), base.getDate());
+  const [ano, mes, dia] = hojeRecife(base).split('-').map(Number);
+  const data = new Date(ano, mes - 1, dia);
   let restantes = Math.max(0, Math.floor(diasUteis) || 0);
   while (restantes > 0) {
     data.setDate(data.getDate() + 1);
     const diaSemana = data.getDay();
-    if (diaSemana !== 0 && diaSemana !== 6) restantes -= 1;
+    const iso = `${data.getFullYear()}-${String(data.getMonth() + 1).padStart(2, '0')}-${String(data.getDate()).padStart(2, '0')}`;
+    if (diaSemana !== 0 && diaSemana !== 6 && !ehFeriadoNacional(iso)) restantes -= 1;
   }
   return data;
 }
@@ -108,9 +152,9 @@ export function previsaoDiasUteis(diasUteis: number, base = new Date()): string 
   return adicionarDiasUteis(base, diasUteis).toLocaleDateString('pt-BR');
 }
 
-/** "3 dia(s) úteis (sábado e domingo não contam)" */
+/** "3 dia(s) úteis (sábado, domingo e feriado não contam)" */
 export function rotuloPrazoDiasUteis(dias: number | null | undefined): string {
-  return `${dias ?? '—'} dia(s) úteis (sábado e domingo não contam)`;
+  return `${dias ?? '—'} dia(s) úteis (sábado, domingo e feriado não contam)`;
 }
 
 /** Fluxos visuais exatos do pedido (com e sem criação de arte). */
@@ -274,7 +318,10 @@ export function textoPrazoEntrega(pedido: {
 }): string {
   const dias = pedido.productionDays;
   const rotuloDias = dias != null ? `${dias} dias úteis` : 'dias úteis do produto';
-  if ((pedido.productionStatus ?? pedido.status) === 'cancelado' || pedido.deadlineState === 'cancelado')
+  if (
+    (pedido.productionStatus ?? pedido.status) === 'cancelado' ||
+    pedido.deadlineState === 'cancelado'
+  )
     return 'Prazo de entrega: pedido cancelado.';
   const contando =
     pedido.deadlineState === 'contando' ||
@@ -567,7 +614,7 @@ export function textoOrcamento(pedido: Pedido): string {
   if (pedido.artOption === 'contratar') {
     linhas.push(
       'Criação de arte contratada: nossa equipe cria a arte e envia para aprovação ' +
-        'em até 4 dias úteis (sábado e domingo não contam).',
+        'em até 4 dias úteis (sábado, domingo e feriado não contam).',
     );
     if (pedido.designerContactDueDate)
       linhas.push(

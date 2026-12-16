@@ -1,4 +1,5 @@
 /** Status fixos do pedido (os personalizados ficam em custom_statuses). */
+import { hojeNaLoja } from './datas';
 export const STATUS_FIXOS = [
   'orcamento_enviado',
   'pedido_em_verificacao',
@@ -258,8 +259,13 @@ export function estadoPrazo(pedido: {
   return 'contando';
 }
 
+/**
+ * "Hoje" para prazo/atrasado segue o fuso da loja (America/Recife,
+ * Passo 9): às 21h30 de Recife o UTC já virou o dia, mas na loja
+ * ainda é o mesmo dia — o pedido não fica atrasado antes da hora.
+ */
 export function hojeISO(agora = new Date()): string {
-  return agora.toISOString().slice(0, 10);
+  return hojeNaLoja(agora);
 }
 
 /**
@@ -354,9 +360,7 @@ export function statusInicialPedido(op: OpcoesStatusInicial): StatusFixo {
       // Manual confirmado de 50%+ (sem opção travada) entra em
       // verificação p/ a equipe conferir; opção travada da equipe
       // aparece como Pago 50%.
-      return op.paidOption === 'pago_50' || op.singlePayment
-        ? 'pago_50'
-        : 'pedido_em_verificacao';
+      return op.paidOption === 'pago_50' || op.singlePayment ? 'pago_50' : 'pedido_em_verificacao';
     }
     return 'pagamento_pendente_aprovacao';
   }
@@ -421,8 +425,7 @@ export function statusPagamentoPorValores(op: {
     return 'pago';
   if (op.paidOption === 'pago_50' || (total > 0 && op.entry1AmountCents * 2 >= total))
     return 'pago_50';
-  if (op.entry1AmountCents > 0 || op.manualZeradoPendente)
-    return 'pagamento_pendente_aprovacao';
+  if (op.entry1AmountCents > 0 || op.manualZeradoPendente) return 'pagamento_pendente_aprovacao';
   return 'aguardando_pagamento';
 }
 
@@ -461,12 +464,11 @@ export function statusesIniciaisPedido(
         });
   const baseSinal = op.confirmedCents ?? op.entry1AmountCents;
   const manualSinal =
-    !op.paidOption &&
-    !op.singlePayment &&
-    op.totalCents > 0 &&
-    baseSinal * 2 >= op.totalCents;
+    !op.paidOption && !op.singlePayment && op.totalCents > 0 && baseSinal * 2 >= op.totalCents;
   const productionStatus: StatusProducao =
-    op.artOption === 'contratar' || manualSinal || (paymentStatus === 'pago' && op.equipeConfirmouPagamento)
+    op.artOption === 'contratar' ||
+    manualSinal ||
+    (paymentStatus === 'pago' && op.equipeConfirmouPagamento)
       ? 'pedido_em_verificacao'
       : 'orcamento_enviado';
   return { productionStatus, paymentStatus, status: statusInicialPedido(op) };
@@ -568,7 +570,12 @@ export function eixosDoPedido(pedido: {
   paymentConfirmedAt?: string | null;
   paymentFinalConfirmedAt?: string | null;
 }): { productionStatus: StatusProducao; paymentStatus: StatusPagamento } {
-  if (pedido.productionStatus && ehStatusProducao(pedido.productionStatus) && pedido.paymentStatus && ehStatusPagamento(pedido.paymentStatus)) {
+  if (
+    pedido.productionStatus &&
+    ehStatusProducao(pedido.productionStatus) &&
+    pedido.paymentStatus &&
+    ehStatusPagamento(pedido.paymentStatus)
+  ) {
     return {
       productionStatus: pedido.productionStatus,
       paymentStatus: pedido.paymentStatus,
@@ -617,7 +624,11 @@ export function etapaFluxoEixos(pedido: {
     return indice('pagamento_confirmado_final');
   if (producao === 'pronto') return indice(pagamento === 'pago' ? 'pago' : 'pronto');
   if (producao === 'em_producao') return indice('em_producao');
-  if (producao === 'arte_em_criacao' || producao === 'arte_em_aprovacao' || producao === 'arte_aprovada')
+  if (
+    producao === 'arte_em_criacao' ||
+    producao === 'arte_em_aprovacao' ||
+    producao === 'arte_aprovada'
+  )
     return comArte ? indice(producao) : indice('pedido_em_verificacao');
   if (producao === 'pedido_em_verificacao') return indice('pedido_em_verificacao');
   // Orçamento enviado: ainda não entrou em verificação.

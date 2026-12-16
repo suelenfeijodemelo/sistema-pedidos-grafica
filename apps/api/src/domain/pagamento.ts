@@ -4,6 +4,7 @@
  * de 50% do cliente, criação de arte, prazo do produto e tipo de pessoa.
  * Tudo em centavos; testável sem banco (ver __tests__/fase2.test.ts).
  */
+import { somarDiasUteis } from './datas';
 
 /**
  * Taxa de juros SIMULADA do cartão de crédito: 2,99% ao mês.
@@ -249,7 +250,7 @@ export function tipoPessoaPorDocumento(documento: string): 'fisica' | 'juridica'
 /**
  * Prazo de produção: o da variação escolhida vence o do produto.
  * O prazo do pedido é o maior prazo entre os itens, em dias ÚTEIS
- * (sábado e domingo não contam — ver dataPrevistaEntrega).
+ * (sábado, domingo e feriado não contam — ver dataPrevistaEntrega).
  */
 export function prazoProducaoDias(
   produto: { productionDays?: number | null },
@@ -260,22 +261,14 @@ export function prazoProducaoDias(
 }
 
 /**
- * Data prevista somando dias ÚTEIS: avança dia a dia e só conta
- * segunda–sexta (sábado/domingo são pulados). dias = 0 devolve hoje,
- * mesmo caindo no fim de semana. Ex.: sexta + 1 = segunda;
- * sábado + 1 = segunda; domingo + 5 = sexta.
- * Usa UTC para a data não mudar conforme o fuso de quem roda (Worker
- * roda em UTC; o teste local também precisa dar o mesmo resultado).
+ * Data prevista somando dias ÚTEIS no fuso da loja (America/Recife),
+ * pulando sábado, domingo e feriado nacional (Passo 9 — ver
+ * domain/datas.ts). dias = 0 devolve o dia da base em Recife.
+ * Ex.: sexta + 1 = segunda; quarta 24/12 + 1 = segunda 28/12
+ * (25/12 é feriado e 26–27 são fim de semana).
  */
 export function dataPrevistaEntrega(diasProducao: number, hoje = new Date()): string {
-  const data = new Date(hoje);
-  let restantes = Math.max(0, Math.floor(diasProducao) || 0);
-  while (restantes > 0) {
-    data.setUTCDate(data.getUTCDate() + 1);
-    const diaSemana = data.getUTCDay(); // 0 = domingo, 6 = sábado
-    if (diaSemana !== 0 && diaSemana !== 6) restantes--;
-  }
-  return data.toISOString().slice(0, 10);
+  return somarDiasUteis(diasProducao, hoje);
 }
 
 /**

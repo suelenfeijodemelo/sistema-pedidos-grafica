@@ -316,3 +316,46 @@ describe('Passo 9.2 — e-mail/WhatsApp fora da resposta e reenvio pelo Cron', (
     expect(linhas[1]).toMatchObject({ status: 'enviado', attempts: 1 });
   });
 });
+
+describe('Passo 9.3 — datas em America/Recife e feriados nacionais', () => {
+  it('prazo pula fim de semana e feriado nacional (Natal, Sexta Santa, 20/11)', async () => {
+    const { dataPrevistaEntrega } = await import('../../domain/pagamento');
+    const { ehFeriadoNacional, domingoDePascoa } = await import('../../domain/datas');
+    // Quinta 24/12/2026 + 1 dia útil: 25/12 feriado, 26–27 fim de
+    // semana => segunda 28/12.
+    expect(dataPrevistaEntrega(1, new Date('2026-12-24T15:00:00Z'))).toBe('2026-12-28');
+    // Sexta-feira Santa 2026 = 03/04 (Páscoa 05/04): quinta 02/04 + 1
+    // => segunda 06/04.
+    expect(domingoDePascoa(2026)).toBe('2026-04-05');
+    expect(ehFeriadoNacional('2026-04-03')).toBe(true);
+    expect(dataPrevistaEntrega(1, new Date('2026-04-02T15:00:00Z'))).toBe('2026-04-06');
+    // Consciência Negra 20/11/2026 (sexta): quinta 19/11 + 1 => segunda 23/11.
+    expect(dataPrevistaEntrega(1, new Date('2026-11-19T15:00:00Z'))).toBe('2026-11-23');
+    // Carnaval/Corpus Christi são ponto facultativo: ainda contam
+    // como dia útil até a dona decidir (docs/REGRAS.md).
+    expect(ehFeriadoNacional('2026-02-17')).toBe(false);
+  });
+
+  it('virada do dia segue Recife: 21h30 na loja ainda é o mesmo dia', async () => {
+    const { hojeISO, statusEfetivo } = await import('../../domain/status');
+    const { dataPrevistaEntrega } = await import('../../domain/pagamento');
+    // 18/12/2026 00:30 UTC = 17/12 21:30 em Recife (quinta).
+    const instante = new Date('2026-12-18T00:30:00Z');
+    expect(hojeISO(instante)).toBe('2026-12-17');
+    // +1 dia útil a partir de quinta 17/12 = sexta 18/12 (não segunda).
+    expect(dataPrevistaEntrega(1, instante)).toBe('2026-12-18');
+    // Pedido com prazo 17/12 não está atrasado às 21h30 de Recife.
+    const pedido = {
+      status: 'em_producao',
+      productionStatus: 'em_producao',
+      paymentStatus: 'pago_50',
+      customStatusId: null,
+      dueDate: '2026-12-17',
+      approvedAt: '2026-12-14T15:00:00Z',
+      paymentConfirmedAt: '2026-12-14T15:00:00Z',
+      paymentFinalConfirmedAt: null,
+    };
+    expect(statusEfetivo(pedido, hojeISO(instante))).toBe('em_producao');
+    expect(statusEfetivo(pedido, '2026-12-18')).toBe('atrasado');
+  });
+});
