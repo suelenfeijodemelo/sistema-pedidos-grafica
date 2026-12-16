@@ -514,3 +514,19 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     (`domain/datas.ts`, espelho em `apps/web/src/utils/format.ts`);
     Carnaval/Corpus Christi (ponto facultativo) e feriados
     municipais/estaduais aguardam confirmação da Suelen.
+
+37. **Limites do plano gratuito** (manual §45, Passo 10): cota é da
+    conta toda (produção + dev). Medido no dev em 15/12/2026: CPU do
+    login p50 de 39,7 ms (teto gratuito: 10 ms/invocação — erro
+    conhecido, PBKDF2 de 100 mil iterações, formato de hash sem nº de
+    iterações: versionar antes de mexer no custo); sininho a cada 30 s
+    = 120 req/h por usuário e cada poll gera avisos de atrasados
+    (100 usuários/8 h ≈ 96 mil das 100 mil req/dia); assets passam
+    pelo Worker (`run_worker_first = true`, regra 21 — restringir só
+    testando Content-Type no dev, é a regressão do §20); imagens de
+    aparência em base64 em `settings` (teto 180 KiB, órfãos de
+    vitrine sem coleta); D1/R2/Cron com folga grande. Logs
+    (`observability`) ligados **só no dev** para medir, amostragem de
+    100% — cota de ingestão de 0,5 GB/dia é da conta; reduzir/desligar
+    depois de medir. Correções são propostas no manual §45, uma por
+    rodada com OK da Suelen — não aplicar por conta própria.

@@ -399,6 +399,20 @@ zerada** (nenhum `it.fails` restante).
 | ~~9~~ | ~~`POST /api/orders/:id/art-service` | Contratar arte é do fluxo de compra/produção; pedido cancelado não gera cobrança nova (manual §25) | Contratar arte em pedido cancelado soma R$ 40,00 e volta o pedido para `pedido_em_verificacao`~~ | **CORRIGIDO** na Rodada 3 de correções (14/12/2026): cancelado/entregue ⇒ 422 `PEDIDO_ENCERRADO`, sem somar arte, sem mudar total/status |
 | ~~10~~ | ~~`POST /api/orders` (valor manual) | Decisão da dona em 14/12/2026: manual zerado/parcial abaixo de 50% nasce em `pagamento_pendente_aprovacao` (`docs/REGRAS.md` regra 18, manual §19.4) | O código (`statusInicialPedido`) ainda nasce em `aguardando_pagamento` para zerado/parcial abaixo de 50%~~ | **CORRIGIDO** na Rodada 4 de correções (14/12/2026): servidor, espelho da tela e notificação alinhados; manual ≥50% em verificação, arte contratada sempre em verificação, pago 50%/pago inalterados |
 
+
+**Erros conhecidos de cota (Passo 10, medidos no dev em 15/12/2026,
+sem `it.fails` porque CPU/cota não se provam no SQLite local):**
+(1) CPU do login p50 de 39,7 ms, acima dos 10 ms/invocação do plano
+gratuito (PBKDF2 de 100 mil iterações; 0 erros na medição, mas sem
+folga); (2) sininho a 120 requisições/hora por usuário — 100
+usuários/8 h = 96 mil, 96% da cota diária — e cada poll gera avisos
+de atrasados; (3) retry de GET em 429 amplifica consumo ignorando
+`Retry-After`; (4) rate limit de 600/min não protege a cota diária;
+(5) imagens de aparência com órfãos sem coleta e 304 após ler/decodificar
+a linha grande do D1; (6) notificações lidas antigas nunca são
+apagadas. Tabela de medições e propostas no manual §45; correção só
+em rodada própria com OK da Suelen.
+
 ## 9. Dúvidas marcadas “confirmar com a Suelen”
 
 Permissões que o código atual permite, mas a regra escrita não deixa

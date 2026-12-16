@@ -2594,3 +2594,97 @@ confirmações não há data nem "atrasado".
 Produção continua com o comportamento antigo até a Suelen escrever
 `PUBLICAR` (aí: backup antes, CI verde, migrations V13/V14/V15
 listadas e conferência no ar).
+
+## 45. Limites do plano gratuito: medições no dev e propostas (Passo 10)
+
+Rodada de **medir e propor**, sem aplicar correção. Os logs do Worker
+foram ligados **somente no dev** (`[env.dev.observability]` no
+`apps/api/wrangler.toml`, amostragem de 100%, traces desligados) e
+conferidos de volta na Cloudflare com os bindings do dev preservados
+(`cardgraf-db-dev`, `cardgraf-arquivos-dev`, segredo próprio, sem
+e-mail/WhatsApp). Para desligar: `enabled = false` na seção
+`env.dev.observability` e publicar só no dev. A cota de ingestão de
+logs é da **conta toda**: no plano gratuito são **0,5 GB/dia**
+(500.000.000 bytes, conferido na API de uso em 16/12/2026), então
+logs em 100% servem para medir no dev e devem ser reduzidos ou
+desligados depois, para não disputar cota com produção.
+
+Medição feita em 15–16/12/2026 (noite de Recife) só no dev, com
+usuário e pedidos falsos criados para isso e **apagados ao final**
+(voltou a 2 usuários, 4 pedidos e 0 notificações). Tempos de parede
+incluem rede até a Cloudflare; CPU é a métrica da Cloudflare
+(microssegundos convertidos para ms). Consultas por requisição foram
+contadas localmente com o mesmo código sobre SQLite real (o D1 não
+expõe essa contagem por rota); linhas lidas/escritas do dia vieram
+das métricas do D1.
+
+| O que foi medido | Resultado | Teto gratuito | Leitura |
+| --- | --- | --- | --- |
+| Login (10 logins seguidos no dev) | CPU p50 **39,7 ms**, p90 57,4 ms, p99 64,9 ms; parede mediana ~0,70 s no lote e 220 ms nos 5 primeiros | CPU **10 ms/invocação** | ⚠️ **Acima do teto**: PBKDF2 de 100 mil iterações. Funcionou (0 erros), mas a Cloudflare admite só alguma folga ocasional; é o primeiro limite a apertar. 2 consultas D1 por login |
+| Requisições do dev no dia da medição | 177 com sucesso + 4 desconectadas pelo cliente; CPU geral p50 4,4 ms, p99 57,4 ms | **100 mil/dia na conta toda** | Folga enorme hoje; o risco é crescimento (sininho/assets), não o uso atual |
+| Consultas por requisição (local, mesmo código) | login 2; aparência 1; produtos 2; lista de pedidos 3 (vazia) a 6 (com pedido de 50 itens); resumo 2; clientes 4; sininho 3; lista de notificações 5; detalhe do pedido grande 5; pagamentos 3 | D1: **5 milhões de linhas lidas/dia** e **100 mil escritas/dia** (conta toda) | Sem N+1 nas telas principais. Autenticação relê o usuário no D1 em toda chamada logada (revogação imediata) e entra nessa conta |
+| Pedido com 50 itens | dev: **825 ms** de parede, resposta de 20.407 bytes; local: 29 consultas, 1 batch com 16 comandos | CPU 10 ms; D1 linhas escritas 100 mil/dia | Grava de uma vez (Passo 9). Itens em lotes de 4 pelo limite de variáveis do D1 |
+| PDF do orçamento com 50 itens | **4,3–6,0 ms** locais, 5.282 bytes (função pura, sem biblioteca) | CPU 10 ms/invocação | Barato; somado ao registro do pedido e ao envio, ajuda a passar dos 10 ms em pedidos grandes |
+| Excluir 100 pedidos de uma vez | dev: **1.722 ms** de parede, 100 excluídos, 0 pulados; local: 24 consultas | CPU 10 ms; escritas 100 mil/dia | Funciona em lotes; é operação rara da equipe, não caminho da cliente |
+| Sininho (aba aberta e visível) | poll a cada 30 s = **120 requisições/hora por usuário**; parede mediana 164 ms, 3 consultas por poll | 100 mil/dia na conta toda | 10 usuários/8 h = 9.600; **100 usuários/8 h = 96.000 (96% da cota)** antes de qualquer clique. Aba escondida não busca; erro tem backoff até 240 s |
+| Arquivos da tela (`run_worker_first = true`) | `/` 422 bytes, JS 372.328 bytes, CSS 48.341 bytes — cada um é 1 invocação do Worker | 100 mil/dia na conta toda | Abertura da tela gasta ~3 invocações + chunks por tela, antes da API. Bots em assets também contam |
+| D1 do dev no dia | 3.152 linhas lidas, 1.747 escritas (a medição incluiu inserir os 100 pedidos falsos: 1.401 escritas); banco com 774.144 bytes | 5M lidas/dia, 100 mil escritas/dia, 500 MB/banco e 5 GB na conta | Folga grande. Imagens de aparência no banco: 4 linhas somando ~432 mil caracteres em `settings` no dev |
+| R2 do dev | 23 objetos, 1.526.860 bytes; no dia, 18 puts, 18 gets e 18 deletes (publicações/temporários) | **10 GB-mês**, 1 milhão de operações classe A e 10 milhões classe B/mês (excedente é cobrado, não bloqueado) | Folga grande; mover imagens de aparência para cá custa troco |
+| Cron de reenvio (Passo 9) | a cada 30 min = **48 invocações/dia** por ambiente | 100 mil/dia na conta toda | Desprezível; em produção e dev somam 96/dia |
+
+### Erros conhecidos de cota (listados, sem corrigir sem OK)
+
+1. **CPU do login acima dos 10 ms gratuitos** (p50 39,7 ms medido).
+   Não quebrou na medição, mas login é a rota mais cara e pública.
+2. **Sininho em escala**: 100 usuários de aba aberta por 8 h consomem
+   ~96% da cota diária só de polling; além disso, cada poll roda a
+   geração de avisos de atrasados (consulta de pedidos atrasados e,
+   havendo atrasado, leitura de usuários + tentativa de escrita).
+3. **Retry de GET em 429**: a tela repete leitura até 3× em erro,
+   inclusive quando o servidor já está limitando, ignorando o
+   `Retry-After` — amplifica consumo justamente no aperto.
+4. **Rate limit só segura rajada, não o dia**: 600/min por usuário
+   permite a um usuário em loop queimar as 100 mil/dia em ~2,8 h.
+5. **Imagens de aparência**: destinos de vitrine sem coleta de órfãos
+   e revalidação (304) decidida depois de ler a linha grande do D1 e
+   decodificar o base64; qualquer `?v=` ganha cache imutável de 1 ano.
+6. **Notificações antigas lidas nunca são apagadas** (a limpeza existe
+   no repositório, mas ninguém chama): a tabela cresce sem limite.
+
+### Propostas (uma rodada cada, só com OK da Suelen)
+
+1. **Sininho**: intervalo de 60 s (equipe) / 120 s (cliente) com
+   variação aleatória de ±20%, pausar o relógio com a aba escondida,
+   poll sem retry da tela e tirar a geração de atrasados do poll
+   (mover para o Cron de 30 min que já existe). Ganho: 100 usuários/8 h
+   caem de 96 mil para 48 mil/24 mil requisições e some a consulta de
+   atrasados a cada 30 s. Risco baixo; aviso pode demorar até 1–2 min
+   a mais, com busca imediata ao voltar à aba/abrir o sininho.
+2. **`run_worker_first` restrito**: trocar `true` por lista de rotas
+   (`/api/*`) e servir o restante como asset na borda, com `_headers`
+   de cache imutável para `/assets/*` (nomes com hash) e `nosniff`.
+   Ganho: abertura da tela deixa de gastar invocações do Worker.
+   Risco: é a regressão do §20 (navegador baixar o site por
+   Content-Type errado) — testar só no dev com `curl -I` em `/`,
+   JS/CSS e rota inexistente, e abertura real no celular/PC, antes
+   de qualquer produção. `/api/*` precisa ficar na lista, senão o
+   fallback da SPA devolve `index.html` para chamada de API.
+3. **Imagens de aparência no R2**: manter URLs e o Personalizar como
+   estão; o servidor grava o arquivo no R2 e guarda em `settings` só
+   o ponteiro (chave, tipo, tamanho, versão), com leitura de reserva
+   do base64 antigo e migração única conferida das existentes.
+   Ganho: some a linha grande do D1, o decode por leitura e o peso no
+   backup; não reduz invocações (a rota continua no Worker). Risco
+   baixo-médio, maior cuidado com órfãos e ordem segura de gravação.
+4. **Tentativas de login**: contar só falhas por conta (usuário e
+   e-mail no mesmo balde), atraso progressivo após 5 falhas, teto
+   agregado alto por IP para barrar varredura de senhas sem bloquear
+   rede compartilhada, contador persistente fora do isolate gravando
+   só falhas (para não queimar escritas do D1) e formato de hash
+   versionado para poder ajustar o custo do PBKDF2 com a CPU medida
+   sem quebrar senhas existentes. Nunca bloqueio duro por conta
+   (vira negação de serviço contra a vítima). Turnstile só após
+   muitas falhas é decisão da dona, se um dia quiser.
+
+Produção não foi tocada nesta rodada e continua sem os Passos 8–10
+até a Suelen escrever `PUBLICAR`.

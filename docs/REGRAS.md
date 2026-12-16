@@ -312,6 +312,24 @@ em rodada própria, com o OK da Suelen.
     falam do prazo do produto/variação sem citar o padrão.
     **Pergunta:** 7 dias úteis é o padrão certo da CardGraf?
 
+## Limites do plano gratuito (Passo 10, medido no dev em 15/12/2026)
+
+Medição completa e propostas no manual §45. Resumo que vale como
+referência: cota é da **conta toda** (produção + dev somam). Tetos
+gratuitos: Worker **100 mil requisições/dia** e **CPU de 10 ms por
+invocação**; D1 **5 milhões de linhas lidas/dia**, **100 mil
+escritas/dia**, 500 MB por banco e 5 GB na conta; R2 **10 GB-mês**,
+1 milhão de operações classe A e 10 milhões classe B por mês
+(excedente cobrado, não bloqueado); logs **0,5 GB/dia** de ingestão.
+Medido no dev: CPU do login p50 de **39,7 ms** (acima do teto, erro
+conhecido sem correção aplicada), sininho a 120 requisições/hora por
+usuário (100 usuários/8 h = 96 mil), pedido de 50 itens em 825 ms,
+exclusão de 100 pedidos em 1.722 ms e D1/R2/Cron com folga grande.
+Correções propostas (sininho, `run_worker_first` restrito, imagens
+de aparência no R2 e tentativas de login) só entram uma por rodada,
+com OK da Suelen. Logs ligados só no dev para medir; reduzir ou
+desligar depois da medição para não disputar a cota da conta.
+
 ## Ambientes
 
 | Ambiente   | Branch | Worker                 | Banco D1          | Bucket R2                | E-mail/WhatsApp |

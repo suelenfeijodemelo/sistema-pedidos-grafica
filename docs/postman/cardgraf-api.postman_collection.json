@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "CardGraf SG — Sistema de Pedidos (API REST)",
-    "description": "Coleção da API do Sistema de Pedidos CardGraf. Use o ambiente Local ou Produção, faça login (o token é salvo automaticamente na variável token) e teste as rotas. Sucesso: { data }. Erro: { codigo, mensagem, detalhes? }. Banner/adesivo por m²: veja o grupo 'Banner e adesivo por m²' (widthMeters/heightMeters em metros; recorte soma o adicional POR m²).",
+    "description": "Coleção da API do Sistema de Pedidos CardGraf. Use o ambiente Local ou Produção, faça login (o token é salvo automaticamente na variável token) e teste as rotas. Sucesso: { data }. Erro: { codigo, mensagem, detalhes? }. Banner/adesivo por m²: veja o grupo 'Banner e adesivo por m²' (widthMeters/heightMeters em metros; recorte soma o adicional POR m²). Passo 10 (limites do plano gratuito, manual §45): nenhuma rota nova; medições no dev e propostas de cota sem aplicar correções.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {

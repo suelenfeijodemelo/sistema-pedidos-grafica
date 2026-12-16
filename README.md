@@ -316,6 +316,14 @@ O sistema organiza esse fluxo de ponta a ponta:
   30 min reenvia os pendentes da fila sem duplicar aviso enviado.
   Datas e prazo em dias úteis seguem America/Recife, pulando
   feriados nacionais. Manual §44.
+- **Limites do plano gratuito medidos no dev** (Passo 10): logs do
+  Worker ligados só no dev e tabela de medições (CPU do login,
+  consultas por requisição, pedido com 50 itens + PDF, exclusão de
+  100 pedidos, sininho, assets, D1/R2/Cron) comparada aos tetos
+  gratuitos, com erros conhecidos de cota listados e propostas sem
+  aplicar (sininho, `run_worker_first` restrito, imagens de aparência
+  no R2 e tentativas de login). Destaque: CPU do login p50 de
+  39,7 ms, acima dos 10 ms/invocação do gratuito. Manual §45.
 - **Atrasado automático** ao passar do prazo sem entregar, com caixa de
   entrega colorida de alerta (o status real não é apagado).
 - Lista de pedidos compacta; anexos (layout de aprovação, produção,

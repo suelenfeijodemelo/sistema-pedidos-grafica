@@ -12,6 +12,21 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ### Adicionado
 
+- **Passo 10 — limites do plano gratuito medidos no dev (15/12/2026,
+  só no dev, sem aplicar correções)**: logs do Worker ligados somente
+  no ambiente dev (`[env.dev.observability]`, amostragem de 100%,
+  traces desligados; cota de ingestão de 0,5 GB/dia é da conta toda).
+  Medições com dados falsos apagados ao final: CPU do login p50 de
+  39,7 ms (acima dos 10 ms/invocação do gratuito — erro conhecido),
+  consultas por requisição das telas principais sem N+1, pedido com
+  50 itens em 825 ms no dev, PDF de 50 itens em 4,3–6,0 ms locais,
+  exclusão de 100 pedidos em 1.722 ms no dev, sininho a 120
+  requisições/hora por usuário (100 usuários/8 h = 96 mil, 96% da
+  cota diária) e D1/R2/Cron com folga grande. Tabela completa,
+  erros conhecidos de cota e propostas (sininho, `run_worker_first`
+  restrito, imagens de aparência no R2, tentativas de login) no
+  manual §45, aguardando OK da Suelen uma a uma.
+
 - **Passo 9 — confiabilidade (15/12/2026, só no dev)**: pedido, itens
   e pagamento inicial gravam num **batch transacional** (tudo junto ou
   nada) com **chave de idempotência** por tentativa de finalizar
