@@ -61,6 +61,23 @@ EMAIL_FROM_NAME = "CardGraf SG"
 [env.dev]
 name = "cardgraf-sistema-dev"
 
+# Passo 10: logs do Worker ligados SOMENTE no dev, para medir CPU e
+# requisições sem tocar produção. Amostragem de 100% porque o dev tem
+# pouco tráfego; a cota de ingestão é da conta toda (ver manual §45).
+# Para desligar: enabled = false aqui e publicar só no dev.
+[env.dev.observability]
+enabled = true
+head_sampling_rate = 1
+
+[env.dev.observability.logs]
+enabled = true
+invocation_logs = true
+head_sampling_rate = 1
+persist = true
+
+[env.dev.observability.traces]
+enabled = false
+
 # Mesmo Cron do Passo 9 no dev: canais desligados, então pendente
 # vira 'nao_enviado' com o motivo — nada real é enviado nem a cota
 # de e-mail/WhatsApp é consumida.
