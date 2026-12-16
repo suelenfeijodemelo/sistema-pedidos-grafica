@@ -29,8 +29,14 @@ import type { WhatsappCodigoService } from './whatsapp-codigo.service';
  *   no Personalizar vira linha 'nao_enviado' com o motivo (log honesto,
  *   nada de fingir envio);
  * - retry leve: tentativa imediata + fila 'pendente' com backoff,
- *   processada de forma oportunista nos próximos eventos de pedido
- *   (sem cron, compatível com o plano gratuito);
+ *   processada de forma oportunista nos próximos eventos de pedido e
+ *   pelo Cron Trigger a cada 30 min (Passo 9; 48 invocações/dia,
+ *   folgado na cota gratuita — no dev os canais seguem desligados e
+ *   pendente vira 'nao_enviado' sem enviar nada real);
+ * - envio fora do caminho da resposta (Passo 9): com ctx.waitUntil
+ *   do Worker, registrar/atualizar pedido responde sem esperar
+ *   e-mail/WhatsApp; sem waitUntil (local/testes), aguarda inline
+ *   como antes;
  * - teto do Brevo gratuito (300 e-mails/dia, contando códigos): a
  *   partir de 290 enviados no dia, o restante espera o dia seguinte.
  */
@@ -62,21 +68,47 @@ export class NotificacoesExternasService {
     private whatsapp: WhatsappCodigoService,
     private config?: ConfigRepository,
     private users?: UsersRepository,
+    /**
+     * Passo 9: agenda a tarefa para depois da resposta
+     * (ctx.waitUntil no Worker). Ausente no local/testes = inline.
+     */
+    private agendarPosResposta?: (tarefa: Promise<void>) => void,
   ) {}
+
+  /**
+   * Roda o aviso sem travar a resposta quando há waitUntil: a tarefa
+   * continua em segundo plano com a garantia do Worker de terminar.
+   * Se agendar falhar, volta ao caminho inline — aviso não se perde
+   * por causa do agendamento.
+   */
+  private async despachar(tarefa: () => Promise<void>): Promise<void> {
+    const promessa = tarefa();
+    if (this.agendarPosResposta) {
+      try {
+        this.agendarPosResposta(promessa);
+        return;
+      } catch {
+        // cai para o await abaixo
+      }
+    }
+    await promessa;
+  }
 
   /** Pedido registrado: e-mail com PDF anexo + aviso no WhatsApp. */
   async notificarPedidoRegistrado(pedido: PedidoExterno): Promise<void> {
-    try {
-      const mensagem = mensagemPedidoRegistrado(pedido);
-      await this.enfileirar(pedido, 'pedido_registrado', `pedido_registrado:${pedido.id}`, {
-        mensagem,
-        pedido,
-        comPdf: true,
-      });
-      await this.processarPendentes();
-    } catch (erro) {
-      console.error('Falha na notificação externa de pedido registrado', pedido.code, erro);
-    }
+    return this.despachar(async () => {
+      try {
+        const mensagem = mensagemPedidoRegistrado(pedido);
+        await this.enfileirar(pedido, 'pedido_registrado', `pedido_registrado:${pedido.id}`, {
+          mensagem,
+          pedido,
+          comPdf: true,
+        });
+        await this.processarPendentes();
+      } catch (erro) {
+        console.error('Falha na notificação externa de pedido registrado', pedido.code, erro);
+      }
+    });
   }
 
   /** Cada atualização de status avisa o cliente nos dois canais. */
@@ -86,18 +118,20 @@ export class NotificacoesExternasService {
     carimbo: string,
     rotuloNovo?: string,
   ): Promise<void> {
-    try {
-      const mensagem = mensagemStatusAlterado(pedido, statusAnterior, rotuloNovo);
-      await this.enfileirar(
-        pedido,
-        'status_alterado',
-        `status:${pedido.id}:${pedido.customStatusId ? `custom:${pedido.customStatusId}` : `${pedido.productionStatus ?? pedido.status}:${pedido.paymentStatus ?? ''}`}:${carimbo}`,
-        { mensagem },
-      );
-      await this.processarPendentes();
-    } catch (erro) {
-      console.error('Falha na notificação externa de status', pedido.code, erro);
-    }
+    return this.despachar(async () => {
+      try {
+        const mensagem = mensagemStatusAlterado(pedido, statusAnterior, rotuloNovo);
+        await this.enfileirar(
+          pedido,
+          'status_alterado',
+          `status:${pedido.id}:${pedido.customStatusId ? `custom:${pedido.customStatusId}` : `${pedido.productionStatus ?? pedido.status}:${pedido.paymentStatus ?? ''}`}:${carimbo}`,
+          { mensagem },
+        );
+        await this.processarPendentes();
+      } catch (erro) {
+        console.error('Falha na notificação externa de status', pedido.code, erro);
+      }
+    });
   }
 
   /** Interruptores do Personalizar (JSON da aparência; ausente = ligado). */
@@ -127,9 +161,7 @@ export class NotificacoesExternasService {
       : undefined;
     if (conta) {
       const email =
-        conta.email && conta.emailVerifiedAt && EMAIL_VALIDO.test(conta.email)
-          ? conta.email
-          : null;
+        conta.email && conta.emailVerifiedAt && EMAIL_VALIDO.test(conta.email) ? conta.email : null;
       return {
         userId: conta.id,
         email,
@@ -200,8 +232,10 @@ export class NotificacoesExternasService {
   }
 
   /**
-   * Processa a fila (retry oportunista): reivindica pendentes vencidas
-   * e tenta enviar. Chamado após cada evento de pedido; sem cron.
+   * Processa a fila: reivindica pendentes vencidas e tenta enviar.
+   * Chamado após cada evento de pedido (oportunista) e pelo Cron
+   * Trigger a cada 30 min (Passo 9, ver src/index.ts). Linha já
+   * 'enviado' nunca é reivindicada — reenvio não duplica aviso.
    */
   async processarPendentes(limite = 10): Promise<void> {
     let linhas: NotificacaoExternaRegistro[];
@@ -333,10 +367,6 @@ export class NotificacoesExternasService {
 /** Início do dia em America/Recife (UTC-3 fixo, sem horário de verão). */
 function inicioDoDiaRecife(agoraData = new Date()): string {
   const recife = new Date(agoraData.getTime() - 3 * 3600_000);
-  const meiaNoiteUtc = Date.UTC(
-    recife.getUTCFullYear(),
-    recife.getUTCMonth(),
-    recife.getUTCDate(),
-  );
+  const meiaNoiteUtc = Date.UTC(recife.getUTCFullYear(), recife.getUTCMonth(), recife.getUTCDate());
   return new Date(meiaNoiteUtc + 3 * 3600_000).toISOString();
 }

@@ -25,7 +25,12 @@ import { criarWhatsappCodigoService } from './services/whatsapp-codigo.service';
  * Controllers recebem os services prontos; testes podem montar services
  * com repositories falsos, sem banco.
  */
-export function criarServicos(env: Bindings) {
+export function criarServicos(
+  env: Bindings,
+  // Passo 9: ctx.waitUntil do Worker p/ e-mail/WhatsApp não travarem
+  // a resposta. Ausente no local/testes = envio inline, como antes.
+  agendarPosResposta?: (tarefa: Promise<void>) => void,
+) {
   const db = criarDb(env.DB);
   const storage = new R2Storage(env.FILES);
   const usersRepo = new DrizzleUsersRepository(db);
@@ -45,6 +50,7 @@ export function criarServicos(env: Bindings) {
     whatsappService,
     configRepo,
     usersRepo,
+    agendarPosResposta,
   );
   const notifications = new NotificationsService(
     new DrizzleNotificationsRepository(db),

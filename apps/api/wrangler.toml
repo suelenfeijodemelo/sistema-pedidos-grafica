@@ -16,6 +16,12 @@ not_found_handling = "single-page-application"
 # (sem isso o navegador pode baixar o index.html — ver manual §20).
 run_worker_first = true
 
+# Passo 9: reenvio das notificações externas pendentes (e-mail/
+# WhatsApp) a cada 30 min = 48 invocações/dia, folgado na cota
+# gratuita da conta inteira. Aviso já enviado nunca reenvia.
+[triggers]
+crons = ["*/30 * * * *"]
+
 # Banco de dados SQLite na nuvem (Cloudflare D1)
 [[d1_databases]]
 binding = "DB"
@@ -54,6 +60,12 @@ EMAIL_FROM_NAME = "CardGraf SG"
 # ---------------------------------------------------------------------------
 [env.dev]
 name = "cardgraf-sistema-dev"
+
+# Mesmo Cron do Passo 9 no dev: canais desligados, então pendente
+# vira 'nao_enviado' com o motivo — nada real é enviado nem a cota
+# de e-mail/WhatsApp é consumida.
+[env.dev.triggers]
+crons = ["*/30 * * * *"]
 
 [env.dev.assets]
 directory = "../web/dist"

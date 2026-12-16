@@ -26,7 +26,17 @@ app.use('/api/*', cors());
 // Injeção de dependências: services criados por requisição a partir dos
 // bindings da Cloudflare (banco D1, arquivos R2, segredo JWT).
 app.use('/api/*', async (c, next) => {
-  c.set('servicos', criarServicos(c.env));
+  // Passo 9: e-mail/WhatsApp rodam com ctx.waitUntil, depois da
+  // resposta — registrar pedido não espera o provedor. Sem contexto
+  // de execução (servidor local/testes), o envio segue inline.
+  let agendarPosResposta: ((tarefa: Promise<void>) => void) | undefined;
+  try {
+    const ctx = c.executionCtx;
+    agendarPosResposta = (tarefa) => ctx.waitUntil(tarefa);
+  } catch {
+    agendarPosResposta = undefined;
+  }
+  c.set('servicos', criarServicos(c.env, agendarPosResposta));
   return next();
 });
 app.use('/api/*', limiteCorpoJson);
