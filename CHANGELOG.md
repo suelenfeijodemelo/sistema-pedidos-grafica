@@ -12,6 +12,20 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ### Adicionado
 
+- **Passo 9 — confiabilidade (15/12/2026, só no dev)**: pedido, itens
+  e pagamento inicial gravam num **batch transacional** (tudo junto ou
+  nada) com **chave de idempotência** por tentativa de finalizar
+  (migration **V15**, D1 e Postgres) — toque duplo ou retry após queda
+  de rede devolve o mesmo pedido, sem duplicar pedido/pagamento/aviso.
+  E-mail e WhatsApp ao cliente saem com `ctx.waitUntil`, sem travar a
+  resposta, e um **Cron a cada 30 min** reenvia os pendentes da fila
+  sem duplicar aviso já enviado (no dev, canais desligados: pendente
+  vira `nao_enviado` com o motivo). Datas, virada do dia e prazo em
+  dias úteis seguem **America/Recife** e pulam **feriados nacionais**
+  (fixos + Sexta-feira Santa); Carnaval/Corpus Christi (ponto
+  facultativo) e feriados municipais/estaduais aguardam confirmação
+  da Suelen. Manual §44.
+
 - **Passo 8, Rodada 3 — tela "Registrar pagamento" (15/12/2026, só no
   dev)**: o detalhe do pedido ganha o bloco **Pagamentos** com total,
   pago confirmado, aguardando confirmação e falta pagar, formulário de

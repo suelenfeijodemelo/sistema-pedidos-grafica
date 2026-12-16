@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { criarAmbiente, type AmbienteTeste, type RespostaTeste } from './ajuda';
+import { criarAmbiente, type RespostaTeste } from './ajuda';
 import { criarDb } from '../../db/client';
 import { DrizzleOrdersRepository } from '../../repositories/orders.repository';
 

@@ -308,6 +308,14 @@ O sistema organiza esse fluxo de ponta a ponta:
   confirmado e confirma/recusa/estorna com confirmação na tela;
   cliente só informa nos próprios pedidos — pendente, sem contar como
   pago, com aviso no sininho da equipe. Manual §43.
+- **Confiabilidade** (Passo 9, migration V15): pedido, itens e
+  pagamento inicial gravam num batch transacional (tudo junto ou
+  nada) com chave de idempotência por tentativa — toque duplo/retry
+  devolve o mesmo pedido, sem duplicar. E-mail/WhatsApp ao cliente
+  saem com `ctx.waitUntil`, sem travar a resposta, e um Cron a cada
+  30 min reenvia os pendentes da fila sem duplicar aviso enviado.
+  Datas e prazo em dias úteis seguem America/Recife, pulando
+  feriados nacionais. Manual §44.
 - **Atrasado automático** ao passar do prazo sem entregar, com caixa de
   entrega colorida de alerta (o status real não é apagado).
 - Lista de pedidos compacta; anexos (layout de aprovação, produção,
@@ -642,6 +650,7 @@ produção. Nunca se edita migration aplicada; cria-se a próxima.
 | `V12`     | Ficha de cliente arquivada fora da seleção                                |
 | `V13`     | Status de produção e de pagamento independentes (Passo 8, Rodada 1)      |
 | `V14`     | Tabela de pagamentos `payments` (Passo 8, Rodada 2)                      |
+| `V15`     | Chave de idempotência do pedido — atômico e sem duplicar (Passo 9)       |
 
 ```bash
 npm run db:migrate:local          # aplicar no banco local

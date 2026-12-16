@@ -1896,7 +1896,7 @@
           "response": []
         },
         {
-          "name": "Criar pedido com CEP e pago 50% travado",
+          "name": "Criar pedido com CEP, pago 50% travado e chave de idempotência (Passo 9)",
           "request": {
             "method": "POST",
             "header": [
@@ -1915,10 +1915,10 @@
                 "orders"
               ]
             },
-            "description": "pago_50: 1ª entrada travada em 50%, 2ª zerada, remainingCents = restante p/ retirada/entrega.",
+            "description": "pago_50: 1ª entrada travada em 50%, 2ª zerada, remainingCents = restante p/ retirada/entrega.\n\nPasso 9: idempotencyKey é a chave da tentativa de finalizar (também aceita o cabeçalho Idempotency-Key). Reenviar a mesma chave devolve o mesmo pedido, sem duplicar pedido/pagamento/aviso.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"clientName\": \"Maria\",\n  \"whatsapp\": \"(81) 99999-0000\",\n  \"cep\": \"50000-000\",\n  \"address\": \"Rua Exemplo, Centro, Recife/PE\",\n  \"addressNumber\": \"123\",\n  \"addressReference\": \"Perto da praça\",\n  \"paidOption\": \"pago_50\",\n  \"entry1Method\": \"Pix\",\n  \"items\": [\n    {\n      \"productId\": 1,\n      \"quantity\": 100\n    }\n  ]\n}"
+              "raw": "{\n  \"clientName\": \"Maria\",\n  \"whatsapp\": \"(81) 99999-0000\",\n  \"cep\": \"50000-000\",\n  \"address\": \"Rua Exemplo, Centro, Recife/PE\",\n  \"addressNumber\": \"123\",\n  \"addressReference\": \"Perto da praça\",\n  \"paidOption\": \"pago_50\",\n  \"entry1Method\": \"Pix\",\n  \"items\": [\n    {\n      \"productId\": 1,\n      \"quantity\": 100\n    }\n  ],\n  \"idempotencyKey\": \"tentativa-exemplo-123\"\n}"
             }
           },
           "response": []

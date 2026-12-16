@@ -2547,3 +2547,50 @@ aprovação. Sem migration nova nesta rodada — a tela usa a tabela e as
 rotas da Rodada 2. Produção continua com o comportamento antigo até a
 Suelen escrever `PUBLICAR` (aí: backup antes, CI verde, migrations
 V13/V14 listadas e conferência no ar).
+
+## 44. Confiabilidade: pedido sem duplicar, avisos em segundo plano e feriados (Passo 9)
+
+Três correções de bastidor, sem mudar o jeito de usar o sistema:
+
+**Pedido gravado de uma vez só, sem duplicar.** Ao finalizar, a tela
+gera uma **chave de idempotência** para aquela tentativa. Se a pessoa
+tocar duas vezes em finalizar, ou a internet cair e ela tentar de
+novo com o mesmo formulário, o servidor reconhece a chave e devolve
+o **mesmo pedido** já criado — nunca cria um segundo pedido nem um
+segundo pagamento. Se ela mudar o formulário, nasce uma chave nova e
+aí sim é um pedido novo. Por baixo, pedido, itens e pagamento
+inicial gravam num **batch transacional** (migration V15): ou entra
+tudo junto, ou não entra nada — falha no meio não deixa pedido sem
+itens nem pagamento sem pedido. A chave também pode vir no cabeçalho
+`Idempotency-Key` da API e tem escopo de quem registrou: a chave de
+outra conta nunca alcança o pedido alheio.
+
+**E-mail e WhatsApp não travam a resposta.** Registrar ou atualizar
+um pedido responde na hora; o aviso ao cliente (e-mail com PDF do
+orçamento e WhatsApp) sai em segundo plano com `ctx.waitUntil` do
+Worker. Se o envio falhar, ele fica na fila com espera crescente e
+um **Cron a cada 30 minutos** reenvia os pendentes (48 invocações por
+dia, folgado na cota gratuita). Aviso já enviado nunca é reenviado —
+a fila tem chave anti-duplicação por evento/canal. No ambiente dev
+os canais continuam desligados: o Cron só marca o pendente como
+`nao_enviado` com o motivo, sem enviar nada real. Falha de aviso
+continua sem derrubar o pedido.
+
+**Datas no fuso de Recife, com feriados.** A virada do dia, o "hoje"
+do prazo e a contagem de dias úteis seguem **America/Recife** — às
+21h30 na loja o pedido com prazo de hoje ainda não está atrasado,
+mesmo o servidor (UTC) já tendo virado o dia. Dia útil agora pula
+sábado, domingo e **feriado nacional** (01/01, Sexta-feira Santa,
+21/04, 01/05, 07/09, 12/10, 02/11, 15/11, 20/11 e 25/12). Exemplo:
+arte aprovada e pagamento confirmado na quarta 24/12/2026, prazo de
+1 dia útil: a previsão é segunda 28/12, porque 25/12 é feriado e
+26–27 são fim de semana. Carnaval e Corpus Christi são ponto
+facultativo (não feriado nacional) e feriados municipais/estaduais
+de Recife, Jaboatão e PE ainda **não** entram — fica para a Suelen
+confirmar quais dias a gráfica fecha. O prazo continua contando só
+após arte aprovada **e** pagamento confirmado; antes das duas
+confirmações não há data nem "atrasado".
+
+Produção continua com o comportamento antigo até a Suelen escrever
+`PUBLICAR` (aí: backup antes, CI verde, migrations V13/V14/V15
+listadas e conferência no ar).

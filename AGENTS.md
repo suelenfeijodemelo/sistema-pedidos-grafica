@@ -496,3 +496,21 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     (recusado = estornado nunca confirmado, histórico preservado e teto
     liberado); cliente só informa nos próprios pedidos, pendente, com
     aviso no sininho da equipe — nunca confirmar o próprio pagamento.
+
+36. **Confiabilidade** (manual §44, migration V15, Passo 9): pedido +
+    itens + pagamento inicial gravam num batch transacional só
+    (`criarPedidoCompleto` — tudo junto ou nada; adaptadores locais
+    SQLite/Postgres fazem BEGIN/COMMIT/ROLLBACK no `batch`). A tela
+    gera `idempotencyKey` por tentativa de finalizar (reenvio com a
+    mesma chave devolve o pedido já criado, sem duplicar
+    pedido/pagamento/aviso; chave com escopo `u<id>:` de quem
+    registrou e índice único parcial na V15; também aceita o
+    cabeçalho `Idempotency-Key`). E-mail/WhatsApp externos rodam com
+    `ctx.waitUntil` (sem contexto, inline como antes) e o Cron
+    Trigger de 30 min (`[triggers]` no `wrangler.toml`, produção e
+    dev) reenvia só pendentes da fila — aviso enviado nunca reenvia;
+    no dev os canais seguem desligados. Datas/virada do dia/prazo em
+    dias úteis seguem **America/Recife** e pulam feriado nacional
+    (`domain/datas.ts`, espelho em `apps/web/src/utils/format.ts`);
+    Carnaval/Corpus Christi (ponto facultativo) e feriados
+    municipais/estaduais aguardam confirmação da Suelen.
