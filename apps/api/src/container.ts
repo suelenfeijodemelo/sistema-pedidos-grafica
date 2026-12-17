@@ -5,6 +5,7 @@ import { DrizzleProductsRepository } from './repositories/products.repository';
 import { DrizzleStatusesRepository } from './repositories/statuses.repository';
 import { R2Storage } from './repositories/storage';
 import { DrizzleUsersRepository } from './repositories/users.repository';
+import { DrizzleLoginAttemptsRepository } from './repositories/login-attempts.repository';
 import { DrizzleConfigRepository } from './repositories/config.repository';
 import { DrizzleNotificationsRepository } from './repositories/notifications.repository';
 import { DrizzleExternalNotificationsRepository } from './repositories/external-notifications.repository';
@@ -70,6 +71,8 @@ export function criarServicos(
       // Código por WhatsApp (WAHA) pelas variáveis WAHA_*; sem
       // configuração, o canal fica indisponível sem fingir envio.
       whatsappService,
+      // Contador persistente de falhas de login (Rodada D, V16).
+      new DrizzleLoginAttemptsRepository(db),
     ),
     users: new UsersService(usersRepo, notifications, emailService, env.JWT_SECRET),
     products,

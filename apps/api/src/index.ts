@@ -26,6 +26,9 @@ export default {
       Promise.all([
         servicos.notificacoesExternas.processarPendentes(10),
         servicos.notifications.gerarAtrasados(),
+        // Rodada D: contadores de falha de login expirados saem da
+        // tabela (não cresce sem limite).
+        servicos.auth.limparTentativasLoginExpiradas(),
       ]).then(() => undefined),
     );
   },

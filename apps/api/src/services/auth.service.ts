@@ -20,12 +20,20 @@ import type { NotificationsService } from './notifications.service';
 import { EmailService } from './email.service';
 import { WhatsappCodigoService } from './whatsapp-codigo.service';
 import type { UsersRepository, UsuarioRegistro } from '../repositories/users.repository';
+import type { LoginAttemptsRepository } from '../repositories/login-attempts.repository';
+import {
+  aguardarSegundos,
+  contadorAposFalha,
+  type ContadorLogin,
+} from '../domain/login-tentativas';
 import {
   conferirCodigo,
   conferirSenha,
   criarToken,
   gerarCodigo6Digitos,
+  hashBaldeLogin,
   hashCodigo,
+  hashPrecisaAtualizar,
   hashSenha,
   type TokenPayload,
 } from '../security/auth';
@@ -82,6 +90,11 @@ export class AuthService {
     private notifications?: NotificationsService,
     email?: EmailService,
     whatsappCodigo?: WhatsappCodigoService,
+    // Contador persistente de falhas de login (Rodada D). O container
+    // sempre injeta; ausente só em teste unitário antigo, e aí o login
+    // segue sem a camada persistente (a trava de rajada do middleware
+    // continua valendo na rota).
+    private tentativasLogin?: LoginAttemptsRepository,
   ) {
     // Sem serviço injetado = provedor não configurado (não finge envio).
     this.email = email ?? new EmailService();
@@ -109,13 +122,14 @@ export class AuthService {
     if (escolhido === 'whatsapp' && this.whatsappCodigo.configurado) return 'whatsapp';
     if (escolhido === 'email' && this.email.configurado) return 'email';
     if (escolhido) return escolhido;
-    return this.email.configurado ? 'email' : this.whatsappCodigo.configurado ? 'whatsapp' : 'email';
+    return this.email.configurado
+      ? 'email'
+      : this.whatsappCodigo.configurado
+        ? 'whatsapp'
+        : 'email';
   }
 
-  private canalEfetivo(
-    escolhido: CanalCodigo | undefined,
-    usuario: UsuarioRegistro,
-  ): CanalCodigo {
+  private canalEfetivo(escolhido: CanalCodigo | undefined, usuario: UsuarioRegistro): CanalCodigo {
     const emailOk = this.email.configurado && Boolean(usuario.email);
     const whatsOk = this.whatsappCodigo.configurado && Boolean(usuario.whatsapp);
     if (escolhido === 'whatsapp') return whatsOk ? 'whatsapp' : emailOk ? 'email' : 'whatsapp';
@@ -281,22 +295,132 @@ export class AuthService {
     };
   }
 
-  async login(dto: LoginDto) {
+  /**
+   * Login com limite de tentativas (Passo 10, Rodada D; manual §45).
+   *
+   * Só falhas contam, por conta (usuário e e-mail no mesmo balde) e num
+   * teto agregado alto por IP contando só falhas — rede compartilhada
+   * com muita gente logando certo nunca é bloqueada. Após 5 falhas o
+   * atraso é progressivo com teto de 5 min, sem bloqueio duro: passado
+   * o atraso, a senha certa entra e limpa o contador. Tentativa
+   * recusada pelo atraso não conta nem estende o atraso. Parâmetros e
+   * porquê em domain/login-tentativas.ts.
+   *
+   * Falha do contador (ex.: migration ainda não aplicada) nunca tranca
+   * a dona fora do sistema: registra aviso no log e o login segue só
+   * com a trava de rajada do middleware. O mesmo vale para a limpeza
+   * do contador e para a atualização transparente do hash no sucesso.
+   */
+  async login(dto: LoginDto, contexto: { ip?: string; agoraMs?: number } = {}) {
     // Usuário OU e-mail: tenta o nome de usuário primeiro (conta antiga
     // pode ter usuário parecido com e-mail) e depois o e-mail cadastrado.
     const identificador = dto.username.trim().toLowerCase();
     const usuario =
       (await this.users.buscarPorUsername(identificador)) ??
       (identificador.includes('@') ? await this.users.buscarPorEmail(identificador) : undefined);
+    const agoraMs = contexto.agoraMs ?? Date.now();
+
+    // Baldes do contador: conta existente pelo id (usuário/e-mail = um
+    // balde só); identificador inexistente por hash, com o mesmo
+    // comportamento, para a resposta não revelar se a conta existe.
+    // IP também só como hash — nada em claro no banco.
+    let chaveConta: string | undefined;
+    let chaveIp: string | undefined;
+    let contadores = new Map<string, ContadorLogin>();
+    if (this.tentativasLogin) {
+      try {
+        chaveConta = usuario
+          ? `conta:${usuario.id}`
+          : `ident:${await hashBaldeLogin(identificador, this.jwtSecret, 'identificador')}`;
+        chaveIp = contexto.ip
+          ? `ip:${await hashBaldeLogin(contexto.ip, this.jwtSecret, 'ip')}`
+          : undefined;
+        contadores = await this.tentativasLogin.buscarVarios(
+          [chaveConta, chaveIp].filter((c): c is string => Boolean(c)),
+        );
+        const aguardar = Math.max(
+          aguardarSegundos('conta', contadores.get(chaveConta), agoraMs),
+          chaveIp ? aguardarSegundos('ip', contadores.get(chaveIp), agoraMs) : 0,
+        );
+        if (aguardar > 0) {
+          throw new AppError(
+            'LOGIN_AGUARDE',
+            `Muitas tentativas de login sem sucesso. Aguarde ${aguardar} ${
+              aguardar === 1 ? 'segundo' : 'segundos'
+            } e tente de novo com a sua senha.`,
+            { retryAfterSeconds: aguardar },
+            aguardar,
+          );
+        }
+      } catch (erro) {
+        if (erro instanceof AppError) throw erro;
+        console.warn('[auth] contador de tentativas indisponível; login segue sem ele.');
+        chaveConta = undefined;
+        chaveIp = undefined;
+        contadores = new Map();
+      }
+    }
+
     if (!usuario || !(await conferirSenha(dto.password, usuario.passwordHash))) {
+      // Só a falha grava (conta/identificador + IP). Se gravar falhar,
+      // a resposta continua sendo credenciais inválidas.
+      if (this.tentativasLogin && chaveConta) {
+        try {
+          await this.tentativasLogin.registrarFalha(
+            chaveConta,
+            contadorAposFalha('conta', contadores.get(chaveConta), agoraMs),
+          );
+          if (chaveIp) {
+            await this.tentativasLogin.registrarFalha(
+              chaveIp,
+              contadorAposFalha('ip', contadores.get(chaveIp), agoraMs),
+            );
+          }
+        } catch {
+          console.warn('[auth] não foi possível gravar a falha de login no contador.');
+        }
+      }
       throw new UnauthorizedError('CREDENCIAIS_INVALIDAS');
     }
+
+    // Senha certa: limpa o contador da conta (só grava se havia linha —
+    // sucesso comum não escreve no banco) e atualiza o hash para o
+    // formato versionado/custo atual, se preciso, sem a pessoa perceber.
+    if (this.tentativasLogin && chaveConta && contadores.has(chaveConta)) {
+      try {
+        await this.tentativasLogin.apagar(chaveConta);
+      } catch {
+        console.warn('[auth] não foi possível limpar o contador de tentativas da conta.');
+      }
+    }
+    if (hashPrecisaAtualizar(usuario.passwordHash)) {
+      try {
+        await this.users.atualizar(usuario.id, { passwordHash: await hashSenha(dto.password) });
+      } catch {
+        console.warn('[auth] não foi possível atualizar o formato do hash da senha.');
+      }
+    }
+
     // Conta nova ainda não verificada não entra. Conta antiga sem e-mail
     // (email null, grandfather) e conta verificada entram normalmente.
     if (usuario.email && !usuario.emailVerifiedAt) {
       throw new AppError('EMAIL_NAO_VERIFICADO');
     }
     return this.sessao(usuario);
+  }
+
+  /**
+   * Limpeza dos contadores expirados (Cron de 30 min): a tabela de
+   * falhas não cresce sem limite. Erro aqui não derruba o Cron.
+   */
+  async limparTentativasLoginExpiradas(agoraMs = Date.now()): Promise<number> {
+    if (!this.tentativasLogin) return 0;
+    try {
+      return await this.tentativasLogin.limparExpirados(new Date(agoraMs).toISOString());
+    } catch {
+      console.warn('[auth] limpeza de tentativas de login expiradas falhou.');
+      return 0;
+    }
   }
 
   /**
@@ -381,9 +505,7 @@ export class AuthService {
     const canal = this.canalEfetivo(dto.canalCodigo, cliente);
     const canalAtivo =
       canal === 'whatsapp' ? this.whatsappCodigo.configurado : this.email.configurado;
-    const codigoEnviado = canalAtivo
-      ? await this.emitirCodigoVerificacao(cliente, canal)
-      : false;
+    const codigoEnviado = canalAtivo ? await this.emitirCodigoVerificacao(cliente, canal) : false;
     return {
       needsEmailVerification: true,
       email: cliente.email,

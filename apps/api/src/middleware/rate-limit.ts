@@ -21,8 +21,11 @@ import { ehRotaPublica, type AppEnv } from './auth';
  *   carrossel, mas barra loop/scraping agressivo de um mesmo IP.
  *
  * Honestidade técnica: a memória é por isolate da Cloudflare, então o
- * limite é aproximado (não é um contador global). Para este tamanho é
- * suficiente; se crescer, usar o Rate Limiting da própria Cloudflare.
+ * limite é aproximado (não é um contador global). A camada persistente
+ * do login (só falhas por conta/IP, atraso progressivo, contador no
+ * banco) é o Passo 10, Rodada D — domain/login-tentativas.ts +
+ * services/auth.service.ts. Este middleware continua sendo a trava de
+ * rajada por minuto.
  */
 interface Janela {
   inicio: number;
@@ -105,8 +108,8 @@ export const rateLimit: MiddlewareHandler<AppEnv> = async (c, next) => {
   }
 
   if (!consumir(chave, limite)) {
-    c.header('Retry-After', '30');
-    throw new AppError('MUITAS_REQUISICOES');
+    // Retry-After sai pelo tratarErro (AppError.retryAfterSeconds).
+    throw new AppError('MUITAS_REQUISICOES', undefined, undefined, 30);
   }
   return next();
 };

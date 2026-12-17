@@ -21,6 +21,9 @@ export function tratarErro(erro: unknown, c: Context) {
   if (erro instanceof AppError) {
     // Log interno com contexto (sem corpo da requisição nem segredos).
     console.warn(`[api] ${contexto} -> ${erro.httpStatus} ${erro.codigo}: ${erro.message}`);
+    if (erro.retryAfterSeconds !== undefined) {
+      c.header('Retry-After', String(Math.max(1, Math.ceil(erro.retryAfterSeconds))));
+    }
     return c.json(
       {
         codigo: erro.codigo,

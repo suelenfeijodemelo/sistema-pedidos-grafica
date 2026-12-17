@@ -103,6 +103,10 @@ export class DrizzleUsersRepository implements UsersRepository {
       .set({ actorId: null })
       .where(eq(schema.userAuditLog.actorId, id));
     await this.db.delete(schema.userAddresses).where(eq(schema.userAddresses.userId, id));
+    // Balde de falhas de login da conta (V16) sai junto com ela.
+    await this.db
+      .delete(schema.loginAttemptCounters)
+      .where(eq(schema.loginAttemptCounters.bucketKey, `conta:${id}`));
     await this.db.delete(schema.users).where(eq(schema.users.id, id));
   }
   enderecosDosUsuarios(ids: number[]) {

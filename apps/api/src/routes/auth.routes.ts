@@ -29,9 +29,16 @@ export function rotasAuth() {
     ok(c, await servicosDe(c).auth.setup(await validarCorpo(c, setupSchema)), 201),
   );
   app.get('/auth/canais-codigo', async (c) => ok(c, servicosDe(c).auth.canaisCodigo()));
-  app.post('/auth/login', async (c) =>
-    ok(c, await servicosDe(c).auth.login(await validarCorpo(c, loginSchema))),
-  );
+  app.post('/auth/login', async (c) => {
+    // IP só para o teto agregado de falhas (Rodada D): atrás da
+    // Cloudflare vale o CF-Connecting-IP; local, o primeiro do
+    // X-Forwarded-For. O service guarda só o hash, nunca o IP em claro.
+    const ip =
+      c.req.header('CF-Connecting-IP') ??
+      c.req.header('X-Forwarded-For')?.split(',')[0]?.trim() ??
+      'local';
+    return ok(c, await servicosDe(c).auth.login(await validarCorpo(c, loginSchema), { ip }));
+  });
   app.post('/auth/register-client', async (c) =>
     ok(
       c,

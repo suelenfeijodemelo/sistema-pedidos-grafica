@@ -215,6 +215,11 @@ export const CODIGOS_ERRO = {
     http: 429,
     mensagem: 'Muitas requisições em pouco tempo. Aguarde alguns segundos e tente de novo.',
   },
+  LOGIN_AGUARDE: {
+    http: 429,
+    mensagem:
+      'Muitas tentativas de login sem sucesso. Aguarde um pouco e tente de novo com a sua senha.',
+  },
   CORPO_MUITO_GRANDE: {
     http: 413,
     mensagem: 'O arquivo ou os dados enviados são grandes demais.',
@@ -245,6 +250,8 @@ export class AppError extends Error {
     readonly codigo: CodigoErro,
     mensagem?: string,
     readonly detalhes?: unknown,
+    /** Espera pedida ao cliente (429): vira o cabeçalho Retry-After. */
+    readonly retryAfterSeconds?: number,
   ) {
     super(mensagem ?? CODIGOS_ERRO[codigo].mensagem);
     this.name = new.target.name;
