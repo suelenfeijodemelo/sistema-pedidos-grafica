@@ -1141,6 +1141,23 @@ curl -I https://cardgraf-sistema.cardgraf-sg.workers.dev/assets/<arquivo>.css
 # esperado: Content-Type: text/css; charset=utf-8
 ```
 
+**Atualização (Passo 10, Rodada B, 16/12/2026, só no dev):** o
+`run_worker_first = true` virou `run_worker_first = ["/api/*"]` no
+`wrangler.toml` (dev e produção; produção só entra no `PUBLICAR`).
+A tela passou a ser servida como asset na borda da Cloudflare, sem
+gastar invocação do Worker, com `apps/web/public/_headers`:
+`x-content-type-options: nosniff` em tudo, cache imutável de 1 ano
+(`public, max-age=31536000, immutable`) só em `/assets/*` (JS/CSS
+com hash no nome) e index revalidando a cada abertura
+(`public, max-age=0, must-revalidate`, para não ficar preso em
+versão velha). `/api/*` continua sempre no Worker. A correção por
+extensão do item 1 continua no código como segunda camada
+(servidor local/testes). Conferido no dev depois de publicar:
+`/` e rota profunda da SPA `200 text/html` revalidando, JS
+`200 application/javascript` e CSS `200 text/css` imutáveis, todos
+com `nosniff`; `/api/health` ok e rota protegida sem login `401`
+JSON. Detalhe e ganho de cota no §45.
+
 Se voltar `application/octet-stream`, não adianta só republicar: é preciso
 reenviar os assets com o tipo certo (ou manter a correção do item 1, que já
 protege o site mesmo se o upload vier sem tipo). Atenção ao cache da borda:
@@ -2680,15 +2697,24 @@ das métricas do D1.
    `sininho-passo10.test.ts` (ritmo, recuo, Retry-After, toast, poll
    sem retry e poll sem gerar atrasado) e integração do Cron
    gerando atrasado uma vez, sem duplicar.
-2. **`run_worker_first` restrito**: trocar `true` por lista de rotas
-   (`/api/*`) e servir o restante como asset na borda, com `_headers`
-   de cache imutável para `/assets/*` (nomes com hash) e `nosniff`.
-   Ganho: abertura da tela deixa de gastar invocações do Worker.
-   Risco: é a regressão do §20 (navegador baixar o site por
-   Content-Type errado) — testar só no dev com `curl -I` em `/`,
-   JS/CSS e rota inexistente, e abertura real no celular/PC, antes
-   de qualquer produção. `/api/*` precisa ficar na lista, senão o
-   fallback da SPA devolve `index.html` para chamada de API.
+2. ~~**`run_worker_first` restrito**~~ **APLICADA na Rodada B do
+   Passo 10 (16/12/2026, só no dev)**: `run_worker_first =
+   ["/api/*"]` no `wrangler.toml` (dev e produção; produção só
+   entra no `PUBLICAR`) e `apps/web/public/_headers` com `nosniff`
+   em tudo, cache imutável de 1 ano só em `/assets/*` (nomes com
+   hash) e index revalidando (`max-age=0, must-revalidate`).
+   Abertura da tela deixa de gastar invocações do Worker (index,
+   JS e CSS na borda; repetidas nem chegam à borda pelo cache
+   imutável). Conferido no dev com `curl -I` e fumaça: `/` e rota
+   profunda `200 text/html` revalidando, JS `application/javascript`
+   e CSS `text/css` imutáveis, `nosniff` em todos, `/api/health`
+   ok, `/api/orders` sem login `401` JSON e `/api/*` inexistente
+   respondendo JSON do Worker (nunca `index.html`). A correção por
+   extensão em `http/static-assets.ts` ficou como segunda camada.
+   Guarda de configuração em `assets-borda-passo10.test.ts` (10
+   testes: lista só `/api/*` nos dois ambientes, fallback da SPA,
+   dev isolado, regras do `_headers`). Falta a abertura real no
+   celular/PC da Suelen antes de qualquer produção.
 3. **Imagens de aparência no R2**: manter URLs e o Personalizar como
    estão; o servidor grava o arquivo no R2 e guarda em `settings` só
    o ponteiro (chave, tipo, tamanho, versão), com leitura de reserva

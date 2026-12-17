@@ -125,10 +125,15 @@ Onde fica cada peça (Rodada 1, sem dependência nova — custo zero,
   tem teste automatizado de navegador; vale o teste visual da Suelen.
 - `scripts/fumaca.mjs` — teste de fumaça do ambiente dev (Rodada 3):
   poucas requisições só de leitura no link publicado (página/assets com
-  Content-Type certo, saúde, vitrine, canais desligados, rota protegida
-  barrando visitante), sem criar dado, sem login, sem e-mail/WhatsApp e
-  recusando rodar contra produção. Prova que o link responde; regra de
-  negócio quem prova é a integração local.
+  Content-Type certo, cache da borda — `/assets/*` imutável, index
+  revalidando, `nosniff` —, rota profunda da SPA servindo o index,
+  saúde, vitrine, canais desligados, `/api/*` inexistente respondendo
+  JSON do Worker e rota protegida barrando visitante), sem criar dado,
+  sem login, sem e-mail/WhatsApp e recusando rodar contra produção.
+  Prova que o link responde; regra de negócio quem prova é a
+  integração local. A configuração da Rodada B tem guarda própria em
+  `assets-borda-passo10.test.ts` (10 testes sobre `wrangler.toml` e
+  `_headers`); o comportamento no ar quem prova é a fumaça/`curl -I`.
 
 ## 4. Convenções de casos por rota
 
@@ -413,7 +418,12 @@ recuo/`Retry-After` e atrasados pelo Cron de 30 min — testes em
 Retry-After em segundos/data, toast, poll sem retry em 429/rede,
 listar/contar sem gerar atrasado) e integração em
 `confiabilidade.test.ts` (poll não gera; Cron gera p/ equipe e dono,
-contador sobe, segunda rodada não duplica); (3) retry de GET em 429
+contador sobe, segunda rodada não duplica); assets da tela pelo
+Worker **corrigidos na Rodada B (16/12/2026, só no dev)**:
+`run_worker_first = ["/api/*"]` + `_headers` (cache imutável só em
+`/assets/*`, index revalidando, `nosniff`), guarda em
+`assets-borda-passo10.test.ts` e Content-Type/cache conferidos no
+dev pela fumaça; (3) retry de GET em 429
 amplifica consumo ignorando `Retry-After` (o poll do sininho saiu
 dele na Rodada A; demais leituras continuam); (4) rate limit de 600/min não protege a cota diária;
 (5) imagens de aparência com órfãos sem coleta e 304 após ler/decodificar

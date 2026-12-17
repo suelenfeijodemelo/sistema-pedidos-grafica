@@ -332,8 +332,14 @@ com a aba escondida (zero requisições, busca imediata ao voltar),
 poll sem retry da tela com recuo dobrando até 8 min e respeito ao
 `Retry-After`, e avisos de pedido atrasado gerados pelo Cron de
 30 min (não mais a cada poll), com toast, contador e
-anti-duplicação preservados. As demais correções propostas
-(`run_worker_first` restrito, imagens de aparência no R2 e
+anti-duplicação preservados. **Rodada B aplicada em 16/12/2026
+(só no dev): assets na borda** — `run_worker_first = ["/api/*"]`
+no `wrangler.toml` (dev e produção; produção só no `PUBLICAR`) e
+`_headers` com `nosniff` em tudo, cache imutável de 1 ano só em
+`/assets/*` com hash e index revalidando; abertura da tela não
+gasta mais invocação do Worker e o Content-Type foi conferido no
+dev (`curl -I` + fumaça), cuidando da regressão do manual §20.
+As demais correções propostas (imagens de aparência no R2 e
 tentativas de login) só entram uma por rodada, com OK da Suelen. Logs ligados só no dev para medir; reduzir ou
 desligar depois da medição para não disputar a cota da conta.
 

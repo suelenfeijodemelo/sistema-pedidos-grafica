@@ -96,10 +96,13 @@ olhar no código:
   **Docker** para desenvolvimento local com PostgreSQL, modo local sem
   Cloudflare (SQLite ou Postgres), migrations aplicadas em ordem em todos
   os ambientes e convenção de commits por tema em pt-BR. O Worker serve o
-  frontend corrigindo o `Content-Type` pela extensão
-  (`http/static-assets.ts`, `run_worker_first`): já houve incidente de
-  assets como `application/octet-stream` fazendo o navegador baixar o
-  site em vez de abrir (manual §20).
+  frontend como asset na borda da Cloudflare (Worker só em
+  `/api/*`, `_headers` com `nosniff`, cache imutável nos arquivos
+  com hash e index revalidando; correção de `Content-Type` por
+  extensão em `http/static-assets.ts` como segunda camada): já
+  houve incidente de assets como `application/octet-stream`
+  fazendo o navegador baixar o site em vez de abrir (manual §20).
+  Rodada B aplicada só no dev; produção entra no `PUBLICAR`.
 
 ---
 
@@ -320,10 +323,12 @@ O sistema organiza esse fluxo de ponta a ponta:
   Worker ligados só no dev e tabela de medições (CPU do login,
   consultas por requisição, pedido com 50 itens + PDF, exclusão de
   100 pedidos, sininho, assets, D1/R2/Cron) comparada aos tetos
-  gratuitos, com erros conhecidos de cota listados e propostas sem
-  aplicar (sininho, `run_worker_first` restrito, imagens de aparência
-  no R2 e tentativas de login). Destaque: CPU do login p50 de
-  39,7 ms, acima dos 10 ms/invocação do gratuito. Manual §45.
+  gratuitos, com erros conhecidos de cota listados. Rodada A
+  (sininho espaçado) e Rodada B (assets na borda, Worker só em
+  `/api/*`) aplicadas só no dev; imagens de aparência no R2 e
+  tentativas de login seguem propostas. Destaque: CPU do login
+  p50 de 39,7 ms, acima dos 10 ms/invocação do gratuito.
+  Manual §45.
 - **Atrasado automático** ao passar do prazo sem entregar, com caixa de
   entrega colorida de alerta (o status real não é apagado).
 - Lista de pedidos compacta; anexos (layout de aprovação, produção,

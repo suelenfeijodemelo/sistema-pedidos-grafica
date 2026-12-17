@@ -246,9 +246,18 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
 
 21. **Content-Type do frontend**: assets já foram servidos como
     `application/octet-stream` e o navegador baixava o site (manual §20).
-    O Worker corrige o tipo pela extensão em `http/static-assets.ts` e o
-    `wrangler.toml` usa `run_worker_first = true`; não remova nenhum dos
-    dois. Depois de deploy, confira `curl -I` em `/`, num JS e num CSS.
+    Passo 10, Rodada B (16/12/2026, só no dev): o `wrangler.toml` usa
+    `run_worker_first = ["/api/*"]` (dev e produção; produção só entra
+    no PUBLICAR) — a tela é servida como asset na borda, com
+    `apps/web/public/_headers` (`nosniff` em tudo, cache imutável de
+    1 ano só em `/assets/*` com hash, index revalidando com
+    `max-age=0, must-revalidate`) e `/api/*` sempre no Worker (sem
+    isso o fallback da SPA devolve `index.html` para a API). A
+    correção por extensão em `http/static-assets.ts` continua como
+    segunda camada (servidor local/testes). Não remova nenhuma das
+    camadas; guarda em `__tests__/assets-borda-passo10.test.ts`.
+    Depois de deploy, confira `curl -I` em `/`, num JS e num CSS
+    (tipo certo, cache e `nosniff`) e rode a fumaça no dev.
 22. **Vitrine da página inicial** (manual §22): configuração é JSON dentro
     da aparência (`Aparencia.vitrine`: `faixaAtiva/faixaMensagens`,
     `banners`, `secoes`, `categoriasRedondasAtiva/categorias`,
@@ -530,9 +539,10 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     (100 usuários/8 h ≈ 96 mil das 100 mil req/dia) — **corrigido na
     Rodada A (16/12/2026, só no dev)**: ~60 s equipe / ~120 s cliente
     com jitter, pausa real com aba escondida, poll sem retry e
-    atrasados pelo Cron (regra 15); assets passam
-    pelo Worker (`run_worker_first = true`, regra 21 — restringir só
-    testando Content-Type no dev, é a regressão do §20); imagens de
+    atrasados pelo Cron (regra 15); assets da tela **não** passam
+    mais pelo Worker (**corrigido na Rodada B, 16/12/2026, só no
+    dev**: `run_worker_first = ["/api/*"]` + `_headers` de cache,
+    regra 21, Content-Type/cache conferidos no dev); imagens de
     aparência em base64 em `settings` (teto 180 KiB, órfãos de
     vitrine sem coleta); D1/R2/Cron com folga grande. Logs
     (`observability`) ligados **só no dev** para medir, amostragem de

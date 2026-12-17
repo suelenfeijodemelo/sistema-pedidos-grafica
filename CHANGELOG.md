@@ -12,6 +12,23 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ### Alterado
 
+- **Passo 10, Rodada B — assets da tela na borda (16/12/2026, só no
+  dev)**: `run_worker_first` sai de `true` para **`["/api/*"]`** no
+  `wrangler.toml` (dev e produção; produção só entra no `PUBLICAR`).
+  Index, JS e CSS passam a ser servidos como asset na borda da
+  Cloudflare, **sem gastar invocação do Worker** na abertura da
+  tela, com `apps/web/public/_headers`: `nosniff` em tudo, cache
+  imutável de 1 ano só em `/assets/*` (arquivos com hash no nome) e
+  index revalidando a cada abertura (`max-age=0, must-revalidate`),
+  para não ficar preso em versão velha. `/api/*` continua sempre no
+  Worker. A correção de Content-Type por extensão
+  (`http/static-assets.ts`, regressão do manual §20) ficou como
+  segunda camada. Conferido no dev com `curl -I` e fumaça verde:
+  HTML/JS/CSS com tipo certo, cache e `nosniff` como o esperado,
+  rota profunda da SPA servindo o index e API respondendo JSON
+  (health ok, protegida 401). Sem migration, sem dependência nova e
+  sem custo. Manual §20/§45.
+
 - **Passo 10, Rodada A — sininho espaçado (16/12/2026, só no dev)**:
   o polling da contagem de notificações sai de 30 s para **~60 s
   (equipe) / ~120 s (cliente)**, com variação aleatória de ±20%
