@@ -12,9 +12,18 @@ compatibility_flags = ["nodejs_compat"]
 directory = "../web/dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
-# Worker roda antes dos assets para garantir o Content-Type correto
-# (sem isso o navegador pode baixar o index.html — ver manual §20).
-run_worker_first = true
+# Passo 10, Rodada B (manual §45): o Worker roda antes dos assets
+# SOMENTE nas rotas da API. O restante (index.html, JS/CSS com hash)
+# é servido como asset na borda, sem gastar invocação do Worker.
+# /api/* PRECISA ficar na lista: sem isso, o fallback da SPA
+# devolveria index.html para chamada de API. O Content-Type dos
+# assets é o da borda + _headers (apps/web/public/_headers, com
+# nosniff e cache imutável só em /assets/*); a correção por extensão
+# em http/static-assets.ts continua como segunda camada (servidor
+# local e qualquer chamada que chegue ao Worker) — é a regressão do
+# manual §20 (navegador baixando o site), conferir com curl -I
+# depois de publicar, primeiro só no dev.
+run_worker_first = ["/api/*"]
 
 # Passo 9: reenvio das notificações externas pendentes (e-mail/
 # WhatsApp) a cada 30 min = 48 invocações/dia, folgado na cota
@@ -91,7 +100,11 @@ crons = ["*/30 * * * *"]
 directory = "../web/dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
-run_worker_first = true
+# Passo 10, Rodada B: igual à produção — Worker só em /api/*,
+# assets na borda com _headers (ver comentário no [assets] acima).
+# Publicar e conferir Content-Type/cache aqui no dev antes de
+# qualquer PUBLICAR em produção.
+run_worker_first = ["/api/*"]
 
 [[env.dev.d1_databases]]
 binding = "DB"

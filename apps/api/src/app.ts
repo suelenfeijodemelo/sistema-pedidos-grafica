@@ -63,6 +63,9 @@ app.all('/api/*', (c) =>
 // Qualquer rota fora de /api devolve o frontend React compilado, com o
 // Content-Type corrigido pela extensão (sem isso o navegador baixa o
 // index.html em vez de abrir o site — ver http/static-assets.ts).
+// Na Cloudflare (Passo 10, Rodada B) o Worker só é chamado antes dos
+// assets em /api/*: a tela é servida na borda com _headers e esta
+// rota vira a segunda camada (servidor local/testes).
 app.all('*', (c) => servirFrontend(c.env.ASSETS, c.req.raw));
 
 export default app;
