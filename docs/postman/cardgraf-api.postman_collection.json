@@ -166,7 +166,7 @@
                 "login"
               ]
             },
-            "description": "Salva o token automaticamente na variável {{token}}.",
+            "description": "Salva o token automaticamente na variável {{token}}.\n\nLimite de tentativas (Passo 10, Rodada D, manual §45): só falhas contam, por conta (usuário/e-mail no mesmo balde). Após 5 falhas, atraso progressivo (5s dobrando, teto de 5 min) com 429 LOGIN_AGUARDE, mensagem em pt-BR e cabeçalho Retry-After; passado o atraso, a senha certa entra e limpa o contador — nunca bloqueio duro. Teto agregado por IP contando só falhas (100/h, atraso com teto de 60s) sem bloquear rede compartilhada.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"username\": \"suelen\",\n  \"password\": \"troque-esta-senha\"\n}",
@@ -2385,7 +2385,8 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"username\": \"maria@exemplo.com\",\n  \"password\": \"senha123\"\n}"
-            }
+            },
+            "description": "Limite de tentativas (Passo 10, Rodada D, manual §45): só falhas contam, por conta (usuário/e-mail no mesmo balde). Após 5 falhas, atraso progressivo (5s dobrando, teto de 5 min) com 429 LOGIN_AGUARDE, mensagem em pt-BR e cabeçalho Retry-After; passado o atraso, a senha certa entra e limpa o contador — nunca bloqueio duro. Teto agregado por IP contando só falhas (100/h, atraso com teto de 60s) sem bloquear rede compartilhada."
           }
         },
         {

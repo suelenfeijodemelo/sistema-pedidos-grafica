@@ -12,6 +12,30 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ### Alterado
 
+- **Passo 10, Rodada D — limite de tentativas de login e hash
+  versionado (16/12/2026, só no dev)**: só **falhas** contam, por
+  conta (usuário e e-mail no mesmo balde; identificador inexistente
+  com balde em hash, sem revelar se a conta existe). Após **5
+  falhas**, atraso progressivo de 5 s dobrando com **teto de 5 min**
+  (`429 LOGIN_AGUARDE`, mensagem clara e `Retry-After`); tentativa
+  recusada pelo atraso não conta nem estende, e passado o atraso a
+  **senha certa entra e limpa o contador — nunca bloqueio duro**
+  (bloquear a conta viraria negação de serviço contra a dona).
+  **Teto agregado por IP contando só falhas** (100 falhas/h, atraso
+  com teto de 60 s): rede compartilhada (loja/escola) logando certo
+  nunca conta nem é bloqueada. Contador **persistente** na migration
+  **V16** (`login_attempt_counters`, D1 e Postgres, aplicada só no
+  dev), gravando só falhas — sucesso comum não escreve no banco —
+  com expiração de 24 h e limpeza no Cron de 30 min. **Hash de senha
+  versionado** (`pbkdf2-sha256$v1$<iterações>$<salt>$<hash>`): senha
+  antiga continua entrando e migra de forma transparente no login;
+  as **100 mil iterações foram mantidas** de propósito (não
+  enfraquecer a senha para caber na cota de CPU; o formato permite
+  subir o custo no futuro). Sessão/JWT e troca de senha intactos, sem
+  dependência nova e sem custo. Com isso as 4 propostas do Passo 10
+  estão aplicadas no dev; produção segue sem os Passos 8–10 até o
+  `PUBLICAR`. Manual §45.
+
 - **Passo 10, Rodada C — imagens de aparência no R2 (16/12/2026, só
   no dev)**: logo, banner e imagens da vitrine enviadas do aparelho
   passam a morar no **R2** (binding `FILES`, chave

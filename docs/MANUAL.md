@@ -2669,6 +2669,11 @@ das métricas do D1.
 
 1. **CPU do login acima dos 10 ms gratuitos** (p50 39,7 ms medido).
    Não quebrou na medição, mas login é a rota mais cara e pública.
+   A Rodada D **não** baixou as iterações do PBKDF2 para caber na cota
+   (enfraqueceria a senha): manteve 100 mil, versionou o formato do
+   hash para poder ajustar o custo no futuro e atacou o abuso com
+   atraso progressivo por conta/IP. A CPU por login continua a mesma;
+   o que cai é quantas tentativas um atacante consegue fazer.
 2. ~~**Sininho em escala**~~ **CORRIGIDO na Rodada A do Passo 10
    (16/12/2026, só no dev)**: polling de ~60 s (equipe) / ~120 s
    (cliente) com jitter de ±20%, pausa real com a aba escondida
@@ -2745,15 +2750,56 @@ das métricas do D1.
    servidos (200, `image/webp`, `nosniff`) e fumaça verde. Em produção
    nada mudou: a migração acontece sozinha no primeiro salvamento/
    leitura depois do `PUBLICAR`, com o backup de antes (regra 17).
-4. **Tentativas de login**: contar só falhas por conta (usuário e
-   e-mail no mesmo balde), atraso progressivo após 5 falhas, teto
-   agregado alto por IP para barrar varredura de senhas sem bloquear
-   rede compartilhada, contador persistente fora do isolate gravando
-   só falhas (para não queimar escritas do D1) e formato de hash
-   versionado para poder ajustar o custo do PBKDF2 com a CPU medida
-   sem quebrar senhas existentes. Nunca bloqueio duro por conta
-   (vira negação de serviço contra a vítima). Turnstile só após
-   muitas falhas é decisão da dona, se um dia quiser.
+4. ~~**Tentativas de login**~~ **APLICADA na Rodada D do Passo 10
+   (16/12/2026, só no dev)**, exatamente como proposto, com migration
+   **V16** (`login_attempt_counters`, D1 e Postgres; aplicada só no
+   dev nesta rodada):
+   - **Só falhas contam**, por conta — usuário e e-mail caem no mesmo
+     balde (`conta:<id>`); identificador inexistente usa balde com
+     hash (`ident:<HMAC>`), com o mesmo comportamento, para a resposta
+     não revelar se a conta existe. Login certo **não grava nada** e,
+     ao entrar, limpa o contador da conta (sucesso comum não queima
+     escrita do D1).
+   - **Atraso progressivo após 5 falhas**: 5 s dobrando a cada falha
+     nova (5, 10, 20, 40, 80, 160) com **teto de 5 min**. Durante o
+     atraso a resposta é `429 LOGIN_AGUARDE` com mensagem clara em
+     pt-BR (“Aguarde X segundos…”) e cabeçalho `Retry-After` — mesmo
+     para a senha certa, senão o atraso não frearia a adivinhação.
+     Tentativa recusada pelo atraso **não conta nem estende** o
+     atraso. Passado o atraso, a senha certa entra: **nunca bloqueio
+     duro** por conta (bloquear viraria negação de serviço contra a
+     dona/clientes). 1 h sem falha nova zera a contagem da conta.
+   - **Teto agregado por IP contando só falhas**: 100 falhas em 1 h
+     do mesmo IP ligam atraso de 5 s dobrando com **teto de 60 s**
+     (balde `ip:<HMAC>`, IP nunca em claro). Rede compartilhada
+     (loja/escola, muita gente no mesmo IP) logando certo nunca conta
+     nem é bloqueada — regra 18 do `AGENTS.md`: nunca só por IP. A
+     trava de rajada do middleware (30/min por IP+usuário) continua.
+   - **Contador persistente fora do isolate** (tabela no banco),
+     gravando só falhas, com expiração de 24 h após a última falha e
+     limpeza no Cron de 30 min que já existia — a tabela não cresce
+     sem limite. Se o contador falhar (ex.: migration ainda não
+     aplicada), o login segue sem ele e só avisa no log: a dona nunca
+     fica trancada fora por causa do contador.
+   - **Hash de senha versionado**: formato novo
+     `pbkdf2-sha256$v1$<iterações>$<salt>$<hash>`. Senha antiga
+     (`pbkdf2$<salt>$<hash>`) continua entrando e é regravada no
+     formato novo, de forma transparente, no login bem-sucedido;
+     custo abaixo do alvo sobe, custo acima nunca é rebaixado. O alvo
+     continua **100 mil iterações** de propósito: baixar para caber
+     nos 10 ms de CPU enfraqueceria a senha — o formato versionado
+     deixa o caminho pronto para **subir** o custo quando o
+     plano/CPU permitir, sem nova migração de senhas. Sessão/JWT e
+     troca de senha não mudaram.
+   - Testes: `login-tentativas-passo10.test.ts` (13: atraso/tetos,
+     janela/expiração, hash novo/antigo/custo, service com relógio
+     controlado, contador quebrado não tranca) e integração
+     `login-tentativas.test.ts` (6: só falhas gravam, mesmo balde
+     usuário/e-mail, 429 + `Retry-After`, senha certa após o atraso
+     limpa, inexistente igual, rede compartilhada com 12 pessoas,
+     teto do IP e janela vencida, limpeza de expirados, hash antigo
+     migrando). Turnstile só após muitas falhas continua sendo
+     decisão da dona, se um dia quiser.
 
 Produção não foi tocada nesta rodada e continua sem os Passos 8–10
 até a Suelen escrever `PUBLICAR`.

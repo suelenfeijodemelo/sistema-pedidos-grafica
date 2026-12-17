@@ -346,8 +346,22 @@ leitura ou ao salvar a aparência, órfãs de vitrine coletadas com
 folga de 1 h (em uso nunca), teto de 180 KiB preservado e URLs
 iguais; no dev as 4 imagens migraram (`settings` de 431.885 para 663
 caracteres) e a fumaça ficou verde. Produção migra sozinha depois do
-`PUBLICAR`, com backup antes. A correção restante proposta
-(tentativas de login) só entra em rodada própria, com OK da Suelen. Logs ligados só no dev para medir; reduzir ou
+`PUBLICAR`, com backup antes. **Rodada D aplicada em 16/12/2026
+(só no dev): tentativas de login** — só falhas contam, por conta
+(usuário/e-mail no mesmo balde; inexistente com balde em hash, sem
+revelar existência), atraso progressivo após 5 falhas (5 s dobrando,
+teto de 5 min, `429 LOGIN_AGUARDE` + `Retry-After`), **nunca bloqueio
+duro** (senha certa entra após o atraso e limpa o contador; recusa
+pelo atraso não conta nem estende), teto agregado por IP contando só
+falhas (100/h, atraso com teto de 60 s — rede compartilhada logando
+certo nunca é bloqueada), contador persistente na migration **V16**
+gravando só falhas, com expiração de 24 h e limpeza no Cron, e hash
+de senha **versionado** (`pbkdf2-sha256$v1$<iterações>$…`) mantendo
+100 mil iterações (não enfraquecer para caber na cota), com senha
+antiga entrando e migrando no login. Com isso as 4 propostas do
+Passo 10 estão aplicadas no dev; produção continua sem os Passos
+8–10 até o `PUBLICAR` (com backup e migrations V13–V16 listadas).
+Logs ligados só no dev para medir; reduzir ou
 desligar depois da medição para não disputar a cota da conta.
 
 ## Ambientes

@@ -135,6 +135,23 @@ Onde fica cada peça (Rodada 1, sem dependência nova — custo zero,
   integração local. A configuração da Rodada B tem guarda própria em
   `assets-borda-passo10.test.ts` (10 testes sobre `wrangler.toml` e
   `_headers`); o comportamento no ar quem prova é a fumaça/`curl -I`.
+- `login-tentativas-passo10.test.ts` — Rodada D (13 testes): atraso
+  progressivo por conta (5 falhas livres, 5 s dobrando, teto de
+  300 s) e por IP (100 falhas/h, teto de 60 s), janela/expiração do
+  contador, hash versionado (novo confere, antigo entra e pede
+  atualização, custo abaixo sobe e acima nunca rebaixa, formato
+  desconhecido não confere) e o login no service com relógio
+  controlado (só falhas gravam, usuário/e-mail no mesmo balde,
+  `LOGIN_AGUARDE` com `Retry-After`, senha certa após o atraso entra
+  e limpa, inexistente igual, hash antigo migra, contador quebrado
+  não tranca a dona, limpeza só de expirados). Integração em
+  `integracao/login-tentativas.test.ts` (6 testes, Hono + SQLite
+  reais com a V16): só falhas gravam e sucesso não cria linha, 429 +
+  `Retry-After` sem contar a recusa, outra conta do mesmo IP livre,
+  rede compartilhada com 12 pessoas logando certo sem contador nem
+  bloqueio, teto do IP só atrasando e janela vencida liberando,
+  limpeza de expirados no repositório e hash antigo migrando no
+  login. Não se martela o dev com tentativas reais: a prova é local.
 - `imagens-r2-passo10.test.ts` — Rodada C (12 testes): upload novo vai
   ao R2 e `settings` guarda só o ponteiro; base64 antigo serve e migra
   na leitura; migração em lote idempotente com contagem; falha no R2
@@ -271,7 +288,7 @@ fluxos ponta a ponta e a varredura sem login das 73 rotas.
 | GET    | `/api/setup/status`                 | visitante e todos                                 | Primeiro acesso; manual §3/§21                                                                                                                                                                                                                                                            | S sem admin (`needsAdmin: true`) e com admin (`false`); logado também responde                                                                                                                                                                | Rodada 1 |
 | POST   | `/api/setup`                        | visitante, só se ainda não há admin               | Cria o 1º admin; LGPD; manual §21                                                                                                                                                                                                                                                         | S 201 cria admin e devolve sessão/código conforme provedor; 2ª chamada ⇒ 409 `ADMIN_JA_CRIADO`; 400 inválido; LGPD recusada ⇒ `LGPD_NAO_ACEITA`; usuário repetido ⇒ 409                                                                       | Rodada 1 |
 | GET    | `/api/auth/canais-codigo`           | visitante e todos                                 | Só booleanos de canal ativo; `AGENTS.md` regra 28, manual §28                                                                                                                                                                                                                             | S sem provedor (tudo falso, sem fingir) e com provedor falso de teste; DTO sem segredo                                                                                                                                                        | Rodada 1 |
-| POST   | `/api/auth/login`                   | visitante e todos                                 | Login por usuário ou e-mail; e-mail não verificado barra; legado sem e-mail entra; manual §21                                                                                                                                                                                             | S por usuário e por e-mail; senha errada/usuário inexistente ⇒ erro sem dizer qual dos dois; não verificado ⇒ `EMAIL_NAO_VERIFICADO`; 400 inválido; rate limit por IP+usuário                                                                 | Rodada 1 |
+| POST   | `/api/auth/login`                   | visitante e todos                                 | Login por usuário ou e-mail; e-mail não verificado barra; legado sem e-mail entra; manual §21                                                                                                                                                                                             | S por usuário e por e-mail; senha errada/usuário inexistente ⇒ erro sem dizer qual dos dois; não verificado ⇒ `EMAIL_NAO_VERIFICADO`; 400 inválido; rate limit por IP+usuário; Rodada D em `login-tentativas.test.ts` (atraso/`LOGIN_AGUARDE`/hash)                                                                 | Rodada 1 |
 | POST   | `/api/auth/register-client`         | visitante e todos                                 | Cadastro público: LGPD, nascimento obrigatório 18+, e-mail único, código de verificação; `AGENTS.md` regras 12/23/30, manual §21/§30                                                                                                                                                      | S 201 nasce cliente pendente de verificação; menor de idade ⇒ `MENOR_DE_IDADE`; sem nascimento ⇒ 400; sem LGPD ⇒ `LGPD_NAO_ACEITA`; usuário/e-mail repetidos ⇒ 409; usuário com espaço ⇒ 400; sem provedor ⇒ `emailDeliveryConfigured: false` | Rodada 1 |
 | POST   | `/api/auth/verify-email`            | visitante e todos                                 | Código de 6 dígitos, validade, 5 tentativas; manual §21/§28                                                                                                                                                                                                                               | S confirma e devolve sessão; código errado ⇒ `EMAIL_CODIGO_INVALIDO`; expirado ⇒ `EMAIL_CODIGO_EXPIRADO`; tentativas esgotadas barram; 400 inválido; e-mail inexistente não vaza existência                                                   | Rodada 1 |
 | POST   | `/api/auth/resend-verification`     | visitante e todos                                 | Reenvio com cooldown de 60s, sem vazar se o e-mail existe; manual §21                                                                                                                                                                                                                     | S reenvia (provedor falso); cooldown respeitado; e-mail inexistente/já verificado responde igual, sem vazar; canal inativo não finge envio; 400 inválido                                                                                      | Rodada 1 |
@@ -419,7 +436,11 @@ zerada** (nenhum `it.fails` restante).
 sem `it.fails` porque CPU/cota não se provam no SQLite local):**
 (1) CPU do login p50 de 39,7 ms, acima dos 10 ms/invocação do plano
 gratuito (PBKDF2 de 100 mil iterações; 0 erros na medição, mas sem
-folga); (2) ~~sininho a 120 requisições/hora por usuário e cada poll
+folga) — a Rodada D (16/12/2026, só no dev) manteve as 100 mil
+iterações de propósito (não enfraquecer a senha para caber na cota),
+versionou o hash e limitou as tentativas (só falhas por conta/IP,
+atraso progressivo com teto, contador V16); a CPU por login segue a
+mesma, o que cai é a quantidade de tentativas de um atacante; (2) ~~sininho a 120 requisições/hora por usuário e cada poll
 gerando avisos de atrasados~~ **CORRIGIDO na Rodada A do Passo 10
 (16/12/2026, só no dev)**: polling ~60 s equipe / ~120 s cliente com
 jitter ±20%, pausa real com aba escondida, poll sem retry respeitando

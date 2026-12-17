@@ -161,7 +161,15 @@ Abas pesadas são carregadas com `React.lazy` (code splitting).
 18. **Concorrência**: listagem sempre paginada (teto 100) e filtrada no
     SQL; resumo/clientes agregados no banco; nada de `listarTodos`.
     Rate limit em `middleware/rate-limit.ts` (login por IP+usuário —
-    nunca só por IP, senão 100 pessoas da mesma rede se bloqueiam).
+    nunca só por IP, senão 100 pessoas da mesma rede se bloqueiam) +
+    camada persistente do login (Passo 10, Rodada D, migration V16):
+    só falhas contam por conta (usuário/e-mail no mesmo balde) e no
+    teto agregado por IP, atraso progressivo após 5 falhas com teto
+    de 5 min (`429 LOGIN_AGUARDE` + `Retry-After`), nunca bloqueio
+    duro, sucesso limpa o contador sem gravar quando não há linha,
+    expiração/limpeza no Cron e hash de senha versionado mantendo
+    100 mil iterações (`domain/login-tentativas.ts`,
+    `security/auth.ts`, manual §45).
     Retry no cliente só em GET; escrita nunca repete sozinha.
     `npm run test:carga` valida 10/20/50/100 usuários locais.
 
@@ -538,8 +546,11 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
 37. **Limites do plano gratuito** (manual §45, Passo 10): cota é da
     conta toda (produção + dev). Medido no dev em 15/12/2026: CPU do
     login p50 de 39,7 ms (teto gratuito: 10 ms/invocação — erro
-    conhecido, PBKDF2 de 100 mil iterações, formato de hash sem nº de
-    iterações: versionar antes de mexer no custo); sininho a cada 30 s
+    conhecido, PBKDF2 de 100 mil iterações — **Rodada D (16/12/2026,
+    só no dev)**: hash versionado sem baixar o custo, só falhas por
+    conta/IP com atraso progressivo e teto, contador persistente V16
+    com expiração/limpeza no Cron, nunca bloqueio duro; a CPU por
+    login segue a mesma); sininho a cada 30 s
     = 120 req/h por usuário e cada poll gerava avisos de atrasados
     (100 usuários/8 h ≈ 96 mil das 100 mil req/dia) — **corrigido na
     Rodada A (16/12/2026, só no dev)**: ~60 s equipe / ~120 s cliente
@@ -556,5 +567,6 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     grande. Logs
     (`observability`) ligados **só no dev** para medir, amostragem de
     100% — cota de ingestão de 0,5 GB/dia é da conta; reduzir/desligar
-    depois de medir. Correções são propostas no manual §45, uma por
-    rodada com OK da Suelen — não aplicar por conta própria.
+    depois de medir. As 4 propostas do manual §45 foram aplicadas uma
+    por rodada com OK da Suelen (Rodadas A–D, só no dev); produção só
+    no PUBLICAR, com backup e migrations V13–V16 listadas.

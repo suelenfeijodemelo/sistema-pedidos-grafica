@@ -323,12 +323,16 @@ O sistema organiza esse fluxo de ponta a ponta:
   Worker ligados só no dev e tabela de medições (CPU do login,
   consultas por requisição, pedido com 50 itens + PDF, exclusão de
   100 pedidos, sininho, assets, D1/R2/Cron) comparada aos tetos
-  gratuitos, com erros conhecidos de cota listados. Rodada A
-  (sininho espaçado) e Rodada B (assets na borda, Worker só em
-  `/api/*`) aplicadas só no dev; imagens de aparência no R2 e
-  tentativas de login seguem propostas. Destaque: CPU do login
-  p50 de 39,7 ms, acima dos 10 ms/invocação do gratuito.
-  Manual §45.
+  gratuitos, com erros conhecidos de cota listados. As 4 propostas
+  aplicadas só no dev: Rodada A (sininho espaçado), Rodada B (assets
+  na borda, Worker só em `/api/*`), Rodada C (imagens de aparência
+  no R2) e Rodada D (tentativas de login: só falhas contam por
+  conta, atraso progressivo após 5 falhas com teto de 5 min sem
+  bloqueio duro, teto agregado por IP só de falhas, contador
+  persistente na migration V16 e hash de senha versionado mantendo
+  100 mil iterações). Destaque: CPU do login p50 de 39,7 ms, acima
+  dos 10 ms/invocação do gratuito — a Rodada D não baixou o custo da
+  senha para caber na cota. Manual §45.
 - **Atrasado automático** ao passar do prazo sem entregar, com caixa de
   entrega colorida de alerta (o status real não é apagado).
 - Lista de pedidos compacta; anexos (layout de aprovação, produção,
@@ -536,7 +540,11 @@ utils/       formatação (R$, datas), prévia de cálculo, texto do orçamento,
 e a altura…", "detalhes": [...] }` com o HTTP correspondente — o frontend
   mostra mensagem + código em toast/modal, nunca erro silencioso.
 - Autenticação por **JWT** (`Authorization: Bearer …`); senhas só como hash
-  **PBKDF2** (100 mil iterações, SHA-256, salt por usuário).
+  **PBKDF2** versionado (`pbkdf2-sha256$v1$100000$<salt>$<hash>`, SHA-256,
+  salt por usuário; hash antigo continua entrando e migra no login).
+  Login com muitas falhas recebe atraso progressivo (após 5 falhas,
+  teto de 5 min) com `429 LOGIN_AGUARDE` + `Retry-After`, sem bloqueio
+  duro — manual §45.
 - Dinheiro sempre em **centavos** (inteiro) na API e no banco.
 
 Exemplo — pedido com banner e adesivo com recorte (o servidor recalcula
@@ -702,7 +710,11 @@ npm run db:migrate:remote         # aplicar no D1 de produção
 
 - Segredos fora do código: `JWT_SECRET` em `.dev.vars` (local), `.env`
   (Docker) e `wrangler secret` (produção) — todos fora do Git.
-- Senhas com hash PBKDF2 + salt; DTOs de saída sem `passwordHash` nem
+- Senhas com hash PBKDF2 versionado + salt (100 mil iterações mantidas;
+  formato antigo aceito e migrado no login); tentativas de login com
+  contador persistente só de falhas (V16), atraso progressivo sem
+  bloqueio duro e teto agregado por IP só de falhas (rede
+  compartilhada não é bloqueada); DTOs de saída sem `passwordHash` nem
   chaves internas de arquivo; erros sem stack trace nem dado sensível.
 - Autorização conferida **no service** (não só escondendo botão na tela):
   cliente só acessa os próprios pedidos, exclusões seguem a matriz de
@@ -725,7 +737,9 @@ mesmo tempo**, dentro do plano gratuito da Cloudflare.
 - **Rate limiting** por janela: 600 req/min por usuário, 30/min por
   IP+usuário no login (força bruta barrada sem bloquear 100 pessoas da
   mesma rede), 120/min no sininho — excesso vira `429
-MUITAS_REQUISICOES` com pop-up, não queda.
+MUITAS_REQUISICOES` com pop-up, não queda. Por cima, o login tem a
+  camada persistente da Rodada D (só falhas por conta/IP, atraso
+  progressivo com teto, `429 LOGIN_AGUARDE` + `Retry-After`).
 - **Cliente resiliente**: timeout de 15s, retry com backoff só em
   leitura (GET); escrita nunca repete sozinha (não duplica pedido).
 - Código temporário do pedido com **UUID** (sem colisão sob
@@ -866,7 +880,7 @@ Passo a passo completo na seção 9 do [manual](docs/MANUAL.md). Resumo:
 | **JWT próprio + PBKDF2 (Web Crypto)**                  | Biblioteca de auth / provedor externo    | Sem dependência nem custo e funciona no Worker; a contrapartida é não ter recuperação de senha por e-mail nem refresh token (limitação conhecida).                                                                                                                                                                                                                               |
 | **Status “atrasado” calculado**                        | Job gravando o status                    | Sempre correto na leitura, sem tarefa agendada; filtro por status efetivo resolvido no SQL com índices. A notificação de atraso é gerada na leitura da central, com chave anti-duplicação.                                                                                                                                                                                       |
 | **Notificações por polling (~60s equipe / ~120s cliente)** | WebSocket / Durable Objects | Polling com jitter, pausa real com aba escondida, sem retry no poll e atrasados pelo Cron cabe no gratuito e é simples de depurar; perde-se o "instantâneo" (até ~1–2 min no sininho, até ~30 min no aviso de atraso). |
-| **Rate limit em memória do isolate**                   | Rate Limiting da Cloudflare / KV         | Zero custo/configuração e protege contra loop/força bruta; o contador é aproximado por isolate, não global — suficiente neste tamanho.                                                                                                                                                                                                                                           |
+| **Rate limit em memória do isolate + contador persistente de falhas de login (V16)**                   | Rate Limiting da Cloudflare / KV         | Zero custo/configuração e protege contra loop/força bruta; o contador é aproximado por isolate, não global — suficiente neste tamanho.                                                                                                                                                                                                                                           |
 | **Monorepo com npm workspaces**                        | Repositórios separados                   | Um `npm run check` valida os dois lados e o deploy é um comando; para times grandes, repos separados poderiam fazer mais sentido.                                                                                                                                                                                                                                                |
 
 ## Limitações conhecidas
