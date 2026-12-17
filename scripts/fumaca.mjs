@@ -11,7 +11,8 @@
  * (o erro do manual §20 era o navegador baixar o site), cache da
  * borda (Passo 10, Rodada B: /assets/* imutável, index revalidando,
  * nosniff), navegação SPA em rota profunda, saúde da API, vitrine
- * pública (aparência/produtos/pontos), canais de código desligados
+ * pública (aparência/produtos/pontos), imagens de aparência do R2
+ * (200 + tipo de imagem), canais de código desligados
  * e rota protegida barrando visitante.
  *
  * O que ele NÃO faz: não cria dado nenhum (nem falso), não faz login,
@@ -20,8 +21,9 @@
  * Fumaça prova que o link publicado responde e serve a tela; regra de
  * negócio quem prova é `npm run test:integracao` (SQLite real, local).
  */
-const BASE = (process.env.FUMACA_BASE_URL ?? 'https://cardgraf-sistema-dev.cardgraf-sg.workers.dev')
-  .replace(/\/$/, '');
+const BASE = (
+  process.env.FUMACA_BASE_URL ?? 'https://cardgraf-sistema-dev.cardgraf-sg.workers.dev'
+).replace(/\/$/, '');
 const HOST_PRODUCAO = 'cardgraf-sistema.cardgraf-sg.workers.dev';
 const TIMEOUT_MS = 10_000;
 
@@ -93,9 +95,7 @@ try {
       inicio.nosniff === 'nosniff',
     `cache=${inicio.cache || '(sem)'} nosniff=${inicio.nosniff || '(sem)'}`,
   );
-  const assets = [
-    ...inicio.texto.matchAll(/(?:src|href)="([^"]+\.(?:js|css))"/g),
-  ].map((m) => m[1]);
+  const assets = [...inicio.texto.matchAll(/(?:src|href)="([^"]+\.(?:js|css))"/g)].map((m) => m[1]);
   conferir('página inicial referencia JS/CSS', assets.length > 0, `${assets.length} asset(s)`);
   for (const asset of assets.slice(0, 4)) {
     const caminho = asset.startsWith('http') ? new URL(asset).pathname : asset;
@@ -138,6 +138,24 @@ try {
     aparencia.status === 200 && Boolean(aparencia.corpo?.data?.appearance),
     `${aparencia.status}`,
   );
+  // Rodada C (manual §45): imagens de aparência servidas pelo sistema
+  // (logo/banner/vitrine, arquivo no R2) respondem 200 com tipo de
+  // imagem — nunca download nem JSON de erro na vitrine.
+  const aparenciaDados = aparencia.corpo?.data?.appearance ?? {};
+  const urlsImagens = [
+    aparenciaDados.logoUrl,
+    aparenciaDados.bannerImagemUrl,
+    ...(aparenciaDados.vitrine?.banners ?? []).map((b) => b.imagemUrl),
+    ...(aparenciaDados.vitrine?.categorias ?? []).map((c) => c.imagemUrl),
+  ].filter((u) => typeof u === 'string' && u.startsWith('/api/appearance/images/'));
+  for (const urlImagem of [...new Set(urlsImagens)].slice(0, 8)) {
+    const img = await buscar(urlImagem);
+    conferir(
+      `GET ${urlImagem} serve imagem`,
+      img.status === 200 && img.tipo.startsWith('image/') && img.nosniff === 'nosniff',
+      `${img.status} ${img.tipo}`,
+    );
+  }
   const produtos = await buscarJson('/api/products');
   conferir(
     'GET /api/products (catálogo público)',
