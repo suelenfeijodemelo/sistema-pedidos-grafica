@@ -33,8 +33,9 @@ export function rotasConfig() {
     }),
   );
 
-  // Imagem do aparelho (logo/banner/vitrine-<slug>) sem R2: leitura
-  // pública da vitrine, escrita/remoção só administradora (no service).
+  // Imagem do aparelho (logo/banner/vitrine-<slug>) no R2, com reserva
+  // em base64 (manual §45): leitura pública da vitrine, escrita/remoção
+  // só administradora (no service). URL pública não mudou.
   const destinoDaRota = (valor: string): DestinoImagemAparencia => {
     if (destinoImagemValido(valor)) return valor;
     throw new AppError('IMAGEM_NAO_ENCONTRADA');
@@ -42,10 +43,12 @@ export function rotasConfig() {
   app.get('/appearance/images/:destino', async (c) => {
     const imagem = await servicosDe(c).config.lerImagemAparencia(
       destinoDaRota(c.req.param('destino')),
+      c.req.header('If-None-Match'),
     );
     if (!imagem) throw new AppError('IMAGEM_NAO_ENCONTRADA');
+    // ETag conferido no service antes de baixar do R2: 304 barato.
+    if ('naoModificada' in imagem) return c.body(null, 304);
     const etag = imagem.versao ? `"${imagem.versao}"` : '';
-    if (etag && c.req.header('If-None-Match') === etag) return c.body(null, 304);
     // URL leva ?v=hash: com versão pode cachear forte; sem, cache curto.
     c.header(
       'Cache-Control',

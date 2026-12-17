@@ -74,7 +74,8 @@ export function criarServicos(
     users: new UsersService(usersRepo, notifications, emailService, env.JWT_SECRET),
     products,
     statuses: new StatusesService(statusesRepo, ordersRepo),
-    config: new ConfigService(configRepo, ordersRepo, notifications, usersRepo),
+    // storage = R2 (FILES): imagens de aparência moram lá (Rodada C).
+    config: new ConfigService(configRepo, ordersRepo, notifications, usersRepo, storage),
     cep: new CepService(),
     notifications,
     notificacoesExternas,
