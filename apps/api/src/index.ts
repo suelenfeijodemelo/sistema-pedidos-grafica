@@ -1,6 +1,35 @@
 /**
  * index.ts — ponto de entrada do Worker (Cloudflare).
- * A aplicação em si fica em app.ts; aqui só exportamos para a Cloudflare.
+ * A aplicação em si fica em app.ts; aqui só exportamos para a Cloudflare:
+ * - fetch: requisições HTTP (API + frontend), com ctx.waitUntil
+ *   disponível para e-mail/WhatsApp fora do caminho da resposta;
+ * - scheduled: Cron Trigger a cada 30 min (wrangler.toml) que reenvia
+ *   as notificações externas pendentes da fila (Passo 9) e gera os
+ *   avisos internos de pedido atrasado (Passo 10, Rodada A — antes
+ *   isso rodava a cada poll do sininho). São 48 invocações/dia,
+ *   folgado na cota gratuita da conta; no dev os canais seguem
+ *   desligados e pendente vira 'nao_enviado' com o motivo, sem enviar
+ *   nada real. Aviso já enviado nunca reenvia (dedupe_key +
+ *   reivindicação condicional da fila) e atrasado não duplica
+ *   (dedupe_key por pedido+prazo).
  */
 import app from './app';
-export default app;
+import { criarServicos } from './container';
+import type { Bindings } from './env';
+
+export default {
+  fetch: (requisicao: Request, env: Bindings, ctx: ExecutionContext) =>
+    app.fetch(requisicao, env, ctx),
+  scheduled: (_controlador: ScheduledController, env: Bindings, ctx: ExecutionContext) => {
+    const servicos = criarServicos(env);
+    ctx.waitUntil(
+      Promise.all([
+        servicos.notificacoesExternas.processarPendentes(10),
+        servicos.notifications.gerarAtrasados(),
+        // Rodada D: contadores de falha de login expirados saem da
+        // tabela (não cresce sem limite).
+        servicos.auth.limparTentativasLoginExpiradas(),
+      ]).then(() => undefined),
+    );
+  },
+};

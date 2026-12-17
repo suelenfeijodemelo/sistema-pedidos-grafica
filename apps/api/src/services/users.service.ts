@@ -9,7 +9,8 @@ import {
 } from '../domain/perfil';
 import { tipoPessoaPorDocumento } from '../domain/pagamento';
 import type { UsersRepository, UsuarioRegistro } from '../repositories/users.repository';
-import { hashSenha, type TokenPayload } from '../security/auth';
+import { gerarCodigo6Digitos, hashCodigo, hashSenha, type TokenPayload } from '../security/auth';
+import { EmailService } from './email.service';
 import type { NotificationsService } from './notifications.service';
 import { CODIGOS_LIMPOS } from './auth.service';
 import {
@@ -23,10 +24,16 @@ const agora = () => new Date().toISOString();
 
 /** Perfis de login — somente o administrador gerencia (painel completo). */
 export class UsersService {
+  private readonly email: EmailService;
+
   constructor(
     private users: UsersRepository,
     private notifications?: NotificationsService,
-  ) {}
+    email?: EmailService,
+    private jwtSecret = '',
+  ) {
+    this.email = email ?? new EmailService();
+  }
 
   private exigirAdmin(usuario: TokenPayload) {
     if (!podeGerenciarPerfis(usuario)) throw forbidden('Só o administrador gerencia perfis.');
@@ -145,22 +152,22 @@ export class UsersService {
    * grava auditoria (quem + quais campos, sem valores).
    */
   async atualizar(usuario: TokenPayload, id: number, dto: AtualizarUsuarioDto): Promise<void> {
-    // Adm edita tudo; atendente/designer (mesmas permissões) editam SÓ
-    // e-mail (e confirmação) de contas que não são de administradora.
-    // Cliente não usa o painel.
-    if (usuario.role === 'cliente') this.exigirAdmin(usuario);
-    const existente = await this.users.buscarPorId(id);
-    if (!existente) throw notFound('Perfil');
-    if (usuario.role === 'atendente' || usuario.role === 'designer') {
-      const outrosCampos = Object.entries(dto).some(
-        ([campo, valor]) => valor !== undefined && !['email', 'emailVerified'].includes(campo),
-      );
-      if (outrosCampos || existente.role === 'admin') {
-        throw forbidden(
-          'Atendente/designer só pode editar o e-mail de clientes e funcionários (exceto administradora).',
+    // Decisão da Suelen em 15/12/2026: SÓ a administradora altera
+    // e-mail — o dela e o de qualquer outra pessoa. Atendente/designer
+    // não alteram e-mail de ninguém (nem o próprio já cadastrado) e
+    // cliente não usa o painel. Adicionar o PRIMEIRO e-mail uma única
+    // vez, com código, continua valendo em Meu perfil (não é alterar).
+    if (usuario.role !== 'admin') {
+      if (dto.email !== undefined || dto.emailVerified !== undefined) {
+        throw new AppError(
+          'EMAIL_SOMENTE_ADMIN',
+          'Só a administradora pode alterar e-mail. Fale com a CardGraf.',
         );
       }
+      this.exigirAdmin(usuario);
     }
+    const existente = await this.users.buscarPorId(id);
+    if (!existente) throw notFound('Perfil');
     this.validarNascimento(dto.birthDate);
     const alteracoes: Record<string, unknown> = {};
     const campos: string[] = [];
@@ -182,26 +189,51 @@ export class UsersService {
       definir('username', dto.username);
     }
     if (dto.email !== undefined && dto.email !== existente.email) {
-      // dto.email null = adm removendo o e-mail (ou conta antiga sem
-      // e-mail salva de novo): não busca dono nem marca verificado.
-      if (dto.email) {
-        const dono = await this.users.buscarPorEmail(dto.email);
+      if (!dto.email) {
+        // Remover o e-mail (dto.email null): só a adm, vale na hora e
+        // limpa qualquer troca pendente. Não há código para enviar.
+        definir('email', null);
+        alteracoes.emailVerifiedAt = null;
+        alteracoes.pendingEmail = null;
+        alteracoes.pendingEmailCodeHash = null;
+        alteracoes.pendingEmailExpiresAt = null;
+        alteracoes.pendingEmailAttempts = 0;
+        alteracoes.pendingEmailLastSentAt = null;
+        Object.assign(alteracoes, CODIGOS_LIMPOS);
+      } else {
+        const novoEmail = dto.email.trim().toLowerCase();
+        const dono = await this.users.buscarPorEmail(novoEmail);
         if (dono && dono.id !== id) throw new ConflictError('EMAIL_JA_CADASTRADO');
+        // Troca pedida pela adm NÃO vale na hora: o e-mail atual
+        // continua valendo, um código vai para o NOVO e-mail e o
+        // ANTIGO recebe aviso. A troca só se completa quando a pessoa
+        // confirma o código em Meu perfil (email-change/confirm).
+        // Sem provedor de e-mail, erro claro e nada muda.
+        if (!this.email.configurado) throw new AppError('EMAIL_NAO_CONFIGURADO');
+        const codigo = gerarCodigo6Digitos();
+        definir('email', novoEmail);
+        // O campo email em si NÃO muda ainda: só a pendência é gravada.
+        delete alteracoes.email;
+        alteracoes.pendingEmail = novoEmail;
+        alteracoes.pendingEmailCodeHash = await hashCodigo(
+          codigo,
+          this.jwtSecret,
+          id,
+          'trocar-email',
+        );
+        alteracoes.pendingEmailExpiresAt = new Date(Date.now() + 30 * 60_000).toISOString();
+        alteracoes.pendingEmailAttempts = 0;
+        alteracoes.pendingEmailLastSentAt = agora();
+        // Envia antes de gravar o restante: se o provedor falhar, a
+        // edição inteira falha sem deixar pendência órfã no banco.
+        await this.email.enviarCodigoTrocaEmail(novoEmail, existente.name, codigo);
+        if (existente.email) {
+          await this.email.enviarAvisoTrocaEmail(existente.email, existente.name, novoEmail);
+        }
       }
-      // Admin editando o e-mail = confirmação manual: marca verificado
-      // agora e limpa códigos pendentes (verificação e recuperação).
-      definir('email', dto.email);
-      alteracoes.emailVerifiedAt = dto.email ? agora() : null;
-      alteracoes.pendingEmail = null;
-      alteracoes.pendingEmailCodeHash = null;
-      alteracoes.pendingEmailExpiresAt = null;
-      alteracoes.pendingEmailAttempts = 0;
-      alteracoes.pendingEmailLastSentAt = null;
-      Object.assign(alteracoes, CODIGOS_LIMPOS);
     } else if (dto.emailVerified === true && !existente.emailVerifiedAt) {
-      // Confirmação manual sem trocar o e-mail: caminho alternativo
-      // enquanto o envio de código não está ativado (o código "não
-      // chega" porque não há provedor — a adm confirma em Perfis).
+      // Confirmação manual do e-mail ATUAL (sem trocar): caminho
+      // alternativo enquanto o envio de código não está ativado.
       definir('emailVerified', true);
       alteracoes.emailVerifiedAt = agora();
       Object.assign(alteracoes, CODIGOS_LIMPOS);
@@ -210,8 +242,23 @@ export class UsersService {
       alteracoes.emailVerifiedAt = null;
     }
     if (dto.role && dto.role !== existente.role) definir('role', dto.role);
-    if (typeof dto.canDelete === 'boolean' && (dto.canDelete ? 1 : 0) !== existente.canDelete)
-      definir('canDelete', dto.canDelete ? 1 : 0);
+    // Mesma regra da criação, também na edição (erro conhecido nº 2 do
+    // docs/TESTES.md §8): cliente NUNCA pode excluir — nem pedindo
+    // canDelete=true no PATCH, nem sendo rebaixado de funcionário com a
+    // permissão ligada; admin sempre pode; atendente/designer conforme
+    // liberado (sem pedido novo, mantém o que já tinha).
+    const papelFinal = dto.role ?? existente.role;
+    const canDeleteFinal =
+      papelFinal === 'admin'
+        ? 1
+        : papelFinal === 'cliente'
+          ? 0
+          : typeof dto.canDelete === 'boolean'
+            ? dto.canDelete
+              ? 1
+              : 0
+            : existente.canDelete;
+    if (canDeleteFinal !== existente.canDelete) definir('canDelete', canDeleteFinal);
     if (dto.whatsapp !== undefined && dto.whatsapp !== existente.whatsapp)
       definir('whatsapp', normalizarWhatsappBr(dto.whatsapp));
     if (dto.document !== undefined && dto.document !== existente.document)
@@ -232,7 +279,12 @@ export class UsersService {
       definir('password', await hashSenha(dto.password));
       alteracoes.passwordHash = alteracoes.password;
       delete alteracoes.password;
-      // Senha trocada pelo admin revoga as sessões antigas da pessoa.
+    }
+    // Passo 7: mudar perfil (role) ou permissão de exclusão
+    // (canDelete) — e senha trocada pela adm — incrementa a versão da
+    // sessão: qualquer acesso aberto antes da mudança deixa de valer
+    // e a pessoa precisa entrar de novo.
+    if (campos.includes('role') || campos.includes('canDelete') || campos.includes('password')) {
       alteracoes.sessionVersion = (existente.sessionVersion ?? 0) + 1;
     }
     if (dto.addresses !== undefined) {

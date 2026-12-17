@@ -676,6 +676,7 @@ export default function App() {
               pois as notificações da adm são dados internos). */}
           {usuario && !previa && (
             <SinoNotificacoes
+              ehEquipe={equipe}
               aoAbrirPedidos={() => {
                 if (equipe) setAba('pedidos');
                 else setAbaCliente('meus');

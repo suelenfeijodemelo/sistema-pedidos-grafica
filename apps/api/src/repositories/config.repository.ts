@@ -1,4 +1,4 @@
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, like } from 'drizzle-orm';
 import { schema, type Db } from '../db/client';
 
 /** Configurações (aparência/banners), pontos de retirada, clientes e LGPD. */
@@ -8,6 +8,8 @@ export type PontoRetiradaRegistro = typeof schema.pickupPoints.$inferSelect;
 export interface ConfigRepository {
   lerConfig(chave: string): Promise<string | null>;
   gravarConfig(chave: string, valor: string): Promise<void>;
+  /** Linhas de `settings` cujo nome começa com o prefixo (migração/órfãos). */
+  listarConfigs(prefixo: string): Promise<{ key: string; value: string }[]>;
   listarPontosRetirada(): Promise<PontoRetiradaRegistro[]>;
   buscarPontoRetirada(id: number): Promise<PontoRetiradaRegistro | undefined>;
   criarPontoRetirada(
@@ -44,6 +46,14 @@ export class DrizzleConfigRepository implements ConfigRepository {
       .insert(schema.settings)
       .values({ key: chave, value: valor })
       .onConflictDoUpdate({ target: schema.settings.key, set: { value: valor } });
+  }
+  listarConfigs(prefixo: string) {
+    // Prefixo é constante do código (sem %/_ do usuário): LIKE seguro.
+    return this.db
+      .select()
+      .from(schema.settings)
+      .where(like(schema.settings.key, `${prefixo}%`))
+      .orderBy(asc(schema.settings.key));
   }
   listarPontosRetirada() {
     return this.db.select().from(schema.pickupPoints).orderBy(asc(schema.pickupPoints.id));

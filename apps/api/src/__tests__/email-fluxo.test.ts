@@ -19,6 +19,7 @@ import type { ConfigRepository } from '../repositories/config.repository';
 import type { NotificationsRepository } from '../repositories/notifications.repository';
 import type { OrdersRepository, PedidoRegistro } from '../repositories/orders.repository';
 import type { ProductsRepository } from '../repositories/products.repository';
+import type { StatusesRepository } from '../repositories/statuses.repository';
 import type { Storage } from '../repositories/storage';
 import type { UsersRepository, UsuarioRegistro } from '../repositories/users.repository';
 import { criarToken, hashSenha, validarToken, type TokenPayload } from '../security/auth';
@@ -481,8 +482,8 @@ describe('e-mail só o admin altera; admin criando confirma manualmente', () => 
     expect(repo.lista[0].email).toBe(cadastroCliente.email);
   });
 
-  it('admin troca o próprio e o de outro perfil: verificado, códigos limpos, unicidade', async () => {
-    const { auth, repo } = montarAuth();
+  it('adm troca e-mail de outro: código no novo, aviso no antigo, só vale ao confirmar', async () => {
+    const { auth, repo, enviados } = montarAuth({ configurado: true });
     await repo.criar({
       name: 'Admin',
       username: 'admin',
@@ -493,7 +494,14 @@ describe('e-mail só o admin altera; admin criando confirma manualmente', () => 
       canDelete: 1,
       createdAt: '2026-01-01T00:00:00Z',
     });
-    const users = new UsersService(repo);
+    const email = new EmailService(
+      { provider: 'resend', apiKey: 'chave-de-teste', from: 'contato@exemplo.com' },
+      async (url, init) => {
+        enviados.push({ url, init });
+        return new Response('{}', { status: 200 });
+      },
+    );
+    const users = new UsersService(repo, undefined, email, SEGREDO);
     const atendente = await users.criar(admin, {
       name: 'Atendente',
       username: 'atendente',
@@ -512,19 +520,38 @@ describe('e-mail só o admin altera; admin criando confirma manualmente', () => 
       }),
     ).rejects.toMatchObject({ codigo: 'EMAIL_JA_CADASTRADO' });
 
-    repo.lista[1].emailVerificationCodeHash = 'hash-pendente';
     await users.atualizar(admin, atendente.id, { email: 'novo@exemplo.com' });
-    expect(repo.lista[1].email).toBe('novo@exemplo.com');
-    expect(repo.lista[1].emailVerifiedAt).toBeTruthy();
-    expect(repo.lista[1].emailVerificationCodeHash).toBeNull();
+    // Não vale na hora: atual continua, pendência gravada.
+    expect(repo.lista[1].email).toBe('atendente@exemplo.com');
+    expect(repo.lista[1].pendingEmail).toBe('novo@exemplo.com');
+    const corpos = enviados.map(
+      (e) => JSON.parse(String(e.init.body)) as { to: string; text: string; subject: string },
+    );
+    const codigoEmail = corpos.find((c) => c.to === 'novo@exemplo.com');
+    const avisoAntigo = corpos.find((c) => c.to === 'atendente@exemplo.com');
+    expect(codigoEmail?.text).toMatch(/\d{6}/);
+    expect(avisoAntigo?.subject).toContain('troca de e-mail');
     await expect(
       users.atualizar(admin, atendente.id, { email: 'admin@exemplo.com' }),
     ).rejects.toMatchObject({ codigo: 'EMAIL_JA_CADASTRADO' });
 
-    const perfil = await auth.atualizarMeuPerfil(admin, { email: 'chefe@exemplo.com' });
-    expect(perfil).toMatchObject({ email: 'chefe@exemplo.com', emailVerified: true });
-    // Sessão do admin segue válida após trocar o próprio e-mail.
-    await expect(auth.conferirSessao(admin)).resolves.toBe(true);
+    // A pessoa confirma o código em Meu perfil e aí sim troca.
+    const codigo = codigoEmail?.text.match(/(\d{6})/)?.[1] as string;
+    const payloadAtendente: TokenPayload = {
+      sub: atendente.id,
+      name: 'Atendente',
+      role: 'atendente',
+      canDelete: false,
+      sv: 0,
+      exp: 0,
+    };
+    const perfil = await auth.confirmarTrocaEmail(payloadAtendente, codigo);
+    expect(perfil).toMatchObject({ email: 'novo@exemplo.com', emailVerified: true });
+
+    // Nem a adm troca o próprio e-mail na hora pelo Meu perfil.
+    await expect(
+      auth.atualizarMeuPerfil(admin, { email: 'chefe@exemplo.com' }),
+    ).rejects.toMatchObject({ codigo: 'EMAIL_SOMENTE_ADMIN', httpStatus: 403 });
     const lista = await users.listar(admin);
     expect(lista.map((u) => u.email)).toContain('novo@exemplo.com');
     expect(JSON.stringify(lista)).not.toContain('passwordHash');
@@ -677,6 +704,8 @@ describe('fluxo do pedido e prazo após aprovação', () => {
       document: '',
       paymentMethod: 'Pix',
       status: 'aguardando_pagamento',
+      productionStatus: 'orcamento_enviado',
+      paymentStatus: 'aguardando_pagamento',
       customStatusId: null,
       subtotalCents: 10000,
       discountCents: 0,
@@ -710,6 +739,7 @@ describe('fluxo do pedido e prazo após aprovação', () => {
       paymentConfirmedBy: null,
       paymentFinalConfirmedAt: null,
       paymentFinalConfirmedBy: null,
+      idempotencyKey: null,
       createdAt: '2026-12-13T00:00:00Z',
       updatedAt: '2026-12-13T00:00:00Z',
       ...extra,
@@ -726,15 +756,15 @@ describe('fluxo do pedido e prazo após aprovação', () => {
     expect(dto.flow.steps).toHaveLength(12);
 
     const entregue = pedidoDto(
-      pedidoBase({ status: 'entregue', approvedAt: '2026-12-01T00:00:00Z', dueDate: '2026-12-10' }),
+      pedidoBase({ status: 'entregue', productionStatus: 'entregue', paymentStatus: 'pago_50', approvedAt: '2026-12-01T00:00:00Z', dueDate: '2026-12-10' }),
       [],
       [],
     );
     expect(entregue.deadlineState).toBe('entregue');
     expect(entregue.dueDate).toBe('2026-12-10');
     expect(entregue.flow.currentStep).toBe(11);
-    expect(pedidoDto(pedidoBase({ status: 'cancelado' }), [], []).deadlineState).toBe('cancelado');
-    expect(pedidoDto(pedidoBase({ status: 'cancelado' }), [], []).flow.currentStep).toBeNull();
+    expect(pedidoDto(pedidoBase({ status: 'cancelado', productionStatus: 'cancelado' }), [], []).deadlineState).toBe('cancelado');
+    expect(pedidoDto(pedidoBase({ status: 'cancelado', productionStatus: 'cancelado' }), [], []).flow.currentStep).toBeNull();
   });
 
   function montarOrders(pedidoInicial: PedidoRegistro, temLayout: boolean) {
@@ -762,14 +792,22 @@ describe('fluxo do pedido e prazo após aprovação', () => {
       {} as ProductsRepository,
       {} as Storage,
       async () => undefined,
-      undefined,
+      {
+        config: {} as ConfigRepository,
+        users: {} as UsersRepository,
+        // Status personalizado 9 existe neste dublê (o service confere
+        // a existência antes de gravar — erro conhecido nº 6).
+        statuses: {
+          buscarPorId: vi.fn(async (id: number) => ({ id })),
+        } as unknown as StatusesRepository,
+      },
       notifications,
     );
     return { service, eventos };
   }
 
   it('PATCH arte_aprovada exige layout; com layout nasce o prazo e voltar mantém o original', async () => {
-    const semLayout = montarOrders(pedidoBase({ status: 'arte_em_aprovacao' }), false);
+    const semLayout = montarOrders(pedidoBase({ status: 'arte_em_aprovacao', productionStatus: 'arte_em_aprovacao', paymentStatus: 'pagamento_pendente_aprovacao' }), false);
     await expect(
       semLayout.service.atualizar(
         admin,
@@ -778,7 +816,7 @@ describe('fluxo do pedido e prazo após aprovação', () => {
       ),
     ).rejects.toMatchObject({ codigo: 'ARTE_SEM_LAYOUT' });
 
-    const pedido = pedidoBase({ status: 'arte_em_aprovacao', entry1AmountCents: 5000 });
+    const pedido = pedidoBase({ status: 'arte_em_aprovacao', productionStatus: 'arte_em_aprovacao', paymentStatus: 'pago_50', entry1AmountCents: 5000 });
     const { service, eventos } = montarOrders(pedido, true);
     const dto = await service.atualizar(
       admin,
@@ -823,7 +861,7 @@ describe('fluxo do pedido e prazo após aprovação', () => {
   });
 
   it('mudança de status (inclusive personalizado) notifica com o evento certo', async () => {
-    const { service, eventos } = montarOrders(pedidoBase({ status: 'pronto' }), true);
+    const { service, eventos } = montarOrders(pedidoBase({ status: 'pronto', productionStatus: 'pronto', paymentStatus: 'pago_50' }), true);
     await service.atualizar(admin, 1, atualizarPedidoSchema.parse({ status: 'entregue' }));
     await service.atualizar(admin, 1, atualizarPedidoSchema.parse({ status: 'custom:9' }));
     expect(eventos.map((e) => e.tipo)).toEqual(['status_alterado', 'status_alterado']);

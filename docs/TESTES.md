@@ -1,0 +1,500 @@
+# Testes de integração da API — Sistema de Pedidos CardGraf SG
+
+Documento de planejamento e controle dos testes de integração de **todas**
+as rotas `/api`, criado na Rodada 1 junto com a base de integração e os
+casos de conta/acesso; a Rodada 2 cobriu catálogo/produtos, status,
+pedidos/pagamento/arte/anexos/exclusão e os fluxos completos; a Rodada 3
+fechou personalização/pontos/clientes, notificações e CEP, criou o
+teste de fumaça do ambiente dev e registrou a decisão da dona sobre o
+status inicial do valor manual (seção 8, item 10). O Passo 8 separou
+produção/pagamento (Rodada 1), criou a tabela de pagamentos com 4 rotas
+novas (Rodada 2) e a tela "Registrar pagamento" sobre essa API
+(Rodada 3, com recusa do informado). **Todas as 73 rotas têm casos completos.** Serve para ninguém esquecer uma rota e para o
+resultado esperado de cada teste vir da **regra combinada**, não do
+comportamento atual do código.
+
+> **Contagem conferida no código em 15/12/2026:** são **73 rotas** `/api`.
+> Eram 69 até o Passo 8, Rodada 2, que acrescentou as 4 rotas de
+> pagamentos do pedido. `orders.routes.ts` tem **18** rotas (inclui
+> `GET /api/storage/status`, `GET /api/clients`, `GET /api/summary` e as
+> 4 de `payments`). Este documento lista as 73.
+
+## 1. O que é um teste de integração aqui
+
+- Chama a aplicação Hono de verdade (`app.fetch(...)`, sem subir
+  servidor nem abrir navegador), passando por middleware de autenticação,
+  rate limit, validação de DTO (Zod), service, repository e banco.
+- O banco é **SQLite real** (arquivo temporário ou em memória), ligado
+  pelo adaptador local `SqliteD1Adapter` de
+  `apps/api/src/local/d1-adapters.ts` — a mesma interface do D1 da
+  Cloudflare, sem depender da Cloudflare. As migrations aplicadas são as
+  versionadas em `apps/api/migrations/` (as mesmas do D1).
+- **Sem mocks de repositório.** Os testes unitários atuais
+  (`apps/api/src/__tests__/`, ver manual §7) usam mocks e continuam
+  valendo para regras puras; os de integração provam que as camadas
+  juntas (rota → service → banco → resposta) respeitam a regra.
+- Só o mundo externo é substituído, porque não é o que está sendo
+  testado: provedor de e-mail/WhatsApp (Brevo/WAHA), consulta de CEP
+  (ViaCEP/BrasilAPI) e o armazenamento de arquivos (binding `FILES`/R2
+  trocado por um falso em memória com a mesma interface). Nunca se finge
+  envio: sem provedor configurado, o esperado é o aviso honesto
+  (`emailDeliveryConfigured: false`, `EMAIL_NAO_CONFIGURADO` etc.).
+- Dados são **falsos e criados pelo próprio teste** (usuários, produtos e
+  pedidos de mentira). Nunca dado real de cliente, nunca segredo de
+  verdade: o `JWT_SECRET` do teste é um valor descartável só do teste.
+- Cada arquivo de teste começa de um banco limpo (migrations aplicadas do
+  zero), para um teste não depender da sobra do outro.
+
+## 2. De onde vem o resultado esperado
+
+- O esperado vem das regras: `AGENTS.md` (regras de negócio numeradas e
+  rodadas), `docs/MANUAL.md` (seções citadas nas tabelas) e
+  `docs/REGRAS.md` (regras de trabalho da Suelen — ex.: regra 11, erro
+  corrigido ganha teste; regra 12, mostrar o resultado real e dizer o que
+  não foi testado).
+- **Nunca ajustar o teste para ele passar** quando o código discorda da
+  regra. Se o comportamento atual quebra a regra, o caso entra como
+  `it.fails(...)` com comentário citando a regra e o erro conhecido, e
+  fica listado na seção 8 deste documento. Quando o erro for corrigido,
+  o `it.fails` passa a falhar (porque o teste interno passou) e é trocado
+  por `it(...)` normal — é o sinal de que a correção funcionou.
+- Onde a permissão não está clara no código nem nas regras, a tabela marca
+  **“confirmar com a Suelen”** em vez de inventar regra. Esses casos só
+  viram teste depois da decisão dela (lista na seção 9).
+
+## 3. Como rodar
+
+```bash
+npm run test:integracao  # só integração: rotas + conta + catálogo/pedidos + personalizar/notificações/CEP + fluxos
+npm run test:fumaca      # fumaça só leitura do link dev, após publicar no dev (nunca produção)
+npm test                 # Vitest completo: unitários + integração (CI roda este)
+npm run test:coverage    # cobertura (domínio/services/dto/http)
+npm run check            # typecheck + lint + testes + build
+npx vitest run apps/api/src/__tests__/integracao/conta-acesso.test.ts  # um arquivo só
+```
+
+Onde fica cada peça (Rodada 1, sem dependência nova — custo zero,
+`docs/REGRAS.md` regra 1):
+
+- `apps/api/src/__tests__/integracao/ajuda.ts` — monta o app real sobre
+  SQLite real em memória (`SqliteD1Adapter` de `apps/api/src/local/`),
+  aplica as migrations versionadas, cria adm/perfis falsos e faz login
+  pela API. E-mail/WhatsApp desligados, igual ao ambiente dev; quando o
+  fluxo precisa do código de 6 dígitos, o teste grava o **hash** do
+  código direto no banco real, como o envio faria.
+- `apps/api/src/__tests__/integracao/rotas.ts` — inventário das 73 rotas
+  com cobertura/rodada de cada uma.
+- `apps/api/src/__tests__/integracao/cobertura-rotas.test.ts` — o
+  guarda-chuva da seção 6 + varredura sem login de todas as rotas.
+- `apps/api/src/__tests__/integracao/conta-acesso.test.ts` — casos
+  completos de auth + users (Rodada 1).
+- `apps/api/src/__tests__/integracao/catalogo-produtos.test.ts` — casos
+  completos de products + statuses (Rodada 2), incluindo foto/gabarito
+  com upload multipart real e preço por m² no cadastro.
+- `apps/api/src/__tests__/integracao/pedidos-pagamento.test.ts` — casos
+  completos de orders (Rodada 2): registro/pagamento 50% e 100%, valor
+  manual só da equipe, m²/recorte, lista/detalhe, atualização, arte,
+  anexos, contratar arte, exclusão individual/em lote, armazenamento,
+  clientes agregados e resumo.
+- `apps/api/src/__tests__/integracao/fluxo-completo.test.ts` — fluxos
+  ponta a ponta (Rodada 2): cadastro → pedido → arte → aprovação →
+  pagamento → entrega → exclusão, com e sem criação de arte, e o fluxo
+  da equipe no balcão.
+- `apps/api/src/__tests__/integracao/personalizar-pontos-clientes.test.ts`
+  — casos completos de config (Rodada 3): aparência/imagens, pontos de
+  retirada e fichas de cliente.
+- `apps/api/src/__tests__/integracao/notificacoes-cep.test.ts` — casos
+  completos de notificações e CEP (Rodada 3); a consulta externa de CEP
+  é substituída por resposta falsa no `fetch`, sem rede real.
+- `apps/api/src/__tests__/integracao/status-eixos.test.ts` — Passo 8,
+  Rodada 1: combinações dos eixos de produção/pagamento (em produção +
+  pago 50%, pagar o restante sem voltar a produção), arte contratada
+  recalculando o eixo de pagamento sem marcar pago, filtros por eixo,
+  resumo por eixo e a migration V13 aplicada sobre banco pré-V13 com um
+  pedido por status antigo, conferindo o SQL contra o espelho
+  `migrarStatusLegado`.
+- `apps/api/src/__tests__/integracao/pagamentos.test.ts` — Passo 8,
+  Rodadas 2–3: várias parcelas/formas no mesmo pedido, pagamento
+  informado pelo cliente pendente sem contar como pago, aviso no
+  sininho da equipe, confirmação e **recusa** pela equipe (recusado no
+  histórico, teto liberado p/ informar de novo), estorno saindo da
+  conta com histórico preservado, status de pagamento recalculado em
+  cada faixa, permissões/inválidos/inexistentes das 4 rotas, resumo/a
+  receber só de confirmados e a migration V14 sobre banco pré-V14
+  convertendo as entradas atuais. A tela em si (bloco Pagamentos) não
+  tem teste automatizado de navegador; vale o teste visual da Suelen.
+- `scripts/fumaca.mjs` — teste de fumaça do ambiente dev (Rodada 3):
+  poucas requisições só de leitura no link publicado (página/assets com
+  Content-Type certo, cache da borda — `/assets/*` imutável, index
+  revalidando, `nosniff` —, rota profunda da SPA servindo o index,
+  saúde, vitrine, imagens de aparência referenciadas (200 + tipo de
+  imagem + `nosniff`, Rodada C), canais desligados, `/api/*` inexistente respondendo
+  JSON do Worker e rota protegida barrando visitante), sem criar dado,
+  sem login, sem e-mail/WhatsApp e recusando rodar contra produção.
+  Prova que o link responde; regra de negócio quem prova é a
+  integração local. A configuração da Rodada B tem guarda própria em
+  `assets-borda-passo10.test.ts` (10 testes sobre `wrangler.toml` e
+  `_headers`); o comportamento no ar quem prova é a fumaça/`curl -I`.
+- `login-tentativas-passo10.test.ts` — Rodada D (13 testes): atraso
+  progressivo por conta (5 falhas livres, 5 s dobrando, teto de
+  300 s) e por IP (100 falhas/h, teto de 60 s), janela/expiração do
+  contador, hash versionado (novo confere, antigo entra e pede
+  atualização, custo abaixo sobe e acima nunca rebaixa, formato
+  desconhecido não confere) e o login no service com relógio
+  controlado (só falhas gravam, usuário/e-mail no mesmo balde,
+  `LOGIN_AGUARDE` com `Retry-After`, senha certa após o atraso entra
+  e limpa, inexistente igual, hash antigo migra, contador quebrado
+  não tranca a dona, limpeza só de expirados). Integração em
+  `integracao/login-tentativas.test.ts` (6 testes, Hono + SQLite
+  reais com a V16): só falhas gravam e sucesso não cria linha, 429 +
+  `Retry-After` sem contar a recusa, outra conta do mesmo IP livre,
+  rede compartilhada com 12 pessoas logando certo sem contador nem
+  bloqueio, teto do IP só atrasando e janela vencida liberando,
+  limpeza de expirados no repositório e hash antigo migrando no
+  login. Não se martela o dev com tentativas reais: a prova é local.
+- `imagens-r2-passo10.test.ts` — Rodada C (12 testes): upload novo vai
+  ao R2 e `settings` guarda só o ponteiro; base64 antigo serve e migra
+  na leitura; migração em lote idempotente com contagem; falha no R2
+  preserva o base64 (nada se perde); sem binding, reserva em base64 e
+  Personalizar funcionando; órfã de vitrine fora de uso coletada ao
+  salvar a aparência, em uso/recente/logo preservados; só adm
+  grava/remove; remover/trocar apaga o objeto antigo; ETag igual = 304
+  sem baixar do R2; teto/validação por conteúdo; `R2Storage.existe`
+  via head com reserva no get.
+
+## 4. Convenções de casos por rota
+
+Para **cada** rota, os casos mínimos são os que se aplicam desta lista
+(nas tabelas, a coluna “Casos” resume com os códigos abaixo + os casos
+específicos da rota):
+
+| Código     | Caso                                                                                                                                                                                                                                                                                                    |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **S**      | Sucesso com o perfil permitido, conferindo status HTTP, envelope `{ data }` e o efeito no banco/resposta seguinte (não só o 200).                                                                                                                                                                       |
+| **401**    | Sem login (visitante) em rota protegida ⇒ 401 `NAO_AUTENTICADO`. Em rota pública, visitante é o caso de sucesso — e o caso “logado” também é testado quando a resposta muda (ex.: catálogo).                                                                                                            |
+| **403-X**  | Cada perfil **sem** permissão (admin/atendente/designer/cliente, conforme a rota) ⇒ 403 `SEM_PERMISSAO`, sem efeito colateral no banco. Designer tem exatamente as permissões do atendente (`AGENTS.md` regra 25): onde um pode, o outro é testado podendo; onde um não pode, o outro também é barrado. |
+| **400**    | Dados inválidos (DTO): campo faltando, tipo errado, valor fora do limite ⇒ 400 `VALIDACAO` nomeando o campo (manual §30), sem gravar nada.                                                                                                                                                              |
+| **404**    | Registro inexistente (id que não existe) ⇒ 404 com código do catálogo, nunca 500.                                                                                                                                                                                                                       |
+| **ALHEIO** | Cliente tentando ver/alterar dado de **outro** cliente (pedido, arquivo, notificação) ⇒ barrado (403 ou 404, conforme a regra da rota) e sem vazar o dado na resposta.                                                                                                                                  |
+| **DTO**    | Saída não vaza campo interno (`passwordHash`, `photoKey`, `templateKey`, `r2Key`, código de verificação etc. — convenções do `AGENTS.md`).                                                                                                                                                              |
+
+Convenções gerais:
+
+- Erro sempre no formato `{ codigo, mensagem, detalhes? }`, mensagem em
+  pt-BR, sem stack trace nem dado sensível.
+- Dinheiro sempre em centavos e calculado no servidor: teste confere o
+  valor que o servidor calculou, mesmo se o corpo da requisição tentar
+  mandar outro total.
+- Token inválido/expirado, usuário excluído e sessão revogada
+  (`session_version`) ⇒ 401 na rota protegida e tratamento de visitante
+  na rota pública (`middleware/auth.ts`).
+- Rate limit não é o foco de cada rota, mas login/código/CEP têm casos
+  próprios de limite (manual §15.2, `AGENTS.md` regra 18: login por
+  IP+usuário, nunca só por IP).
+
+## 5. Fluxos completos planejados (ponta a ponta na API)
+
+Além dos casos por rota, estes fluxos atravessam várias rotas na ordem em
+que a pessoa usa o sistema:
+
+1. **Cadastro e entrada:** setup do primeiro admin → `setup/status` muda
+   → cadastro público de cliente (LGPD + nascimento 18+) → código de
+   verificação → login → `GET /api/me`. Variações: sem provedor de
+   e-mail/WhatsApp (não finge envio), código errado/expirado, reenvio com
+   cooldown, esqueci/redefinir senha revogando sessões antigas.
+2. **Pedido do cliente:** visitante vê catálogo/aparência/pontos ativos →
+   criar pedido sem login é 401 → cliente logado cria pagando 50% na 1ª
+   entrada (sem valor manual, sem escolher prazo) enviando arte **ou**
+   contratando criação → status inicial pela precedência da regra 4 do
+   `AGENTS.md` (arte contratada ⇒ `pedido_em_verificacao` sempre) →
+   notificações para admin + todos os atendentes/designers.
+3. **Pedido da equipe:** atendente/designer/admin registram para cliente
+   de balcão ou cadastrado, com valor manual (zerado ou parcial abaixo
+   de 50% ⇒ `pagamento_pendente_aprovacao`, decisão da dona em
+   14/12/2026, corrigido na Rodada 4 de correções; manual de
+   50% ou mais ⇒ `pedido_em_verificacao`),
+   produto por m² (banner/adesivo, com/sem recorte), CEP preenchendo
+   endereço, entrega ou retirada em ponto ativo.
+4. **Arte e aprovação:** anexar layout de aprovação → aprovar só com
+   layout (`ARTE_SEM_LAYOUT` sem ele) → registra quem/quando → prazo só
+   conta com arte aprovada **e** pagamento confirmado (manual §21/§23);
+   tentar ir direto para `em_producao` sem aprovação/pagamento é
+   bloqueado; contratar arte depois soma R$ 40,00 uma única vez e volta
+   para verificação (se ainda não aprovada).
+5. **Pagamento:** confirmar pagamento exige mínimo de 50%
+   (`PAGAMENTO_NAO_CONFIRMADO` sem ele); `pago_50` trava 1ª entrada em
+   50% e zera a 2ª; pago/parcela única trava 100%; cartão parcelado com
+   juros de 2,99% a.m. (1x sem juros); valor a pagar nunca zerado nem
+   como já pago; pedido com total ≤ 0 não registra
+   (`PEDIDO_VALOR_INVALIDO`, manual §28).
+6. **Produção e entrega:** status avança notificando equipe + cliente
+   dono (sem autonotificar); passou do prazo sem entregar/cancelar ⇒
+   `atrasado` automático sem apagar o status real; entregue com total
+   pago carimba confirmação final; status personalizado criado pela
+   equipe e excluído pelo admin devolve os pedidos para
+   `orcamento_enviado`.
+7. **Exclusão:** admin exclui pedido em qualquer status;
+   atendente/designer **com** permissão só cancelado; sem permissão e
+   cliente nunca — inclusive na exclusão em lote, onde quem não pode é
+   pulado e contado (`excluidos`/`naoExcluidos`), sem derrubar os demais
+   (manual §26). Excluir usuário desvincula pedidos/ficha/LGPD sem apagar
+   histórico e arquiva a ficha (manual §30/§32); reativar é só admin.
+8. **Personalização:** só admin salva aparência/imagens/pontos de
+   retirada; visitante continua vendo a vitrine; `todos=1` nos pontos só
+   vale para admin (manual §29). A tela Personalizar nunca pode quebrar
+   (`docs/REGRAS.md` regra 2): salvar parcial mantém o resto.
+
+## 6. Teste de cobertura de rotas (nenhuma rota sem teste)
+
+Implementado na Rodada 1 em `cobertura-rotas.test.ts`:
+
+- Lê o código das rotas (`apps/api/src/routes/*.routes.ts` + health no
+  `app.ts`), monta método+rota reais e compara com o inventário
+  `integracao/rotas.ts`. Rota nova fora do inventário ⇒ **falha**
+  nomeando a diferença (obrigando a decidir permissão/regra, entrar
+  neste documento e ganhar casos).
+- Este documento também é conferido: toda rota do inventário precisa
+  aparecer nas tabelas da seção 7, senão o teste falha.
+- **Varredura sem login de todas as 73 rotas:** rota protegida sem login
+  responde 401 `NAO_AUTENTICADO`; rota pública não barra o visitante.
+  É o caso mínimo de cada rota; os casos completos (sucesso, 403 por
+  perfil, inválido, inexistente, dado de outro) entraram por rodada —
+  conta/acesso na Rodada 1, catálogo/pedidos na 2 e
+  personalização/pontos/clientes/notificações/CEP na 3 e pagamentos
+  do Passo 8 na Rodada 2. Todas as 73 rotas estão cobertas; rota nova sem casos completos deve ser barrada
+  na revisão, além do guarda-chuva.
+- Fora da conta, de propósito: o curinga `ALL /api/*` (404 de rota
+  inexistente) e o curinga `ALL *` que serve o frontend (não é API).
+
+## 7. Rotas, permissões, regras e casos
+
+Legenda de perfis: **visitante** = sem login; **equipe** = admin +
+atendente + designer (designer = mesmas permissões do atendente,
+`AGENTS.md` regra 25); **dono** = o cliente dono do registro. Rotas
+públicas são só as de `middleware/auth.ts` (método + caminho exato);
+todas as outras exigem login antes de qualquer permissão.
+
+**Status de cobertura:** Rodadas 1–3 e Passo 8 (Rodadas 1–2)
+entregues — **todas as 73 rotas** com casos completos: conta/acesso
+(auth + users + health), catálogo/status/pedidos/pagamentos
+(products + statuses + orders + payments),
+personalização/pontos/clientes (config), notificações e CEP, mais
+fluxos ponta a ponta e a varredura sem login das 73 rotas.
+
+### 7.1 Conta e acesso — `auth.routes.ts` (15 rotas) · Rodada 1
+
+| Método | Rota                                | Perfis permitidos                                 | Regra (referência)                                                                                                                                                                                                                                                                        | Casos                                                                                                                                                                                                                                         | Status   |
+| ------ | ----------------------------------- | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| GET    | `/api/setup/status`                 | visitante e todos                                 | Primeiro acesso; manual §3/§21                                                                                                                                                                                                                                                            | S sem admin (`needsAdmin: true`) e com admin (`false`); logado também responde                                                                                                                                                                | Rodada 1 |
+| POST   | `/api/setup`                        | visitante, só se ainda não há admin               | Cria o 1º admin; LGPD; manual §21                                                                                                                                                                                                                                                         | S 201 cria admin e devolve sessão/código conforme provedor; 2ª chamada ⇒ 409 `ADMIN_JA_CRIADO`; 400 inválido; LGPD recusada ⇒ `LGPD_NAO_ACEITA`; usuário repetido ⇒ 409                                                                       | Rodada 1 |
+| GET    | `/api/auth/canais-codigo`           | visitante e todos                                 | Só booleanos de canal ativo; `AGENTS.md` regra 28, manual §28                                                                                                                                                                                                                             | S sem provedor (tudo falso, sem fingir) e com provedor falso de teste; DTO sem segredo                                                                                                                                                        | Rodada 1 |
+| POST   | `/api/auth/login`                   | visitante e todos                                 | Login por usuário ou e-mail; e-mail não verificado barra; legado sem e-mail entra; manual §21                                                                                                                                                                                             | S por usuário e por e-mail; senha errada/usuário inexistente ⇒ erro sem dizer qual dos dois; não verificado ⇒ `EMAIL_NAO_VERIFICADO`; 400 inválido; rate limit por IP+usuário; Rodada D em `login-tentativas.test.ts` (atraso/`LOGIN_AGUARDE`/hash)                                                                 | Rodada 1 |
+| POST   | `/api/auth/register-client`         | visitante e todos                                 | Cadastro público: LGPD, nascimento obrigatório 18+, e-mail único, código de verificação; `AGENTS.md` regras 12/23/30, manual §21/§30                                                                                                                                                      | S 201 nasce cliente pendente de verificação; menor de idade ⇒ `MENOR_DE_IDADE`; sem nascimento ⇒ 400; sem LGPD ⇒ `LGPD_NAO_ACEITA`; usuário/e-mail repetidos ⇒ 409; usuário com espaço ⇒ 400; sem provedor ⇒ `emailDeliveryConfigured: false` | Rodada 1 |
+| POST   | `/api/auth/verify-email`            | visitante e todos                                 | Código de 6 dígitos, validade, 5 tentativas; manual §21/§28                                                                                                                                                                                                                               | S confirma e devolve sessão; código errado ⇒ `EMAIL_CODIGO_INVALIDO`; expirado ⇒ `EMAIL_CODIGO_EXPIRADO`; tentativas esgotadas barram; 400 inválido; e-mail inexistente não vaza existência                                                   | Rodada 1 |
+| POST   | `/api/auth/resend-verification`     | visitante e todos                                 | Reenvio com cooldown de 60s, sem vazar se o e-mail existe; manual §21                                                                                                                                                                                                                     | S reenvia (provedor falso); cooldown respeitado; e-mail inexistente/já verificado responde igual, sem vazar; canal inativo não finge envio; 400 inválido                                                                                      | Rodada 1 |
+| POST   | `/api/auth/forgot-password`         | visitante e todos                                 | Recuperação por código, sem vazar existência; manual §21/§28                                                                                                                                                                                                                              | S pede código; e-mail inexistente responde igual; cooldown; canal inativo não finge; 400 inválido                                                                                                                                             | Rodada 1 |
+| POST   | `/api/auth/reset-password`          | visitante e todos                                 | Redefinir revoga sessões antigas (`session_version`); manual §21                                                                                                                                                                                                                          | S troca a senha e token antigo passa a dar 401; código errado/expirado/tentativas; 400 inválido (senha fraca/curta conforme DTO)                                                                                                              | Rodada 1 |
+| POST   | `/api/auth/change-password`         | todos logados (própria conta)                     | Troca logado exige senha atual e devolve sessão nova; manual §21                                                                                                                                                                                                                          | S troca e sessão antiga cai; 401 visitante; senha atual errada ⇒ `SENHA_ATUAL_INVALIDA`; 400 inválido; cada perfil troca a própria                                                                                                            | Rodada 1 |
+| GET    | `/api/me`                           | todos logados (próprio perfil)                    | Meu perfil para todos os perfis; `AGENTS.md` rodada fluxo/e-mail                                                                                                                                                                                                                          | S de cada perfil com grupo/rótulo certos; 401 visitante; DTO sem `passwordHash`/códigos                                                                                                                                                       | Rodada 1 |
+| PATCH  | `/api/me`                           | todos logados (próprio perfil, com travas)        | Nascimento/estado civil/tipo: define uma vez, depois `CAMPO_TRAVADO` (adm corrige no painel); até 2 endereços; cliente só adiciona e-mail uma vez com código; `AGENTS.md` regra 23, manual §23                                                                                            | S edita dados livres; 401; campo travado ⇒ `CAMPO_TRAVADO`; menor de idade ⇒ `MENOR_DE_IDADE`; 3º endereço ⇒ `ENDERECOS_LIMITE`; cliente trocando e-mail já definido ⇒ `EMAIL_SOMENTE_ADMIN`; 400 inválido nomeando campo                     | Rodada 1 |
+| POST   | `/api/auth/me/email-change`         | todos logados (própria conta); sem e-mail adiciona uma vez; adm altera o próprio | Só a adm altera e-mail já cadastrado (decisão 15/12/2026), com código no novo e aviso ao antigo; sem provedor ⇒ `EMAIL_NAO_CONFIGURADO` sem consumir nada; `AGENTS.md` regra 23, manual §23/§40 | S pede código p/ e-mail novo; 401; cliente/atendente/designer que já tem e-mail ⇒ `EMAIL_SOMENTE_ADMIN`; mesmo e-mail atual ⇒ 400; e-mail de outra conta ⇒ 409; sem provedor ⇒ `EMAIL_NAO_CONFIGURADO` e troca não consumida                             | Rodada 1 |
+| POST   | `/api/auth/me/email-change/confirm` | todos logados (própria conta)                     | Código de 30 min confirma a troca; manual §23                                                                                                                                                                                                                                             | S confirma e e-mail muda verificado; 401; sem troca pendente/código errado ⇒ `EMAIL_CODIGO_INVALIDO`; expirado ⇒ `EMAIL_CODIGO_EXPIRADO`; tentativas esgotadas                                                                                | Rodada 1 |
+| POST   | `/api/me/lgpd-accept`               | todos logados                                     | Aceite LGPD registrado (data+versão), obrigatório p/ cliente novo; `AGENTS.md` regra 12. **Confirmar com a Suelen:** equipe também registra aceite por esta rota, ou é só cliente?                                                                                                        | S registra aceite e `GET /api/me` mostra; 401; repetir aceite não duplica/quebra; versão ausente usa a atual                                                                                                                                  | Rodada 1 |
+
+### 7.2 Perfis de login — `users.routes.ts` (4 rotas) · Rodada 1
+
+| Método | Rota             | Perfis permitidos                                                                              | Regra (referência)                                                                                                                                                            | Casos                                                                                                                                                                                                                                                                | Status   |
+| ------ | ---------------- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| GET    | `/api/users`     | admin                                                                                          | Só admin gerencia perfis; funcionários e clientes separados, com grupo/rótulo; `AGENTS.md` regra 25, manual §24                                                               | S lista com grupo/rótulo; 401; 403-atendente, 403-designer, 403-cliente; DTO sem `passwordHash`                                                                                                                                                                      | Rodada 1 |
+| POST   | `/api/users`     | admin                                                                                          | Perfil criado pelo admin nasce com e-mail verificado (confirmação manual); cliente nunca exclui pedido, admin sempre, atendente/designer conforme `canDelete`; manual §21/§24 | S cria cada perfil já verificado e logando; 401; 403-atendente/designer/cliente; usuário/e-mail repetidos ⇒ 409; menor de idade ⇒ `MENOR_DE_IDADE`; 400 inválido (usuário com espaço, perfil inexistente)                                                            | Rodada 1 |
+| PATCH  | `/api/users/:id` | admin (tudo); atendente/designer/cliente nunca | Adm corrige campo travado com auditoria; troca de e-mail pela adm exige código no novo + aviso ao antigo e só vale ao confirmar; mudar role/canDelete incrementa `sessionVersion`; `email: null` remove e-mail; `AGENTS.md` regras 23/25/30, manual §23/§30                      | S admin edita tudo (inclusive travado, com auditoria); troca de e-mail sem provedor ⇒ 503 e e-mail atual continua; 403 `EMAIL_SOMENTE_ADMIN` atendente/designer/cliente em e-mail; 403-cliente; 401; 404 inexistente; usuário/e-mail de outra conta ⇒ 409; 400 nomeando campo | Rodada 1 |
+| DELETE | `/api/users/:id` | admin (não a si mesmo)                                                                         | Exclusão segura: desvincula pedidos/ficha/LGPD, arquiva ficha, apaga notificações/endereços da conta; `AGENTS.md` regras 30/32, manual §30/§32                                | S exclui e histórico do pedido continua; ficha arquivada some da seleção; 401; 403-atendente/designer/cliente; excluir a si mesmo ⇒ 400; 404 inexistente; token do excluído passa a dar 401                                                                          | Rodada 1 |
+
+### 7.3 Produtos — `products.routes.ts` (10 rotas) · Rodada 2
+
+| Método | Rota                                              | Perfis permitidos                              | Regra (referência)                                                                                                                                                                                                                                                 | Casos                                                                                                                                                                                  | Status   |
+| ------ | ------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| GET    | `/api/products`                                   | visitante (DTO público); logado (DTO completo) | Vitrine pública somente leitura, sem gabarito/internos; `AGENTS.md` regra 18, manual §17. **Confirmar com a Suelen:** cliente logado recebe o DTO completo (com `hasTemplate`/`templateName`) igual à equipe — é isso mesmo, ou cliente deveria ver o DTO público? | S visitante sem `hasTemplate`/`templateName`/internos; S logado de cada perfil; token inválido ⇒ visitante, não 401; DTO sem `photoKey`/`templateKey`                                  | Rodada 2 |
+| POST   | `/api/products`                                   | admin                                          | Só admin cadastra produto; m² exige preço do m²; `AGENTS.md` regras 1/8/14                                                                                                                                                                                         | S cria unidade e m²; 401; 403-atendente/designer/cliente; m² sem preço ⇒ `PRECO_M2_NAO_CONFIGURADO`; 400 inválido                                                                      | Rodada 2 |
+| PATCH  | `/api/products/:id`                               | admin                                          | Só admin edita; editar não zera preço/variações/foto; `AGENTS.md` regra 1                                                                                                                                                                                          | S edita parcial preservando o resto; 401; 403-atendente/designer/cliente; 404; virar m² sem preço ⇒ erro; 400 inválido                                                                 | Rodada 2 |
+| DELETE | `/api/products/:id`                               | admin                                          | Só admin exclui produto; `AGENTS.md` regra 1                                                                                                                                                                                                                       | S exclui e some do catálogo; 401; 403-atendente/designer/cliente; 404                                                                                                                  | Rodada 2 |
+| POST   | `/api/products/:id/photo`                         | admin                                          | Foto no cadastro do produto; `AGENTS.md` regras 1/7                                                                                                                                                                                                                | S envia e foto aparece no catálogo; 401; 403-atendente/designer/cliente; 404 produto; sem arquivo/arquivo inválido ⇒ 400; sem armazenamento ⇒ `ARMAZENAMENTO_INDISPONIVEL` sem quebrar | Rodada 2 |
+| POST   | `/api/products/:id/template`                      | admin                                          | Gabarito CDR/PDF no cadastro; `AGENTS.md` regras 1/7                                                                                                                                                                                                               | S envia CDR e PDF; formato errado ⇒ `GABARITO_FORMATO_INVALIDO`; 401; 403-atendente/designer/cliente; 404                                                                              | Rodada 2 |
+| POST   | `/api/products/:id/variations/:variationId/photo` | admin                                          | Foto própria da variação; `AGENTS.md` regras 1/12                                                                                                                                                                                                                  | S envia e variação mostra a foto; 401; 403-atendente/designer/cliente; 404 produto/variação                                                                                            | Rodada 2 |
+| GET    | `/api/products/:id/variations/:variationId/photo` | visitante e todos                              | Foto da variação é pública p/ catálogo/carrossel; `middleware/auth.ts`, manual §17                                                                                                                                                                                 | S visitante baixa a foto; 404 produto/variação/sem foto; escrita nessa rota continua 401/404                                                                                           | Rodada 2 |
+| GET    | `/api/products/:id/photo`                         | visitante e todos                              | Foto do produto é pública; `middleware/auth.ts`, manual §17                                                                                                                                                                                                        | S visitante baixa a foto; 404 produto/sem foto                                                                                                                                         | Rodada 2 |
+| GET    | `/api/products/:id/template`                      | equipe                                         | Gabarito nunca é público nem do cliente; `AGENTS.md` regras 7/18                                                                                                                                                                                                   | S admin/atendente/designer baixam; 401 visitante; 403-cliente; 404 produto/sem gabarito                                                                                                | Rodada 2 |
+
+### 7.4 Status personalizados — `statuses.routes.ts` (4 rotas) · Rodada 2
+
+| Método | Rota                | Perfis permitidos                          | Regra (referência)                                                                                                                                              | Casos                                                                                        | Status   |
+| ------ | ------------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | -------- |
+| GET    | `/api/statuses`     | todos logados (código atual não restringe) | Status personalizados no seletor/filtros/resumo; `AGENTS.md` regra 6. **Confirmar com a Suelen:** cliente pode listar os status personalizados, ou é só equipe? | S equipe lista; 401 visitante; caso do cliente conforme decisão dela; lista vazia não quebra | Rodada 2 |
+| POST   | `/api/statuses`     | equipe                                     | Equipe cria status personalizado; `AGENTS.md` regra 6                                                                                                           | S admin/atendente/designer criam; 401; 403-cliente; 400 inválido (nome/cor)                  | Rodada 2 |
+| PATCH  | `/api/statuses/:id` | equipe                                     | Equipe edita nome/cor; `AGENTS.md` regra 6                                                                                                                      | S equipe edita; 401; 403-cliente; 404; 400 inválido                                          | Rodada 2 |
+| DELETE | `/api/statuses/:id` | admin                                      | Só admin exclui status; pedidos dele voltam p/ `orcamento_enviado`; `AGENTS.md` regras 1/6                                                                      | S exclui e pedidos voltam p/ `orcamento_enviado`; 401; 403-atendente/designer/cliente; 404   | Rodada 2 |
+
+### 7.5 Pedidos, pagamentos e afins — `orders.routes.ts` (18 rotas) · Rodada 2 + Passo 8
+
+| Método | Rota                                     | Perfis permitidos                                                    | Regra (referência)                                                                                                                                                                                                                                                            | Casos                                                                                                                                                                                                                                                                                                                                                                                                                             | Status   |
+| ------ | ---------------------------------------- | -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| GET    | `/api/orders`                            | todos logados; cliente só os próprios                                | Cliente só vê os próprios (filtro de outro cliente é ignorado); equipe filtra por cliente; paginação com teto; ordenação; `AGENTS.md` regras 3/18/26, manual §26                                                                                                              | S equipe lista todos e filtra; S cliente lista só os dele; ALHEIO: cliente pedindo `clientUserId`/`customerId` de outro continua só com os dele; 401; paginação/ordenação/busca/status; query inválida ⇒ 400                                                                                                                                                                                                                      | Rodada 2 |
+| POST   | `/api/orders`                            | todos logados; visitante nunca                                       | Status inicial por precedência; cliente só finaliza com 50% na 1ª entrada, sem valor manual, arte enviada ou contratada, prazo do produto; total ≤ 0 não registra; m² exige medidas; `AGENTS.md` regras 3/4/10/11/14/17/23/28, manual §25/§28                                 | S cliente 50% com arte; S cliente contratando arte ⇒ `pedido_em_verificacao`; S equipe com valor manual zerado/parcial/50%/pago; 401 visitante; cliente sem 50% ⇒ erro; cliente com valor manual ⇒ `VALOR_MANUAL_SOMENTE_EQUIPE`; total ≤ 0 ⇒ `PEDIDO_VALOR_INVALIDO`; m² sem medidas ⇒ `MEDIDAS_OBRIGATORIAS`; produto/cliente arquivado/inexistente ⇒ erro nomeado; 400 inválido; nome/atendente do cliente forçados pelo login; **Passo 9**: reenvio com a mesma chave de idempotência (corpo ou cabeçalho) devolve o mesmo pedido sem duplicar pagamento/aviso, chave de outra conta não alcança o pedido alheio, falha no meio do batch não deixa pedido parcial (`integracao/confiabilidade.test.ts`); e-mail/WhatsApp com waitUntil sem travar a resposta e Cron reenviando só pendentes; prazo pulando feriado nacional e virada do dia em America/Recife | Rodada 2 + Passo 9 |
+| POST   | `/api/orders/bulk-delete`                | conforme `podeExcluirPedido`, pedido a pedido                        | Admin qualquer status; atendente/designer com permissão só cancelado; quem não pode é pulado e contado; máx. 100 ids; `AGENTS.md` regras 2/26, manual §26                                                                                                                     | S admin exclui vários; S atendente/designer com permissão exclui cancelados e pula os demais contando; sem permissão/cliente: nada excluído, tudo contado em `naoExcluidos` (não é 403 da rota inteira); id inexistente pulado e contado; 401; lista vazia/acima de 100 ⇒ 400; equipe notificada                                                                                                                                  | Rodada 2 |
+| GET    | `/api/orders/:id`                        | equipe ou cliente dono                                               | Cliente só acessa os próprios pedidos; `AGENTS.md` regra 3                                                                                                                                                                                                                    | S equipe e dono veem; ALHEIO cliente de outro ⇒ 403 sem vazar dados; 401; 404; prazo/`deadlineState` conforme arte+pagamento                                                                                                                                                                                                                                                                                                      | Rodada 2 |
+| PATCH  | `/api/orders/:id`                        | equipe                                                               | Atualizar status/pagamento/entrega; produção exige arte aprovada + pagamento confirmado; confirmar pagamento exige mínimo; `AGENTS.md` regras 4/10/23, manual §21/§23                                                                                                         | S equipe muda status/pagamento/entrega e notifica; 401; 403-cliente (inclusive dono); 404; `em_producao` sem arte ⇒ `ARTE_NAO_APROVADA`; sem pagamento ⇒ `PAGAMENTO_NAO_CONFIRMADO`; `arte_aprovada` sem layout ⇒ `ARTE_SEM_LAYOUT`; status personalizado válido/inválido; editar retirada só com ponto existente/ativo (`PONTO_RETIRADA_INVALIDO`), entrega limpa ponto; 400 inválido                                                                                                                                           | Rodada 2 |
+| DELETE | `/api/orders/:id`                        | admin qualquer status; atendente/designer com permissão só cancelado | `AGENTS.md` regra 2                                                                                                                                                                                                                                                           | S admin em qualquer status; S atendente/designer com permissão em cancelado; 403 atendente/designer sem permissão ou em não-cancelado; 403-cliente (inclusive dono); 401; 404; anexos removidos junto                                                                                                                                                                                                                             | Rodada 2 |
+| POST   | `/api/orders/:id/approve`                | equipe                                                               | Arte só aprova com layout anexado, registra quem/quando; prazo só conta com pagamento confirmado; `AGENTS.md` regra 4, manual §21/§23                                                                                                                                         | S aprova com layout e carimba quem/quando; sem layout ⇒ `ARTE_SEM_LAYOUT`; aprovar sem sinal não inicia prazo; reaprovar mantém aprovação/prazo originais; entregue/cancelado ⇒ `PEDIDO_ENCERRADO` sem voltar etapa; 401; 403-cliente (inclusive dono); 404                                                                                                                                                                                                                                 | Rodada 2 |
+| POST   | `/api/orders/:id/files`                  | equipe qualquer tipo; cliente dono, exceto `producao`                | Anexos: layout de aprovação, produção, comprovante; teto de 25 MB; `AGENTS.md` regras 7/11/20                                                                                                                                                                                 | S equipe anexa os 3 tipos; S cliente dono anexa layout/comprovante; 403 cliente em `producao`; ALHEIO cliente de outro ⇒ 403; 401; 404 pedido; tipo inválido ⇒ `TIPO_ARQUIVO_INVALIDO`; sem arquivo ⇒ `ARQUIVO_AUSENTE`; arquivo grande demais ⇒ erro claro; sem armazenamento ⇒ `ARMAZENAMENTO_INDISPONIVEL`                                                                                                                     | Rodada 2 |
+| GET    | `/api/orders/:id/files/:fileId/download` | equipe ou cliente dono                                               | Anexo só de quem acessa o pedido; `AGENTS.md` regras 3/7                                                                                                                                                                                                                      | S equipe e dono baixam com nome/tipo certos; ALHEIO ⇒ 403; 401; 404 pedido/arquivo/arquivo de outro pedido                                                                                                                                                                                                                                                                                                                        | Rodada 2 |
+| DELETE | `/api/orders/:id/files/:fileId`          | equipe                                                               | Excluir anexo é da equipe; `AGENTS.md` regra 7                                                                                                                                                                                                                                | S equipe exclui; 401; 403-cliente (inclusive dono); 404 pedido/arquivo                                                                                                                                                                                                                                                                                                                                                            | Rodada 2 |
+| POST   | `/api/orders/:id/art-service`            | equipe ou cliente dono (código atual)                                | Contratar criação de arte soma R$ 40,00 uma única vez e leva a `pedido_em_verificacao` (se não aprovada); `AGENTS.md` regras 4/11/25, manual §25. **Confirmar com a Suelen:** cliente pode contratar arte num pedido já criado por esta rota, ou só na finalização da compra? | S contrata, total/entradas recalculados no servidor; contratar de novo não cobra duas vezes; pedido já aprovado não volta de etapa; cancelado/entregue ⇒ `PEDIDO_ENCERRADO` sem cobrar/reabrir; ALHEIO ⇒ 403; 401; 404                                                                                                                                                                                                                                                                        | Rodada 2 |
+| GET    | `/api/orders/:id/payments`               | equipe ou cliente dono                                               | Histórico da tabela `payments` + `paidCents`/`pendingPaymentCents`/`remainingCents`; só confirmado conta como pago; manual §42, `AGENTS.md` regra 35 | S equipe e dono veem histórico e somas; ALHEIO ⇒ 403; 401; 404 pedido | Passo 8 R2 |
+| POST   | `/api/orders/:id/payments`               | equipe ou cliente dono                                               | Cliente informa e fica **pendente**; equipe registra **confirmado**; várias parcelas/formas; valor em centavos conferido no servidor, sem passar do falta pagar; cliente sem "a combinar"; manual §42 | S cliente pendente sem abater; S equipe confirmado abatendo; 401; ALHEIO ⇒ 403; 404 pedido; valor zero ⇒ 400; acima do devido ⇒ 422 `PAGAMENTO_VALOR_INVALIDO`; pedido cancelado recusado | Passo 8 R2 |
+| POST   | `/api/orders/:id/payments/:paymentId/confirm` | equipe                                                          | Confirmar é ato da equipe; recalcula status/carimbos/prazo pela soma confirmada; manual §42 | S atendente/designer/admin confirmam e status sobe de faixa; 401; 403-cliente inclusive dono; 404 pedido/pagamento (`PAGAMENTO_NAO_ENCONTRADO`); já confirmado ⇒ 422 `PAGAMENTO_JA_CONFIRMADO`; estornado ⇒ 422 `PAGAMENTO_JA_ESTORNADO` | Passo 8 R2 |
+| POST   | `/api/orders/:id/payments/:paymentId/reverse` | equipe                                                          | Estorno do confirmado sai da conta sem apagar histórico, com quem/quando e nota; **recusa** do pendente informado idem, sem contar como pago e liberando informar de novo; status/carimbos/prazo recalculam; manual §42/§43 | S equipe estorna e falta pagar volta; S equipe recusa informado e cliente informa de novo; histórico preservado; 401; 403-cliente inclusive dono; 404; já estornado ⇒ 422 `PAGAMENTO_JA_ESTORNADO` | Passo 8 R2/R3 |
+| GET    | `/api/storage/status`                    | todos logados (código atual não restringe)                           | Avisa se o armazenamento (R2) está disponível; `AGENTS.md` regra 28, manual §28. **Confirmar com a Suelen:** cliente pode ver esse status, ou é só equipe?                                                                                                                    | S com e sem armazenamento (`disponivel` true/false); 401 visitante; caso do cliente conforme decisão dela                                                                                                                                                                                                                                                                                                                         | Rodada 2 |
+| GET    | `/api/clients`                           | equipe                                                               | Clientes agregados por pedidos (tela Clientes); ficha de funcionário fora; `AGENTS.md` regra 25, manual §24                                                                                                                                                                   | S equipe lista agregados; 401; 403-cliente; funcionário não aparece como cliente                                                                                                                                                                                                                                                                                                                                                  | Rodada 2 |
+| GET    | `/api/summary`                           | equipe                                                               | Resumo do painel agregado no banco; `AGENTS.md` regras 6/18                                                                                                                                                                                                                   | S equipe vê resumo (inclusive atrasados/status personalizados); 401; 403-cliente                                                                                                                                                                                                                                                                                                                                                  | Rodada 2 |
+
+### 7.6 Aparência, pontos de retirada e clientes — `config.routes.ts` (14 rotas) · Rodada 3
+
+| Método | Rota                              | Perfis permitidos                                                            | Regra (referência)                                                                                                                                                                                                                                                                                                                       | Casos                                                                                                                                                            | Status    |
+| ------ | --------------------------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| GET    | `/api/appearance`                 | visitante e todos                                                            | Vitrine/aparência pública somente leitura; só admin personaliza; `AGENTS.md` regras 13/16/22, manual §16/§22                                                                                                                                                                                                                             | S visitante vê aparência com defaults; S logado igual; DTO sem campo interno                                                                                     | Rodada 3 |
+| PUT    | `/api/appearance`                 | admin                                                                        | PUT parcial só admin; Personalizar nunca quebra; `AGENTS.md` regras 13/16/22, `docs/REGRAS.md` regra 2                                                                                                                                                                                                                                   | S admin salva parcial mantendo o resto; 401; 403-atendente/designer/cliente; 400 inválido (tetos de vitrine/banner) sem apagar o que já estava salvo             | Rodada 3 |
+| GET    | `/api/appearance/images/:destino` | visitante só `logo`, `banner` e `vitrine-*`; logado, qualquer destino válido | Imagem da vitrine pública somente leitura; teto/validação na escrita; `AGENTS.md` regras 19/22, manual §18/§22. **Confirmar com a Suelen:** cliente/atendente/designer logados podem ler imagem de destino não público (ex.: `vitrine-cat-*` fora do padrão público), ou a leitura deveria ser só dos destinos públicos para todo mundo? | S visitante lê logo/banner/vitrine; S logado lê destino válido; destino inválido ⇒ `IMAGEM_NAO_ENCONTRADA`; sem imagem ⇒ 404; `ETag`/`If-None-Match` ⇒ 304       | Rodada 3 |
+| PUT    | `/api/appearance/images/:destino` | admin                                                                        | Só admin troca logo/banner/vitrine; imagem do aparelho com teto de 180 KiB e validação por conteúdo; `AGENTS.md` regras 13/19/22                                                                                                                                                                                                         | S admin envia e URL pública volta; 401; 403-atendente/designer/cliente; destino inválido ⇒ erro; imagem grande/inválida ⇒ códigos `IMAGEM_*`; 400 inválido       | Rodada 3 |
+| DELETE | `/api/appearance/images/:destino` | admin                                                                        | Só admin remove imagem da aparência; `AGENTS.md` regras 13/19                                                                                                                                                                                                                                                                            | S admin remove e leitura passa a 404; 401; 403-atendente/designer/cliente; destino inválido ⇒ erro                                                               | Rodada 3 |
+| GET    | `/api/pickup-points`              | visitante e todos (ativos); `todos=1` só admin                               | Balcões ativos são vitrine do rodapé; lista completa só da admin; `AGENTS.md` regra 29, manual §29                                                                                                                                                                                                                                       | S visitante vê só ativos; S admin com `todos=1` vê inativos também; atendente/designer/cliente com `todos=1` continuam só com ativos; token inválido ⇒ visitante | Rodada 3 |
+| POST   | `/api/pickup-points`              | admin                                                                        | Criar ponto é só da administradora; `AGENTS.md` regra 29, manual §29                                                                                                                                                                                                                                                                     | S admin cria; 401; 403-atendente/designer/cliente (`SEM_PERMISSAO`); 400 inválido                                                                                | Rodada 3 |
+| PATCH  | `/api/pickup-points/:id`          | admin                                                                        | Editar/ativar/desativar ponto é só da administradora; `AGENTS.md` regra 29                                                                                                                                                                                                                                                               | S admin edita e desativa (some da lista pública); 401; 403-atendente/designer/cliente; 404; 400 inválido                                                         | Rodada 3 |
+| DELETE | `/api/pickup-points/:id`          | admin                                                                        | Excluir ponto é só da administradora; `AGENTS.md` regra 29                                                                                                                                                                                                                                                                               | S admin exclui; 401; 403-atendente/designer/cliente; 404                                                                                                         | Rodada 3 |
+| GET    | `/api/customers`                  | equipe                                                                       | Fichas de cliente; funcionário fora; `?selecionavel=1` exclui arquivado; `AGENTS.md` regras 25/32, manual §24/§32                                                                                                                                                                                                                        | S equipe lista; S `selecionavel=1` sem arquivado; 401; 403-cliente; ficha ligada a funcionário não aparece                                                       | Rodada 3 |
+| POST   | `/api/customers/:id/reativar`     | admin                                                                        | Reativar cliente arquivado é só da administradora; `AGENTS.md` regra 32, manual §32                                                                                                                                                                                                                                                      | S admin reativa e volta p/ seleção; 401; 403-atendente/designer/cliente; 404                                                                                     | Rodada 3 |
+| GET    | `/api/customers/:id`              | equipe                                                                       | Detalhe da ficha p/ equipe; manual §24 (Clientes → pedidos)                                                                                                                                                                                                                                                                              | S equipe vê; 401; 403-cliente (inclusive o próprio cliente da ficha); 404                                                                                        | Rodada 3 |
+| POST   | `/api/customers`                  | equipe                                                                       | Equipe cadastra cliente de balcão; manual §24                                                                                                                                                                                                                                                                                            | S admin/atendente/designer criam; 401; 403-cliente; 400 inválido                                                                                                 | Rodada 3 |
+| PATCH  | `/api/customers/:id`              | equipe                                                                       | Equipe edita ficha de cliente; manual §24                                                                                                                                                                                                                                                                                                | S equipe edita parcial; 401; 403-cliente; 404; 400 inválido                                                                                                      | Rodada 3 |
+
+### 7.7 Notificações — `notifications.routes.ts` (6 rotas) · Rodada 3
+
+| Método | Rota                              | Perfis permitidos                      | Regra (referência)                                                                                                                              | Casos                                                                                                                                                                                  | Status    |
+| ------ | --------------------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| GET    | `/api/notifications`              | todos logados, só as próprias          | Uma linha por destinatário; cliente só os próprios eventos, equipe nos de pedido; sem duplicar (`dedupe_key`); `AGENTS.md` regra 15, manual §15 | S cada perfil vê só as suas, paginado, com `unreadCount`; ALHEIO: notificação de outro não aparece; 401; query inválida ⇒ 400; repetir a leitura não duplica; listar/contar NÃO geram aviso de atrasado (quem gera é o Cron de 30 min — Passo 10, Rodada A) | Rodada 3 |
+| GET    | `/api/notifications/unread-count` | todos logados, só as próprias          | Contagem leve do sininho; manual §15                                                                                                            | S conta só as próprias não lidas; 401                                                                                                                                                  | Rodada 3 |
+| PATCH  | `/api/notifications/:id/read`     | todos logados, só as próprias          | Marcar lida é do dono da notificação; manual §15/§27                                                                                            | S dono marca e contador cai; ALHEIO ⇒ 404 (não vaza existência); 401; 404 inexistente                                                                                                  | Rodada 3 |
+| POST   | `/api/notifications/read-all`     | todos logados, só as próprias          | Marcar todas as próprias como lidas; manual §15                                                                                                 | S marca só as próprias e contador zera; notificações de outro intactas; 401                                                                                                            | Rodada 3 |
+| DELETE | `/api/notifications/read`         | todos logados, só as próprias já lidas | “Limpar lidas”: apaga só lidas do próprio usuário; não lidas e contador preservados; `AGENTS.md` regra 27, manual §27                           | S apaga lidas e mantém não lidas/contador; lidas de outro intactas; 401                                                                                                                | Rodada 3 |
+| DELETE | `/api/notifications/:id`          | todos logados, só a própria já lida    | Remover individual só de já lida do próprio usuário; não lida ⇒ `NOTIFICACAO_NAO_LIDA`, alheia ⇒ 404; `AGENTS.md` regra 27, manual §27          | S dono remove lida; não lida ⇒ `NOTIFICACAO_NAO_LIDA`; ALHEIO ⇒ 404; 401; 404 inexistente                                                                                              | Rodada 3 |
+
+### 7.8 CEP — `cep.routes.ts` (1 rota) · Rodada 3
+
+| Método | Rota            | Perfis permitidos | Regra (referência)                                                                                                                                                                                                          | Casos                                                                                                                                                                                                                 | Status    |
+| ------ | --------------- | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| GET    | `/api/cep/:cep` | todos logados     | CEP via ViaCEP no servidor com BrasilAPI de reserva; erros `CEP_*`; `AGENTS.md` regras 17/20, manual §16/§19. Nos testes, a consulta externa é substituída por resposta falsa (o que se testa é a rota/regra, não o ViaCEP) | S devolve endereço normalizado; 401 visitante; CEP malformado ⇒ 400 `CEP_INVALIDO`; não encontrado ⇒ 404 `CEP_NAO_ENCONTRADO`; serviços fora ⇒ 502 `CEP_INDISPONIVEL`; reserva funciona quando a primeira fonte falha | Rodada 3 |
+
+### 7.9 Saúde — `app.ts` (1 rota) · Rodada 1
+
+| Método | Rota          | Perfis permitidos | Regra (referência)              | Casos                                           | Status   |
+| ------ | ------------- | ----------------- | ------------------------------- | ----------------------------------------------- | -------- |
+| GET    | `/api/health` | visitante e todos | Saúde da API pública; manual §8 | S visitante responde `{ ok: true }` no envelope | Rodada 1 |
+
+## 8. Erros conhecidos (`it.fails`)
+
+Quando um teste de integração mostra o código quebrando uma regra, o
+caso entra como `it.fails` e ganha uma linha aqui: rota, regra quebrada
+(referência), o que acontece hoje e desde quando. Nunca apagar a linha
+nem afrouxar o teste sem a correção (ou sem a Suelen mudar a regra por
+escrito). Correção é rodada própria, com o OK dela — a Rodada 1 só
+listou, não corrigiu código do sistema. A Rodada 2 também só listou
+(itens 4–9) e a Rodada 3 idem (item 10, da decisão da dona), sem
+corrigir código. **Correções (com OK da dona, 14/12/2026):** Rodada 1
+de correções (segurança e permissão) corrigiu os itens **1, 2 e 3** e a
+Rodada 2 de correções (pedido só aceita o que existe) corrigiu os itens
+**4, 5 e 6** e a Rodada 3 de correções (pedido fechado não reabre
+sozinho) corrigiu os itens **7, 8 e 9** e a Rodada 4 de correções
+(status do valor manual) corrigiu o item **10** — os `it.fails`
+viraram testes normais valendo e a **lista de erros conhecidos ficou
+zerada** (nenhum `it.fails` restante).
+
+| #   | Rota                                     | Regra                                                                                                 | O que acontece hoje                                                                                                                                                                                      | Desde                 |
+| --- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| ~~1~~ | ~~`POST /api/me/lgpd-accept`               | Dados inválidos ⇒ 400 `VALIDACAO` nomeando o campo (convenção DTO, manual §30)                        | A rota engole o erro de validação (`.catch`) e registra o aceite mesmo com corpo inválido (ex.: `version` numérica), respondendo 200~~ | **CORRIGIDO** na Rodada 1 de correções (14/12/2026) |
+| ~~2~~ | ~~`PATCH /api/users/:id`                   | Cliente nunca pode excluir (`canDelete` forçado na criação; `AGENTS.md` regras 2/25)                  | O PATCH da adm aceita `canDelete: true` para cliente e grava — a criação força `false`, a edição não~~ | **CORRIGIDO** na Rodada 1 de correções (14/12/2026) |
+| ~~3~~ | ~~`PATCH /api/users/:id` (troca de perfil) | Permissão segue o perfil atual; designer = atendente, cliente não usa o painel (`AGENTS.md` regra 25) | Rebaixar atendente para cliente não revoga o token antigo: ele segue com permissão de atendente até expirar (7 dias), porque a sessão só confere existência + `session_version`, e o perfil vem do token~~ | **CORRIGIDO** na Rodada 1 de correções (14/12/2026) |
+
+| ~~4~~ | ~~`POST /api/orders` | Catálogo só mostra produto ativo; produto desativado não está à venda (`listarAtivos`, manual §17) | Pedido com produto inativo é aceito (201) chamando a API direto, mesmo fora do catálogo~~ | **CORRIGIDO** na Rodada 2 de correções (14/12/2026): 422 `PRODUTO_INATIVO`, sem criar pedido |
+| ~~5~~ | ~~`POST /api/orders` | Tamanho/cores/variação são as opções cadastradas do produto, com fator/preço próprios (`AGENTS.md` regras 12/14) | Tamanho, cores ou variação fora das opções são aceitos com fator 1 (preço-base), em vez de recusados~~ | **CORRIGIDO** na Rodada 2 de correções (14/12/2026): 422 `OPCAO_PRODUTO_INVALIDA` no servidor |
+| ~~6~~ | ~~`PATCH /api/orders/:id` | Registro inexistente ⇒ 404/400 com código, nunca 500 (convenção da seção 4) | `status: "custom:999999"` estoura a chave estrangeira no banco e responde 500 `ERRO_INTERNO`~~ | **CORRIGIDO** na Rodada 2 de correções (14/12/2026): existência conferida antes de gravar, 404 `STATUS_NAO_ENCONTRADO` |
+| ~~7~~ | ~~`PATCH /api/orders/:id` | Retirada exige ponto ativo válido, igual à criação (`PONTO_RETIRADA_INVALIDO`, `AGENTS.md` regra 29) | Editar para retirada com ponto inexistente ou sem ponto é aceito (200), gravando nome do ponto vazio~~ | **CORRIGIDO** na Rodada 3 de correções (14/12/2026): estado final validado antes de gravar; ponto inexistente/inativo ou retirada sem ponto ⇒ 422 `PONTO_RETIRADA_INVALIDO`, sem alterar o pedido; voltar para entrega limpa ponto/nome |
+| ~~8~~ | ~~`POST /api/orders/:id/approve` | Fluxo não volta de etapa depois de entregue; reaprovar preserva aprovação/prazo (manual §21/§23) | Aprovar arte de pedido já entregue volta o status para `arte_aprovada`~~ | **CORRIGIDO** na Rodada 3 de correções (14/12/2026): entregue/cancelado ⇒ 422 `PEDIDO_ENCERRADO` antes de gravar, sem voltar etapa nem trocar quem/quando aprovou |
+| ~~9~~ | ~~`POST /api/orders/:id/art-service` | Contratar arte é do fluxo de compra/produção; pedido cancelado não gera cobrança nova (manual §25) | Contratar arte em pedido cancelado soma R$ 40,00 e volta o pedido para `pedido_em_verificacao`~~ | **CORRIGIDO** na Rodada 3 de correções (14/12/2026): cancelado/entregue ⇒ 422 `PEDIDO_ENCERRADO`, sem somar arte, sem mudar total/status |
+| ~~10~~ | ~~`POST /api/orders` (valor manual) | Decisão da dona em 14/12/2026: manual zerado/parcial abaixo de 50% nasce em `pagamento_pendente_aprovacao` (`docs/REGRAS.md` regra 18, manual §19.4) | O código (`statusInicialPedido`) ainda nasce em `aguardando_pagamento` para zerado/parcial abaixo de 50%~~ | **CORRIGIDO** na Rodada 4 de correções (14/12/2026): servidor, espelho da tela e notificação alinhados; manual ≥50% em verificação, arte contratada sempre em verificação, pago 50%/pago inalterados |
+
+
+**Erros conhecidos de cota (Passo 10, medidos no dev em 15/12/2026,
+sem `it.fails` porque CPU/cota não se provam no SQLite local):**
+(1) CPU do login p50 de 39,7 ms, acima dos 10 ms/invocação do plano
+gratuito (PBKDF2 de 100 mil iterações; 0 erros na medição, mas sem
+folga) — a Rodada D (16/12/2026, só no dev) manteve as 100 mil
+iterações de propósito (não enfraquecer a senha para caber na cota),
+versionou o hash e limitou as tentativas (só falhas por conta/IP,
+atraso progressivo com teto, contador V16); a CPU por login segue a
+mesma, o que cai é a quantidade de tentativas de um atacante; (2) ~~sininho a 120 requisições/hora por usuário e cada poll
+gerando avisos de atrasados~~ **CORRIGIDO na Rodada A do Passo 10
+(16/12/2026, só no dev)**: polling ~60 s equipe / ~120 s cliente com
+jitter ±20%, pausa real com aba escondida, poll sem retry respeitando
+recuo/`Retry-After` e atrasados pelo Cron de 30 min — testes em
+`sininho-passo10.test.ts` (ritmo por perfil, jitter, recuo com teto,
+Retry-After em segundos/data, toast, poll sem retry em 429/rede,
+listar/contar sem gerar atrasado) e integração em
+`confiabilidade.test.ts` (poll não gera; Cron gera p/ equipe e dono,
+contador sobe, segunda rodada não duplica); assets da tela pelo
+Worker **corrigidos na Rodada B (16/12/2026, só no dev)**:
+`run_worker_first = ["/api/*"]` + `_headers` (cache imutável só em
+`/assets/*`, index revalidando, `nosniff`), guarda em
+`assets-borda-passo10.test.ts` e Content-Type/cache conferidos no
+dev pela fumaça; (3) retry de GET em 429
+amplifica consumo ignorando `Retry-After` (o poll do sininho saiu
+dele na Rodada A; demais leituras continuam); (4) rate limit de 600/min não protege a cota diária;
+(5) ~~imagens de aparência com órfãos sem coleta e 304 após
+ler/decodificar a linha grande do D1~~ **CORRIGIDO na Rodada C do
+Passo 10 (16/12/2026, só no dev)**: arquivo no R2, ponteiro em
+`settings`, migração conferida das 4 imagens do dev, órfãs coletadas
+ao salvar a aparência e 304 sem baixar do R2 — testes em
+`imagens-r2-passo10.test.ts` e imagens na fumaça; (6) notificações lidas antigas nunca são
+apagadas. Tabela de medições e propostas no manual §45; correção só
+em rodada própria com OK da Suelen.
+
+## 9. Dúvidas marcadas “confirmar com a Suelen”
+
+Permissões que o código atual permite, mas a regra escrita não deixa
+claro se é o desejado. Até ela decidir, nenhum teste fixa esse
+comportamento como certo:
+
+1. ~~`POST /api/auth/me/email-change` — quem pode trocar o próprio
+   e-mail?~~ **Resolvida em 15/12/2026:** só a administradora altera
+   e-mail já cadastrado; os demais só adicionam o primeiro, uma vez, com
+   código. Interpretação do "adicionar o primeiro" registrada no
+   `docs/REGRAS.md` para ela confirmar.
+2. `POST /api/me/lgpd-accept` — equipe também registra aceite LGPD por
+   esta rota, ou é só cliente? (`AGENTS.md` regra 12)
+3. `GET /api/products` — cliente logado recebe o DTO completo (com
+   `hasTemplate`/`templateName`) igual à equipe, ou deveria receber o
+   DTO público da vitrine? (`AGENTS.md` regra 18)
+4. `GET /api/statuses` — cliente pode listar status personalizados, ou é
+   só equipe? (`AGENTS.md` regra 6)
+5. `POST /api/orders/:id/art-service` — cliente pode contratar arte num
+   pedido já criado, ou só na finalização da compra? (`AGENTS.md`
+   regra 11)
+6. `GET /api/storage/status` — cliente pode ver se o armazenamento está
+   disponível, ou é só equipe? (`AGENTS.md` regra 28)
+7. `GET /api/appearance/images/:destino` — logado de qualquer perfil lê
+   destino não público, ou a leitura deveria ficar só nos destinos
+   públicos para todo mundo? (`AGENTS.md` regras 19/22)
+8. ~~Status inicial com valor manual zerado/parcial abaixo de 50%~~ —
+   **decidido pela dona em 14/12/2026**: nasce em
+   `pagamento_pendente_aprovacao`. Documentos corrigidos
+   (`docs/REGRAS.md` regra 18, `AGENTS.md` regra 4, manual §19.4/§21.1,
+   Postman) e testes ajustados para o esperado decidido; o código foi
+   corrigido na Rodada 4 de correções (erro conhecido nº 10, seção 8).

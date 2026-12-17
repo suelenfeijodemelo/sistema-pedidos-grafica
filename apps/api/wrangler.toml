@@ -12,9 +12,26 @@ compatibility_flags = ["nodejs_compat"]
 directory = "../web/dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
-# Worker roda antes dos assets para garantir o Content-Type correto
-# (sem isso o navegador pode baixar o index.html — ver manual §20).
-run_worker_first = true
+# Passo 10, Rodada B (manual §45): o Worker roda antes dos assets
+# SOMENTE nas rotas da API. O restante (index.html, JS/CSS com hash)
+# é servido como asset na borda, sem gastar invocação do Worker.
+# /api/* PRECISA ficar na lista: sem isso, o fallback da SPA
+# devolveria index.html para chamada de API. O Content-Type dos
+# assets é o da borda + _headers (apps/web/public/_headers, com
+# nosniff e cache imutável só em /assets/*); a correção por extensão
+# em http/static-assets.ts continua como segunda camada (servidor
+# local e qualquer chamada que chegue ao Worker) — é a regressão do
+# manual §20 (navegador baixando o site), conferir com curl -I
+# depois de publicar, primeiro só no dev.
+run_worker_first = ["/api/*"]
+
+# Passo 9: reenvio das notificações externas pendentes (e-mail/
+# WhatsApp) a cada 30 min = 48 invocações/dia, folgado na cota
+# gratuita da conta inteira. Aviso já enviado nunca reenvia.
+# Passo 10 (Rodada A): o mesmo Cron gera os avisos internos de
+# pedido atrasado — fora do poll do sininho.
+[triggers]
+crons = ["*/30 * * * *"]
 
 # Banco de dados SQLite na nuvem (Cloudflare D1)
 [[d1_databases]]
@@ -55,11 +72,39 @@ EMAIL_FROM_NAME = "CardGraf SG"
 [env.dev]
 name = "cardgraf-sistema-dev"
 
+# Passo 10: logs do Worker ligados SOMENTE no dev, para medir CPU e
+# requisições sem tocar produção. Amostragem de 100% porque o dev tem
+# pouco tráfego; a cota de ingestão é da conta toda (ver manual §45).
+# Para desligar: enabled = false aqui e publicar só no dev.
+[env.dev.observability]
+enabled = true
+head_sampling_rate = 1
+
+[env.dev.observability.logs]
+enabled = true
+invocation_logs = true
+head_sampling_rate = 1
+persist = true
+
+[env.dev.observability.traces]
+enabled = false
+
+# Mesmo Cron do Passo 9 no dev: canais desligados, então pendente
+# vira 'nao_enviado' com o motivo — nada real é enviado nem a cota
+# de e-mail/WhatsApp é consumida. Avisos de atrasado do sininho
+# (Passo 10, Rodada A) também nascem aqui, só com dados do dev.
+[env.dev.triggers]
+crons = ["*/30 * * * *"]
+
 [env.dev.assets]
 directory = "../web/dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
-run_worker_first = true
+# Passo 10, Rodada B: igual à produção — Worker só em /api/*,
+# assets na borda com _headers (ver comentário no [assets] acima).
+# Publicar e conferir Content-Type/cache aqui no dev antes de
+# qualquer PUBLICAR em produção.
+run_worker_first = ["/api/*"]
 
 [[env.dev.d1_databases]]
 binding = "DB"

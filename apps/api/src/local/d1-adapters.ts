@@ -28,10 +28,15 @@ const resultado = (results: Record<string, unknown>[]): Resultado => ({
 /** Traduz SQL estilo SQLite/Drizzle para PostgreSQL (testável). */
 export function traduzirSqlParaPostgres(sql: string): string {
   let indice = 0;
-  return sql
-    .replace(/\?/g, () => `$${++indice}`)
-    .replace(/datetime\('now'\)/gi, "(now() at time zone 'utc')::text")
-    .replace(/\bAUTOINCREMENT\b/gi, '');
+  return (
+    sql
+      .replace(/\?/g, () => `$${++indice}`)
+      .replace(/datetime\('now'\)/gi, "(now() at time zone 'utc')::text")
+      // Código do pedido CG-#### nasce no batch atômico (Passo 9):
+      // printf('%04d', id) do SQLite = lpad(id::text, 4, '0') no Postgres.
+      .replace(/printf\('%04d',\s*id\)/gi, "lpad(id::text, 4, '0')")
+      .replace(/\bAUTOINCREMENT\b/gi, '')
+  );
 }
 
 function normalizarLinhaPg(linha: Record<string, unknown>): Record<string, unknown> {
@@ -59,13 +64,21 @@ export class SqliteD1Adapter {
   }
   prepare(sql: string) {
     const db = this.db;
-    const montar = (params: Valor[]) => ({
-      async all() {
-        const stmt = db.prepare(sql);
-        const linhas = /^\s*(select|with|pragma)/i.test(sql) || /returning/i.test(sql)
+    const executarSync = (params: Valor[]): Resultado => {
+      const stmt = db.prepare(sql);
+      const linhas =
+        /^\s*(select|with|pragma)/i.test(sql) || /returning/i.test(sql)
           ? (stmt.all(...(params as never[])) as Record<string, unknown>[])
           : (stmt.run(...(params as never[])), []);
-        return resultado(linhas);
+      return resultado(linhas);
+    };
+    const montar = (params: Valor[]) => ({
+      // Uso interno do batch transacional (Passo 9): executar sem
+      // await no meio, para nenhuma outra requisição entrar na
+      // transação aberta nesta conexão única.
+      __executarSync: () => executarSync(params),
+      async all() {
+        return executarSync(params);
       },
       async run() {
         const stmt = db.prepare(sql);
@@ -86,10 +99,24 @@ export class SqliteD1Adapter {
     });
     return { bind: (...params: Valor[]) => montar(params), ...montar([]) };
   }
-  async batch(statements: { all: () => Promise<Resultado> }[]) {
-    const saida: Resultado[] = [];
-    for (const s of statements) saida.push(await s.all());
-    return saida;
+  /**
+   * Batch = transação (Passo 9), igual ao D1 na Cloudflare: ou todas
+   * as gravações entram, ou nenhuma. Falha no meio faz ROLLBACK e o
+   * erro sobe — nunca sobra pedido sem itens/pagamento pela metade.
+   */
+  async batch(statements: { all: () => Promise<Resultado>; __executarSync?: () => Resultado }[]) {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const saida: Resultado[] = [];
+      for (const s of statements) {
+        saida.push(s.__executarSync ? s.__executarSync() : await s.all());
+      }
+      this.db.exec('COMMIT');
+      return saida;
+    } catch (erro) {
+      this.db.exec('ROLLBACK');
+      throw erro;
+    }
   }
 }
 
@@ -106,6 +133,10 @@ export class PostgresD1Adapter {
     const pool = this.pool;
     const sql = traduzirSqlParaPostgres(sqlOriginal);
     const montar = (params: Valor[]) => ({
+      // Uso interno do batch transacional (Passo 9): SQL + parâmetros
+      // para executar tudo na MESMA conexão, dentro da transação.
+      __sql: sql,
+      __params: params,
       async all() {
         const r = await pool.query(sql, params);
         return resultado(r.rows.map(normalizarLinhaPg));
@@ -125,9 +156,31 @@ export class PostgresD1Adapter {
     });
     return { bind: (...params: Valor[]) => montar(params), ...montar([]) };
   }
-  async batch(statements: { all: () => Promise<Resultado> }[]) {
-    const saida: Resultado[] = [];
-    for (const s of statements) saida.push(await s.all());
-    return saida;
+  /**
+   * Batch = transação (Passo 9), igual ao D1 na Cloudflare: uma
+   * conexão só, BEGIN no início, COMMIT no fim e ROLLBACK se qualquer
+   * gravação falhar — tudo junto ou nada.
+   */
+  async batch(statements: { all: () => Promise<Resultado>; __sql?: string; __params?: Valor[] }[]) {
+    const cliente = await this.pool.connect();
+    try {
+      await cliente.query('BEGIN');
+      const saida: Resultado[] = [];
+      for (const s of statements) {
+        if (s.__sql) {
+          const r = await cliente.query(s.__sql, s.__params ?? []);
+          saida.push(resultado(r.rows.map(normalizarLinhaPg)));
+        } else {
+          saida.push(await s.all());
+        }
+      }
+      await cliente.query('COMMIT');
+      return saida;
+    } catch (erro) {
+      await cliente.query('ROLLBACK').catch(() => undefined);
+      throw erro;
+    } finally {
+      cliente.release();
+    }
   }
 }

@@ -22,6 +22,7 @@ const ROTULOS_CAMPO: Record<string, string> = {
   address: 'Endereço',
   code: 'Código',
   canalCodigo: 'Canal do código',
+  version: 'Versão',
 };
 
 function descreverProblemas(issues: { path: PropertyKey[]; message: string }[]) {

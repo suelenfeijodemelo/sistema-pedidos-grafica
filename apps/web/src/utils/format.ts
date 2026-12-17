@@ -24,6 +24,24 @@ export const STATUS_ROTULOS: Record<string, { rotulo: string; cor: string }> = {
   atrasado: { rotulo: 'Atrasado', cor: '#dc2626' },
 };
 
+export const STATUS_PRODUCAO = [
+  'orcamento_enviado',
+  'pedido_em_verificacao',
+  'arte_em_criacao',
+  'arte_em_aprovacao',
+  'arte_aprovada',
+  'em_producao',
+  'pronto',
+  'entregue',
+  'cancelado',
+] as const;
+export const STATUS_PAGAMENTO = [
+  'aguardando_pagamento',
+  'pagamento_pendente_aprovacao',
+  'pago_50',
+  'pago',
+] as const;
+
 export const FORMAS_PAGAMENTO = [
   'Pix',
   'Dinheiro',
@@ -70,17 +88,61 @@ export function dataBR(iso: string | null): string {
 }
 
 /**
- * Prazo em dias úteis: sábado e domingo não contam.
- * Avança um dia de calendário por vez contando só seg–sex, até
- * completar a quantidade pedida (espelho da regra do servidor).
+ * Feriados nacionais (fixos + Sexta-feira Santa pela Páscoa) —
+ * espelho de apps/api/src/domain/datas.ts (Passo 9). Carnaval e
+ * Corpus Christi são ponto facultativo e feriados municipais ainda
+ * não entram, até a dona confirmar quais dias a gráfica fecha.
+ */
+function domingoDePascoa(ano: number): string {
+  const a = ano % 19;
+  const b = Math.floor(ano / 100);
+  const c = ano % 100;
+  const d = Math.floor(b / 4);
+  const e = b % 4;
+  const f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4);
+  const k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const mes = Math.floor((h + l - 7 * m + 114) / 31);
+  const dia = ((h + l - 7 * m + 114) % 31) + 1;
+  return `${ano}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+}
+
+export function ehFeriadoNacional(dataISO: string): boolean {
+  const ano = dataISO.slice(0, 4);
+  const fixos = ['01-01', '04-21', '05-01', '09-07', '10-12', '11-02', '11-15', '11-20', '12-25'];
+  if (fixos.some((mesDia) => dataISO === `${ano}-${mesDia}`)) return true;
+  const [a, m, d] = domingoDePascoa(Number(ano)).split('-').map(Number);
+  const sextaSanta = new Date(Date.UTC(a, m - 1, d - 2)).toISOString().slice(0, 10);
+  return dataISO === sextaSanta;
+}
+
+/** "Hoje" (AAAA-MM-DD) no fuso da loja, America/Recife (Passo 9). */
+export function hojeRecife(agora = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Recife',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(agora);
+}
+
+/**
+ * Prazo em dias úteis: sábado, domingo e feriado nacional não contam.
+ * Espelho da regra do servidor (domain/datas.ts).
  */
 export function adicionarDiasUteis(base: Date, diasUteis: number): Date {
-  const data = new Date(base.getFullYear(), base.getMonth(), base.getDate());
+  const [ano, mes, dia] = hojeRecife(base).split('-').map(Number);
+  const data = new Date(ano, mes - 1, dia);
   let restantes = Math.max(0, Math.floor(diasUteis) || 0);
   while (restantes > 0) {
     data.setDate(data.getDate() + 1);
     const diaSemana = data.getDay();
-    if (diaSemana !== 0 && diaSemana !== 6) restantes -= 1;
+    const iso = `${data.getFullYear()}-${String(data.getMonth() + 1).padStart(2, '0')}-${String(data.getDate()).padStart(2, '0')}`;
+    if (diaSemana !== 0 && diaSemana !== 6 && !ehFeriadoNacional(iso)) restantes -= 1;
   }
   return data;
 }
@@ -90,9 +152,9 @@ export function previsaoDiasUteis(diasUteis: number, base = new Date()): string 
   return adicionarDiasUteis(base, diasUteis).toLocaleDateString('pt-BR');
 }
 
-/** "3 dia(s) úteis (sábado e domingo não contam)" */
+/** "3 dia(s) úteis (sábado, domingo e feriado não contam)" */
 export function rotuloPrazoDiasUteis(dias: number | null | undefined): string {
-  return `${dias ?? '—'} dia(s) úteis (sábado e domingo não contam)`;
+  return `${dias ?? '—'} dia(s) úteis (sábado, domingo e feriado não contam)`;
 }
 
 /** Fluxos visuais exatos do pedido (com e sem criação de arte). */
@@ -124,6 +186,8 @@ export const FLUXO_COM_CRIACAO_ARTE = [
 
 export interface DadosFluxoPedido {
   status?: string | null;
+  productionStatus?: string | null;
+  paymentStatus?: string | null;
   effectiveStatus?: string | null;
   artOption?: string | null;
   artFeeCents?: number | null;
@@ -214,10 +278,13 @@ export function arteJaAprovada(pedido: {
   approvedAt?: string | null;
   deadlineState?: string | null;
   status?: string | null;
+  productionStatus?: string | null;
 }): boolean {
   if (pedido.approvedAt) return true;
   if (pedido.deadlineState === 'contando' || pedido.deadlineState === 'entregue') return true;
-  return ['arte_aprovada', 'em_producao', 'pronto', 'entregue'].includes(pedido.status ?? '');
+  return ['arte_aprovada', 'em_producao', 'pronto', 'entregue'].includes(
+    pedido.productionStatus ?? pedido.status ?? '',
+  );
 }
 
 /** O pagamento (sinal) já foi confirmado pela equipe? */
@@ -226,18 +293,12 @@ export function pagamentoJaConfirmado(pedido: {
   paymentFinalConfirmedAt?: string | null;
   deadlineState?: string | null;
   status?: string | null;
+  productionStatus?: string | null;
 }): boolean {
   if (pedido.paymentConfirmedAt || pedido.paymentFinalConfirmedAt) return true;
   if (pedido.deadlineState === 'contando' || pedido.deadlineState === 'entregue') return true;
-  return [
-    'pagamento_confirmado',
-    'arte_em_criacao',
-    'arte_em_aprovacao',
-    'em_producao',
-    'pronto',
-    'pagamento_confirmado_final',
-    'entregue',
-  ].includes(pedido.status ?? '');
+  if (['em_producao', 'pronto', 'entregue'].includes(pedido.productionStatus ?? '')) return true;
+  return ['pagamento_confirmado', 'pagamento_confirmado_final'].includes(pedido.status ?? '');
 }
 
 /**
@@ -253,19 +314,23 @@ export function textoPrazoEntrega(pedido: {
   paymentFinalConfirmedAt?: string | null;
   deadlineState?: string | null;
   status?: string | null;
+  productionStatus?: string | null;
 }): string {
   const dias = pedido.productionDays;
   const rotuloDias = dias != null ? `${dias} dias úteis` : 'dias úteis do produto';
-  if (pedido.status === 'cancelado' || pedido.deadlineState === 'cancelado')
+  if (
+    (pedido.productionStatus ?? pedido.status) === 'cancelado' ||
+    pedido.deadlineState === 'cancelado'
+  )
     return 'Prazo de entrega: pedido cancelado.';
   const contando =
     pedido.deadlineState === 'contando' ||
     pedido.deadlineState === 'entregue' ||
-    pedido.status === 'entregue' ||
+    (pedido.productionStatus ?? pedido.status) === 'entregue' ||
     (arteJaAprovada(pedido) && pagamentoJaConfirmado(pedido));
   if (contando) {
     if (pedido.dueDate)
-      return pedido.status === 'entregue'
+      return (pedido.productionStatus ?? pedido.status) === 'entregue'
         ? `Prazo de entrega: ${dataBR(pedido.dueDate)} (${rotuloDias}, contados da aprovação da arte e confirmação de pagamento) • entregue`
         : `Prazo de entrega: ${dataBR(pedido.dueDate)} (${rotuloDias}, contados da aprovação da arte e confirmação de pagamento)`;
     return `Prazo de entrega: ${rotuloDias} contados da aprovação da arte e confirmação de pagamento.`;
@@ -372,8 +437,9 @@ export function temPixComValor(entradas: { amountCents: number; method: string }
 /**
  * Status com que o pedido nasce ao concluir (espelho do servidor):
  * contratar a arte → Pedido em verificação (sempre, independente do
- * valor pago); Pago 50% → Pago 50%; Pago → Pago; valor manual zerado →
- * Pagamento pendente de aprovação; valor manual parcial → Pedido em
+ * valor pago); Pago 50% → Pago 50%; Pago → Pago; valor manual zerado
+ * ou parcial abaixo de 50% → Pagamento pendente de aprovação (decisão
+ * da dona em 14/12/2026); valor manual de 50% ou mais → Pedido em
  * verificação.
  */
 export function statusAoConcluir(op: {
@@ -387,18 +453,13 @@ export function statusAoConcluir(op: {
   // Criação de arte contratada: nasce em Pedido em verificação,
   // independente do valor pago (etapa 4 do fluxo com arte).
   if (op.artOption === 'contratar') chave = 'pedido_em_verificacao';
-  // Sem nenhum pagamento (e sem arte contratada) nasce aguardando
-  // pagamento, 1ª etapa do fluxo.
-  else if (
-    op.entry1AmountCents <= 0 &&
-    op.paidOption !== 'pago' &&
-    op.paidOption !== 'pago_50' &&
-    !op.singlePayment
-  )
-    chave = 'aguardando_pagamento';
   else if (op.singlePayment || op.paidOption === 'pago') chave = 'pago';
   else if (op.paidOption === 'pago_50') chave = 'pago_50';
   else if (op.totalCents > 0 && op.entry1AmountCents >= op.totalCents) chave = 'pago';
+  // Manual zerado/parcial abaixo de 50%: pagamento pendente de
+  // aprovação (mesma precedência do servidor).
+  else if (op.totalCents > 0 && op.entry1AmountCents * 2 < op.totalCents)
+    chave = 'pagamento_pendente_aprovacao';
   else chave = 'pedido_em_verificacao';
   return { chave, rotulo: STATUS_ROTULOS[chave]?.rotulo ?? chave };
 }
@@ -553,7 +614,7 @@ export function textoOrcamento(pedido: Pedido): string {
   if (pedido.artOption === 'contratar') {
     linhas.push(
       'Criação de arte contratada: nossa equipe cria a arte e envia para aprovação ' +
-        'em até 4 dias úteis (sábado e domingo não contam).',
+        'em até 4 dias úteis (sábado, domingo e feriado não contam).',
     );
     if (pedido.designerContactDueDate)
       linhas.push(

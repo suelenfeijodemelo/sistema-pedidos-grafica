@@ -10,7 +10,264 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ## [Não lançado]
 
+### Alterado
+
+- **Passo 10, Rodada D — limite de tentativas de login e hash
+  versionado (16/12/2026, só no dev)**: só **falhas** contam, por
+  conta (usuário e e-mail no mesmo balde; identificador inexistente
+  com balde em hash, sem revelar se a conta existe). Após **5
+  falhas**, atraso progressivo de 5 s dobrando com **teto de 5 min**
+  (`429 LOGIN_AGUARDE`, mensagem clara e `Retry-After`); tentativa
+  recusada pelo atraso não conta nem estende, e passado o atraso a
+  **senha certa entra e limpa o contador — nunca bloqueio duro**
+  (bloquear a conta viraria negação de serviço contra a dona).
+  **Teto agregado por IP contando só falhas** (100 falhas/h, atraso
+  com teto de 60 s): rede compartilhada (loja/escola) logando certo
+  nunca conta nem é bloqueada. Contador **persistente** na migration
+  **V16** (`login_attempt_counters`, D1 e Postgres, aplicada só no
+  dev), gravando só falhas — sucesso comum não escreve no banco —
+  com expiração de 24 h e limpeza no Cron de 30 min. **Hash de senha
+  versionado** (`pbkdf2-sha256$v1$<iterações>$<salt>$<hash>`): senha
+  antiga continua entrando e migra de forma transparente no login;
+  as **100 mil iterações foram mantidas** de propósito (não
+  enfraquecer a senha para caber na cota de CPU; o formato permite
+  subir o custo no futuro). Sessão/JWT e troca de senha intactos, sem
+  dependência nova e sem custo. Com isso as 4 propostas do Passo 10
+  estão aplicadas no dev; produção segue sem os Passos 8–10 até o
+  `PUBLICAR`. Manual §45.
+
+- **Passo 10, Rodada C — imagens de aparência no R2 (16/12/2026, só
+  no dev)**: logo, banner e imagens da vitrine enviadas do aparelho
+  passam a morar no **R2** (binding `FILES`, chave
+  `aparencia/<destino>/<versão>`), com só um ponteiro pequeno em
+  `settings` — URLs e tela Personalizar **não mudam**. Imagem antiga
+  em base64 continua exibindo e **migra sozinha** na primeira leitura
+  ou ao salvar a aparência, conferindo o objeto no R2 antes de
+  remover o base64 (migração única e idempotente; falha não perde
+  imagem). Sem R2, a imagem nova usa a reserva em base64, sem quebrar
+  a tela. Órfãs da vitrine fora de uso são coletadas ao salvar a
+  aparência (folga de 1 h do envio; imagem em uso nunca). Teto de
+  180 KiB e validação por conteúdo preservados; ETag igual responde
+  304 sem baixar do R2. Conferido no dev: 4 imagens migradas,
+  `settings` de 431.885 para 663 caracteres, imagens servindo 200
+  `image/webp` e fumaça verde (agora conferindo as imagens também).
+  Sem migration, sem dependência nova e sem custo; produção migra
+  sozinha após o `PUBLICAR`, com backup antes. Manual §18.2/§22.7/§45.
+
+- **Passo 10, Rodada B — assets da tela na borda (16/12/2026, só no
+  dev)**: `run_worker_first` sai de `true` para **`["/api/*"]`** no
+  `wrangler.toml` (dev e produção; produção só entra no `PUBLICAR`).
+  Index, JS e CSS passam a ser servidos como asset na borda da
+  Cloudflare, **sem gastar invocação do Worker** na abertura da
+  tela, com `apps/web/public/_headers`: `nosniff` em tudo, cache
+  imutável de 1 ano só em `/assets/*` (arquivos com hash no nome) e
+  index revalidando a cada abertura (`max-age=0, must-revalidate`),
+  para não ficar preso em versão velha. `/api/*` continua sempre no
+  Worker. A correção de Content-Type por extensão
+  (`http/static-assets.ts`, regressão do manual §20) ficou como
+  segunda camada. Conferido no dev com `curl -I` e fumaça verde:
+  HTML/JS/CSS com tipo certo, cache e `nosniff` como o esperado,
+  rota profunda da SPA servindo o index e API respondendo JSON
+  (health ok, protegida 401). Sem migration, sem dependência nova e
+  sem custo. Manual §20/§45.
+
+- **Passo 10, Rodada A — sininho espaçado (16/12/2026, só no dev)**:
+  o polling da contagem de notificações sai de 30 s para **~60 s
+  (equipe) / ~120 s (cliente)**, com variação aleatória de ±20%
+  (jitter) para as abas não buscarem juntas — de 120 para 60/30
+  requisições/hora por usuário. Aba escondida vira **pausa de
+  verdade** (relógio cancelado, nenhuma requisição; busca imediata
+  ao voltar). Poll que falha **não repete na hora** (sem retry da
+  tela): recua dobrando a espera até 8 min e respeita o
+  `Retry-After` do servidor. Os **avisos de pedido atrasado** passam
+  a nascer no Cron de 30 min que já existia, não mais a cada poll
+  (podem levar até ~30 min após a virada do prazo). Toast de
+  notificação nova, contador e anti-duplicação preservados; sem
+  migration, sem dependência nova e sem custo. Manual §15/§45.
+
 ### Adicionado
+
+- **Passo 10 — limites do plano gratuito medidos no dev (15/12/2026,
+  só no dev, sem aplicar correções)**: logs do Worker ligados somente
+  no ambiente dev (`[env.dev.observability]`, amostragem de 100%,
+  traces desligados; cota de ingestão de 0,5 GB/dia é da conta toda).
+  Medições com dados falsos apagados ao final: CPU do login p50 de
+  39,7 ms (acima dos 10 ms/invocação do gratuito — erro conhecido),
+  consultas por requisição das telas principais sem N+1, pedido com
+  50 itens em 825 ms no dev, PDF de 50 itens em 4,3–6,0 ms locais,
+  exclusão de 100 pedidos em 1.722 ms no dev, sininho a 120
+  requisições/hora por usuário (100 usuários/8 h = 96 mil, 96% da
+  cota diária) e D1/R2/Cron com folga grande. Tabela completa,
+  erros conhecidos de cota e propostas (sininho, `run_worker_first`
+  restrito, imagens de aparência no R2, tentativas de login) no
+  manual §45, aguardando OK da Suelen uma a uma.
+
+- **Passo 9 — confiabilidade (15/12/2026, só no dev)**: pedido, itens
+  e pagamento inicial gravam num **batch transacional** (tudo junto ou
+  nada) com **chave de idempotência** por tentativa de finalizar
+  (migration **V15**, D1 e Postgres) — toque duplo ou retry após queda
+  de rede devolve o mesmo pedido, sem duplicar pedido/pagamento/aviso.
+  E-mail e WhatsApp ao cliente saem com `ctx.waitUntil`, sem travar a
+  resposta, e um **Cron a cada 30 min** reenvia os pendentes da fila
+  sem duplicar aviso já enviado (no dev, canais desligados: pendente
+  vira `nao_enviado` com o motivo). Datas, virada do dia e prazo em
+  dias úteis seguem **America/Recife** e pulam **feriados nacionais**
+  (fixos + Sexta-feira Santa); Carnaval/Corpus Christi (ponto
+  facultativo) e feriados municipais/estaduais aguardam confirmação
+  da Suelen. Manual §44.
+
+- **Passo 8, Rodada 3 — tela "Registrar pagamento" (15/12/2026, só no
+  dev)**: o detalhe do pedido ganha o bloco **Pagamentos** com total,
+  pago confirmado, aguardando confirmação e falta pagar, formulário de
+  registrar/informar pagamento (valor, forma, parcelas no cartão e
+  observação) e o histórico completo com situação, quem
+  registrou/confirmou/estornou e datas. A equipe registra já confirmado
+  e pode confirmar, recusar ou estornar com confirmação na tela; o
+  cliente só **informa** nos próprios pedidos — nasce pendente, não
+  conta como pago, a equipe é avisada no sininho e confirma ou recusa
+  (recusado fica no histórico e libera informar de novo). Estorno sai da
+  conta sem apagar a linha e o falta pagar/status recalculam da soma
+  confirmada. Sem migration nova. Manual §43.
+- **Passo 8, Rodada 2 — tabela de pagamentos `payments` (15/12/2026,
+  só no dev)**: migration **V14** (D1 e Postgres) cria `payments` com
+  pedido, valor em centavos, forma, parcelas/juros, status
+  pendente/confirmado/estornado, datas e quem confirmou/estornou,
+  aceitando várias parcelas e formas misturadas no mesmo pedido. Só
+  pagamento **confirmado** conta como pago: o que o cliente informa
+  fica pendente aguardando a equipe, estorno sai da conta sem apagar o
+  histórico e status de pagamento, falta pagar, a receber, carimbos e
+  prazo recalculam da soma confirmada. Pedidos atuais convertidos sem
+  inventar pagamento: cada entrada registrada virou linha confirmada e
+  entrada zerada não virou nada. API
+  (`GET/POST /api/orders/:id/payments`, confirmar e estornar) com
+  tipos/serviço no frontend; a tela entrou na Rodada 3. Manual §42.
+- **Passo 8, Rodada 1 — status de produção e de pagamento separados
+  (15/12/2026, só no dev)**: o pedido ganha `productionStatus` e
+  `paymentStatus` independentes (migration **V13** no D1 e no Postgres,
+  com conversão determinística dos pedidos existentes e a coluna antiga
+  `status` preservada como projeção de compatibilidade). Um pedido pode
+  estar em produção e pago 50% ao mesmo tempo; editar um eixo não apaga
+  o outro; o PATCH aceita os dois eixos e o `status` legado traduzido;
+  filtros por eixo combináveis; linha do tempo de 9/12 etapas montada
+  dos dois eixos; dois selos e dois seletores na tela; notificações,
+  e-mail/WhatsApp e orçamento mostram produção e pagamento; resumo
+  agrega por produção e por pagamento. Tabela de migração em
+  `docs/REGRAS.md` e manual §41. A tabela de pagamentos entrou na
+  Rodada 2 e a tela "Registrar pagamento" na Rodada 3.
+
+### Corrigido
+
+- **Passo 7 — correções pequenas (15/12/2026, só no dev)**: (1) contratar
+  criação de arte em pedido já criado não marca mais valor como pago sem
+  pagamento — a 1ª entrada fica igual e os R$ 40,00 entram inteiros no
+  falta pagar (pedido de R$ 100,00 pago 50% vira total R$ 140,00, 1ª
+  entrada R$ 50,00, falta pagar R$ 90,00); (2) **só a administradora
+  altera e-mail** (decisão da Suelen em 15/12/2026), com código no e-mail
+  novo, aviso ao antigo e troca valendo só após a confirmação do código
+  — atendente/designer/cliente recebe `EMAIL_SOMENTE_ADMIN`, e adicionar
+  o primeiro e-mail uma vez com código continua valendo; (3) mudar
+  perfil (`role`) ou permissão de exclusão (`canDelete`) incrementa
+  `sessionVersion` e derruba sessões abertas antes da mudança. Manual
+  §40, tabelas do `docs/REGRAS.md` atualizadas e contradição nº 5
+  resolvida. Sem migration nova.
+
+### Documentação
+
+- **Tabelas de regras no `docs/REGRAS.md` (15/12/2026, sem alterar
+  código)**: preço, pagamento, status, prazo e permissões por perfil,
+  cada regra com exemplo com valores em reais e onde está no código
+  (arquivo e função), levantadas do código da branch `dev` conferido
+  contra README e manual. Onde as fontes divergem, ficou a seção
+  "Contradições para a Suelen decidir" com 14 itens numerados e a
+  pergunta de cada um — nenhuma versão foi escolhida e nenhum código
+  foi corrigido nesta rodada.
+
+### Corrigido
+
+- **Erro conhecido nº 10 — status do valor manual (Rodada 4 de
+  correções, última)**: valor manual zerado ou parcial abaixo de 50%
+  do total nasce em **Pagamento pendente de aprovação** no servidor
+  (`statusInicialPedido`, decisão da dona em `docs/REGRAS.md` regra
+  18), com a prévia da tela e a notificação inicial alinhadas. Manual
+  de 50% ou mais segue em Pedido em verificação, arte contratada
+  sempre em verificação e Pago 50%/Pago inalterados. As duas
+  marcações `it.fails` viraram testes normais e a lista de erros
+  conhecidos do `docs/TESTES.md` §8 ficou **zerada** (itens 1–10
+  corrigidos). Manual §39.
+- **Erros conhecidos nº 7–9 — pedido fechado não reabre sozinho
+  (Rodada 3 de correções)**: editar entrega/retirada valida o estado
+  final antes de gravar — retirada só com ponto existente e ativo
+  (422 `PONTO_RETIRADA_INVALIDO`, sem alterar o pedido) e voltar para
+  entrega limpa ponto/nome; aprovar arte de pedido entregue/cancelado
+  e contratar criação de arte em pedido cancelado/entregue respondem
+  422 `PEDIDO_ENCERRADO`, sem voltar etapa, sem somar valor e sem
+  reabrir. Testes de integração sem `it.fails`; resta só o erro
+  conhecido nº 10 (`docs/TESTES.md` §8). Manual §39.
+- **Erros conhecidos nº 4–6 — pedido só aceita o que existe (Rodada 2
+  de correções)**: produto inativo não entra em pedido novo nem pela
+  API direta (422 `PRODUTO_INATIVO`, sem criar pedido); tamanho, cores
+  ou variação fora das opções cadastradas do produto são recusados no
+  servidor (422 `OPCAO_PRODUTO_INVALIDA`), sem fator 1 silencioso e
+  com opção válida calculando igual; e status personalizado
+  inexistente no `PATCH /api/orders/:id` responde 404
+  `STATUS_NAO_ENCONTRADO`, nunca 500. Testes de integração sem
+  `it.fails`; restam os erros conhecidos nº 7–10 (`docs/TESTES.md` §8).
+  Manual §39.
+- **Erros conhecidos nº 1–3 — segurança e permissão (Rodada 1 de
+  correções)**: aceite LGPD com corpo inválido agora responde 400
+  `VALIDACAO` e não registra o aceite; editar perfil nunca deixa
+  cliente com permissão de exclusão (`canDelete`), inclusive ao
+  rebaixar funcionário; e perfil/permissão são relidos do banco a cada
+  requisição, então rebaixar atendente/designer para cliente derruba a
+  permissão do token antigo na hora. Testes de integração sem
+  `it.fails`; restam os erros conhecidos nº 4–10 (`docs/TESTES.md` §8).
+  Manual §39.
+
+### Adicionado
+
+- **Testes de integração da API — Rodada 3 (personalizar, notificações,
+  CEP e fumaça do dev)**: casos completos de aparência/imagens (só adm
+  salva, PUT parcial preservando o resto, leitura pública com ETag,
+  validações `IMAGEM_*`), pontos de retirada (só adm gerencia,
+  `todos=1` só dela) e fichas de cliente (equipe, funcionário fora,
+  arquivado fora da seleção, reativação só adm); notificações por
+  perfil geradas por ações reais, marcar/limpar só as próprias e CEP
+  autenticado com reserva (consulta externa substituída por resposta
+  falsa, sem rede real). Com isso, **todas as 69 rotas** têm casos
+  completos de integração. Comando novo `npm run test:fumaca`: poucas
+  requisições só de leitura no link do ambiente dev após publicar
+  (página/assets com Content-Type certo, saúde, vitrine, canais
+  desligados, rota protegida barrando visitante), sem criar dado, sem
+  login, sem e-mail/WhatsApp e recusando rodar contra produção.
+  Decisão da dona registrada: valor manual zerado/parcial abaixo de 50%
+  nasce em **Pagamento pendente de aprovação** (`docs/REGRAS.md` regra
+  18); o código ainda diverge, marcado `it.fails` como erro conhecido
+  nº 10 no `docs/TESTES.md` §8, sem corrigir código nesta rodada.
+  Manual §39.
+
+- **Testes de integração da API — Rodada 2 (catálogo e pedidos)**:
+  casos completos de produtos/status (vitrine pública, só adm gerencia,
+  m²/recorte no cadastro, foto/gabarito com upload real) e de pedidos
+  (cálculo no servidor, 50%/100%, valor manual só da equipe, falta
+  pagar, total zero recusado, m² com snapshot, cliente só vê os
+  próprios, produção só com arte aprovada + pagamento confirmado,
+  anexos, contratar arte uma vez, exclusão individual/em lote,
+  armazenamento, clientes e resumo), mais fluxos ponta a ponta
+  cadastro → pedido → arte → aprovação → pagamento → entrega →
+  exclusão, com e sem criação de arte. Seis erros conhecidos novos
+  marcados `it.fails` e listados no `docs/TESTES.md` §8 (itens 4–9),
+  sem corrigir código nesta rodada. Manual §39.
+- **Testes de integração da API — Rodada 1 (conta e acesso)**:
+  `docs/TESTES.md` mapeia as **69 rotas** da API (método, perfis, regra e
+  casos); base em `apps/api/src/__tests__/integracao/` chama a aplicação
+  Hono real sobre **SQLite real** (adaptador local + migrations, sem
+  mocks de repositório, só dados falsos, e-mail/WhatsApp desligados como
+  no dev); guarda-chuva **falha se existir rota sem teste** e varredura
+  sem login cobre as 69 rotas; conta/acesso (auth + perfis + health) com
+  casos completos por perfil. Comando novo `npm run test:integracao`
+  (também roda no `npm test`/CI). Três erros conhecidos marcados
+  `it.fails` e listados no `docs/TESTES.md` §8, sem corrigir código
+  nesta rodada. Manual §39.
 
 - **Relatório final obrigatório e publicação protegida**: regras 15–17
   em `docs/REGRAS.md` — ao final de todo pedido com alterações, dizer o
@@ -49,7 +306,6 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
   próprios, migrations V1–V12 aplicadas só no banco dev, e-mail e
   WhatsApp desligados e nenhum dado de cliente. Dry-run conferiu banco
   e bucket dev antes da publicação. Manual §34.
-
 
 ### Pendente (honestidade)
 

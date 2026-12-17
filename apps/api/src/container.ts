@@ -5,6 +5,7 @@ import { DrizzleProductsRepository } from './repositories/products.repository';
 import { DrizzleStatusesRepository } from './repositories/statuses.repository';
 import { R2Storage } from './repositories/storage';
 import { DrizzleUsersRepository } from './repositories/users.repository';
+import { DrizzleLoginAttemptsRepository } from './repositories/login-attempts.repository';
 import { DrizzleConfigRepository } from './repositories/config.repository';
 import { DrizzleNotificationsRepository } from './repositories/notifications.repository';
 import { DrizzleExternalNotificationsRepository } from './repositories/external-notifications.repository';
@@ -25,7 +26,12 @@ import { criarWhatsappCodigoService } from './services/whatsapp-codigo.service';
  * Controllers recebem os services prontos; testes podem montar services
  * com repositories falsos, sem banco.
  */
-export function criarServicos(env: Bindings) {
+export function criarServicos(
+  env: Bindings,
+  // Passo 9: ctx.waitUntil do Worker p/ e-mail/WhatsApp não travarem
+  // a resposta. Ausente no local/testes = envio inline, como antes.
+  agendarPosResposta?: (tarefa: Promise<void>) => void,
+) {
   const db = criarDb(env.DB);
   const storage = new R2Storage(env.FILES);
   const usersRepo = new DrizzleUsersRepository(db);
@@ -45,6 +51,7 @@ export function criarServicos(env: Bindings) {
     whatsappService,
     configRepo,
     usersRepo,
+    agendarPosResposta,
   );
   const notifications = new NotificationsService(
     new DrizzleNotificationsRepository(db),
@@ -64,11 +71,14 @@ export function criarServicos(env: Bindings) {
       // Código por WhatsApp (WAHA) pelas variáveis WAHA_*; sem
       // configuração, o canal fica indisponível sem fingir envio.
       whatsappService,
+      // Contador persistente de falhas de login (Rodada D, V16).
+      new DrizzleLoginAttemptsRepository(db),
     ),
-    users: new UsersService(usersRepo, notifications),
+    users: new UsersService(usersRepo, notifications, emailService, env.JWT_SECRET),
     products,
     statuses: new StatusesService(statusesRepo, ordersRepo),
-    config: new ConfigService(configRepo, ordersRepo, notifications, usersRepo),
+    // storage = R2 (FILES): imagens de aparência moram lá (Rodada C).
+    config: new ConfigService(configRepo, ordersRepo, notifications, usersRepo, storage),
     cep: new CepService(),
     notifications,
     notificacoesExternas,
@@ -78,7 +88,7 @@ export function criarServicos(env: Bindings) {
       productsRepo,
       storage,
       () => products.semearCatalogoSeVazio(),
-      { config: configRepo, users: usersRepo },
+      { config: configRepo, users: usersRepo, statuses: statusesRepo },
       notifications,
       notificacoesExternas,
     ),

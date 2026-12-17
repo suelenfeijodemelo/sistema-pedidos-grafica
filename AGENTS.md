@@ -24,7 +24,9 @@ permissões e visão do cliente com catálogo. Produção: **Cloudflare gratuita
 npm install            # dependências (workspaces apps/api e apps/web)
 npm run typecheck      # TypeScript backend + frontend
 npm run lint           # ESLint
-npm test               # testes unitários (Vitest) — regras críticas
+npm test               # unitários + integração (Vitest) — regras críticas
+npm run test:integracao # só integração: Hono real + SQLite real (docs/TESTES.md)
+npm run test:fumaca    # fumaça só leitura do link dev (nunca produção)
 npm run test:coverage  # cobertura (domínio deve ficar perto de 100%)
 npm run build          # compila o frontend e confere o backend
 npm run check          # tudo acima, em sequência
@@ -87,8 +89,9 @@ Abas pesadas são carregadas com `React.lazy` (code splitting).
    arte contratada → `pedido_em_verificacao` SEMPRE, independente do
    valor pago e do perfil (etapa 4 do fluxo com arte, após a etapa 3
    `pagamento_confirmado`; manual §25); pago/única → `pago`; `pago_50`;
-   valor manual zerado → `pagamento_pendente_aprovacao`; manual parcial →
-   `pedido_em_verificacao`); a arte **só aprova com layout de
+   valor manual zerado ou parcial abaixo de 50% →
+   `pagamento_pendente_aprovacao` (decisão da Suelen em 14/12/2026;
+   manual de 50% ou mais → `pedido_em_verificacao`); a arte **só aprova com layout de
    aprovação anexado**, registrando quem aprovou e quando, e vai para
    `em_producao`. Mudar direto para produção sem aprovação é bloqueado.
 5. Passou do prazo sem entregar/cancelar ⇒ status efetivo `atrasado`
@@ -136,7 +139,13 @@ Abas pesadas são carregadas com `React.lazy` (code splitting).
     (admin e todos os atendentes nos eventos de pedido; cliente só
     os próprios — ver rodada fluxo/e-mail abaixo). `dedupe_key` único por usuário — polling/retry nunca
     duplica. Falha ao notificar **não** derruba a ação principal.
-    Polling da tela: 30s, pausado com aba escondida, backoff em erro.
+    Polling da tela (Passo 10, Rodada A): ~60s equipe / ~120s cliente
+    com jitter ±20% (`apps/web/src/utils/sininho.ts`), pausa real com
+    aba escondida (relógio cancelado, zero requisições, busca imediata
+    ao voltar), poll sem retry da tela (`semRetry` no apiClient) com
+    recuo dobrando até 8 min e respeito ao `Retry-After`. Aviso de
+    atrasado nasce no Cron de 30 min (`gerarAtrasados` em
+    notifications.service, chamado em index.ts), nunca no poll.
 16. **Tema modular + responsividade**: aparência é JSON em configurações
     (`dto/config.dto.ts`, defaults na leitura, PUT parcial só admin) e a
     tela aplica CSS variables `--cg-*` (`utils/tema.ts`). Resumo do
@@ -152,7 +161,15 @@ Abas pesadas são carregadas com `React.lazy` (code splitting).
 18. **Concorrência**: listagem sempre paginada (teto 100) e filtrada no
     SQL; resumo/clientes agregados no banco; nada de `listarTodos`.
     Rate limit em `middleware/rate-limit.ts` (login por IP+usuário —
-    nunca só por IP, senão 100 pessoas da mesma rede se bloqueiam).
+    nunca só por IP, senão 100 pessoas da mesma rede se bloqueiam) +
+    camada persistente do login (Passo 10, Rodada D, migration V16):
+    só falhas contam por conta (usuário/e-mail no mesmo balde) e no
+    teto agregado por IP, atraso progressivo após 5 falhas com teto
+    de 5 min (`429 LOGIN_AGUARDE` + `Retry-After`), nunca bloqueio
+    duro, sucesso limpa o contador sem gravar quando não há linha,
+    expiração/limpeza no Cron e hash de senha versionado mantendo
+    100 mil iterações (`domain/login-tentativas.ts`,
+    `security/auth.ts`, manual §45).
     Retry no cliente só em GET; escrita nunca repete sozinha.
     `npm run test:carga` valida 10/20/50/100 usuários locais.
 
@@ -194,6 +211,7 @@ chore: migration V3 da Fase 2
 
 - [ ] `npm run check` verde (typecheck + lint + testes + build)
 - [ ] Regra nova/alterada tem teste unitário (domínio ou service com mock)
+- [ ] Rota nova/alterada entra no inventário de integração (`__tests__/integracao/rotas.ts`) e no `docs/TESTES.md` — o guarda-chuva falha sem isso; erro conhecido = `it.fails` listado, nunca ajustar o teste
 - [ ] Entrada nova tem DTO com Zod; saída nova não vaza campo interno
 - [ ] Erro novo tem código no catálogo + mensagem pt-BR + toast/modal na tela
 - [ ] Listagem nova é paginada e sem N+1; filtro novo tem índice (migration)
@@ -215,8 +233,13 @@ compartilhada `.cg-modal*` (largura/altura máximas em vw/dvh, rolagem
 interna) — nunca `fixed inset-0` solto sem limite de altura. 19. **Ver como cliente / imagem do aparelho / banner / hambúrguer**: prévia
 da adm nunca cria pedido nem toca o carrinho real (ações bloqueadas com
 pop-up). Imagem de logo/banner do aparelho é comprimida no cliente e
-guardada no banco com teto de 180 KiB e validação por conteúdo enquanto
-o R2 não ativa (`domain/imagem-aparencia.ts`, códigos `IMAGEM_*`); URL
+gravada no R2 (binding `FILES`, chave `aparencia/<destino>/<versão>`)
+com ponteiro em `settings`, teto de 180 KiB e validação por conteúdo
+(Passo 10, Rodada C, manual §45; `domain/imagem-aparencia.ts`, códigos
+`IMAGEM_*`); base64 antigo é reserva de leitura e migra na primeira
+leitura/salvamento conferindo o objeto antes de remover o base64; sem
+R2, imagem nova volta à reserva em base64 sem quebrar o Personalizar;
+URL
 externa continua válida. Tamanho do banner (`bannerAlturaPx` 0=auto ou
 120–560, `bannerLarguraPercentual` 60–100) sempre com tetos relativos à
 tela. Logo clicável volta ao início do perfil. Navegação é um único
@@ -236,9 +259,18 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
 
 21. **Content-Type do frontend**: assets já foram servidos como
     `application/octet-stream` e o navegador baixava o site (manual §20).
-    O Worker corrige o tipo pela extensão em `http/static-assets.ts` e o
-    `wrangler.toml` usa `run_worker_first = true`; não remova nenhum dos
-    dois. Depois de deploy, confira `curl -I` em `/`, num JS e num CSS.
+    Passo 10, Rodada B (16/12/2026, só no dev): o `wrangler.toml` usa
+    `run_worker_first = ["/api/*"]` (dev e produção; produção só entra
+    no PUBLICAR) — a tela é servida como asset na borda, com
+    `apps/web/public/_headers` (`nosniff` em tudo, cache imutável de
+    1 ano só em `/assets/*` com hash, index revalidando com
+    `max-age=0, must-revalidate`) e `/api/*` sempre no Worker (sem
+    isso o fallback da SPA devolve `index.html` para a API). A
+    correção por extensão em `http/static-assets.ts` continua como
+    segunda camada (servidor local/testes). Não remova nenhuma das
+    camadas; guarda em `__tests__/assets-borda-passo10.test.ts`.
+    Depois de deploy, confira `curl -I` em `/`, num JS e num CSS
+    (tipo certo, cache e `nosniff`) e rode a fumaça no dev.
 22. **Vitrine da página inicial** (manual §22): configuração é JSON dentro
     da aparência (`Aparencia.vitrine`: `faixaAtiva/faixaMensagens`,
     `banners`, `secoes`, `categoriasRedondasAtiva/categorias`,
@@ -251,7 +283,7 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     banner principal legado; seções vazias ⇒ padrão "Nossos produtos" com
     todos. Categorias redondas são as categorias reais dos produtos
     (imagem URL ou aparelho via `vitrine-cat-<slug>`, banner via
-    `vitrine-banner-<id>`; teto de 180 KiB/R2 pendente da regra 19) e
+    `vitrine-banner-<id>`; teto de 180 KiB, arquivo no R2 — regra 19) e
     tocar numa filtra o catálogo, igual ao dropdown/menu de categorias —
     não crie filtro paralelo. **Loop de rolagem não para ao tocar/arrastar**
     (vitrine, não carrossel); a única pausa é `prefers-reduced-motion`,
@@ -267,14 +299,16 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
   `null` e **só conta após `arte_aprovada`** (layout anexado, quem/quando,
   dias úteis a partir da aprovação); antes disso DTO expõe `dueDate=null`,
   `deadlineState='aguardando_aprovacao_arte'` e nada fica "atrasado".
-  Status inicial: sem sinal 50% → `aguardando_pagamento`.
+  Status inicial: valor manual zerado/parcial abaixo de 50% →
+  `pagamento_pendente_aprovacao` (decisão da Suelen em 14/12/2026).
 - **Notificações**: pedido novo de cliente → admin + **todos** atendentes;
   mudança de status → equipe + cliente dono, sem autonotificar; clique
   abre o pedido (`orderId`/`link` no DTO).
 - **E-mail verificado**: cadastro público exige e-mail único + código de
   6 dígitos (hash HMAC, 15 min, 5 tentativas, cooldown 60s); login por
-  usuário ou e-mail; legado sem e-mail entra (grandfather V7). Só admin
-  edita e-mail (confirmação manual); admin criando perfil nasce
+  usuário ou e-mail; legado sem e-mail entra (grandfather V7). Só a administradora altera e-mail (decisão 15/12/2026), com código no
+  e-mail novo e aviso ao antigo; adicionar o 1º e-mail uma vez com código
+  continua valendo; admin criando perfil nasce
   verificado. Adaptador Brevo/Resend via `EMAIL_PROVIDER/EMAIL_FROM` +
   secret `EMAIL_API_KEY`; sem provedor, **não fingir envio**
   (`emailDeliveryConfigured:false`). Esqueci/alterar senha revoga sessões
@@ -295,8 +329,8 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     Nascimento (18+ `MENOR_DE_IDADE`), estado civil e tipo de pessoa:
     definição única do usuário, depois `CAMPO_TRAVADO` (adm corrige no
     painel, com auditoria em `user_audit_log`). Até 2 endereços
-    (`user_addresses`, principal espelha `users.address`). Troca de
-    e-mail do usuário é única e com reverificação
+    (`user_addresses`, principal espelha `users.address`). Adicionar o 1º e-mail é uma única vez e com reverificação; alterar e-mail
+    já cadastrado é só a adm, com código no novo e aviso ao antigo
     (`/auth/me/email-change` + `/confirm`, `pending_email`); sem
     provedor, `EMAIL_NAO_CONFIGURADO` sem consumir a troca nem fingir
     envio — adm confirma manualmente em Perfis. Código vale 30 min.
@@ -323,7 +357,7 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     `grupoDoPerfil`/`rotuloPerfil` em `domain/permissions.ts`); cliente é
     quem compra. Designer tem **exatamente** as permissões do atendente
     (equipe em pedidos/arte/notificações, excluir só cancelado com
-    permissão, editar e-mail de não-admin) — nunca trate designer como
+    permissão; e-mail só a adm altera) — nunca trate designer como
     cliente nem como admin. Painel Perfis lista Funcionários e Clientes
     em seções separadas; `GET /api/customers` exclui ficha ligada a
     conta de funcionário. `PerfilDto` expõe `grupo`/`rotuloPerfil`.
@@ -425,3 +459,114 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     edita (criar a próxima no D1 e no Postgres); dinheiro em centavos no
     servidor; erro corrigido ganha teste; relatar testes reais e o que
     não foi testado.
+
+34. **Testes de integração completos e fumaça do dev** (manual §39,
+    `docs/TESTES.md`): as 73 rotas têm casos completos de integração
+    (Hono real + SQLite real, sem mocks de repositório; Rodadas 1–3) e o
+    guarda-chuva falha se existir rota sem teste. Esperado vem das
+    regras, não do código: divergência é `it.fails` listado no
+    `docs/TESTES.md` §8, nunca ajustar o teste para passar. Depois de
+    publicar no dev, rodar `npm run test:fumaca` (só leitura, poucas
+    requisições, sem dado nenhum, canais desligados conferidos e
+    recusa explícita de rodar contra produção). Erros conhecidos
+    nº 1–3 (LGPD corpo inválido, cliente com `canDelete` na edição e
+    token antigo após rebaixar perfil) foram **corrigidos** na Rodada 1
+    de correções (14/12/2026): perfil/`canDelete` são relidos do banco
+    a cada requisição (`sessaoAtual` em `auth.service.ts` — nunca
+    voltar a confiar no perfil gravado no token) e a edição de perfil
+    força `canDelete` igual à criação. Erros conhecidos nº 4–6 (pedido
+    só aceita o que existe) também foram **corrigidos** na Rodada 2 de
+    correções (14/12/2026): produto inativo ⇒ 422 `PRODUTO_INATIVO` sem
+    criar pedido; tamanho/cores/variação informados fora das opções
+    cadastradas ⇒ 422 `OPCAO_PRODUTO_INVALIDA` no servidor, nunca fator
+    1 silencioso; status personalizado inexistente no PATCH confere
+    existência antes de gravar ⇒ 404 `STATUS_NAO_ENCONTRADO`, nunca
+    500. Erros conhecidos nº 7–9 (pedido fechado não reabre sozinho)
+    foram **corrigidos** na Rodada 3 de correções (14/12/2026): editar
+    entrega/retirada valida o estado final antes de gravar (retirada só
+    com ponto existente/ativo ⇒ 422 `PONTO_RETIRADA_INVALIDO` sem
+    alterar o pedido; entrega limpa ponto/nome); aprovar arte ou
+    contratar criação de arte em pedido entregue/cancelado ⇒ 422
+    `PEDIDO_ENCERRADO` (`pedidoEncerrado` em `domain/status.ts`), sem
+    voltar etapa, sem cobrar e sem notificar — nunca remover essa
+    trava nem tratar entregue/cancelado como etapa reabrível por ação
+    de arte. Erro conhecido nº 10 também foi **corrigido** na Rodada 4
+    de correções (14/12/2026): valor manual zerado/parcial abaixo de
+    50% nasce em `pagamento_pendente_aprovacao` no servidor
+    (`statusInicialPedido`), com espelho na tela (`statusAoConcluir`) e
+    notificação própria; manual ≥50% segue em verificação, arte
+    contratada sempre em verificação, pago 50%/pago inalterados. Com
+    isso, a lista de erros conhecidos do `docs/TESTES.md` §8 ficou
+    zerada (itens 1–10 corrigidos).
+
+35. **Status de produção × pagamento** (manual §41, migration V13, Passo 8
+    Rodada 1): `productionStatus` e `paymentStatus` são eixos
+    independentes (`STATUS_PRODUCAO`/`STATUS_PAGAMENTO`/`eixosDoPedido`
+    em `domain/status.ts`); a coluna antiga `status` é só projeção de
+    compatibilidade e status personalizado é rótulo da produção. Editar
+    um eixo nunca apaga o outro; PATCH aceita os dois eixos e o legado
+    traduzido; linha do tempo de 9/12 etapas sai de `etapaFluxoEixos`.
+    Conversão de pedidos antigos é determinística (`migrarStatusLegado`
+    espelha o SQL da V13, tabela em `docs/REGRAS.md`). **Pagamentos**
+    (manual §42, migration V14, Passo 8 Rodada 2): cada pagamento é uma
+    linha em `payments` (pendente/confirmado/estornado, várias
+    parcelas/formas); só confirmado conta como pago — pendente informado
+    pelo cliente não abate, estorno sai da conta sem apagar histórico e
+    `paymentStatus`/falta pagar/a receber/carimbos/prazo recalculam da
+    soma confirmada (`resumirPagamentos`,
+    `statusPagamentoPorConfirmado`, `sincronizarPagamentoDoPedido`).
+    Cliente informa pendente; equipe registra confirmado e é quem
+    confirma/estorna. Entradas legadas viraram pagamentos confirmados na
+    V14, sem inventar onde era zerado. **Tela "Registrar pagamento"**
+    (manual §43, Passo 8 Rodada 3): bloco Pagamentos no detalhe
+    (`components/PagamentosPedido.tsx`) com resumo, formulário e
+    histórico; equipe confirma/recusa/estorna com confirmação na tela
+    (recusado = estornado nunca confirmado, histórico preservado e teto
+    liberado); cliente só informa nos próprios pedidos, pendente, com
+    aviso no sininho da equipe — nunca confirmar o próprio pagamento.
+
+36. **Confiabilidade** (manual §44, migration V15, Passo 9): pedido +
+    itens + pagamento inicial gravam num batch transacional só
+    (`criarPedidoCompleto` — tudo junto ou nada; adaptadores locais
+    SQLite/Postgres fazem BEGIN/COMMIT/ROLLBACK no `batch`). A tela
+    gera `idempotencyKey` por tentativa de finalizar (reenvio com a
+    mesma chave devolve o pedido já criado, sem duplicar
+    pedido/pagamento/aviso; chave com escopo `u<id>:` de quem
+    registrou e índice único parcial na V15; também aceita o
+    cabeçalho `Idempotency-Key`). E-mail/WhatsApp externos rodam com
+    `ctx.waitUntil` (sem contexto, inline como antes) e o Cron
+    Trigger de 30 min (`[triggers]` no `wrangler.toml`, produção e
+    dev) reenvia só pendentes da fila — aviso enviado nunca reenvia;
+    no dev os canais seguem desligados. Datas/virada do dia/prazo em
+    dias úteis seguem **America/Recife** e pulam feriado nacional
+    (`domain/datas.ts`, espelho em `apps/web/src/utils/format.ts`);
+    Carnaval/Corpus Christi (ponto facultativo) e feriados
+    municipais/estaduais aguardam confirmação da Suelen.
+
+37. **Limites do plano gratuito** (manual §45, Passo 10): cota é da
+    conta toda (produção + dev). Medido no dev em 15/12/2026: CPU do
+    login p50 de 39,7 ms (teto gratuito: 10 ms/invocação — erro
+    conhecido, PBKDF2 de 100 mil iterações — **Rodada D (16/12/2026,
+    só no dev)**: hash versionado sem baixar o custo, só falhas por
+    conta/IP com atraso progressivo e teto, contador persistente V16
+    com expiração/limpeza no Cron, nunca bloqueio duro; a CPU por
+    login segue a mesma); sininho a cada 30 s
+    = 120 req/h por usuário e cada poll gerava avisos de atrasados
+    (100 usuários/8 h ≈ 96 mil das 100 mil req/dia) — **corrigido na
+    Rodada A (16/12/2026, só no dev)**: ~60 s equipe / ~120 s cliente
+    com jitter, pausa real com aba escondida, poll sem retry e
+    atrasados pelo Cron (regra 15); assets da tela **não** passam
+    mais pelo Worker (**corrigido na Rodada B, 16/12/2026, só no
+    dev**: `run_worker_first = ["/api/*"]` + `_headers` de cache,
+    regra 21, Content-Type/cache conferidos no dev); imagens de
+    aparência em base64 em `settings` (**corrigido na Rodada C,
+    16/12/2026, só no dev**: arquivo no R2, ponteiro em `settings`,
+    migração conferida das 4 imagens do dev e coleta de órfãs de
+    vitrine ao salvar a aparência, com folga de 1 h e em uso nunca;
+    produção migra sozinha após o PUBLICAR); D1/R2/Cron com folga
+    grande. Logs
+    (`observability`) ligados **só no dev** para medir, amostragem de
+    100% — cota de ingestão de 0,5 GB/dia é da conta; reduzir/desligar
+    depois de medir. As 4 propostas do manual §45 foram aplicadas uma
+    por rodada com OK da Suelen (Rodadas A–D, só no dev); produção só
+    no PUBLICAR, com backup e migrations V13–V16 listadas.

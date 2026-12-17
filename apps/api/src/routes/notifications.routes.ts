@@ -22,7 +22,7 @@ export function rotasNotifications() {
       resultado.meta,
     );
   });
-  // Contagem leve para o sininho (polling de 30s na tela).
+  // Contagem leve para o sininho (polling ~60s equipe / ~120s cliente).
   app.get('/notifications/unread-count', async (c) =>
     ok(c, await servicosDe(c).notifications.contarNaoLidas(c.get('user'))),
   );

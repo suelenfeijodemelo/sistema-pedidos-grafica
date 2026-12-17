@@ -29,10 +29,12 @@ export interface EventoPedido {
  * Central de notificações do próprio sistema.
  *
  * Geração no servidor, uma linha por destinatário conforme o perfil
- * (ver domain/notifications.ts). A tela faz polling leve (30s, pausado
- * com a aba escondida) — sem WebSocket, que o plano gratuito não pede
- * para este tamanho. Falha ao notificar NUNCA derruba a ação principal
- * (criar pedido, aprovar arte...): registra no log e segue.
+ * (ver domain/notifications.ts). A tela faz polling espaçado (~60s
+ * equipe / ~120s cliente, pausado de verdade com a aba escondida —
+ * Passo 10, Rodada A, manual §45) — sem WebSocket, que o plano
+ * gratuito não pede para este tamanho. Falha ao notificar NUNCA
+ * derruba a ação principal (criar pedido, aprovar arte...): registra
+ * no log e segue.
  */
 export class NotificationsService {
   constructor(
@@ -94,11 +96,15 @@ export class NotificationsService {
   }
 
   /**
-   * Gera (uma vez por pedido/prazo) o aviso de atrasado. Chamado ao abrir
-   * a central/contagem — sem cron: o dedupe_key impede repetição mesmo
-   * com 100 pessoas fazendo polling ao mesmo tempo.
+   * Gera (uma vez por pedido/prazo) o aviso de atrasado. Passo 10,
+   * Rodada A: chamado SÓ pelo Cron de 30 min (index.ts), nunca mais a
+   * cada poll/abertura do sininho — antes, cada contagem consultava
+   * os pedidos atrasados. O dedupe_key continua impedindo repetição
+   * entre rodadas do Cron. Aviso de atraso pode levar até ~30 min
+   * para nascer depois da virada do prazo; os demais eventos seguem
+   * imediatos, gerados na própria ação.
    */
-  async gerarAtrasadosSeNecessario(): Promise<void> {
+  async gerarAtrasados(): Promise<void> {
     if (!this.orders) return;
     try {
       const hoje = hojeISO();
@@ -125,7 +131,6 @@ export class NotificationsService {
   }
 
   async listar(usuario: TokenPayload, query: ListarNotificacoesQuery) {
-    await this.gerarAtrasadosSeNecessario();
     const { notificacoes, total, naoLidas } = await this.notifications.listarDoUsuario(
       usuario.sub,
       query.limit,
@@ -140,7 +145,6 @@ export class NotificationsService {
   }
 
   async contarNaoLidas(usuario: TokenPayload) {
-    await this.gerarAtrasadosSeNecessario();
     return { unreadCount: await this.notifications.contarNaoLidas(usuario.sub) };
   }
 

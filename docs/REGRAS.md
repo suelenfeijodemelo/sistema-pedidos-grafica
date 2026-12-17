@@ -52,6 +52,317 @@ este documento, o assistente deve avisar antes de executar.
     pela dona em 14/12/2026: pull request obrigatório + status check
     `check` aprovado, sem force push e sem exclusão); depois, conferir
     o sistema no ar.
+18. **Status inicial do valor manual** (decisão da Suelen em
+    14/12/2026): pedido registrado pela equipe com valor manual zerado
+    ou parcial abaixo de 50% do total nasce em **Pagamento pendente de
+    aprovação** (`pagamento_pendente_aprovacao`). Manual de 50% ou mais
+    segue em Pedido em verificação e arte contratada continua sempre em
+    Pedido em verificação. Corrigido na Rodada 4 de correções
+    (14/12/2026, com OK dela): era o erro conhecido nº 10 em
+    `docs/TESTES.md` §8.
+
+## Tabelas de regras do negócio (levantadas em 15/12/2026)
+
+> Como ler: estas tabelas descrevem o que o **código faz hoje** na branch
+> `dev`, conferido contra o `README.md` e o `docs/MANUAL.md`. Nenhum código
+> foi alterado para montar esta seção. Onde as fontes divergem, a divergência
+> está marcada na seção **Contradições para a Suelen decidir** — não foi
+> escolhida uma versão. Onde nenhuma fonte define, está escrito
+> **não definido — confirmar**. Dinheiro é sempre em centavos no servidor
+> (regra 10); os exemplos abaixo estão em reais para leitura.
+
+### Tabela 1 — Preço
+
+| Regra | Exemplo com valores | Onde está no código |
+| --- | --- | --- |
+| O servidor recalcula tudo; valor vindo da tela não é confiado. | Tela manda total R$ 1,00, mas os itens somam R$ 200,00: o pedido grava R$ 200,00. | `apps/api/src/services/orders.service.ts` — `OrdersService.criar` |
+| Produto por unidade: unitário = preço-base × fator do tamanho × fator das cores, arredondado ao centavo. | Sacola kraft base R$ 1,80, tamanho M (×1,25), 2 cores (×1,25) = R$ 2,81 por peça. | `apps/api/src/domain/pricing.ts` — `precoUnitarioCentavos`; fatores iniciais em `apps/api/src/domain/catalogo.ts` |
+| Variação multiplica o unitário pelo fator dela (padrão ×1). | Base R$ 10,00 com variação fator 1,2 = R$ 12,00 por peça. | `apps/api/src/services/orders.service.ts` — `fatorVariacao` em `criar`; `ProductVariation.factor` em `domain/catalogo.ts` |
+| Total do item = unitário × quantidade. | R$ 2,81 × 100 peças = R$ 281,00. | `apps/api/src/services/orders.service.ts` — montagem dos itens em `criar` |
+| Banner/adesivo por m²: peça = largura × altura (m) × preço do m². Sem medidas ou sem preço do m², o pedido é recusado. | Banner 1,20 × 0,80 m = 0,96 m² × R$ 60,00/m² = R$ 57,60 por peça. | `apps/api/src/domain/pricing.ts` — `calcularPrecoPorM2`; recusas `MEDIDAS_OBRIGATORIAS`/`PRECO_M2_NAO_CONFIGURADO` em `orders.service.ts` |
+| Adesivo com recorte soma adicional **por m²** (padrão +R$ 20,00/m², editável no produto), nunca valor fixo por peça. Recorte em produto que não oferece é recusado. | Adesivo 1,00 × 0,50 m = 0,50 m²: sem recorte a R$ 80,00/m² = R$ 40,00; com recorte a R$ 100,00/m² = R$ 50,00. | `RECORTE_EXTRA_PADRAO_CENTAVOS` e `calcularPrecoPorM2` em `domain/pricing.ts`; `RECORTE_NAO_DISPONIVEL` em `orders.service.ts` |
+| Desconto por quantidade sobre o subtotal, pela quantidade total de peças do pedido: 100+ = 5%, 300+ = 7%, 500+ = 10%, 1000+ = 15%; abaixo de 100, sem desconto. | Subtotal R$ 1.000,00: 99 peças paga R$ 1.000,00; 100 peças paga R$ 950,00; 300 paga R$ 930,00; 500 paga R$ 900,00; 1000 paga R$ 850,00. | `apps/api/src/domain/catalogo.ts` — `descontoPorQuantidade`; aplicado em `domain/pricing.ts` — `calcularPedido` |
+| Criação de arte contratada soma **R$ 40,00 fixos por pedido**, depois do desconto (a arte não recebe desconto). Contratar depois, em pedido já criado, soma os mesmos R$ 40,00 uma única vez. | Itens R$ 200,00 + arte R$ 40,00 = total R$ 240,00. Com desconto: subtotal R$ 1.000,00 − R$ 150,00 + R$ 40,00 = R$ 890,00. | `VALOR_CRIACAO_ARTE_CENTAVOS` em `apps/api/src/domain/pagamento.ts`; soma em `orders.service.ts` — `criar` e `contratarArte` |
+| Valor da arte individual por produto, alguns produtos com arte grátis e soma da arte de cada produto: **não definido — confirmar** (decisão conversada em 14/12/2026, ainda não está no código nem nos documentos; hoje vale o fixo de R$ 40,00 por pedido acima). | Pedido com 2 produtos de arte contratada hoje soma R$ 40,00 uma vez, não R$ 80,00. | Não existe no código; ver contradição nº 1 |
+| Pedido com total igual ou menor que R$ 0,00 não registra, em nenhum perfil. | Produto sem preço gerando total R$ 0,00: recusa `PEDIDO_VALOR_INVALIDO`, nenhum pedido criado. | `apps/api/src/services/orders.service.ts` — `criar` |
+| Produto inativo não entra em pedido novo, nem chamando a API direto. | Sacola desativada de R$ 1,80 no pedido: recusa `PRODUTO_INATIVO`, sem criar pedido. | `apps/api/src/services/orders.service.ts` — `criar` |
+| Tamanho, cores ou variação fora das opções cadastradas são recusados; nunca calculados com fator 1 silencioso. | Kraft só tem 1–4 cores; pedir 5 cores: recusa `OPCAO_PRODUTO_INVALIDA`. | `apps/api/src/services/orders.service.ts` — validação de opções em `criar` |
+| Medidas, área, preço do m², recorte e valores ficam em snapshot no item: reajustar a tabela depois não muda pedido já feito. | Banner fechado a R$ 60,00/m² continua R$ 57,60 mesmo se a tabela subir para R$ 70,00/m². | Snapshot gravado em `orders.service.ts` — item por m² em `criar` |
+| Preços iniciais do catálogo são editáveis só pela administradora na tabela de produtos. | Banner nasce a R$ 60,00/m² e adesivo a R$ 80,00/m²; a adm pode trocar para R$ 65,00 e R$ 85,00. | `CATALOGO_SIMULADO` em `domain/catalogo.ts`; edição em `apps/api/src/services/products.service.ts` |
+| Frete/entrega cobrada no total: **não definido — confirmar** (nenhuma fonte cobra frete no cálculo; entrega/retirada é escolha, sem valor somado). | Pedido de R$ 200,00 para entrega continua R$ 200,00 no sistema. | Não existe no cálculo de `orders.service.ts` |
+
+### Tabela 2 — Pagamento
+
+| Regra | Exemplo com valores | Onde está no código |
+| --- | --- | --- |
+| Pagamento em duas entradas no registro, cada uma com forma própria; entrada zerada não tem forma e não vira pagamento. Cada entrada registrada vira uma linha da tabela `payments` (Passo 8, Rodada 2, migration V14), e depois o pedido aceita várias parcelas/formas misturadas. | Total R$ 200,00: 1ª entrada R$ 100,00 no Pix e 2ª entrada R$ 100,00 em dinheiro = 2 linhas em `payments`. Depois podem entrar mais, ex.: R$ 50,00 Pix + R$ 50,00 dinheiro. | `montarDuasEntradas` em `domain/pagamento.ts`; tabela em `db/schema.ts`; rotas em `routes/orders.routes.ts`; service em `orders.service.ts` — `registrarPagamento`/`confirmarPagamento`/`estornarPagamento` |
+| **Só pagamento confirmado conta como pago.** Pendente é valor informado aguardando a equipe e não abate; estornado sai da conta sem apagar o histórico. `paidCents` = soma confirmada, `pendingPaymentCents` = soma pendente e falta pagar/a receber = total − confirmado. | Total R$ 200,00, confirmado R$ 100,00, pendente R$ 50,00 e estornado R$ 20,00: pago R$ 100,00, aguardando confirmação R$ 50,00, falta pagar R$ 100,00. | `resumirPagamentos` em `domain/pagamento.ts`; DTO em `dto/orders.dto.ts`; resumo/a receber em `repositories/orders.repository.ts` |
+| Status de pagamento é calculado da soma **confirmada**: total confirmado = Pago; 50% ou mais = Pago 50%; confirmado abaixo do sinal, pendente informado ou manual zerado = Pagamento pendente de aprovação; nada consta = Aguardando pagamento. | Total R$ 200,00: confirmado R$ 0,00 com pendente R$ 100,00 = pendente de aprovação; confirmado R$ 100,00 = Pago 50%; confirmado R$ 200,00 = Pago. | `statusPagamentoPorConfirmado` em `domain/status.ts`; sincronização em `orders.service.ts` — `sincronizarPagamentoDoPedido` |
+| Cliente informando pagamento (no registro ou depois) nasce **pendente**; equipe registrando nasce **confirmado**. Confirmar e estornar são atos só da equipe, com quem/quando gravados. | Cliente informa R$ 100,00 de R$ 200,00: pago R$ 0,00 e falta R$ 200,00 até a equipe confirmar; depois de confirmar: pago R$ 100,00 e falta R$ 100,00. | `criar`/`registrarPagamento`/`confirmarPagamento`/`estornarPagamento` em `orders.service.ts` |
+| Tela **Registrar pagamento** no detalhe do pedido (Passo 8, Rodada 3): bloco com total, pago confirmado, aguardando confirmação, falta pagar, formulário (valor/forma/parcelas/observação) e histórico completo. Equipe confirma, **recusa** o pendente informado (fica no histórico como recusado, sem contar como pago, e libera informar de novo) ou **estorna** o confirmado, sempre com confirmação na tela; cliente só informa nos próprios pedidos e é avisado no sininho da equipe ao informar. | Total R$ 200,00, sinal confirmado R$ 100,00: cliente informa R$ 100,00 no Pix → aguardando confirmação R$ 100,00, falta pagar R$ 100,00; equipe recusa → recusado no histórico, falta pagar continua R$ 100,00; cliente informa de novo e a equipe confirma → Pago, falta pagar R$ 0,00. | `components/PagamentosPedido.tsx` em `apps/web/src`; recusa/estorno em `estornarPagamento` e aviso em `registrarPagamento` (`orders.service.ts`) |
+| **Pago 50%** trava a 1ª entrada na metade e zera a 2ª gravada; a outra metade é o **falta pagar** devido na retirada ou antes da entrega, nunca como já pago. Se quem registra é o cliente, a metade nasce pendente e o falta pagar continua o total até a equipe confirmar; se é a equipe, nasce confirmada. Valor manual divergente é ignorado. | Total R$ 200,00 pela equipe: confirmado R$ 100,00, falta pagar R$ 100,00. Pelo cliente: pendente R$ 100,00, pago R$ 0,00, falta pagar R$ 200,00 até confirmar. | `montarDuasEntradas` em `domain/pagamento.ts`; linhas em `payments` por `orders.service.ts` — `criar` |
+| **Pago** trava 100% na 1ª entrada e zera a 2ª. Pela equipe, nasce confirmado e falta pagar R$ 0,00; pelo cliente, nasce pendente e só vira Pago após a confirmação. | Total R$ 200,00 pela equipe: falta pagar R$ 0,00. Pelo cliente: pendente R$ 200,00, falta pagar R$ 200,00 até confirmar. | `montarDuasEntradas` em `domain/pagamento.ts`; `criar` em `orders.service.ts` |
+| **Parcela única** (pagamento único) vence qualquer opção: tudo na 1ª entrada, uma forma só, falta pagar R$ 0,00, e grava como `pago`. | Total R$ 200,00 em parcela única no cartão 1x: 1ª entrada R$ 200,00, sem 2ª forma. | `montarDuasEntradas` em `domain/pagamento.ts`; gravação em `orders.service.ts` — `criar`/`atualizar` |
+| **Valor manual** (só equipe) não auto-completa: cada entrada digitada é pagamento confirmado da equipe e soma no pago; falta pagar = total − soma confirmada. | Total R$ 200,00, manual 1ª R$ 30,00 e 2ª R$ 50,00: pago confirmado R$ 80,00, falta pagar R$ 120,00 e status pendente de aprovação por estar abaixo de 50%. Manual zerado: falta pagar R$ 200,00. | `montarDuasEntradas` em `domain/pagamento.ts`; confirmação das entradas em `orders.service.ts` — `criar`/`atualizar` |
+| Cliente não tem valor manual: só Pago 50% ou Pago, iguais ao perfil adm. Manual vindo de cliente é recusado; cliente sem opção cai no Pago 50%. | Cliente tentando registrar total R$ 200,00 com manual de R$ 30,00: recusa `VALOR_MANUAL_SOMENTE_EQUIPE`. | `apps/api/src/services/orders.service.ts` — `criar` |
+| Cliente só finaliza pagando no mínimo 50% na 1ª entrada, sem forma "a combinar". | Total R$ 199,99: sinal mínimo é R$ 100,00; com R$ 99,99 o pedido é recusado (`CLIENTE_SINAL_50`). | `clientePagouSinalMinimo` em `domain/pagamento.ts`; imposição em `orders.service.ts` — `criar` |
+| Cartão de crédito parcelado tem juros simulado de 2,99% ao mês (tabela Price), de 1x a 12x; 1x sem juros. Outras formas não têm juros. | R$ 1.000,00 no cartão: 1x de R$ 1.000,00; 3x de R$ 353,46 (total R$ 1.060,38, juros de R$ 60,38); 12x de R$ 100,40 (total R$ 1.204,80). | `TAXA_JUROS_CARTAO_MENSAL`, `MAX_PARCELAS_CARTAO` e `simularParcelas` em `domain/pagamento.ts`; espelho em `apps/web/src/utils/format.ts` |
+| Total a pagar do pedido (`amountDueCents`) é sempre total + juros, em qualquer modo; falta pagar é sem juros. | Total R$ 1.000,00 em 3x no cartão: total a pagar R$ 1.060,38; se a 1ª entrada base foi R$ 500,00, falta pagar R$ 500,00 sem juros. | `montarDuasEntradas` em `domain/pagamento.ts` |
+| Aviso de impressão: o pedido só vai para impressão após pagamento de no mínimo 50% do total; em Pix, enviar comprovante pelo WhatsApp ou anexar no pedido. | Total R$ 200,00 com R$ 60,00 pagos: ainda não imprime; com R$ 100,00 pagos, libera o mínimo. | Textos em `apps/web/src/components/FormularioPedido.tsx`; trava de produção em `orders.service.ts` — `atualizar` |
+| Contratar criação de arte em pedido já criado **não marca valor como pago**: a 1ª entrada paga fica igual e os R$ 40,00 entram inteiros no falta pagar (2ª entrada planejada, se houver; senão no restante). A opção travada Pago 50%/Pago deixa de valer. | Pedido de R$ 100,00 pago 50% (1ª entrada R$ 50,00, falta R$ 50,00): ao contratar a arte, total vira R$ 140,00, 1ª entrada continua R$ 50,00 e falta pagar R$ 90,00. Pedido já pago de R$ 100,00: falta pagar passa a ser R$ 40,00. | `contratarArte` em `apps/api/src/services/orders.service.ts` |
+| Confirmação do pagamento é ato da equipe: opção Pago 50%/Pago escolhida pelo cliente não confirma sozinha. Equipe registrando já confirma; cliente registrando/informando, a equipe confirma depois. Sinal confirmado exige 50% confirmado e confirmação final exige o total confirmado; estorno que derruba a soma limpa carimbos e prazo. | Cliente informa R$ 100,00 de R$ 200,00: pendente de aprovação, pago R$ 0,00. Equipe confirma: Pago 50%, pago R$ 100,00. Se estornar os R$ 100,00: volta a dever R$ 200,00, com o estorno no histórico. | `confirmarPagamento`/`estornarPagamento`/`sincronizarPagamentoDoPedido` em `orders.service.ts`; `pagamentoConfirmado` em `domain/status.ts` |
+
+#### Migração dos pedidos atuais para `payments` (V14)
+
+Cada entrada já registrada (`entry1`/`entry2` maior que zero) vira uma
+linha de pagamento **confirmado**, preservando valor, forma, parcelas e
+juros, com origem `migracao` e `legacy_entry` 1 ou 2. Entrada zerada não
+vira pagamento — nada é inventado onde não havia valor. As colunas de
+entrada continuam como projeção legada da tela atual. Depois da
+conversão, `payment_status` e os carimbos de confirmação são
+recalculados só da soma confirmada, preservando pendente/aguardando
+quando não há confirmado. Exemplo: pedido de R$ 200,00 com entradas de
+R$ 30,00 e R$ 50,00 vira dois pagamentos confirmados, pago R$ 80,00,
+falta pagar R$ 120,00 e status pendente de aprovação. SQL em
+`apps/api/migrations/V14__tabela_pagamentos.sql` e equivalente Postgres
+em `apps/api/migrations-postgres/V14__tabela_pagamentos.sql`.
+
+### Tabela 3 — Status
+
+| Regra | Exemplo com valores | Onde está no código |
+| --- | --- | --- |
+| Fluxo sem criação de arte, 9 etapas: Aguardando pagamento → Pago 50% → Pagamento confirmado → Pedido em verificação → Em produção → Pronto → Pago → Pagamento confirmado → Entregue. | Pedido de R$ 200,00 com arte enviada pelo cliente segue essas 9 etapas na linha do tempo. | `FLUXO_SEM_CRIACAO_ARTE` em `apps/api/src/domain/status.ts` |
+| Fluxo com criação de arte, 12 etapas: as 9 acima com Pedido em verificação na etapa 4 e Arte em processo de criação → Arte em aprovação → Arte aprovada antes de Em produção. | Pedido de R$ 240,00 com arte contratada (R$ 200,00 + R$ 40,00) mostra 12 etapas. | `FLUXO_COM_CRIACAO_ARTE` em `apps/api/src/domain/status.ts` |
+| Arte contratada nasce em **Pedido em verificação** sempre, independente do valor pago e do perfil. | Total R$ 240,00 com arte contratada e manual zerado pela equipe: nasce em verificação, não em pagamento pendente. | `statusInicialPedido` em `domain/status.ts`; uso em `orders.service.ts` — `criar` |
+| Sem arte contratada, o status de pagamento inicial sai da soma confirmada: equipe registrando total nasce **Pago** e sinal nasce **Pago 50%**; cliente informando total ou sinal nasce **Pagamento pendente de aprovação** até a equipe confirmar. | Total R$ 200,00: equipe com R$ 200,00 confirmados nasce Pago; cliente informando R$ 200,00 nasce pendente, pago R$ 0,00 e falta R$ 200,00. | `statusPagamentoPorConfirmado`/`statusesIniciaisPedido` em `domain/status.ts`; `criar` em `orders.service.ts` |
+| Sem arte contratada, valor manual zerado ou abaixo de 50% nasce **Pagamento pendente de aprovação** (regra 18). | Total R$ 200,00 com manual de R$ 0,00 ou R$ 60,00: nasce pagamento pendente de aprovação. | `statusInicialPedido` em `domain/status.ts` |
+| Sem arte contratada, valor manual de 50% ou mais (sem travar a opção) nasce **Pedido em verificação** para a equipe conferir. | Total R$ 200,00 com manual de R$ 120,00: nasce em verificação. | `statusInicialPedido` em `domain/status.ts` |
+| No carrinho/registro o fluxo começa do zero: nenhuma etapa marcada antes de registrar. | Carrinho de R$ 200,00 ainda não registrado: linha do tempo sem etapa atual. | `etapasFluxo`/`etapaFluxo` em `domain/status.ts`; tela em `apps/web/src/components/FluxoPedido.tsx` |
+| Arte só aprova com layout de aprovação anexado, registrando quem aprovou e quando; vai para Arte aprovada. | Pedido de R$ 200,00 sem layout: aprovar recusa `ARTE_SEM_LAYOUT`. Com layout: aprova e carimba a pessoa. | `podeAprovarArte` em `domain/permissions.ts`; `aprovarArte` em `orders.service.ts` |
+| Em produção exige arte aprovada **e** pagamento confirmado; sem um dos dois, recusa. | Pedido de R$ 200,00 com arte aprovada mas só R$ 60,00 pagos: produção recusa `PAGAMENTO_NAO_CONFIRMADO`. | `atualizar` em `apps/api/src/services/orders.service.ts` |
+| Confirmar pagamento exige o mínimo registrado: sinal de 50% para a primeira confirmação e total para a confirmação final. | Total R$ 200,00 com R$ 60,00: confirmar recusa. Com R$ 100,00 confirma o sinal; confirmação final só com R$ 200,00 registrados. | `atualizar` em `apps/api/src/services/orders.service.ts` |
+| Avançar para arte/produção/pronto/pago/entregue com sinal mínimo registrado confirma o pagamento implicitamente. | Total R$ 200,00 com R$ 100,00 registrados e equipe move para Arte em aprovação: pagamento fica confirmado junto. | `atualizar` em `apps/api/src/services/orders.service.ts` |
+| Pedido entregue ou cancelado não reabre por ação de arte: aprovar ou contratar arte é recusado, sem cobrar. | Pedido entregue de R$ 200,00: contratar arte recusa `PEDIDO_ENCERRADO` e o total continua R$ 200,00. | `pedidoEncerrado` em `domain/status.ts`; `exigirPedidoAberto` em `orders.service.ts` |
+| Status personalizados (nome/cor): equipe cria e edita, só adm exclui; ao excluir, os pedidos voltam para Orçamento enviado. Status inexistente na edição é recusado sem alterar o pedido. | Status "Aguardando material" com 3 pedidos excluído pela adm: os 3 voltam para Orçamento enviado. | `apps/api/src/services/statuses.service.ts`; conferência em `orders.service.ts` — `atualizar` |
+| Atrasado é status efetivo automático, sem apagar o status real, e só quando o prazo já está contando. | Pedido em produção com previsão ontem: aparece Atrasado, mas o status gravado continua Em produção. | `statusEfetivo` em `domain/status.ts` |
+| Status fora do fluxo (cancelado, atrasado, personalizado) não têm etapa na linha do tempo; pagamento pendente e orçamento enviado apontam para Aguardando pagamento. | Pedido cancelado de R$ 200,00: linha do tempo sem etapa atual. | `etapaFluxo` em `domain/status.ts` |
+| **Produção e pagamento são eixos independentes** (Passo 8, Rodada 1, migration V13): `productionStatus` (orçamento enviado, verificação, arte em criação/aprovação/aprovada, em produção, pronto, entregue, cancelado) e `paymentStatus` (aguardando pagamento, pagamento pendente de aprovação, pago 50%, pago). Um não esconde o outro; a coluna antiga `status` é projeção de compatibilidade e o personalizado é rótulo da produção. | Pedido de R$ 200,00 em produção com sinal de R$ 100,00: produção **Em produção** e pagamento **Pago 50%** ao mesmo tempo, falta pagar R$ 100,00. | `STATUS_PRODUCAO`/`STATUS_PAGAMENTO`/`eixosDoPedido` em `domain/status.ts`; colunas em `db/schema.ts`; edição em `orders.service.ts` — `atualizar` |
+| Editar um eixo não apaga o outro; o campo legado `status` é traduzido para o eixo certo e `productionStatus`/`paymentStatus` podem vir juntos no mesmo PATCH. Filtros aceitam o legado e os dois eixos combinados. | PATCH só com `paymentStatus: 'pago'` num pedido em produção: produção continua Em produção. Filtro `productionStatus=em_producao&paymentStatus=pago_50` acha esse pedido. | `atualizar`/`listar` em `orders.service.ts`; filtros em `repositories/orders.repository.ts`; DTO em `dto/orders.dto.ts` |
+| A linha do tempo de 9/12 etapas continua igual, montada dos dois eixos + confirmações de pagamento. | Em produção + pago 50% mostra a etapa Em produção; pronto + pago mostra a etapa Pago; confirmação final mostra a etapa própria antes de Entregue. | `etapaFluxoEixos`/`fluxoPedido` em `domain/status.ts` |
+
+#### Migração dos pedidos atuais (V13, determinística, sem perder histórico)
+
+A coluna antiga `status` é preservada. Cada pedido existente é convertido assim
+(espelho testável em `migrarStatusLegado`, `domain/status.ts`):
+
+| Status antigo | Produção nova | Pagamento novo |
+| --- | --- | --- |
+| Orçamento enviado | Orçamento enviado | Derivado dos valores (aguardando se nada consta) |
+| Aguardando pagamento | Orçamento enviado | Aguardando pagamento |
+| Pagamento pendente de aprovação | Orçamento enviado | Pagamento pendente de aprovação |
+| Pago 50% | Orçamento enviado | Pago 50% |
+| Pagamento confirmado (sinal) | Orçamento enviado | Pago 50% (pago se o total já consta) |
+| Pedido em verificação | Pedido em verificação | Derivado (zerado vira pendente de aprovação) |
+| Arte em criação/aprovação/aprovada | A mesma | Derivado dos valores/carimbos |
+| Em produção / Pronto | A mesma | Pago 50% no mínimo (pago se o total consta) |
+| Pago (arte não aprovada) | Orçamento enviado | Pago |
+| Pago (arte aprovada) | Pronto | Pago |
+| Pagamento confirmado (final) | Pronto | Pago |
+| Entregue | Entregue | Derivado (pago se o total/confirmação final consta) |
+| Cancelado | Cancelado | Derivado dos valores, sem inventar pagamento |
+
+"Derivado" significa: pago se confirmação final, opção pago ou 1ª entrada
+cobre o total; pago 50% se sinal registrado/confirmado; pendente de aprovação
+se há valor abaixo do sinal; aguardando se nada consta. Exemplo: pedido antigo
+"Em produção" de R$ 200,00 com 1ª entrada de R$ 100,00 vira produção Em
+produção + pagamento Pago 50%, falta pagar R$ 100,00.
+
+### Tabela 4 — Prazo
+
+| Regra | Exemplo com valores | Onde está no código |
+| --- | --- | --- |
+| Prazo de produção vem do produto; prazo da variação escolhida vence o do produto; sem prazo cadastrado, o padrão é 7 dias. O prazo do pedido é o maior prazo entre os itens. Cliente não escolhe prazo. | Item A com 3 dias e item B com variação de 10 dias: prazo do pedido é 10 dias úteis. Produto sem prazo: 7 dias úteis. | `prazoProducaoDias` em `domain/pagamento.ts`; maior prazo em `orders.service.ts` — `criar` |
+| Prazo conta em dias úteis no fuso America/Recife: sábado, domingo e feriado nacional não contam. | Sexta-feira + 1 dia útil = segunda-feira. Domingo + 5 dias úteis = sexta-feira. | `dataPrevistaEntrega` em `domain/pagamento.ts` sobre `domain/datas.ts` |
+| O prazo de produção só começa a contar após **arte aprovada e pagamento confirmado**; antes das duas, não há data e nada fica atrasado. A contagem parte da confirmação que chegou por último. | Pedido de R$ 200,00, arte aprovada na segunda e pagamento confirmado na quarta, prazo de 5 dias úteis: previsão nasce contando da quarta. | `estadoPrazo` em `domain/status.ts`; nascimento da data em `orders.service.ts` — `atualizar`/`aprovarArte`; exibição em `apps/api/src/dto/orders.dto.ts` |
+| Data de prazo enviada na criação é ignorada; prazo manual na edição só com arte aprovada e pagamento confirmado. | Criar pedido já mandando previsão para amanhã: grava sem data. Editar a data antes das confirmações: recusa `PRAZO_ANTES_ARTE_APROVADA`. | `criar` e `atualizar` em `apps/api/src/services/orders.service.ts` |
+| Arte contratada: designer entra em contato em até 1 dia útil e a arte fica para aprovação em até 4 dias úteis, contados da criação do pedido. | Pedido criado na sexta com arte contratada: contato até segunda, arte para aprovação até quinta. | Datas derivadas em `apps/api/src/dto/orders.dto.ts`; aviso em `orders.service.ts` — `criar` |
+| Contratar arte depois, em pedido já criado: os prazos de 1 e 4 dias úteis continuam contados da criação original do pedido — ver contradição nº 8. | Pedido criado há 10 dias e arte contratada hoje: as datas de contato/aprovação já nascem vencidas. | `contratarArte` em `orders.service.ts` usa `pedido.createdAt` |
+| Feriados no prazo: dia útil pula sábado, domingo e **feriado nacional** (01/01, Sexta-feira Santa, 21/04, 01/05, 07/09, 12/10, 02/11, 15/11, 20/11 e 25/12), no fuso **America/Recife**. Carnaval e Corpus Christi são ponto facultativo e feriados municipais/estaduais de Recife/Jaboatão/PE: **não definido — confirmar** quais dias a gráfica fecha. | Arte aprovada + pagamento confirmado na quarta 24/12/2026, prazo de 1 dia útil: previsão segunda 28/12/2026 (25/12 feriado, 26–27 fim de semana). Às 21h30 de Recife o prazo de hoje ainda não está atrasado. | `domain/datas.ts` (`somarDiasUteis`, `hojeNaLoja`); espelho em `apps/web/src/utils/format.ts` |
+| Prazo de entrega/transporte depois de pronto: **não definido — confirmar** (o sistema prevê a produção; não soma dias de transporte). | Pedido pronto na sexta para entrega: nenhuma data de entrega é somada pelo sistema. | Não existe no cálculo de `orders.service.ts` |
+
+### Tabela 5 — Permissões por perfil
+
+Perfis: **administradora** (`admin`), **atendente**, **designer gráfico**
+(mesmas permissões do atendente, muda o rótulo), **cliente** e **visitante**
+(sem login). Funcionário = administradora, atendente e designer.
+
+| Ação | Adm | Atendente/Designer | Cliente | Visitante | Exemplo | Onde está no código |
+| --- | --- | --- | --- | --- | --- | --- |
+| Ver vitrine/catálogo, aparência, fotos e pontos de retirada ativos | ✅ | ✅ | ✅ | ✅ somente leitura | Visitante vê sacola de R$ 1,80 e monta carrinho, sem concluir. | `ROTAS_PUBLICAS` em `apps/api/src/middleware/auth.ts` |
+| Concluir/registrar pedido | ✅ todos | ✅ todos | ✅ só os próprios, pagando no mínimo 50% | ❌ (401) | Cliente registra pedido de R$ 200,00 pagando R$ 100,00; visitante é levado ao login. | `criar` em `orders.service.ts`; `middleware/auth.ts` |
+| Ver pedidos | ✅ todos | ✅ todos | ✅ só os próprios | ❌ | Cliente tentando abrir pedido de outra pessoa recebe recusa de acesso. | `podeAcessarPedido` em `domain/permissions.ts`; `listar`/`buscarAcessivel` em `orders.service.ts` |
+| Editar pedido (status, pagamento, entrega) e aprovar arte | ✅ | ✅ | ❌ | ❌ | Atendente move pedido de R$ 200,00 para Em produção com as travas de arte/pagamento. | `atualizar`/`aprovarArte` em `orders.service.ts` (`ehEquipe`) |
+| Excluir pedido | ✅ qualquer status | ⚠️ só cancelado e só com permissão liberada | ❌ nunca | ❌ | Atendente com permissão exclui pedido cancelado de R$ 200,00, mas não um em produção. | `podeExcluirPedido` em `domain/permissions.ts` |
+| Valor manual no pagamento | ✅ | ✅ | ❌ só Pago 50%/Pago | ❌ | Equipe registra manual de R$ 30,00 num total de R$ 200,00; cliente não consegue. | `criar` em `orders.service.ts` (`VALOR_MANUAL_SOMENTE_EQUIPE`) |
+| Cadastrar/editar/excluir produto, foto e gabarito | ✅ | ❌ | ❌ | ❌ | Só a adm troca o banner de R$ 60,00/m² para R$ 65,00/m². | `podeGerenciarProdutos` em `domain/permissions.ts`; `products.service.ts` |
+| Baixar gabarito do produto | ✅ | ✅ | ❌ | ❌ | Designer baixa o gabarito do cartão; cliente não recebe o arquivo. | `baixarGabarito` em `products.service.ts` |
+| Criar/editar status personalizado | ✅ | ✅ | ❌ | ❌ | Atendente cria status "Aguardando material". | `apps/api/src/services/statuses.service.ts` |
+| Excluir status personalizado | ✅ | ❌ | ❌ | ❌ | Só a adm exclui e os pedidos voltam para Orçamento enviado. | `podeExcluirStatus` em `domain/permissions.ts`; `statuses.service.ts` |
+| Personalizar aparência/vitrine/rodapé e imagens | ✅ | ❌ | ❌ | ❌ só vê o resultado | Só a adm muda cores, banners e textos do rodapé. | `salvarAparencia`/`salvarImagemAparencia` em `apps/api/src/services/config.service.ts` |
+| Cadastrar/editar/excluir ponto de retirada | ✅ | ❌ só vê/seleciona ativo | ❌ só vê/seleciona ativo | ❌ só vê ativo | Cliente escolhe retirada no ponto ativo; quem cadastra o ponto é a adm. | `exigirAdminPontos` em `config.service.ts` |
+| Ver/criar/editar fichas de clientes | ✅ | ✅ | ❌ | ❌ | Atendente seleciona cliente cadastrado num pedido de R$ 200,00. | `clientes`/`criarCliente`/`atualizarCliente` em `config.service.ts` |
+| Reativar cliente arquivado (conta excluída) | ✅ | ❌ | ❌ | ❌ | Só a adm desfaz o arquivamento da ficha. | `reativarCliente` em `config.service.ts` |
+| Listar/criar/excluir perfis de acesso | ✅ | ❌ | ❌ | ❌ | Só a adm cria conta de designer ou exclui um perfil (nunca o próprio). | `podeGerenciarPerfis` em `domain/permissions.ts`; `apps/api/src/services/users.service.ts` |
+| Editar perfil de outra pessoa | ✅ tudo, com auditoria | ❌ | ❌ | ❌ | Só a adm corrige nome, perfil ou e-mail de um cliente (decisão de 15/12/2026). | `atualizar` em `users.service.ts` |
+| Permissão de exclusão (`canDelete`) | sempre ligada | conforme a adm liberar | nunca, nem editando nem rebaixando | — | Cliente nunca fica com permissão de excluir, mesmo se pedirem na edição. | `criar`/`atualizar` em `users.service.ts` |
+| Anexar arquivo no pedido | ✅ | ✅ | ⚠️ só layout/comprovante do próprio pedido; produção não | ❌ | Cliente anexa comprovante Pix de R$ 100,00; arquivo de produção é só da equipe. | `anexarArquivo` em `orders.service.ts` |
+| Excluir arquivo do pedido | ✅ | ✅ | ❌ | ❌ | Equipe remove layout errado; cliente não apaga anexo. | `excluirArquivo` em `orders.service.ts` |
+| Notificações do sininho | ✅ eventos de todos os pedidos | ✅ eventos de todos os pedidos | ✅ só os próprios pedidos | ❌ | Pedido novo de R$ 200,00 avisa adm, atendentes, designers e o cliente dono; quem agiu não se autonotifica. | `apps/api/src/domain/notifications.ts` |
+| Alterar e-mail já cadastrado (o próprio ou o de outra pessoa) | ✅ só ela, com código no e-mail novo e aviso ao antigo; só vale após a pessoa confirmar o código | ❌ `EMAIL_SOMENTE_ADMIN` | ❌ `EMAIL_SOMENTE_ADMIN` | ❌ | Adm pede troca do e-mail de um cliente: o atual continua valendo, código vai ao novo, aviso vai ao antigo, e a troca só completa com o código confirmado em Meu perfil. Decisão da Suelen em 15/12/2026: "só quem pode alterar email é o adm". | `atualizar` em `users.service.ts`; `solicitarTrocaEmail`/`confirmarTrocaEmail` em `auth.service.ts`; aviso em `email.service.ts` |
+| Adicionar o primeiro e-mail (conta ainda sem e-mail) | ✅ pelo painel ou Meu perfil, com código | ✅ uma única vez, com código | ✅ uma única vez, com código | ❌ | Interpretação registrada em 15/12/2026 para a Suelen confirmar: adicionar o 1º e-mail não é alterar, então continua valendo uma vez com código; depois de cadastrado, só a adm altera. | `solicitarTrocaEmail` em `auth.service.ts` |
+| Mudar perfil (`role`) ou permissão de exclusão (`canDelete`) | ✅ | — | — | — | Atendente rebaixado para cliente, ou com `canDelete` ligado/desligado: a sessão aberta antes deixa de valer (`sessionVersion` incrementa) e a pessoa entra de novo já com o perfil novo. | `atualizar` em `users.service.ts`; conferência em `sessaoAtual` (`auth.service.ts`) |
+
+## Contradições para a Suelen decidir
+
+Levantadas em 15/12/2026 comparando código, `README.md` e
+`docs/MANUAL.md`. **Nada foi corrigido**: cada item traz as versões
+divergentes e a pergunta. A correção (de documento ou de código) só entra
+em rodada própria, com o OK da Suelen.
+
+1. **Valor da arte: fixo por pedido × individual por produto.**
+   Código, README e manual dizem criação de arte **R$ 40,00 fixos por
+   pedido** (`VALOR_CRIACAO_ARTE_CENTAVOS`). Na conversa de 14/12/2026 a
+   Suelen definiu que cada produto tem valor de arte individual, alguns
+   com arte grátis, e que pedido com vários produtos soma a arte de cada
+   um — isso ainda não está no código nem nos documentos.
+   **Pergunta:** confirma que a regra nova substitui o fixo de R$ 40,00?
+   Quais produtos têm arte grátis e qual o valor de cada um?
+2. **Manual §9.1 descreve o Pago 50% antigo.** O manual §9.1 diz "pago
+   50% (metade em cada)" e "ainda não pagou" com 1ª entrada zerada. O
+   código, o README e o manual §16.4/§19.7 dizem: Pago 50% trava a 1ª na
+   metade, a 2ª gravada fica zerada e a outra metade é o falta pagar; a
+   opção manual se chama **Valor manual** e zera as duas entradas.
+   **Pergunta:** posso atualizar o §9.1 (e o §16.4, que ainda fala em
+   voltar para "ainda não pagou") para a regra atual?
+3. **Manual §9.1 diz que cada entrada tem valor manual editável.** O
+   código trava Pago 50%/Pago (manual divergente é ignorado) e valor
+   manual é só da equipe; o manual §23.5 e o README dizem o mesmo que o
+   código. **Pergunta:** o §9.1 está desatualizado e deve ser corrigido?
+4. **Prazo: manual §21.2 × §23.3 e código.** O §21.2 diz que o prazo só
+   conta após a **aprovação da arte**. O §23.3, o README e o código
+   dizem após **arte aprovada e confirmação de pagamento**. O §19.5 fala
+   só de dias úteis, sem dizer quando começa.
+   **Pergunta:** vale arte + pagamento (código atual) e o §21.2 deve ser
+   atualizado?
+5. ~~**Quem edita e-mail**~~ — **resolvida em 15/12/2026:** a Suelen
+   decidiu "só quem pode alterar email é o adm". Vale para o e-mail dela
+   e o de qualquer outra pessoa; atendente/designer/cliente tentando
+   alterar recebe `EMAIL_SOMENTE_ADMIN`. A troca pedida pela adm exige
+   código no e-mail novo e aviso ao antigo, e só vale após a confirmação
+   do código. Adicionar o primeiro e-mail uma única vez, com código,
+   continua valendo (interpretação registrada na Tabela 5 para ela
+   confirmar). Código, manual, README e testes atualizados no Passo 7.
+6. **Nascimento no cadastro: manual §23.2 × §30, README e código.** O
+   §23.2 diz que no cadastro público o nascimento é opcional. O §30, o
+   README e o código dizem obrigatório e 18+.
+   **Pergunta:** vale obrigatório (código atual) e o §23.2 deve ser
+   corrigido?
+7. **"Em até 3x sem juros" no card × juros do cartão.** O card do
+   produto mostra "Em até 3x de R$ X sem juros" (tela, README e manual
+   §19.3), mas o pagamento no cartão cobra juros simulado de 2,99% a.m.
+   a partir de 2x: R$ 1.000,00 em 3x vira R$ 1.060,38 no pedido.
+   **Pergunta:** a CardGraf realmente parcela em até 3x sem juros (e o
+   cálculo deve mudar) ou o card deve parar de prometer sem juros?
+8. **Contratar arte depois: prazo do designer contado da criação.**
+   Manual §19.6/§25 e README falam contato em 1 dia útil e arte em 4
+   dias úteis ao contratar; o código conta da **criação do pedido**,
+   mesmo contratando dias depois, então as datas já nascem vencidas.
+   **Pergunta:** ao contratar depois, o prazo deve contar do dia da
+   contratação?
+9. **README chama Pagamento pendente de aprovação de "legado".** Na
+   lista de status fixos o README trata esse status como legado e não
+   lista Pagamento confirmado; o código e a regra 18 usam Pagamento
+   pendente de aprovação como status inicial atual do valor manual
+   abaixo de 50%. **Pergunta:** posso corrigir a lista do README?
+10. **Desconto por quantidade sem faixas nos documentos.** O código tem
+    faixas exatas (100+ = 5%, 300+ = 7%, 500+ = 10%, 1000+ = 15%); o
+    README só diz "faixas a partir de 100 unidades" e o manual não lista
+    as faixas. Não é contradição de valor, é lacuna.
+    **Pergunta:** as faixas do código estão certas para a CardGraf e
+    posso escrevê-las no README/manual?
+11. **Caixa da 2ª entrada no Pago 50%: valor gravado × valor exibido.**
+    O código grava a 2ª entrada zerada e o devido vai no falta pagar; o
+    manual §23.6 manda a caixa exibir o valor devido (nunca 0,00) e o
+    README fala do restante "devido na 2ª entrada".
+    **Pergunta:** na tela/orçamento, a 2ª entrada deve mostrar o valor
+    devido como hoje, mesmo gravada zerada por dentro?
+12. **Notificações: manual §21.3 × código e README.** O §21.3 diz que
+    pedido novo notifica administradora e todos os **atendentes**; o
+    código e o README notificam todos os **funcionários**, incluindo
+    designers. **Pergunta:** designer recebe igual (código atual) e o
+    §21.3 deve ser atualizado?
+13. **Tabela de permissões do README incompleta.** Ela não mostra
+    visitante, criar/editar status personalizado (equipe pode), editar
+    e-mail (só a adm pode, decisão de 15/12/2026) nem finalizar pedido
+    pela equipe (mostra "—" para adm/atendente, mas a equipe registra
+    pedido normalmente). **Pergunta:** posso completar a tabela do
+    README com a Tabela 5 daqui?
+14. **Prazo padrão de 7 dias sem registro nos documentos.** O código usa
+    7 dias úteis quando produto/variação não têm prazo; README e manual
+    falam do prazo do produto/variação sem citar o padrão.
+    **Pergunta:** 7 dias úteis é o padrão certo da CardGraf?
+
+## Limites do plano gratuito (Passo 10, medido no dev em 15/12/2026)
+
+Medição completa e propostas no manual §45. Resumo que vale como
+referência: cota é da **conta toda** (produção + dev somam). Tetos
+gratuitos: Worker **100 mil requisições/dia** e **CPU de 10 ms por
+invocação**; D1 **5 milhões de linhas lidas/dia**, **100 mil
+escritas/dia**, 500 MB por banco e 5 GB na conta; R2 **10 GB-mês**,
+1 milhão de operações classe A e 10 milhões classe B por mês
+(excedente cobrado, não bloqueado); logs **0,5 GB/dia** de ingestão.
+Medido no dev: CPU do login p50 de **39,7 ms** (acima do teto, erro
+conhecido sem correção aplicada), sininho a 120 requisições/hora por
+usuário (100 usuários/8 h = 96 mil), pedido de 50 itens em 825 ms,
+exclusão de 100 pedidos em 1.722 ms e D1/R2/Cron com folga grande.
+**Rodada A aplicada em 16/12/2026 (só no dev): sininho espaçado** —
+polling de ~60 s (equipe) / ~120 s (cliente) com jitter de ±20%
+(60/30 requisições/hora por usuário, contra 120 antes), pausa real
+com a aba escondida (zero requisições, busca imediata ao voltar),
+poll sem retry da tela com recuo dobrando até 8 min e respeito ao
+`Retry-After`, e avisos de pedido atrasado gerados pelo Cron de
+30 min (não mais a cada poll), com toast, contador e
+anti-duplicação preservados. **Rodada B aplicada em 16/12/2026
+(só no dev): assets na borda** — `run_worker_first = ["/api/*"]`
+no `wrangler.toml` (dev e produção; produção só no `PUBLICAR`) e
+`_headers` com `nosniff` em tudo, cache imutável de 1 ano só em
+`/assets/*` com hash e index revalidando; abertura da tela não
+gasta mais invocação do Worker e o Content-Type foi conferido no
+dev (`curl -I` + fumaça), cuidando da regressão do manual §20.
+**Rodada C aplicada em 16/12/2026 (só no dev): imagens de aparência
+no R2** — arquivo no binding `FILES`, ponteiro em `settings`, base64
+antigo como reserva com migração única/idempotente/conferida na
+leitura ou ao salvar a aparência, órfãs de vitrine coletadas com
+folga de 1 h (em uso nunca), teto de 180 KiB preservado e URLs
+iguais; no dev as 4 imagens migraram (`settings` de 431.885 para 663
+caracteres) e a fumaça ficou verde. Produção migra sozinha depois do
+`PUBLICAR`, com backup antes. **Rodada D aplicada em 16/12/2026
+(só no dev): tentativas de login** — só falhas contam, por conta
+(usuário/e-mail no mesmo balde; inexistente com balde em hash, sem
+revelar existência), atraso progressivo após 5 falhas (5 s dobrando,
+teto de 5 min, `429 LOGIN_AGUARDE` + `Retry-After`), **nunca bloqueio
+duro** (senha certa entra após o atraso e limpa o contador; recusa
+pelo atraso não conta nem estende), teto agregado por IP contando só
+falhas (100/h, atraso com teto de 60 s — rede compartilhada logando
+certo nunca é bloqueada), contador persistente na migration **V16**
+gravando só falhas, com expiração de 24 h e limpeza no Cron, e hash
+de senha **versionado** (`pbkdf2-sha256$v1$<iterações>$…`) mantendo
+100 mil iterações (não enfraquecer para caber na cota), com senha
+antiga entrando e migrando no login. Com isso as 4 propostas do
+Passo 10 estão aplicadas no dev; produção continua sem os Passos
+8–10 até o `PUBLICAR` (com backup e migrations V13–V16 listadas).
+Logs ligados só no dev para medir; reduzir ou
+desligar depois da medição para não disputar a cota da conta.
 
 ## Ambientes
 

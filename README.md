@@ -67,8 +67,10 @@ olhar no código:
 - **Banco relacional + migrations versionadas estilo Flyway** (V1–V4,
   imutáveis), dinheiro em centavos, medidas em milímetros, snapshot de
   preço no item do pedido.
-- **Testes unitários** das regras críticas com mocks de repositório
-  (Vitest), mais typecheck, lint e build num comando só (`npm run check`).
+- **Testes unitários** das regras críticas com mocks de repositório e
+  **testes de integração** da API com SQLite real e guarda-chuva de
+  cobertura de rotas (Vitest, `docs/TESTES.md`), mais typecheck, lint e
+  build num comando só (`npm run check`).
 
 **Frontend React/TypeScript**
 
@@ -94,10 +96,13 @@ olhar no código:
   **Docker** para desenvolvimento local com PostgreSQL, modo local sem
   Cloudflare (SQLite ou Postgres), migrations aplicadas em ordem em todos
   os ambientes e convenção de commits por tema em pt-BR. O Worker serve o
-  frontend corrigindo o `Content-Type` pela extensão
-  (`http/static-assets.ts`, `run_worker_first`): já houve incidente de
-  assets como `application/octet-stream` fazendo o navegador baixar o
-  site em vez de abrir (manual §20).
+  frontend como asset na borda da Cloudflare (Worker só em
+  `/api/*`, `_headers` com `nosniff`, cache imutável nos arquivos
+  com hash e index revalidando; correção de `Content-Type` por
+  extensão em `http/static-assets.ts` como segunda camada): já
+  houve incidente de assets como `application/octet-stream`
+  fazendo o navegador baixar o site em vez de abrir (manual §20).
+  Rodada B aplicada só no dev; produção entra no `PUBLICAR`.
 
 ---
 
@@ -176,9 +181,9 @@ O sistema organiza esse fluxo de ponta a ponta:
   pop-up — nada é criado na prévia.
 - **Imagem do aparelho para banner e logo**: upload da galeria/arquivos com
   compressão no aparelho (canvas) e teto rígido de 180 KiB por imagem no
-  servidor (JPEG/PNG/WebP conferidos por conteúdo); enquanto o R2 não está
-  ativado, a imagem otimizada fica no banco com leitura pública cacheável —
-  alternativa segura e limitada, migrável ao R2 depois. URL continua aceita.
+  servidor (JPEG/PNG/WebP conferidos por conteúdo); o arquivo fica no R2
+  e no banco só um ponteiro, com leitura pública cacheável e reserva em
+  base64 se o R2 faltar (manual §45, Rodada C). URL continua aceita.
 - **Tamanho do banner configurável** (altura/largura responsivas), **logo
   clicável** voltando ao início de cada perfil e **menu hambúrguer no
   celular** (3 listras, acessível, fecha ao escolher/fora/Esc; um único
@@ -269,15 +274,65 @@ O sistema organiza esse fluxo de ponta a ponta:
 
 ### Status, produção e clientes
 
-- Status fixos (orçamento enviado, **aguardando pagamento**, pago 50%,
-  **pedido em verificação**, **arte em processo de criação**, arte em
-  aprovação, **arte aprovada**, em produção, pronto, pago, entregue,
-  cancelado e o legado pagamento pendente de aprovação) + **status
-  personalizados** (nome/cor) no seletor, filtros e resumo. Ao concluir,
-  o status inicial segue o fluxo no servidor (`statusInicialPedido`):
-  arte contratada → pedido em verificação (independente do valor pago,
-  em todos os perfis); sem arte: sem sinal de 50% → aguardando
-  pagamento; manual ≥50% → pedido em verificação; pago total → pago.
+- **Status de produção e de pagamento independentes** (Passo 8,
+  migration V13): `productionStatus` (orçamento enviado, **pedido em
+  verificação**, **arte em processo de criação**, arte em aprovação,
+  **arte aprovada**, em produção, pronto, entregue, cancelado) e
+  `paymentStatus` (**aguardando pagamento**, pagamento pendente de
+  aprovação, pago 50%, pago) — um pedido pode estar em produção e pago
+  50% ao mesmo tempo, sem um eixo esconder o outro. A coluna antiga
+  `status` é projeção de compatibilidade; **status personalizados**
+  (nome/cor) são rótulo da produção. Dois selos e dois seletores na
+  tela, filtros por eixo combináveis e linha do tempo de 9/12 etapas
+  montada dos dois eixos. Ao concluir, os eixos iniciais seguem o fluxo
+  no servidor (`statusesIniciaisPedido`): arte contratada → verificação
+  (independente do valor pago, em todos os perfis); sem arte: manual
+  zerado/parcial abaixo de 50% → produção em orçamento + pagamento
+  pendente de aprovação (decisão da dona em 14/12/2026); manual ≥50% →
+  verificação; pago total → pago. Conversão dos pedidos antigos na
+  tabela do `docs/REGRAS.md` e no manual §41.
+- **Tabela de pagamentos** (Passo 8, migration V14): cada pagamento é
+  uma linha em `payments` (valor em centavos, forma, parcelas/juros,
+  status pendente/confirmado/estornado, datas e quem confirmou/estornou),
+  aceitando várias parcelas e formas misturadas no mesmo pedido. Só o
+  **confirmado** conta como pago: o que o cliente informa fica pendente
+  aguardando a equipe, estorno sai da conta sem apagar o histórico e o
+  status de pagamento/falta pagar/a receber saem da soma confirmada.
+  API: `GET/POST /api/orders/:id/payments` e
+  `POST .../payments/:paymentId/confirm|reverse`. Pedidos antigos
+  foram convertidos pela V14: cada entrada registrada virou pagamento
+  confirmado, sem inventar pagamento onde a entrada era zerada.
+  Manual §42.
+- **Tela "Registrar pagamento"** (Passo 8, Rodada 3): bloco Pagamentos
+  no detalhe do pedido com total, pago confirmado, aguardando
+  confirmação e falta pagar, formulário de registrar/informar
+  (valor, forma, parcelas no cartão, observação) e histórico completo
+  com quem registrou/confirmou/estornou e datas. Equipe registra já
+  confirmado e confirma/recusa/estorna com confirmação na tela;
+  cliente só informa nos próprios pedidos — pendente, sem contar como
+  pago, com aviso no sininho da equipe. Manual §43.
+- **Confiabilidade** (Passo 9, migration V15): pedido, itens e
+  pagamento inicial gravam num batch transacional (tudo junto ou
+  nada) com chave de idempotência por tentativa — toque duplo/retry
+  devolve o mesmo pedido, sem duplicar. E-mail/WhatsApp ao cliente
+  saem com `ctx.waitUntil`, sem travar a resposta, e um Cron a cada
+  30 min reenvia os pendentes da fila sem duplicar aviso enviado.
+  Datas e prazo em dias úteis seguem America/Recife, pulando
+  feriados nacionais. Manual §44.
+- **Limites do plano gratuito medidos no dev** (Passo 10): logs do
+  Worker ligados só no dev e tabela de medições (CPU do login,
+  consultas por requisição, pedido com 50 itens + PDF, exclusão de
+  100 pedidos, sininho, assets, D1/R2/Cron) comparada aos tetos
+  gratuitos, com erros conhecidos de cota listados. As 4 propostas
+  aplicadas só no dev: Rodada A (sininho espaçado), Rodada B (assets
+  na borda, Worker só em `/api/*`), Rodada C (imagens de aparência
+  no R2) e Rodada D (tentativas de login: só falhas contam por
+  conta, atraso progressivo após 5 falhas com teto de 5 min sem
+  bloqueio duro, teto agregado por IP só de falhas, contador
+  persistente na migration V16 e hash de senha versionado mantendo
+  100 mil iterações). Destaque: CPU do login p50 de 39,7 ms, acima
+  dos 10 ms/invocação do gratuito — a Rodada D não baixou o custo da
+  senha para caber na cota. Manual §45.
 - **Atrasado automático** ao passar do prazo sem entregar, com caixa de
   entrega colorida de alerta (o status real não é apagado).
 - Lista de pedidos compacta; anexos (layout de aprovação, produção,
@@ -301,7 +356,7 @@ O sistema organiza esse fluxo de ponta a ponta:
   ordem) e selos (até 6). Tudo mexe só no formulário local e grava no
   mesmo JSON da aparência (`Aparencia.vitrine`) pelo botão “Salvar
   personalização”; imagem do aparelho é otimizada no cliente e enviada
-  para gerar a URL (teto de 180 KiB enquanto o R2 não ativa), mas só entra
+  para gerar a URL (teto de 180 KiB, arquivo no R2), mas só entra
   na página ao salvar. Passo a passo no manual, seção 22.
 - **Central de notificações interna** (sininho com não lidas): novo
   pedido, arte em aprovação/aprovada, pagamento, status, orçamento,
@@ -310,8 +365,11 @@ O sistema organiza esse fluxo de ponta a ponta:
   cliente notifica **administradora e todos os funcionários** (atendentes e designers); mudança de
   status notifica equipe + cliente dono, sem autonotificar quem agiu.
   Tocar na notificação abre o pedido (DTO com `orderId`/`link`). Polling
-  leve de 30s, pausado com a aba escondida, e chave anti-duplicação no
-  banco (retry/polling nunca duplica aviso). Depois de ler, dá para
+  espaçado de ~60s (equipe) / ~120s (cliente) com jitter de ±20%, pausa
+  real com a aba escondida (zero requisições; busca imediata ao voltar),
+  poll sem retry da tela respeitando recuo/`Retry-After`, avisos de
+  atrasado gerados pelo Cron de 30 min e chave anti-duplicação no banco
+  (polling/Cron nunca duplicam aviso; Passo 10, Rodada A, manual §45). Depois de ler, dá para
   **limpar as lidas** (todas de uma vez ou uma a uma) — regra no
   servidor por usuário, não lidas ficam (`DELETE /api/notifications/read`,
   `DELETE /api/notifications/:id`).
@@ -363,10 +421,11 @@ o pedido (não dá para se passar por outro cliente).
 - **Meu perfil com regras de edição**: nascimento (**18+**), estado civil
   e tipo de pessoa são definidos **uma única vez** pelo usuário e depois
   travam (só a administradora corrige); **até 2 endereços** editáveis
-  sempre, com principal; **troca de e-mail única** com reverificação por
-  código no novo e-mail (depois, só a administradora). **Painel da
-  administradora** edita qualquer usuário, confirma e-mail manualmente
-  (caminho enquanto o envio não está ativado) e grava **auditoria** de
+  sempre, com principal; **adicionar o primeiro e-mail** uma única vez
+  com código, e **alterar e-mail só a administradora** (decisão de
+  15/12/2026), com código no e-mail novo, aviso ao antigo e troca valendo
+  só após a confirmação. **Painel da administradora** edita qualquer
+  usuário e grava **auditoria** de
   quem alterou quais campos. **Alterar/esqueci senha** para todos;
   trocar/resetar revoga as outras sessões (`session_version`/JWT `sv`).
 - **WhatsApp normalizado no cadastro** (DDD + número, salvo como
@@ -481,7 +540,11 @@ utils/       formatação (R$, datas), prévia de cálculo, texto do orçamento,
 e a altura…", "detalhes": [...] }` com o HTTP correspondente — o frontend
   mostra mensagem + código em toast/modal, nunca erro silencioso.
 - Autenticação por **JWT** (`Authorization: Bearer …`); senhas só como hash
-  **PBKDF2** (100 mil iterações, SHA-256, salt por usuário).
+  **PBKDF2** versionado (`pbkdf2-sha256$v1$100000$<salt>$<hash>`, SHA-256,
+  salt por usuário; hash antigo continua entrando e migra no login).
+  Login com muitas falhas recebe atraso progressivo (após 5 falhas,
+  teto de 5 min) com `429 LOGIN_AGUARDE` + `Retry-After`, sem bloqueio
+  duro — manual §45.
 - Dinheiro sempre em **centavos** (inteiro) na API e no banco.
 
 Exemplo — pedido com banner e adesivo com recorte (o servidor recalcula
@@ -556,6 +619,8 @@ Códigos de erro (catálogo completo em
 | `SEM_PERMISSAO`              | 403  | Perfil sem permissão para a ação                          |
 | `PEDIDO_NAO_ENCONTRADO`      | 404  | Pedido inexistente                                        |
 | `ARTE_SEM_LAYOUT`            | 422  | Aprovar arte sem layout de aprovação anexado              |
+| `PEDIDO_ENCERRADO`           | 422  | Aprovar/contratar arte em pedido entregue ou cancelado    |
+| `PONTO_RETIRADA_INVALIDO`    | 422  | Retirada sem ponto existente e ativo                      |
 | `CLIENTE_SINAL_50`           | 422  | Cliente tentando finalizar sem 50% de sinal               |
 | `MEDIDAS_OBRIGATORIAS`       | 422  | Banner/adesivo sem largura/altura                         |
 | `PRECO_M2_NAO_CONFIGURADO`   | 422  | Produto por m² sem preço do m² na tabela                  |
@@ -602,6 +667,14 @@ produção. Nunca se edita migration aplicada; cria-se a próxima.
 | `V5`      | Notificações internas + índices de concorrência                           |
 | `V6`      | CEP/endereço estruturado do pedido                                        |
 | `V7`      | E-mail/verificação/reset de senha + `session_version` (revoga sessões)    |
+| `V8`      | Vitrine personalizável da página inicial                                  |
+| `V9`      | Rodapé editável, perfil com edição única, pagamento confirmado            |
+| `V10`     | Perfil designer, funcionários × clientes                                  |
+| `V11`     | Fila de notificações externas (e-mail/WhatsApp ao cliente)                |
+| `V12`     | Ficha de cliente arquivada fora da seleção                                |
+| `V13`     | Status de produção e de pagamento independentes (Passo 8, Rodada 1)      |
+| `V14`     | Tabela de pagamentos `payments` (Passo 8, Rodada 2)                      |
+| `V15`     | Chave de idempotência do pedido — atômico e sem duplicar (Passo 9)       |
 
 ```bash
 npm run db:migrate:local          # aplicar no banco local
@@ -626,7 +699,10 @@ npm run db:migrate:remote         # aplicar no D1 de produção
   que o **prazo em dias úteis começa a contar** e a data prevista nasce.
   Produção sem aprovação é bloqueada na API.
 - **Status efetivo calculado**: “atrasado” e status personalizados são
-  derivados na leitura, sem apagar o status real gravado.
+  derivados na leitura, sem apagar os eixos gravados. Produção e
+  pagamento são colunas separadas (V13) porque são fatos independentes
+  do negócio: normalizar os dois num campo só obrigava um a esconder o
+  outro.
 - **Cliente protegido de si mesmo**: só finaliza com 50% de sinal, sem
   “a combinar”, com dados do perfil logado e prazo do produto.
 
@@ -634,7 +710,11 @@ npm run db:migrate:remote         # aplicar no D1 de produção
 
 - Segredos fora do código: `JWT_SECRET` em `.dev.vars` (local), `.env`
   (Docker) e `wrangler secret` (produção) — todos fora do Git.
-- Senhas com hash PBKDF2 + salt; DTOs de saída sem `passwordHash` nem
+- Senhas com hash PBKDF2 versionado + salt (100 mil iterações mantidas;
+  formato antigo aceito e migrado no login); tentativas de login com
+  contador persistente só de falhas (V16), atraso progressivo sem
+  bloqueio duro e teto agregado por IP só de falhas (rede
+  compartilhada não é bloqueada); DTOs de saída sem `passwordHash` nem
   chaves internas de arquivo; erros sem stack trace nem dado sensível.
 - Autorização conferida **no service** (não só escondendo botão na tela):
   cliente só acessa os próprios pedidos, exclusões seguem a matriz de
@@ -657,7 +737,9 @@ mesmo tempo**, dentro do plano gratuito da Cloudflare.
 - **Rate limiting** por janela: 600 req/min por usuário, 30/min por
   IP+usuário no login (força bruta barrada sem bloquear 100 pessoas da
   mesma rede), 120/min no sininho — excesso vira `429
-MUITAS_REQUISICOES` com pop-up, não queda.
+MUITAS_REQUISICOES` com pop-up, não queda. Por cima, o login tem a
+  camada persistente da Rodada D (só falhas por conta/IP, atraso
+  progressivo com teto, `429 LOGIN_AGUARDE` + `Retry-After`).
 - **Cliente resiliente**: timeout de 15s, retry com backoff só em
   leitura (GET); escrita nunca repete sozinha (não duplica pedido).
 - Código temporário do pedido com **UUID** (sem colisão sob
@@ -685,9 +767,9 @@ surpresa) e o passo seguinte é o plano pago de US$ 5/mês.
 ## Testes e qualidade
 
 ```bash
-npm test               # testes unitários (Vitest)
-
-- **Lista de pedidos:** seleção em massa (todos de um status), exclusão em lote com permissão por perfil, ordenação por data/nome no servidor e cards compactos (manual §26).
+npm test                 # unitários + integração (Vitest)
+npm run test:integracao  # só integração: app Hono real + SQLite real
+npm run test:fumaca      # fumaça só leitura do link dev (nunca produção)
 npm run test:carga     # carga local: 10/20/50/100 usuários simultâneos
 npm run test:coverage  # cobertura (domínio perto de 100%)
 npm run check          # typecheck + lint + testes + build — antes de entregar
@@ -699,15 +781,36 @@ podem quebrar: cálculo/desconto, **área/preço por m²/recorte**, sinal de
 50% e arte de R$ 40, duas entradas e juros, permissões de exclusão,
 aprovação de arte, atrasado, status, **visibilidade/geração de
 notificações por perfil, rate limit**, DTOs/erros e a tradução de SQL do
-modo local — usando mocks de repositório para testar services sem banco.
+modo local — os unitários usam mocks de repositório para testar services
+sem banco. Além deles, os **testes de integração**
+(`apps/api/src/__tests__/integracao/`, mapa completo em
+[`docs/TESTES.md`](docs/TESTES.md)) chamam a aplicação Hono de verdade
+sobre **SQLite real** (adaptador local, migrations versionadas, sem mocks
+de repositório): um guarda-chuva falha se existir rota da API sem teste,
+todas as 73 rotas têm casos completos por perfil (conta/acesso,
+catálogo/status, pedidos/pagamento/arte/anexos/exclusão,
+personalização/pontos/clientes, notificações e CEP), incluindo fluxos
+ponta a ponta com e sem criação de arte, e o guarda-chuva de cobertura
+falha se rota nova entrar sem teste. Depois de publicar no dev,
+`npm run test:fumaca` confere o link publicado com poucas requisições
+só de leitura, sem criar dado, sem e-mail/WhatsApp e recusando rodar
+contra produção. Erro conhecido fica `it.fails` listado no
+`docs/TESTES.md` §8, nunca ajustando o teste para passar; os nove
+primeiros já foram corrigidos (Rodada 1: segurança e permissão;
+Rodada 2: pedido só aceita produto ativo e opções cadastradas, status
+personalizado inexistente é 404; Rodada 3: pedido entregue/cancelado
+não reabre por aprovação/contratação de arte e editar retirada exige
+ponto ativo), com os testes valendo sem `it.fails`.
 
 O GitHub Actions roda esse mesmo `npm run check` em push para `main`/`dev`
 e em pull request (`.github/workflows/ci.yml`, Node.js 22), sem deploy e
 sem segredos; detalhes no manual §35.
 
-Limitação honesta: ainda **não há testes end-to-end** de navegador nem de
-integração com o D1/R2 reais; a validação de ponta a ponta é manual no
-link publicado.
+Limitação honesta: ainda **não há testes end-to-end** de navegador nem
+com o D1/R2 reais da Cloudflare (a integração usa SQLite local real e a
+consulta de CEP é substituída por resposta falsa); a validação visual
+continua manual no link publicado, com a fumaça conferindo que ele
+responde.
 
 ## Rodar local (resumo — detalhes no [manual](docs/MANUAL.md))
 
@@ -776,8 +879,8 @@ Passo a passo completo na seção 9 do [manual](docs/MANUAL.md). Resumo:
 | **Cálculo espelhado no frontend**                      | Só o servidor calcula                    | Prévia instantânea na tela; o servidor continua sendo a fonte oficial e recalcula tudo ao salvar. Constantes espelhadas (juros, recorte) precisam mudar nos dois lugares — documentado.                                                                                                                                                                                          |
 | **JWT próprio + PBKDF2 (Web Crypto)**                  | Biblioteca de auth / provedor externo    | Sem dependência nem custo e funciona no Worker; a contrapartida é não ter recuperação de senha por e-mail nem refresh token (limitação conhecida).                                                                                                                                                                                                                               |
 | **Status “atrasado” calculado**                        | Job gravando o status                    | Sempre correto na leitura, sem tarefa agendada; filtro por status efetivo resolvido no SQL com índices. A notificação de atraso é gerada na leitura da central, com chave anti-duplicação.                                                                                                                                                                                       |
-| **Notificações por polling (30s)**                     | WebSocket / Durable Objects              | Polling pausado com aba escondida e backoff cabe no gratuito e é simples de depurar; perde-se o "instantâneo" (até 30s de atraso no sininho).                                                                                                                                                                                                                                    |
-| **Rate limit em memória do isolate**                   | Rate Limiting da Cloudflare / KV         | Zero custo/configuração e protege contra loop/força bruta; o contador é aproximado por isolate, não global — suficiente neste tamanho.                                                                                                                                                                                                                                           |
+| **Notificações por polling (~60s equipe / ~120s cliente)** | WebSocket / Durable Objects | Polling com jitter, pausa real com aba escondida, sem retry no poll e atrasados pelo Cron cabe no gratuito e é simples de depurar; perde-se o "instantâneo" (até ~1–2 min no sininho, até ~30 min no aviso de atraso). |
+| **Rate limit em memória do isolate + contador persistente de falhas de login (V16)**                   | Rate Limiting da Cloudflare / KV         | Zero custo/configuração e protege contra loop/força bruta; o contador é aproximado por isolate, não global — suficiente neste tamanho.                                                                                                                                                                                                                                           |
 | **Monorepo com npm workspaces**                        | Repositórios separados                   | Um `npm run check` valida os dois lados e o deploy é um comando; para times grandes, repos separados poderiam fazer mais sentido.                                                                                                                                                                                                                                                |
 
 ## Limitações conhecidas

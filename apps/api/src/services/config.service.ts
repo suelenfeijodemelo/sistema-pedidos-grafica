@@ -13,20 +13,44 @@ import {
   type PontoRetiradaDtoInput,
 } from '../dto/config.dto';
 import {
+  chaveObjetoImagemAparencia,
   decodificarBase64,
   destinoImagemValido,
   validarImagemAparencia,
   type DestinoImagemAparencia,
+  type TipoImagemAparencia,
 } from '../domain/imagem-aparencia';
+import type { Storage } from '../repositories/storage';
 import { normalizarVitrine, vitrinePadrao } from '../domain/vitrine';
 import { normalizarRodape, rodapePadrao } from '../domain/rodape';
 
 const agora = () => new Date().toISOString();
 const CHAVE_APARENCIA = 'aparencia_fase2';
-// Imagens do aparelho ficam em chaves próprias de `settings` (fora do JSON
-// da aparência, p/ GET /api/appearance continuar leve). Sem R2 por ora —
-// limites e segurança em domain/imagem-aparencia.ts.
-const chaveImagem = (destino: DestinoImagemAparencia) => `aparencia_imagem_${destino}`;
+// Imagens do aparelho: o arquivo mora no R2 (binding FILES) e em
+// `settings` fica só o ponteiro, em chave própria fora do JSON da
+// aparência (p/ GET /api/appearance continuar leve) — Passo 10,
+// Rodada C, manual §45. Linha antiga com base64 continua sendo lida
+// (reserva) e migra p/ o R2 na primeira leitura/salvamento; sem R2,
+// imagem nova volta a gravar em base64 p/ o Personalizar não quebrar.
+// Limites e segurança em domain/imagem-aparencia.ts.
+const PREFIXO_CHAVE_IMAGEM = 'aparencia_imagem_';
+const chaveImagem = (destino: DestinoImagemAparencia) => `${PREFIXO_CHAVE_IMAGEM}${destino}`;
+// Órfã de vitrine só é coletada depois desta folga: o envio da imagem
+// acontece antes do "Salvar personalização" que passa a referenciá-la,
+// então imagem recém-enviada nunca é apagada por um salvamento no meio.
+const FOLGA_ORFAO_MS = 60 * 60 * 1000;
+
+/** Linha de `settings` da imagem: ponteiro p/ o R2 ou base64 antigo. */
+interface RegistroImagemAparencia {
+  contentType?: string;
+  /** Ponteiro novo (Rodada C): chave do objeto no R2. */
+  r2Key?: string;
+  /** Formato antigo/reserva: a imagem inteira em base64. */
+  dataBase64?: string;
+  sizeBytes?: number;
+  versao?: string;
+  updatedAt?: string;
+}
 // Só logo/banner têm campo próprio na aparência; imagem `vitrine-*` é
 // referenciada pela URL dentro da configuração da vitrine, então salvar/
 // remover uma delas NÃO mexe em logoUrl/bannerImagemUrl.
@@ -50,6 +74,15 @@ export interface ImagemAparenciaGuardada {
   versao: string;
 }
 
+/** Resultado da migração base64 → R2 (contagem p/ conferência). */
+export interface ResultadoMigracaoImagens {
+  total: number;
+  migradas: number;
+  jaNoR2: number;
+  /** Continuam em base64 (sem R2 ou falha): nada foi perdido. */
+  pendentes: number;
+}
+
 /** Personalização (admin), pontos de retirada e clientes cadastrados. */
 export class ConfigService {
   constructor(
@@ -57,6 +90,8 @@ export class ConfigService {
     private orders: OrdersRepository,
     private notifications?: NotificationsService,
     private users?: UsersRepository,
+    // R2 (binding FILES). Ausente/indisponível = reserva em base64.
+    private storage?: Storage,
   ) {}
 
   async aparencia(): Promise<AparenciaDto> {
@@ -114,7 +149,175 @@ export class ConfigService {
       rodapeTextoEntrega: rodape.textoEntrega,
     };
     await this.config.gravarConfig(CHAVE_APARENCIA, JSON.stringify(nova));
+    // Rodada C: salvar a aparência é o momento seguro p/ migrar o que
+    // ainda estiver em base64 e coletar órfã de vitrine fora de uso.
+    // É faxina: se falhar, a aparência já salva continua valendo.
+    await this.migrarImagensAparencia().catch(() => undefined);
+    await this.coletarOrfaosVitrine(nova).catch(() => undefined);
     return nova;
+  }
+
+  /** Lê e interpreta a linha da imagem em `settings` (null = sem imagem). */
+  private async lerRegistroImagem(
+    destino: DestinoImagemAparencia,
+  ): Promise<RegistroImagemAparencia | null> {
+    const bruto = await this.config.lerConfig(chaveImagem(destino));
+    if (!bruto) return null;
+    try {
+      const registro = JSON.parse(bruto) as RegistroImagemAparencia;
+      return registro && typeof registro === 'object' ? registro : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Grava os bytes no R2 e CONFERE o objeto (head) antes de devolver a
+   * chave. Sem R2 ou com qualquer falha, devolve null e quem chama usa
+   * a reserva em base64 — a ordem é sempre arquivo primeiro, ponteiro
+   * depois, p/ nunca existir ponteiro apontando p/ o vazio.
+   */
+  private async gravarNoR2(
+    destino: DestinoImagemAparencia,
+    contentType: TipoImagemAparencia,
+    versao: string,
+    bytes: Uint8Array,
+  ): Promise<string | null> {
+    if (!this.storage?.disponivel) return null;
+    const r2Key = chaveObjetoImagemAparencia(destino, versao, contentType);
+    try {
+      await this.storage.put(
+        r2Key,
+        bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer,
+        contentType,
+      );
+      return (await this.storage.existe(r2Key)) ? r2Key : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Apaga objeto antigo do R2 sem derrubar a ação principal. */
+  private async apagarObjeto(r2Key: string | undefined): Promise<void> {
+    if (!r2Key || !this.storage?.disponivel) return;
+    await this.storage.delete(r2Key).catch(() => undefined);
+  }
+
+  /**
+   * Migra UMA imagem antiga (base64) p/ o R2: grava o arquivo, confere
+   * o objeto e só então troca a linha de `settings` pelo ponteiro —
+   * o base64 só sai depois da conferência. Idempotente: ponteiro já
+   * migrado não faz nada. Devolve true se a imagem está no R2.
+   */
+  private async migrarImagem(
+    destino: DestinoImagemAparencia,
+    registro: RegistroImagemAparencia,
+  ): Promise<boolean> {
+    if (registro.r2Key) return true;
+    if (!registro.contentType || !registro.dataBase64 || !registro.versao) return false;
+    const bytes = decodificarBase64(registro.dataBase64);
+    if (!bytes || bytes.length === 0) return false;
+    const r2Key = await this.gravarNoR2(
+      destino,
+      registro.contentType as TipoImagemAparencia,
+      registro.versao,
+      bytes,
+    );
+    if (!r2Key) return false;
+    await this.config.gravarConfig(
+      chaveImagem(destino),
+      JSON.stringify({
+        contentType: registro.contentType,
+        r2Key,
+        sizeBytes: registro.sizeBytes ?? bytes.length,
+        versao: registro.versao,
+        updatedAt: registro.updatedAt ?? agora(),
+      }),
+    );
+    return true;
+  }
+
+  /**
+   * Migração única e idempotente de todas as imagens de aparência:
+   * conta antes/depois p/ conferência e nunca perde imagem — a que
+   * não migrar continua em base64 e sendo servida pela reserva.
+   * Roda ao salvar a aparência; a leitura migra a imagem pedida.
+   * Em produção, acontece sozinha no primeiro salvamento/leitura
+   * depois do PUBLICAR (com o backup de antes, regra 17).
+   */
+  async migrarImagensAparencia(): Promise<ResultadoMigracaoImagens> {
+    const resultado: ResultadoMigracaoImagens = {
+      total: 0,
+      migradas: 0,
+      jaNoR2: 0,
+      pendentes: 0,
+    };
+    if (typeof this.config.listarConfigs !== 'function') return resultado;
+    const linhas = await this.config.listarConfigs(PREFIXO_CHAVE_IMAGEM);
+    for (const linha of linhas) {
+      const destino = linha.key.slice(PREFIXO_CHAVE_IMAGEM.length);
+      if (!destinoImagemValido(destino) || !linha.value) continue;
+      let registro: RegistroImagemAparencia;
+      try {
+        registro = JSON.parse(linha.value) as RegistroImagemAparencia;
+      } catch {
+        continue;
+      }
+      if (!registro.r2Key && !registro.dataBase64) continue;
+      resultado.total += 1;
+      if (registro.r2Key) resultado.jaNoR2 += 1;
+      else if (await this.migrarImagem(destino, registro).catch(() => false))
+        resultado.migradas += 1;
+      else resultado.pendentes += 1;
+    }
+    return resultado;
+  }
+
+  /** Destinos referenciados pela aparência atual (em uso, nunca coletar). */
+  private destinosEmUso(aparencia: AparenciaDto): Set<string> {
+    const urls = [
+      aparencia.logoUrl,
+      aparencia.bannerImagemUrl,
+      ...aparencia.vitrine.banners.map((b) => b.imagemUrl),
+      ...aparencia.vitrine.categorias.map((c) => c.imagemUrl),
+    ];
+    const emUso = new Set<string>();
+    for (const url of urls) {
+      const destino =
+        /\/api\/appearance\/images\/(logo|banner|vitrine-[a-z0-9-]{1,40})(?:\?|$)/.exec(
+          url ?? '',
+        )?.[1];
+      if (destino) emUso.add(destino);
+    }
+    return emUso;
+  }
+
+  /**
+   * Coleta de órfãs da vitrine (§45): imagem `vitrine-*` que a
+   * aparência salva não referencia mais sai de `settings` e do R2.
+   * Proteções: só vitrine (logo/banner nunca), só fora de uso e só
+   * depois da folga de 1 h do envio (upload precede o salvamento que
+   * referencia). Imagem em uso nunca é tocada.
+   */
+  private async coletarOrfaosVitrine(aparencia: AparenciaDto): Promise<void> {
+    if (typeof this.config.listarConfigs !== 'function') return;
+    const emUso = this.destinosEmUso(aparencia);
+    const linhas = await this.config.listarConfigs(PREFIXO_CHAVE_IMAGEM);
+    for (const linha of linhas) {
+      const destino = linha.key.slice(PREFIXO_CHAVE_IMAGEM.length);
+      if (!destino.startsWith('vitrine-') || !destinoImagemValido(destino)) continue;
+      if (emUso.has(destino) || !linha.value) continue;
+      let registro: RegistroImagemAparencia;
+      try {
+        registro = JSON.parse(linha.value) as RegistroImagemAparencia;
+      } catch {
+        continue;
+      }
+      const enviadaEm = Date.parse(registro.updatedAt ?? '');
+      if (!Number.isFinite(enviadaEm) || Date.now() - enviadaEm < FOLGA_ORFAO_MS) continue;
+      await this.config.gravarConfig(chaveImagem(destino), '');
+      await this.apagarObjeto(registro.r2Key);
+    }
   }
 
   /**
@@ -124,6 +327,8 @@ export class ConfigService {
    * logoUrl/bannerImagemUrl; `vitrine-*` não toca nesses campos (a URL
    * vai dentro da configuração da vitrine no próximo PUT de aparência).
    * Salva na hora (não espera o botão Salvar da personalização).
+   * O arquivo vai p/ o R2 e `settings` guarda só o ponteiro; sem R2,
+   * grava em base64 (reserva) p/ o Personalizar continuar funcionando.
    */
   async salvarImagemAparencia(
     usuario: TokenPayload,
@@ -134,16 +339,31 @@ export class ConfigService {
       throw forbidden('Só o administrador troca a logomarca e as imagens da vitrine.');
     if (!destinoImagemValido(destino)) throw new AppError('IMAGEM_NAO_ENCONTRADA');
     const imagem = validarImagemAparencia(dataUrl);
+    const anterior = await this.lerRegistroImagem(destino);
+    const bytes = decodificarBase64(imagem.dataBase64) ?? new Uint8Array();
+    const r2Key = await this.gravarNoR2(destino, imagem.contentType, imagem.versao, bytes);
     await this.config.gravarConfig(
       chaveImagem(destino),
-      JSON.stringify({
-        contentType: imagem.contentType,
-        dataBase64: imagem.dataBase64,
-        sizeBytes: imagem.sizeBytes,
-        versao: imagem.versao,
-        updatedAt: agora(),
-      }),
+      JSON.stringify(
+        r2Key
+          ? {
+              contentType: imagem.contentType,
+              r2Key,
+              sizeBytes: imagem.sizeBytes,
+              versao: imagem.versao,
+              updatedAt: agora(),
+            }
+          : {
+              contentType: imagem.contentType,
+              dataBase64: imagem.dataBase64,
+              sizeBytes: imagem.sizeBytes,
+              versao: imagem.versao,
+              updatedAt: agora(),
+            },
+      ),
     );
+    // Objeto antigo só sai depois do ponteiro novo gravado.
+    if (anterior?.r2Key && anterior.r2Key !== r2Key) await this.apagarObjeto(anterior.r2Key);
     const imageUrl = `/api/appearance/images/${destino}?v=${imagem.versao}`;
     const campo = campoImagem(destino);
     const appearance = campo
@@ -153,8 +373,9 @@ export class ConfigService {
   }
 
   /**
-   * Remove a imagem enviada; URL externa cadastrada à mão não é apagada.
-   * Devolve a aparência atual + `imageUrl` vazia (mesmo formato do salvar).
+   * Remove a imagem enviada (ponteiro/base64 e objeto no R2); URL
+   * externa cadastrada à mão não é apagada. Devolve a aparência atual
+   * + `imageUrl` vazia (mesmo formato do salvar).
    */
   async removerImagemAparencia(
     usuario: TokenPayload,
@@ -163,7 +384,9 @@ export class ConfigService {
     if (usuario.role !== 'admin')
       throw forbidden('Só o administrador troca a logomarca e as imagens da vitrine.');
     if (!destinoImagemValido(destino)) throw new AppError('IMAGEM_NAO_ENCONTRADA');
+    const registro = await this.lerRegistroImagem(destino);
     await this.config.gravarConfig(chaveImagem(destino), '');
+    await this.apagarObjeto(registro?.r2Key);
     const atual = await this.aparencia();
     const campo = campoImagem(destino);
     const appearance =
@@ -173,25 +396,39 @@ export class ConfigService {
     return { appearance, imageUrl: '' };
   }
 
-  /** Leitura pública da imagem da aparência (logo/banner/vitrine-*). */
+  /**
+   * Leitura pública da imagem da aparência (logo/banner/vitrine-*).
+   * Ponteiro → bytes do R2; base64 antigo → serve da reserva e migra
+   * p/ o R2 em seguida (sem derrubar a leitura se a migração falhar).
+   * Com `ifNoneMatch` igual à versão, devolve `naoModificada` sem
+   * baixar o arquivo do R2 (304 barato).
+   */
+  lerImagemAparencia(destino: DestinoImagemAparencia): Promise<ImagemAparenciaGuardada | null>;
+  lerImagemAparencia(
+    destino: DestinoImagemAparencia,
+    ifNoneMatch?: string,
+  ): Promise<ImagemAparenciaGuardada | { naoModificada: true; versao: string } | null>;
   async lerImagemAparencia(
     destino: DestinoImagemAparencia,
-  ): Promise<ImagemAparenciaGuardada | null> {
-    const bruto = await this.config.lerConfig(chaveImagem(destino));
-    if (!bruto) return null;
-    try {
-      const guardada = JSON.parse(bruto) as {
-        contentType?: string;
-        dataBase64?: string;
-        versao?: string;
-      };
-      if (!guardada.contentType || !guardada.dataBase64) return null;
-      const bytes = decodificarBase64(guardada.dataBase64);
-      if (!bytes || bytes.length === 0) return null;
-      return { contentType: guardada.contentType, bytes, versao: guardada.versao ?? '' };
-    } catch {
-      return null;
+    ifNoneMatch?: string,
+  ): Promise<ImagemAparenciaGuardada | { naoModificada: true; versao: string } | null> {
+    const registro = await this.lerRegistroImagem(destino);
+    if (!registro?.contentType) return null;
+    const versao = registro.versao ?? '';
+    if (versao && ifNoneMatch === `"${versao}"`) return { naoModificada: true, versao };
+    if (registro.r2Key) {
+      if (!this.storage?.disponivel) return null;
+      const objeto = await this.storage.get(registro.r2Key).catch(() => null);
+      if (!objeto) return null;
+      const bytes = new Uint8Array(await new Response(objeto.body).arrayBuffer());
+      if (bytes.length === 0) return null;
+      return { contentType: registro.contentType, bytes, versao };
     }
+    if (!registro.dataBase64) return null;
+    const bytes = decodificarBase64(registro.dataBase64);
+    if (!bytes || bytes.length === 0) return null;
+    await this.migrarImagem(destino, registro).catch(() => false);
+    return { contentType: registro.contentType, bytes, versao };
   }
 
   async listarPontosRetirada(somenteAtivos = true) {

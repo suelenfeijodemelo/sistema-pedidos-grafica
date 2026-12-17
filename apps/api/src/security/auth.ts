@@ -25,34 +25,132 @@ function base64UrlParaBytes(texto: string): Uint8Array {
   return Uint8Array.from(binario, (c) => c.charCodeAt(0));
 }
 
-/** Gera o hash da senha para guardar no banco. Formato: pbkdf2$salt$hash */
-export async function hashSenha(senha: string): Promise<string> {
-  const salt = crypto.getRandomValues(new Uint8Array(16));
-  const chave = await crypto.subtle.importKey('raw', encoder.encode(senha), 'PBKDF2', false, [
-    'deriveBits',
-  ]);
-  const bits = await crypto.subtle.deriveBits(
-    { name: 'PBKDF2', salt, iterations: 100_000, hash: 'SHA-256' },
-    chave,
-    256,
-  );
-  return `pbkdf2$${bytesParaBase64Url(salt)}$${bytesParaBase64Url(new Uint8Array(bits))}`;
+/**
+ * Hash de senha VERSIONADO (Passo 10, Rodada D; manual §45).
+ *
+ * Formato novo: `pbkdf2-sha256$v1$<iterações>$<salt>$<hash>` — o próprio
+ * texto guardado diz algoritmo, versão e custo, então dá para ajustar o
+ * PBKDF2 no futuro sem quebrar senhas existentes: quem tem formato/custo
+ * antigo continua entrando e o hash é regravado no formato atual, de
+ * forma transparente, no login bem-sucedido (ver `hashPrecisaAtualizar`
+ * e o login em services/auth.service.ts).
+ *
+ * Formato antigo (antes da Rodada D): `pbkdf2$<salt>$<hash>`, sempre com
+ * 100 mil iterações implícitas. Continua sendo aceito na conferência.
+ *
+ * Custo alvo mantido em 100 mil iterações de propósito: a medição do
+ * §45 mostrou CPU do login p50 de 39,7 ms (teto gratuito de 10 ms), mas
+ * enfraquecer a senha só para caber na cota trocaria segurança por cota
+ * — a Rodada D ataca o abuso com atraso progressivo por conta/IP, e o
+ * formato versionado deixa o caminho pronto para SUBIR o custo quando o
+ * plano/CPU permitir, sem nova migração de senhas.
+ */
+export const ITERACOES_PBKDF2_ALVO = 100_000;
+/** Teto de sanidade ao ler hash guardado (nunca derivar custo absurdo). */
+const ITERACOES_PBKDF2_MAXIMAS = 2_000_000;
+const ITERACOES_FORMATO_ANTIGO = 100_000;
+
+interface HashSenhaAnalisado {
+  iteracoes: number;
+  salt: Uint8Array;
+  hashEsperado: string;
+  /** true = formato antigo ou custo abaixo do alvo: regravar no login. */
+  precisaAtualizar: boolean;
 }
 
-/** Confere se a senha digitada bate com o hash guardado. */
-export async function conferirSenha(senha: string, guardado: string): Promise<boolean> {
+function analisarHashSenha(guardado: string): HashSenhaAnalisado | null {
   const partes = guardado.split('$');
-  if (partes.length !== 3) return false;
-  const salt = base64UrlParaBytes(partes[1]);
+  try {
+    if (partes.length === 3 && partes[0] === 'pbkdf2') {
+      // Formato antigo, sem versão nem nº de iterações no texto.
+      return {
+        iteracoes: ITERACOES_FORMATO_ANTIGO,
+        salt: base64UrlParaBytes(partes[1]),
+        hashEsperado: partes[2],
+        precisaAtualizar: true,
+      };
+    }
+    if (partes.length === 5 && partes[0] === 'pbkdf2-sha256' && partes[1] === 'v1') {
+      const iteracoes = Number(partes[2]);
+      if (
+        !Number.isInteger(iteracoes) ||
+        iteracoes < 1_000 ||
+        iteracoes > ITERACOES_PBKDF2_MAXIMAS
+      ) {
+        return null;
+      }
+      return {
+        iteracoes,
+        salt: base64UrlParaBytes(partes[3]),
+        hashEsperado: partes[4],
+        // Custo acima do alvo nunca é rebaixado: só atualiza quem está
+        // abaixo (ou no formato antigo, tratado acima).
+        precisaAtualizar: iteracoes < ITERACOES_PBKDF2_ALVO,
+      };
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+/** true se o hash guardado deve ser regravado no formato/custo atual. */
+export function hashPrecisaAtualizar(guardado: string): boolean {
+  return analisarHashSenha(guardado)?.precisaAtualizar ?? false;
+}
+
+async function derivarPbkdf2(senha: string, salt: Uint8Array, iteracoes: number): Promise<string> {
   const chave = await crypto.subtle.importKey('raw', encoder.encode(senha), 'PBKDF2', false, [
     'deriveBits',
   ]);
   const bits = await crypto.subtle.deriveBits(
-    { name: 'PBKDF2', salt, iterations: 100_000, hash: 'SHA-256' },
+    { name: 'PBKDF2', salt: salt as BufferSource, iterations: iteracoes, hash: 'SHA-256' },
     chave,
     256,
   );
-  return bytesParaBase64Url(new Uint8Array(bits)) === partes[2];
+  return bytesParaBase64Url(new Uint8Array(bits));
+}
+
+/** Gera o hash da senha para guardar no banco (formato versionado). */
+export async function hashSenha(senha: string): Promise<string> {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const hash = await derivarPbkdf2(senha, salt, ITERACOES_PBKDF2_ALVO);
+  return `pbkdf2-sha256$v1$${ITERACOES_PBKDF2_ALVO}$${bytesParaBase64Url(salt)}$${hash}`;
+}
+
+/**
+ * Confere se a senha digitada bate com o hash guardado (formato novo ou
+ * antigo). Comparação em tempo constante; formato desconhecido = false.
+ */
+export async function conferirSenha(senha: string, guardado: string): Promise<boolean> {
+  const analisado = analisarHashSenha(guardado);
+  if (!analisado || analisado.salt.length < 8) return false;
+  const calculado = await derivarPbkdf2(senha, analisado.salt, analisado.iteracoes);
+  if (calculado.length !== analisado.hashEsperado.length) return false;
+  let diferenca = 0;
+  for (let i = 0; i < calculado.length; i++) {
+    diferenca |= calculado.charCodeAt(i) ^ analisado.hashEsperado.charCodeAt(i);
+  }
+  return diferenca === 0;
+}
+
+/**
+ * Hash (HMAC) de identificador/IP para a chave do contador de tentativas
+ * de login: o banco guarda só o hash, nunca o e-mail/usuário digitado
+ * nem o IP em claro (LGPD e higiene). Amarrado à finalidade para um
+ * balde não colidir com outro.
+ */
+export async function hashBaldeLogin(
+  valor: string,
+  segredo: string,
+  finalidade: 'identificador' | 'ip',
+): Promise<string> {
+  const assinatura = await crypto.subtle.sign(
+    'HMAC',
+    await chaveAssinatura(segredo),
+    encoder.encode(`login:${finalidade}:${valor}`),
+  );
+  return bytesParaBase64Url(new Uint8Array(assinatura));
 }
 
 export interface TokenPayload {

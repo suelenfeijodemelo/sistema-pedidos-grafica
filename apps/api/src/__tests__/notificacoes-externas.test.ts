@@ -30,6 +30,10 @@ function pedido(extra: Partial<PedidoExterno> = {}): PedidoExterno {
     clientName: 'Maria Silva',
     whatsapp: '5581999998888',
     status: 'pago_50',
+    productionStatus: 'orcamento_enviado',
+    paymentStatus: 'pago_50',
+    productionStatusLabel: 'Orçamento enviado',
+    paymentStatusLabel: 'Pago 50%',
     customStatusId: null,
     artOption: 'enviar',
     subtotalCents: 17100,
@@ -196,12 +200,12 @@ describe('NotificacoesExternasService', () => {
   it('status alterado avisa e-mail e WhatsApp quando o WAHA está ativo', async () => {
     const { servico, linhas, chamadas } = montar({ wahaOk: true });
     await servico.notificarStatusAlterado(
-      pedido({ status: 'em_producao' }),
+      pedido({ status: 'em_producao', productionStatus: 'em_producao', productionStatusLabel: 'Em produção' }),
       'arte_aprovada',
       '2026-12-14T00:00:00Z',
     );
-    expect(linhas.get('status:7:em_producao:2026-12-14T00:00:00Z:email')?.status).toBe('enviado');
-    expect(linhas.get('status:7:em_producao:2026-12-14T00:00:00Z:whatsapp')?.status).toBe(
+    expect(linhas.get('status:7:em_producao:pago_50:2026-12-14T00:00:00Z:email')?.status).toBe('enviado');
+    expect(linhas.get('status:7:em_producao:pago_50:2026-12-14T00:00:00Z:whatsapp')?.status).toBe(
       'enviado',
     );
     expect(chamadas.some((c) => c.url.endsWith('/api/sendText'))).toBe(true);

@@ -1,15 +1,19 @@
 import { z } from 'zod';
-import type { orderFiles, orderItems, orders } from '../db/schema';
+import type { orderFiles, orderItems, orders, payments } from '../db/schema';
 import { formatarCep, normalizarCep } from '../domain/cep';
 import {
+  STATUS_PAGAMENTO,
+  STATUS_PRODUCAO,
+  eixosDoPedido,
   estadoPrazo,
   fluxoPedido,
   pagamentoConfirmado,
+  rotuloStatusFixo,
   statusEfetivo,
   type EstadoPrazo,
   type FluxoPedido,
 } from '../domain/status';
-import { dataPrevistaEntrega } from '../domain/pagamento';
+import { dataPrevistaEntrega, resumirPagamentos } from '../domain/pagamento';
 import { paginacaoSchema } from '../http/pagination';
 
 /**
@@ -42,6 +46,17 @@ export const itemPedidoSchema = z.object({
 });
 const formaPagamento = z.string().trim().max(60);
 export const criarPedidoSchema = z.object({
+  // Passo 9: chave de idempotência da tentativa de finalizar. A tela
+  // gera uma por tentativa e reenvia a MESMA em toque duplo/retry —
+  // o servidor devolve o pedido já criado em vez de duplicar.
+  // Também aceita o cabeçalho Idempotency-Key (a rota preenche aqui).
+  idempotencyKey: z
+    .string()
+    .trim()
+    .min(8)
+    .max(128)
+    .regex(/^[A-Za-z0-9._-]+$/, 'Chave de idempotência inválida.')
+    .optional(),
   clientName: z.string().trim().max(120).optional(),
   customerId: z.number().int().positive().nullable().optional(),
   whatsapp: z.string().trim().max(30).optional().default(''),
@@ -80,7 +95,13 @@ export const criarPedidoSchema = z.object({
   notes: z.string().max(1000).optional().default(''),
 });
 export const atualizarPedidoSchema = z.object({
+  // Legado: um status só (produção, pagamento, confirmação ou
+  // custom:<id>). Continua aceito e é traduzido para o eixo certo.
   status: z.string().max(40).optional(),
+  // Passo 8: eixos independentes. Podem vir juntos (ex.: em produção +
+  // pago 50%) e vencem o legado no eixo correspondente.
+  productionStatus: z.enum(STATUS_PRODUCAO).optional(),
+  paymentStatus: z.enum(STATUS_PAGAMENTO).optional(),
   dueDate: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -112,6 +133,9 @@ export const atualizarPedidoSchema = z.object({
 export const listarPedidosQuerySchema = paginacaoSchema.extend({
   busca: z.string().trim().max(120).optional().default(''),
   status: z.string().max(40).optional().default(''),
+  // Filtros por eixo (Passo 8), combináveis entre si e com a busca.
+  productionStatus: z.enum(STATUS_PRODUCAO).optional().or(z.literal('')),
+  paymentStatus: z.enum(STATUS_PAGAMENTO).optional().or(z.literal('')),
   // Ordenação da lista (pedido da Suelen): por data ou por nome do
   // cliente, crescente/decrescente — resolvida no servidor (SQL),
   // combinando com busca/filtro/paginação. Padrão: mais recentes.
@@ -152,6 +176,23 @@ export const excluirPedidosLoteSchema = z.object({
 });
 export type ExcluirPedidosLoteDto = z.infer<typeof excluirPedidosLoteSchema>;
 
+/**
+ * Registrar pagamento (Passo 8, Rodadas 2–3 — tabela e tela):
+ * cliente informa valor/forma e fica pendente; equipe registra já
+ * confirmado. Valor sempre em centavos, calculado/conferido no servidor.
+ */
+export const registrarPagamentoSchema = z.object({
+  amountCents: z.number().int().positive('Informe um valor maior que R$ 0,00.'),
+  method: formaPagamento.min(1, 'Informe a forma de pagamento.'),
+  installments: z.number().int().min(1).max(12).optional().default(1),
+  notes: z.string().max(300).optional().default(''),
+});
+export type RegistrarPagamentoDto = z.infer<typeof registrarPagamentoSchema>;
+export const estornarPagamentoSchema = z.object({
+  notes: z.string().max(300).optional().default(''),
+});
+export type EstornarPagamentoDto = z.infer<typeof estornarPagamentoSchema>;
+
 export const TIPOS_ARQUIVO_PEDIDO = ['layout_aprovacao', 'producao', 'comprovante'] as const;
 export type TipoArquivoPedido = (typeof TIPOS_ARQUIVO_PEDIDO)[number];
 
@@ -187,8 +228,17 @@ export function itemDto(i: typeof orderItems.$inferSelect): ItemPedidoDto {
 }
 export type DeadlineState = EstadoPrazo;
 
+/** Pagamento do pedido (tabela payments) — histórico completo. */
+export type PagamentoPedidoDto = typeof payments.$inferSelect;
+export function pagamentoDto(p: typeof payments.$inferSelect): PagamentoPedidoDto {
+  return p;
+}
+
 export interface PedidoDto extends Omit<typeof orders.$inferSelect, 'dueDate'> {
   effectiveStatus: string;
+  /** Rótulos pt-BR dos dois eixos (Passo 8), p/ tela/orçamento/e-mail. */
+  productionStatusLabel: string;
+  paymentStatusLabel: string;
   /**
    * Prazo de produção: só existe com arte aprovada E pagamento
    * confirmado (mín. 50%). Antes disso é null — inclusive em pedido
@@ -205,14 +255,18 @@ export interface PedidoDto extends Omit<typeof orders.$inferSelect, 'dueDate'> {
   /** Fluxo do pedido: etapas (com/sem criação de arte) e etapa atual. */
   flow: FluxoPedido;
   /**
-   * Restante a pagar na retirada/antes da entrega, em centavos e SEM
-   * juros: total − 1ª entrada. No "pago 50%" é a outra metade (a 2ª
-   * entrada fica zerada); em "pago"/pagamento único é 0; sem opção de
-   * pagamento inclui a 2ª entrada planejada. Derivado na saída (sem
-   * coluna nova), então pedido antigo "pago 50%" com a metade gravada na
-   * 2ª entrada também mostra o restante certo.
+   * Falta pagar/a receber, em centavos e SEM juros: total − soma dos
+   * pagamentos CONFIRMADOS (Passo 8, Rodada 2). Pendente informado
+   * pelo cliente e estornado não abatem. Nunca negativo nem zerado
+   * enquanto houver valor devido.
    */
   remainingCents: number;
+  /** Soma dos pagamentos confirmados (o que está pago de verdade). */
+  paidCents: number;
+  /** Informado aguardando confirmação da equipe (não conta como pago). */
+  pendingPaymentCents: number;
+  /** Histórico de pagamentos (pendente/confirmado/estornado). */
+  payments: PagamentoPedidoDto[];
   /**
    * Prazos da criação de arte contratada (derivados na saída, sem
    * coluna nova): aprovação da arte até createdAt + 4 dias ÚTEIS e
@@ -228,21 +282,44 @@ export function pedidoDto(
   pedido: typeof orders.$inferSelect,
   items: (typeof orderItems.$inferSelect)[],
   files: (typeof orderFiles.$inferSelect)[],
+  pagamentos?: (typeof payments.$inferSelect)[],
 ): PedidoDto {
   const criadoEm = new Date(pedido.createdAt);
   const arteContratada = pedido.artOption === 'contratar' && !Number.isNaN(criadoEm.getTime());
   const deadlineState: DeadlineState = estadoPrazo(pedido);
   const confirmado = pagamentoConfirmado(pedido);
+  // Eixos sempre presentes na saída (linha antiga sem os campos deriva
+  // do status legado, igual à migration V13).
+  const eixos = eixosDoPedido(pedido);
+  const comEixos = { ...pedido, ...eixos };
+  // Sem a lista de pagamentos (teste unitário antigo/repositório falso),
+  // deriva das entradas legadas; com a lista (mesmo vazia), só a tabela
+  // payments manda — estornar tudo volta a dever o total inteiro.
+  const resumoPagamentos =
+    pagamentos !== undefined
+      ? resumirPagamentos(pagamentos, pedido.totalCents)
+      : resumirPagamentos(
+          [
+            { amountCents: pedido.entry1AmountCents, status: 'confirmado' },
+            { amountCents: pedido.entry2AmountCents, status: 'confirmado' },
+          ],
+          pedido.totalCents,
+        );
   return {
-    ...pedido,
+    ...comEixos,
+    productionStatusLabel: rotuloStatusFixo(eixos.productionStatus),
+    paymentStatusLabel: rotuloStatusFixo(eixos.paymentStatus),
     // Prazo só com arte aprovada + pagamento confirmado (ver dueDate).
     dueDate: deadlineState === 'contando' || deadlineState === 'entregue' ? pedido.dueDate : null,
     artApprovedAt: pedido.approvedAt ?? null,
     paymentConfirmed: confirmado,
     deadlineState,
-    flow: fluxoPedido(pedido),
-    effectiveStatus: statusEfetivo(pedido),
-    remainingCents: Math.max(0, pedido.totalCents - pedido.entry1AmountCents),
+    flow: fluxoPedido(comEixos),
+    effectiveStatus: statusEfetivo(comEixos),
+    remainingCents: resumoPagamentos.remainingCents,
+    paidCents: resumoPagamentos.confirmedCents,
+    pendingPaymentCents: resumoPagamentos.pendingCents,
+    payments: (pagamentos ?? []).map(pagamentoDto),
     artApprovalDueDate: arteContratada ? dataPrevistaEntrega(4, criadoEm) : null,
     designerContactDueDate: arteContratada ? dataPrevistaEntrega(1, criadoEm) : null,
     items: items.map(itemDto),

@@ -1,0 +1,276 @@
+/**
+ * Base dos testes de integração (pedido da Suelen, Rodada 1).
+ *
+ * Chama a aplicação Hono DE VERDADE (`app.fetch`, com middlewares,
+ * rotas, services e repositories reais) sobre um banco SQLite real em
+ * memória, usando o adaptador local `SqliteD1Adapter`
+ * (apps/api/src/local) e as migrations reais de apps/api/migrations.
+ * Sem mocks de repositório: o que o teste vê é o caminho inteiro que a
+ * cliente usa — rota, validação, regra, banco.
+ *
+ * Só dados falsos. E-mail/WhatsApp desligados (sem provedor), igual ao
+ * ambiente dev: nenhum código é "fingido". Quando um fluxo precisa do
+ * código de 6 dígitos (que iria por e-mail), o teste grava o HASH do
+ * código direto no banco real — como o servidor faria ao enviar — e
+ * chama a rota com o código, sem atalho no service.
+ */
+import { readFileSync, readdirSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import app from '../../app';
+import { SqliteD1Adapter } from '../../local/d1-adapters';
+import { hashCodigo } from '../../security/auth';
+
+export const SEGREDO_TESTE = 'segredo-so-dos-testes-de-integracao';
+export const SENHA_TESTE = 'senha-falsa-123';
+
+const aqui = path.dirname(fileURLToPath(import.meta.url));
+const pastaMigrations = path.resolve(aqui, '../../../migrations');
+
+/** Aplica as migrations reais em ordem numérica (V1, V2, ..., V12). */
+function aplicarMigrations(db: SqliteD1Adapter) {
+  const arquivos = readdirSync(pastaMigrations)
+    .filter((f) => f.endsWith('.sql'))
+    .sort((a, b) => Number(/^V(\d+)/.exec(a)?.[1] ?? 0) - Number(/^V(\d+)/.exec(b)?.[1] ?? 0));
+  for (const arquivo of arquivos) {
+    db.executarScript(readFileSync(path.join(pastaMigrations, arquivo), 'utf8'));
+  }
+}
+
+/** Arquivos em memória com a mesma cara do R2/local (put/get/delete). */
+function armazenamentoMemoria() {
+  const arquivos = new Map<string, { bytes: ArrayBuffer; tipo: string }>();
+  return {
+    async put(chave: string, conteudo: ReadableStream | ArrayBuffer, opcoes?: unknown) {
+      const bytes =
+        conteudo instanceof ArrayBuffer ? conteudo : await new Response(conteudo).arrayBuffer();
+      const tipo =
+        (opcoes as { httpMetadata?: { contentType?: string } })?.httpMetadata?.contentType ??
+        'application/octet-stream';
+      arquivos.set(chave, { bytes, tipo });
+    },
+    async get(chave: string) {
+      const achado = arquivos.get(chave);
+      if (!achado) return null;
+      return {
+        body: new Response(achado.bytes).body as ReadableStream,
+        httpMetadata: { contentType: achado.tipo },
+      };
+    },
+    async delete(chave: string) {
+      arquivos.delete(chave);
+    },
+  };
+}
+
+export interface RespostaTeste {
+  status: number;
+  cabecalhos: Headers;
+  corpo: {
+    data?: Record<string, unknown> & { user?: Record<string, unknown>; token?: string };
+    codigo?: string;
+    mensagem?: string;
+    detalhes?: unknown;
+  };
+  texto: string;
+}
+
+let contadorAmbiente = 0;
+
+export interface AmbienteTeste {
+  db: SqliteD1Adapter;
+  /** Sufixo único por ambiente: evita rate limit entre testes (login/código). */
+  sufixo: string;
+  chamar: (
+    metodo: string,
+    caminho: string,
+    opcoes?: { token?: string; corpo?: unknown; cabecalhos?: Record<string, string> },
+  ) => Promise<RespostaTeste>;
+  /** Upload multipart real (foto/gabarito/anexo), sem fingir o arquivo. */
+  chamarFormulario: (
+    metodo: string,
+    caminho: string,
+    opcoes?: {
+      token?: string;
+      campos?: Record<string, string>;
+      arquivo?: { nome: string; tipo: string; conteudo: string | Uint8Array };
+    },
+  ) => Promise<RespostaTeste>;
+  /** Cria a administradora pelo setup real e devolve sessão + dados. */
+  criarAdmin: () => Promise<{ token: string; user: Record<string, unknown> }>;
+  /** Cria perfil pelo painel da adm (POST /api/users) e já faz login. */
+  criarPerfil: (
+    tokenAdmin: string,
+    perfil: 'admin' | 'atendente' | 'designer' | 'cliente',
+    extras?: Record<string, unknown>,
+  ) => Promise<{ token: string; user: Record<string, unknown>; username: string; email: string }>;
+  login: (identificador: string, senha?: string) => Promise<RespostaTeste>;
+  /** Grava hash de código no banco real, como o envio por e-mail faria. */
+  semearCodigo: (
+    userId: number,
+    finalidade: 'verificar' | 'reset' | 'trocar-email',
+    codigo?: string,
+    extras?: { emailPendente?: string },
+  ) => Promise<string>;
+  consultar: (
+    sql: string,
+    ...params: (string | number | null)[]
+  ) => Promise<Record<string, unknown>[]>;
+}
+
+/** Ambiente novo e isolado: banco vazio + migrations, sem e-mail/WhatsApp. */
+export function criarAmbiente(opcoesAmbiente: { semArmazenamento?: boolean } = {}): AmbienteTeste {
+  contadorAmbiente += 1;
+  const sufixo = `${contadorAmbiente}${Math.floor(Math.random() * 1e6)}`;
+  const db = new SqliteD1Adapter(':memory:');
+  aplicarMigrations(db);
+  const env = {
+    DB: db,
+    // Sem FILES = R2 não ativado: a API deve avisar, nunca fingir anexo.
+    FILES: opcoesAmbiente.semArmazenamento ? undefined : armazenamentoMemoria(),
+    ASSETS: { fetch: async () => new Response('nao encontrado', { status: 404 }) },
+    JWT_SECRET: SEGREDO_TESTE,
+    APP_NAME: 'CardGraf SG (teste)',
+    // Sem EMAIL_*/WAHA_*: canal desligado, nada é fingido (igual ao dev).
+  };
+
+  const chamar: AmbienteTeste['chamar'] = async (metodo, caminho, opcoes = {}) => {
+    const resposta = await app.fetch(
+      new Request(`http://teste.local${caminho}`, {
+        method: metodo,
+        headers: {
+          ...(opcoes.corpo !== undefined ? { 'Content-Type': 'application/json' } : {}),
+          ...(opcoes.token ? { Authorization: `Bearer ${opcoes.token}` } : {}),
+          ...(opcoes.cabecalhos ?? {}),
+          // IP único por ambiente: rate limit de um teste não vaza p/ outro.
+          'CF-Connecting-IP': `10.0.${contadorAmbiente % 250}.${(contadorAmbiente * 7) % 250}`,
+        },
+        body: opcoes.corpo !== undefined ? JSON.stringify(opcoes.corpo) : undefined,
+      }),
+      env as never,
+    );
+    const texto = await resposta.text();
+    let corpo: RespostaTeste['corpo'];
+    try {
+      corpo = JSON.parse(texto) as RespostaTeste['corpo'];
+    } catch {
+      corpo = {};
+    }
+    return { status: resposta.status, cabecalhos: resposta.headers, corpo, texto };
+  };
+
+  const chamarFormulario: AmbienteTeste['chamarFormulario'] = async (
+    metodo,
+    caminho,
+    opcoes = {},
+  ) => {
+    const formulario = new FormData();
+    for (const [campo, valor] of Object.entries(opcoes.campos ?? {})) formulario.set(campo, valor);
+    if (opcoes.arquivo) {
+      formulario.set(
+        'arquivo',
+        new File([opcoes.arquivo.conteudo as never], opcoes.arquivo.nome, {
+          type: opcoes.arquivo.tipo,
+        }),
+      );
+    }
+    const resposta = await app.fetch(
+      new Request(`http://teste.local${caminho}`, {
+        method: metodo,
+        headers: {
+          ...(opcoes.token ? { Authorization: `Bearer ${opcoes.token}` } : {}),
+          'CF-Connecting-IP': `10.0.${contadorAmbiente % 250}.${(contadorAmbiente * 7) % 250}`,
+        },
+        body: formulario,
+      }),
+      env as never,
+    );
+    const texto = await resposta.text();
+    let corpo: RespostaTeste['corpo'];
+    try {
+      corpo = JSON.parse(texto) as RespostaTeste['corpo'];
+    } catch {
+      corpo = {};
+    }
+    return { status: resposta.status, cabecalhos: resposta.headers, corpo, texto };
+  };
+
+  const login: AmbienteTeste['login'] = (identificador, senha = SENHA_TESTE) =>
+    chamar('POST', '/api/auth/login', { corpo: { username: identificador, password: senha } });
+
+  let contadorPerfil = 0;
+  return {
+    db,
+    sufixo,
+    chamar,
+    chamarFormulario,
+    login,
+    async criarAdmin() {
+      const r = await chamar('POST', '/api/setup', {
+        corpo: {
+          name: 'Administradora Teste',
+          username: `admin${sufixo}`,
+          email: `admin${sufixo}@teste.local`,
+          password: SENHA_TESTE,
+          lgpdAccepted: true,
+        },
+      });
+      if (r.status !== 201 || !r.corpo.data?.token) {
+        throw new Error(`setup da adm falhou: ${r.status} ${r.texto}`);
+      }
+      return { token: r.corpo.data.token, user: r.corpo.data.user ?? {} };
+    },
+    async criarPerfil(tokenAdmin, perfil, extras = {}) {
+      contadorPerfil += 1;
+      const username = `${perfil}${sufixo}x${contadorPerfil}`;
+      const email = `${username}@teste.local`;
+      const r = await chamar('POST', '/api/users', {
+        token: tokenAdmin,
+        corpo: {
+          name: `Pessoa ${perfil} ${contadorPerfil}`,
+          username,
+          email,
+          password: SENHA_TESTE,
+          role: perfil,
+          ...extras,
+        },
+      });
+      if (r.status !== 201) throw new Error(`criar perfil falhou: ${r.status} ${r.texto}`);
+      const sessao = await login(username);
+      if (sessao.status !== 200 || !sessao.corpo.data?.token) {
+        throw new Error(`login do perfil falhou: ${sessao.status} ${sessao.texto}`);
+      }
+      return {
+        token: sessao.corpo.data.token,
+        user: (r.corpo.data?.user ?? {}) as Record<string, unknown>,
+        username,
+        email,
+      };
+    },
+    async semearCodigo(userId, finalidade, codigo = '123456', extras = {}) {
+      const hash = await hashCodigo(codigo, SEGREDO_TESTE, userId, finalidade);
+      const expira = new Date(Date.now() + 30 * 60_000).toISOString();
+      if (finalidade === 'verificar') {
+        db.executarScript(
+          `UPDATE users SET email_verification_code_hash = '${hash}', email_verification_expires_at = '${expira}', email_verification_attempts = 0 WHERE id = ${userId}`,
+        );
+      } else if (finalidade === 'reset') {
+        db.executarScript(
+          `UPDATE users SET password_reset_code_hash = '${hash}', password_reset_expires_at = '${expira}', password_reset_attempts = 0 WHERE id = ${userId}`,
+        );
+      } else {
+        db.executarScript(
+          `UPDATE users SET pending_email = '${extras.emailPendente ?? ''}', pending_email_code_hash = '${hash}', pending_email_expires_at = '${expira}', pending_email_attempts = 0 WHERE id = ${userId}`,
+        );
+      }
+      return codigo;
+    },
+    async consultar(sql, ...params) {
+      const r = await db
+        .prepare(sql)
+        .bind(...params)
+        .all();
+      return r.results;
+    },
+  };
+}

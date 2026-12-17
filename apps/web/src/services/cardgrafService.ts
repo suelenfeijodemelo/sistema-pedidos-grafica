@@ -4,6 +4,7 @@ import type {
   ClienteResumo,
   EnderecoCep,
   EnderecoUsuario,
+  PagamentoPedido,
   Pedido,
   Perfil,
   PontoRetirada,
@@ -177,6 +178,12 @@ export const statusesService = {
 };
 
 export interface NovoPedido {
+  /**
+   * Chave de idempotência da tentativa (Passo 9): toque duplo/retry
+   * reenvia a mesma chave e o servidor devolve o pedido já criado,
+   * sem duplicar.
+   */
+  idempotencyKey?: string;
   clientName: string;
   customerId?: number | null;
   whatsapp: string;
@@ -244,6 +251,10 @@ export const ordersService = {
   },
   criar: (dados: NovoPedido) => api<{ order: Pedido }>('/api/orders', json(dados)),
   atualizarStatus: (id: number, status: string) => api(`/api/orders/${id}`, jsonPatch({ status })),
+  atualizarEixos: (
+    id: number,
+    eixos: { productionStatus?: string; paymentStatus?: string; status?: string },
+  ) => api(`/api/orders/${id}`, jsonPatch(eixos)),
   aprovarArte: (id: number) => api(`/api/orders/${id}/approve`, json({})),
   excluir: (id: number) => api(`/api/orders/${id}`, { method: 'DELETE' }),
   /** Exclusão em massa da seleção; servidor pula quem não tem permissão e conta. */
@@ -265,6 +276,29 @@ export const ordersService = {
   clientes: () => api<{ clients: ClienteResumo[] }>('/api/clients'),
   resumo: () => api<Resumo>('/api/summary'),
   contratarArte: (id: number) => api<{ order: Pedido }>(`/api/orders/${id}/art-service`, json({})),
+  // Pagamentos (Passo 8, Rodadas 2–3 — tabela e tela "Registrar pagamento").
+  listarPagamentos: (id: number) =>
+    api<{
+      payments: PagamentoPedido[];
+      paidCents: number;
+      pendingPaymentCents: number;
+      remainingCents: number;
+      paymentStatus: string;
+    }>(`/api/orders/${id}/payments`),
+  registrarPagamento: (
+    id: number,
+    dados: { amountCents: number; method: string; installments?: number; notes?: string },
+  ) => api<{ payment: PagamentoPedido; order: Pedido }>(`/api/orders/${id}/payments`, json(dados)),
+  confirmarPagamento: (id: number, paymentId: number) =>
+    api<{ payment: PagamentoPedido; order: Pedido }>(
+      `/api/orders/${id}/payments/${paymentId}/confirm`,
+      json({}),
+    ),
+  estornarPagamento: (id: number, paymentId: number, notes = '') =>
+    api<{ payment: PagamentoPedido; order: Pedido }>(
+      `/api/orders/${id}/payments/${paymentId}/reverse`,
+      json({ notes }),
+    ),
   statusArmazenamento: () => api<{ disponivel: boolean }>('/api/storage/status'),
   /** Busca o endereço pelo CEP (8 dígitos); erro vem com código/mensagem. */
   // O envelope { data } já é aberto pelo apiClient: volta o endereço direto.
@@ -315,7 +349,11 @@ export const notificationsService = {
     api<{ notifications: Notificacao[]; unreadCount: number }>(
       '/api/notifications?page=1&limit=50',
     ),
-  contarNaoLidas: () => api<{ unreadCount: number }>('/api/notifications/unread-count'),
+  // Poll do sininho sem retry da tela (Passo 10): em 429/erro quem
+  // agenda a próxima tentativa é o recuo do componente, respeitando
+  // o Retry-After — repetir na hora só queima a cota gratuita.
+  contarNaoLidas: () =>
+    api<{ unreadCount: number }>('/api/notifications/unread-count', { semRetry: true }),
   marcarLida: (id: number) =>
     api<{ ok: boolean; unreadCount: number }>(`/api/notifications/${id}/read`, {
       method: 'PATCH',

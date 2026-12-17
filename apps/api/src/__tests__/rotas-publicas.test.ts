@@ -93,9 +93,9 @@ describe('DTO público do produto', () => {
 function montarApp() {
   const criarPedido = vi.fn(async () => ({ id: 99 }));
   const servicos = {
-    // Sessão conferida no banco pelo middleware (sv/existência): nos
-    // testes, a conta do token existe e a versão bate.
-    auth: { conferirSessao: vi.fn(async () => true) },
+    // Sessão conferida no banco pelo middleware (sv/existência/perfil
+    // atual): nos testes, a conta existe e o perfil do banco é o do token.
+    auth: { sessaoAtual: vi.fn(async (payload: unknown) => payload) },
     products: {
       listar: vi.fn(async () => [{ id: 1, name: 'Sacola kraft', hasTemplate: true }]),
       listarPublico: vi.fn(async () => [produtoPublicoDto(produtoRegistro as never)]),
@@ -187,7 +187,7 @@ describe('rotas públicas x concluir pedido sem login', () => {
 
   it('sessão revogada (sv não bate/usuário excluído): 401 no protegido, visitante no público', async () => {
     const { app, env, servicos, criarPedido } = montarApp();
-    servicos.auth.conferirSessao.mockResolvedValue(false);
+    servicos.auth.sessaoAtual.mockResolvedValue(null as never);
     const token = await criarToken(
       { sub: 1, name: 'Suelen', role: 'admin', canDelete: true, sv: 0 },
       SEGREDO_TESTE,

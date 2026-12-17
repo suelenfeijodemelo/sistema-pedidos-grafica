@@ -727,11 +727,22 @@ Quem fez a ação não se autonotifica. A mesma notificação nunca duplica:
 cada evento tem uma chave anti-duplicação no banco
 (`user_id + dedupe_key` único), então polling e retry são seguros.
 
-**Como a tela busca:** polling leve da contagem a cada **30 segundos**,
-pausado com a aba escondida e com recuo automático se der erro
-(30s → 60s → 120s → 240s). A lista completa só carrega ao abrir o
-sininho. Sem WebSocket: para este tamanho, polling é mais simples e
-cabe folgado no plano gratuito.
+**Como a tela busca:** polling espaçado da contagem — **~60 segundos**
+para a equipe e **~120 segundos** para a cliente, com variação
+aleatória de ±20% (*jitter*, para as abas não buscarem todas no mesmo
+segundo; Passo 10, Rodada A, §45). Aba escondida é **pausa de
+verdade**: o relógio é cancelado e nenhuma requisição sai; ao voltar
+para a aba, a busca é imediata. Poll que falha **não repete na hora**
+(sem retry da tela): recua dobrando a espera (teto de 8 min) e
+respeita o `Retry-After` do servidor. Quando o contador sobe depois
+da primeira leitura, aparece o aviso (toast) de notificação nova. A
+lista completa só carrega ao abrir o sininho. Sem WebSocket: para
+este tamanho, polling é mais simples e cabe folgado no plano
+gratuito. O aviso de **pedido atrasado** nasce no Cron de 30 min (o
+mesmo do reenvio de e-mail/WhatsApp), não mais a cada poll — pode
+levar até ~30 min depois da virada do prazo; os demais eventos
+continuam imediatos, gerados na própria ação, sempre sem duplicar
+(chave anti-duplicação no banco).
 
 Rotas (também na coleção do Postman):
 
@@ -979,15 +990,18 @@ no próprio aparelho (logo até 512px, banner até 1600px) e salva na hora, com
 prévia; **Remover imagem enviada** volta ao padrão/URL. O campo por URL
 continua existindo.
 
-Enquanto o **R2 não está ativado**, a imagem otimizada fica guardada no banco
-(tabela de configurações, fora do JSON da aparência), com teto rígido de
-**180 KiB por imagem** conferido no servidor pelo conteúdo real do arquivo
-(só JPEG/PNG/WebP; SVG/HTML são recusados). É pouco espaço (≈360 KiB no
-total) e a leitura é pública com cache. Erros com código e pop-up:
-`IMAGEM_TIPO_INVALIDO`, `IMAGEM_INVALIDA`, `IMAGEM_MUITO_GRANDE`,
-`IMAGEM_NAO_ENCONTRADA`. Foto HEIC de iPhone pode não abrir em alguns
-navegadores — o pop-up orienta usar JPG/PNG ou URL. Quando o R2 ativar, dá
-para migrar mantendo os endereços. Rotas:
+A imagem otimizada é gravada no **R2** (bucket de arquivos) e no banco
+fica só um ponteiro pequeno (tabela de configurações, fora do JSON da
+aparência) — Passo 10, Rodada C, §45. O teto rígido de **180 KiB por
+imagem** continua, conferido no servidor pelo conteúdo real do arquivo
+(só JPEG/PNG/WebP; SVG/HTML são recusados), e a leitura é pública com
+cache. Imagem antiga guardada no banco continua exibindo e migra para o
+R2 sozinha na primeira leitura/salvamento, sem mudar o endereço; sem R2,
+a imagem volta a ficar no banco como reserva, sem quebrar a tela. Erros
+com código e pop-up: `IMAGEM_TIPO_INVALIDO`, `IMAGEM_INVALIDA`,
+`IMAGEM_MUITO_GRANDE`, `IMAGEM_NAO_ENCONTRADA`. Foto HEIC de iPhone pode
+não abrir em alguns navegadores — o pop-up orienta usar JPG/PNG ou URL.
+Rotas:
 `GET|PUT|DELETE /api/appearance/images/logo|banner` (gravar/remover só adm;
 no Postman, pasta "Personalização avançada").
 
@@ -1050,9 +1064,10 @@ blocos da arte foram corrigidos para não estourar no celular (perfil adm).
 Precedência (regra no servidor, `statusInicialPedido`): contratou criação de
 arte → **Pedido em verificação** (sempre, independente do valor pago;
 atualizado na seção 25); pago/parcela única → **Pago**;
-pago 50% → **Pago 50%**; valor manual zerado (ainda não pagou) →
-**Pagamento pendente de aprovação**; valor manual parcial → **Pedido em
-verificação** (a equipe confere valor/comprovante). Os status novos aparecem
+pago 50% → **Pago 50%**; valor manual zerado ou parcial abaixo de 50%
+→ **Pagamento pendente de aprovação** (decisão da dona em 14/12/2026);
+valor manual de 50% ou mais → **Pedido em verificação** (a equipe
+confere valor/comprovante). Os status novos aparecem
 em filtros (inclusive do cliente), seletor da equipe e notificações.
 
 ### 19.5 Prazo só em dias úteis
@@ -1129,6 +1144,23 @@ curl -I https://cardgraf-sistema.cardgraf-sg.workers.dev/assets/<arquivo>.css
 # esperado: Content-Type: text/css; charset=utf-8
 ```
 
+**Atualização (Passo 10, Rodada B, 16/12/2026, só no dev):** o
+`run_worker_first = true` virou `run_worker_first = ["/api/*"]` no
+`wrangler.toml` (dev e produção; produção só entra no `PUBLICAR`).
+A tela passou a ser servida como asset na borda da Cloudflare, sem
+gastar invocação do Worker, com `apps/web/public/_headers`:
+`x-content-type-options: nosniff` em tudo, cache imutável de 1 ano
+(`public, max-age=31536000, immutable`) só em `/assets/*` (JS/CSS
+com hash no nome) e index revalidando a cada abertura
+(`public, max-age=0, must-revalidate`, para não ficar preso em
+versão velha). `/api/*` continua sempre no Worker. A correção por
+extensão do item 1 continua no código como segunda camada
+(servidor local/testes). Conferido no dev depois de publicar:
+`/` e rota profunda da SPA `200 text/html` revalidando, JS
+`200 application/javascript` e CSS `200 text/css` imutáveis, todos
+com `nosniff`; `/api/health` ok e rota protegida sem login `401`
+JSON. Detalhe e ganho de cota no §45.
+
 Se voltar `application/octet-stream`, não adianta só republicar: é preciso
 reenviar os assets com o tipo certo (ou manter a correção do item 1, que já
 protege o site mesmo se o upload vier sem tipo). Atenção ao cache da borda:
@@ -1158,9 +1190,10 @@ antes de registrar o pedido.)
 Status antigos continuam válidos (ex.: "pagamento pendente de aprovação"
 conta como Aguardando pagamento na linha do tempo). Com **criação de arte
 contratada**, o pedido nasce em **Pedido em verificação**, independente do
-valor pago (seção 25). Sem arte contratada: sem sinal de 50% nasce em
-**Aguardando pagamento**; valor manual de 50% ou mais vai para **Pedido em
-verificação**; pago total nasce **Pago**.
+valor pago (seção 25). Sem arte contratada: valor manual zerado ou
+parcial abaixo de 50% nasce em **Pagamento pendente de aprovação**
+(decisão da dona em 14/12/2026); valor manual de 50% ou mais vai para
+**Pedido em verificação**; pago total nasce **Pago**.
 
 ### 21.2 Prazo de produção (atualizado na seção 23)
 
@@ -1192,11 +1225,14 @@ Login aceita **usuário ou e-mail**; conta pendente recebe o erro
 
 Transição segura: **contas que já existiam** antes desta rodada (sem
 e-mail) continuam entrando normalmente — ninguém fica trancado fora. A
-administradora pode cadastrar o e-mail delas em Perfis (confirmação
-manual dela, já entra verificado). Perfis criados pela administradora
-também nascem com e-mail confirmado por ela. Cliente e atendente **não**
-editam o próprio e-mail; só a administradora edita e-mail (o dela e o dos
-outros), em **Meu perfil** / **Perfis**.
+administradora pode cadastrar o e-mail delas em Perfis (com código no
+e-mail novo, como qualquer troca). Perfis criados pela administradora
+nascem com e-mail confirmado por ela. **Só a administradora altera
+e-mail** — o dela e o de qualquer outra pessoa (decisão da Suelen em
+15/12/2026): a troca exige código no e-mail novo, avisa o e-mail antigo
+e só vale depois que a pessoa confirma o código em **Meu perfil**.
+Cliente/atendente/designer só **adicionam** o primeiro e-mail, uma única
+vez, com código; tentar alterar recebe `EMAIL_SOMENTE_ADMIN`.
 
 **Meu perfil** (todos os perfis, no menu): mostra todos os dados da conta
 e permite editar os campos permitidos e **alterar a senha** (senha atual +
@@ -1410,7 +1446,7 @@ quem ativou essa opção vê a vitrine parada, sem precisar fazer nada.
 Use com moderação: tudo se mexendo ao mesmo tempo cansa e esconde o
 produto.
 
-### 22.7 Imagem por URL ou do aparelho (teto de 180 KiB e R2 pendente)
+### 22.7 Imagem por URL ou do aparelho (teto de 180 KiB, arquivo no R2)
 
 Em banner e categoria redonda, a imagem pode vir de dois jeitos:
 
@@ -1425,16 +1461,17 @@ Em banner e categoria redonda, a imagem pode vir de dois jeitos:
   limpa o campo (volta a valer URL vazia/foto do produto, conforme o
   item).
 
-Enquanto o **R2 não é ativado** na Cloudflare (pendência conhecida,
-seção 18.2), cada imagem do aparelho fica guardada no banco com teto
+Cada imagem do aparelho é gravada no **R2** (seção 18.2), com teto
 rígido de **180 KiB por imagem**, conferido pelo servidor pelo conteúdo
-real do arquivo (só JPEG/PNG/WebP). Na prática: foto comum de celular
+real do arquivo (só JPEG/PNG/WebP). Imagem de banner/categoria que sai
+da vitrine é limpa sozinha ao salvar a personalização (com folga de 1 h
+do envio, para nunca apagar imagem recém-enviada ou em uso). Na prática: foto comum de celular
 cabe depois da otimização automática; imagem muito detalhada pode não
 caber e aí aparece pop-up explicando (`IMAGEM_MUITO_GRANDE`,
 `IMAGEM_TIPO_INVALIDO` ou `IMAGEM_INVALIDA`) **sem alterar nada** — use
 uma imagem menor/mais simples ou uma URL pública. Foto **HEIC** de iPhone
 às vezes não abre no navegador: o pop-up orienta usar JPG/PNG ou URL.
-Quando o R2 for ativado, os endereços continuam valendo.
+Os endereços das imagens não mudaram com a ida ao R2.
 
 Lembrete: enviar a imagem do aparelho **não publica sozinho** — ela entra
 no formulário e só aparece na página depois de **Salvar
@@ -1449,7 +1486,7 @@ personalização** (seção 22.1).
 | Seções rolantes      | 10                                |
 | Quantidade por seção | 1 a 60 produtos mostrados         |
 | Selos de confiança   | 6                                 |
-| Imagem do aparelho   | 180 KiB por imagem (R2 pendente)  |
+| Imagem do aparelho   | 180 KiB por imagem (arquivo no R2) |
 
 Erros e situações reais:
 
@@ -1508,14 +1545,16 @@ e aproveita endereço/horário/cor já salvos.
   sempre — rótulo, endereço, CEP, número e referência, com um principal.
   O principal vira o endereço padrão do pedido. Endereço antigo em texto
   virou o principal na migration, sem perder nada.
-- **E-mail**: cliente só **adiciona** e-mail se ainda não tem, **uma
-  única vez**, com código de confirmação (`POST /auth/me/email-change` +
-  `/confirm`); quem já tem e-mail **não altera sozinho**
-  (`EMAIL_TROCA_JA_USADA`). **Atendente pode editar** e-mail (o próprio e
-  o de clientes/atendentes) e a **administradora** edita qualquer conta
-  pelo painel de usuários. Sem o envio de e-mail ativado, nada é fingido
-  nem consumido: erro `EMAIL_NAO_CONFIGURADO` e a equipe cadastra/confirma
-  manualmente em Perfis.
+- **E-mail**: quem ainda não tem e-mail **adiciona** uma **única vez**,
+  com código de confirmação (`POST /auth/me/email-change` + `/confirm`).
+  Alterar e-mail já cadastrado é **só a administradora** (decisão de
+  15/12/2026), inclusive o dela: a troca pedida em Perfis **não vale na
+  hora** — código vai para o e-mail novo, o antigo recebe aviso e a
+  pessoa confirma o código em Meu perfil. Atendente/designer/cliente
+  tentando alterar recebe `EMAIL_SOMENTE_ADMIN`. Sem o envio de e-mail
+  ativado, nada é fingido: erro `EMAIL_NAO_CONFIGURADO` e o e-mail atual
+  continua valendo (confirmar manualmente o e-mail **atual** continua
+  possível em Perfis).
 - **Painel da administradora (Perfis)**: edita qualquer informação de
   cada usuário — nome, usuário, e-mail, confirmação manual do e-mail,
   perfil/permissão, WhatsApp, documento, nascimento, estado civil, tipo
@@ -1651,7 +1690,7 @@ atendente**.
 - **Designer gráfico** (`role = 'designer'`): mesmas permissões do
   atendente — vê e registra pedidos de todos os clientes, mexe no fluxo
   da arte (em criação, em aprovação, aprovada com layout anexado),
-  edita e-mail de clientes/funcionários (exceto administradora), recebe
+  recebe
   as notificações da equipe (pedido novo, mudança de status etc.) e só
   exclui pedido cancelado se a administradora liberar a permissão.
   O que muda é a função e o rótulo ("Designer gráfico" no topo, em Meu
@@ -1802,9 +1841,10 @@ Passo a passo do que foi feito (dez/2026), para repetir numa conta nova:
 
 Sem o passo 1, criar o bucket falha com o erro 10042 (seção 13.6) e os
 anexos respondem `ARMAZENAMENTO_INDISPONIVEL` sem quebrar o resto.
-Com o R2 ativo, foto/gabarito do produto e layout/produção/comprovante
-do pedido salvam no bucket; a imagem de logo/banner/vitrine do aparelho
-continua com o teto de 180 KiB no banco (funciona igual).
+Com o R2 ativo, foto/gabarito do produto, layout/produção/comprovante
+do pedido e a imagem de logo/banner/vitrine do aparelho salvam no
+bucket (esta com o teto de 180 KiB e ponteiro no banco — Rodada C,
+§45); sem R2, a imagem de aparência usa a reserva em base64.
 
 ### 28.4 Código de verificação por e-mail (Brevo) ou WhatsApp (WAHA)
 
@@ -2164,3 +2204,602 @@ sem exclusão). Publicação em produção só com a palavra `PUBLICAR`:
 antes, backup privado, CI verde conferido e migrations pendentes
 listadas; depois, sistema conferido no ar. Passo a passo completo em
 [`docs/OPERACAO.md`](OPERACAO.md) §8, para a dona aplicar/rodar sozinha.
+
+## 39. Testes de integração da API (Rodadas 1–3: todas as 69 rotas)
+
+Pedido da dona (14/12/2026): testes de integração de **todas** as rotas
+da API, chamando a aplicação Hono de verdade com **banco SQLite real**
+(adaptadores de `apps/api/src/local`), sem mocks de repositório. O mapa
+completo — método, rota, perfis, regra e casos das **69 rotas** — fica em
+[`docs/TESTES.md`](TESTES.md); esta seção é o resumo de como rodar e do
+que já entrou.
+
+Como rodar (Linux Mint e Windows, na raiz do projeto):
+
+```bash
+npm run test:integracao  # só integração
+npm test                 # unitários + integração (é o que o CI roda)
+npm run check            # typecheck + lint + testes + build
+npm run test:fumaca      # fumaça só leitura do link dev (ver abaixo)
+```
+
+O que a Rodada 1 entregou:
+
+- **Base** em `apps/api/src/__tests__/integracao/ajuda.ts`: app real
+  (middlewares, rotas, services, repositories) sobre SQLite real em
+  memória com as migrations versionadas; só dados falsos; e-mail e
+  WhatsApp desligados, igual ao ambiente dev — nenhum envio é fingido.
+  Quando o fluxo precisa do código de 6 dígitos, o teste grava o hash
+  do código direto no banco, como o envio faria.
+- **Guarda-chuva de cobertura** (`cobertura-rotas.test.ts`): lê as rotas
+  do código e **falha se existir rota sem teste** ou fora do
+  `docs/TESTES.md`. Inclui a varredura sem login das 69 rotas: protegida
+  responde 401, pública não barra o visitante.
+- **Conta e acesso completos** (`conta-acesso.test.ts`): setup, canais
+  de código, cadastro público, verificação/reenvio/recuperação, login,
+  troca de senha, meu perfil, troca única de e-mail, aceite LGPD e
+  painel de perfis — sucesso, sem login, cada perfil sem permissão,
+  dados inválidos, registro inexistente e cliente tentando mexer no
+  dado de outro.
+
+O que a Rodada 2 entregou:
+
+- **Catálogo/produtos e status completos** (`catalogo-produtos.test.ts`):
+  vitrine pública sem gabarito/internos, só adm cadastra/edita/exclui,
+  produto por unidade e por m² (banner/adesivo, recorte no cadastro),
+  foto/gabarito/foto de variação com upload multipart real, status
+  personalizados (equipe cria/edita, só adm exclui e pedidos voltam
+  para `orcamento_enviado`).
+- **Pedidos/pagamento completos** (`pedidos-pagamento.test.ts`):
+  registro com cálculo no servidor, 50%/100%, valor manual só da
+  equipe, falta pagar, total zero recusado, m²/recorte com snapshot,
+  lista/detalhe com cliente só vendo os próprios, atualização de
+  status/pagamento/entrega, produção só com arte aprovada + pagamento
+  confirmado, anexos por perfil, contratar arte uma única vez,
+  exclusão individual/em lote por permissão, armazenamento, clientes
+  agregados e resumo.
+- **Fluxos completos** (`fluxo-completo.test.ts`): cadastro →
+  verificação → pedido → arte → aprovação → pagamento → produção →
+  entrega → exclusão, com e sem criação de arte, e o fluxo da equipe
+  no balcão — prazo só contando após arte aprovada + pagamento
+  confirmado.
+
+O resultado esperado vem das regras (`docs/REGRAS.md`, `AGENTS.md` e
+este manual), não do código atual. Divergência vira **erro conhecido**
+com `it.fails` e linha no `docs/TESTES.md` §8 — na Rodada 1 foram 3
+(aceite LGPD engolindo corpo inválido; PATCH deixando cliente com
+`canDelete=true`; rebaixar perfil sem derrubar a permissão do token
+antigo) e na Rodada 2 mais 6 (produto inativo ou opção fora do
+cadastro aceitos no pedido; status personalizado inexistente gerando
+500; editar retirada para ponto inválido aceito; aprovar arte de
+pedido entregue voltando a etapa; contratar arte em pedido cancelado
+cobrando de novo). Corrigir é rodada própria, com o OK da dona; nunca
+ajustar o teste para passar.
+
+O que a Rodada 3 entregou:
+
+- **Personalização, pontos e clientes completos**
+  (`personalizar-pontos-clientes.test.ts`): aparência pública com
+  padrões, só adm salva (PUT parcial preservando o resto — Personalizar
+  nunca quebra), imagem do aparelho com leitura pública/ETag e
+  validações `IMAGEM_*`, pontos de retirada só adm gerencia com
+  `todos=1` só dela, fichas de cliente da equipe com funcionário fora,
+  arquivado fora da seleção e reativação só adm.
+- **Notificações e CEP completos** (`notificacoes-cep.test.ts`):
+  sininho por perfil gerado por ações reais (cadastrar cliente,
+  registrar pedido, mudar status), marcar lida/todas e limpar lidas só
+  as próprias, alheia como 404 e não lida recusada; CEP autenticado
+  com endereço normalizado, inválido/não encontrado/indisponível e a
+  reserva funcionando — a consulta externa é substituída por resposta
+  falsa no teste, sem rede real.
+- **Teste de fumaça do dev** (`npm run test:fumaca`,
+  `scripts/fumaca.mjs`): depois de cada publicação no ambiente dev,
+  poucas requisições **só de leitura** no link
+  https://cardgraf-sistema-dev.cardgraf-sg.workers.dev — página inicial
+  e JS/CSS com Content-Type certo (o erro da seção 20), saúde da API,
+  vitrine pública, canais de e-mail/WhatsApp desligados e rota
+  protegida barrando visitante. Não cria dado nenhum, não faz login,
+  não envia e-mail/WhatsApp e **recusa rodar contra produção**. Ele
+  prova que o link publicado responde e serve a tela; regra de negócio
+  quem prova é a integração local. Para outro endereço (ex.: local):
+  `FUMACA_BASE_URL=http://localhost:8787 npm run test:fumaca`.
+- **Decisão da dona registrada**: valor manual zerado/parcial abaixo de
+  50% nasce em **Pagamento pendente de aprovação** (seções 19.4/21.1,
+  `docs/REGRAS.md` regra 18). Na época o código ainda nascia em
+  Aguardando pagamento (erro conhecido nº 10 no `docs/TESTES.md` §8);
+  corrigido na Rodada 4 de correções, abaixo.
+
+**Rodada 1 de correções — segurança e permissão (14/12/2026, com OK
+da dona):** os erros conhecidos nº 1, 2 e 3 foram corrigidos na raiz e
+os testes passaram a valer sem `it.fails`: (1) aceite LGPD com corpo
+inválido responde 400 `VALIDACAO` e não registra aceite (saiu o
+`.catch` que engolia o erro); (2) editar perfil nunca deixa cliente
+com `canDelete=true` — a edição força igual à criação, inclusive ao
+rebaixar funcionário com a permissão ligada; (3) perfil e `canDelete`
+são relidos do banco a cada requisição (`sessaoAtual`), então
+rebaixar atendente/designer para cliente derruba a permissão do token
+antigo na hora, sem esperar expirar e sem deslogar a pessoa.
+
+**Rodada 2 de correções — pedido só aceita o que existe (14/12/2026,
+com OK da dona):** os erros conhecidos nº 4, 5 e 6 foram corrigidos na
+raiz, no servidor, e os testes passaram a valer sem `it.fails`:
+(4) produto inativo não entra em pedido novo nem pela API direta —
+`POST /api/orders` responde 422 `PRODUTO_INATIVO` e não cria pedido;
+(5) tamanho, cores ou variação informados fora das opções cadastradas
+do produto respondem 422 `OPCAO_PRODUTO_INVALIDA`, sem calcular com
+fator 1 silencioso (opção válida segue calculando igual; tamanho vazio
+continua sendo "não informado" por compatibilidade da API); (6)
+`PATCH /api/orders/:id` com status personalizado inexistente confere a
+existência antes de gravar e responde 404 `STATUS_NAO_ENCONTRADO`,
+nunca 500 de chave estrangeira.
+
+**Rodada 3 de correções — pedido fechado não reabre sozinho
+(14/12/2026, com OK da dona):** os erros conhecidos nº 7, 8 e 9 foram
+corrigidos na raiz, no servidor, e os testes passaram a valer sem
+`it.fails`: (7) editar entrega/retirada valida o estado final antes de
+gravar — retirada só com ponto existente e ativo; ponto
+inexistente/inativo ou retirada sem ponto responde 422
+`PONTO_RETIRADA_INVALIDO` e não altera o pedido, e voltar para entrega
+limpa ponto/nome; (8) aprovar arte de pedido entregue ou cancelado
+responde 422 `PEDIDO_ENCERRADO`, sem voltar a etapa nem trocar
+quem/quando aprovou; (9) contratar criação de arte em pedido cancelado
+ou entregue responde 422 `PEDIDO_ENCERRADO`, sem somar valor e sem
+reabrir. O código novo também abre modal na tela.
+
+**Rodada 4 de correções — status do valor manual (14/12/2026, com OK
+da dona):** o erro conhecido nº 10, último da lista, foi corrigido na
+raiz, no servidor: valor manual zerado ou parcial abaixo de 50% do
+total nasce em **Pagamento pendente de aprovação**
+(`statusInicialPedido`, decisão da dona registrada na regra 18 de
+`docs/REGRAS.md`), com a prévia da tela (`statusAoConcluir`) e a
+notificação inicial alinhadas ao mesmo status. Os casos vizinhos não
+mudaram: manual de 50% ou mais segue em **Pedido em verificação**,
+arte contratada sempre em verificação independente do valor, Pago 50%
+e Pago iguais. As duas marcações `it.fails` viraram testes normais e a
+**lista de erros conhecidos do `docs/TESTES.md` §8 ficou zerada**
+(itens 1–10 corrigidos).
+
+Com a Rodada 3, **todas as 69 rotas** têm casos completos de integração
+e o guarda-chuva continua falhando se rota nova entrar sem teste. Não
+há teste com D1/R2 reais da Cloudflare, consulta de CEP real
+(ViaCEP/BrasilAPI) nem leitura visual no aparelho nesta rodada.
+Nenhuma dependência nova foi instalada (custo zero) e produção não foi
+tocada: é só teste e documentação, na branch `dev`.
+
+
+## 40. Passo 7 — correções pequenas (15/12/2026)
+
+Três correções aprovadas pela Suelen, publicadas só no ambiente dev:
+
+1. **Contratar arte não marca valor como pago.** Antes, contratar a
+   criação de arte num pedido já criado recalculava as entradas travadas
+   (Pago 50%/Pago) sobre o total novo e marcava metade ou tudo da arte
+   como já pago, sem pagamento nenhum. Agora a 1ª entrada (o que já foi
+   pago) fica exatamente igual e os R$ 40,00 da arte entram inteiros no
+   **falta pagar**. Exemplo: pedido de R$ 100,00 pago 50% (1ª entrada
+   R$ 50,00, falta R$ 50,00) vira total R$ 140,00, 1ª entrada R$ 50,00 e
+   falta pagar R$ 90,00. Pedido já pago de R$ 100,00 passa a dever os
+   R$ 40,00 da arte. A opção travada deixa de valer nesse pedido.
+2. **Só a administradora altera e-mail** (decisão dela em 15/12/2026:
+   "só quem pode alterar email é o adm"), o dela e o de qualquer outra
+   pessoa. Atendente/designer/cliente tentando alterar recebe
+   `EMAIL_SOMENTE_ADMIN`. A troca pedida pela adm em Perfis **não vale na
+   hora**: o e-mail atual continua valendo, um código de 6 dígitos vai
+   para o e-mail novo, o e-mail antigo recebe aviso da troca pedida e a
+   troca só se completa quando a pessoa confirma o código em **Meu
+   perfil**. Sem envio de e-mail ativado, a troca responde
+   `EMAIL_NAO_CONFIGURADO` e nada muda. Adicionar o **primeiro** e-mail
+   (conta ainda sem e-mail) continua valendo uma única vez, com código —
+   interpretação registrada no `docs/REGRAS.md` para ela confirmar.
+   Remover o e-mail (`email: null`) continua sendo ato só da adm e vale
+   na hora; confirmar manualmente o e-mail **atual** também continua.
+3. **Mudar perfil ou permissão de exclusão derruba a sessão antiga.**
+   Ao mudar `role` ou `canDelete` de alguém no painel, a versão da
+   sessão (`sessionVersion`) incrementa: qualquer acesso aberto antes
+   da mudança deixa de valer (401) e a pessoa entra de novo já com o
+   perfil novo. Vale também para senha trocada pela adm.
+
+## 41. Passo 8, Rodada 1 — status de produção e de pagamento separados (15/12/2026)
+
+Antes, um status só misturava produção e pagamento: "em produção"
+escondia que só metade estava paga, e "pago 50%" escondia em que etapa
+a produção estava. Agora o pedido tem **dois status independentes**
+(migration V13, publicada só no dev nesta rodada):
+
+- **Status de produção**: orçamento enviado → pedido em verificação →
+  arte em processo de criação → arte em aprovação → arte aprovada → em
+  produção → pronto → entregue (ou cancelado). Status personalizado da
+  equipe continua sendo um rótulo sobre a produção.
+- **Status de pagamento**: aguardando pagamento, pagamento pendente de
+  aprovação, pago 50% ou pago. A confirmação pela equipe continua
+  registrada à parte (sinal e total, com quem/quando).
+
+Exemplo: pedido de R$ 200,00 com sinal de R$ 100,00 confirmado e arte
+aprovada pode estar **em produção** e **pago 50%** ao mesmo tempo, com
+falta pagar de R$ 100,00 na retirada ou antes da entrega. Na lista e no
+detalhe aparecem dois selos (Produção e Pagamento) e dois seletores
+separados para a equipe, além dos botões de confirmar o sinal e o
+pagamento total. Mudar um eixo **não apaga o outro**: registrar o
+restante não volta a produção, e avançar a produção não marca nada
+como pago.
+
+A **linha do tempo** continua a mesma (9 etapas sem criação de arte,
+12 com criação), montada a partir dos dois status e das confirmações.
+As regras vivas continuam valendo: arte só aprova com layout anexado;
+impressão só após o mínimo de 50% pago e confirmado; prazo só conta
+após arte aprovada **e** pagamento confirmado; arte contratada entra em
+pedido em verificação independente do valor pago; valor a pagar nunca
+aparece zerado nem como já pago; contratar arte nunca marca valor como
+pago (o eixo de pagamento é recalculado sobre o total novo: pago 50% de
+R$ 100,00 que contrata arte vira pendente de aprovação no total de
+R$ 140,00, devendo R$ 90,00).
+
+**Pedidos que já existiam** foram convertidos pela migration V13 de
+forma determinística, sem apagar o histórico (a coluna antiga `status`
+é preservada como projeção de compatibilidade para filtros e clientes
+antigos da API). A tabela completa de conversão está em
+`docs/REGRAS.md` (Tabela 3) e no cabeçalho da migration
+`apps/api/migrations/V13__status_producao_pagamento.sql` (equivalente
+Postgres em `migrations-postgres/`). Resumo: status antigo de produção
+vira o eixo de produção e o pagamento é derivado dos valores/carimbos;
+status antigo de pagamento vira o eixo de pagamento com produção em
+orçamento enviado; "pago" com arte aprovada vira pronto + pago;
+confirmação final vira pronto + pago.
+
+Na API, o pedido expõe `productionStatus`, `paymentStatus` e os rótulos
+(`productionStatusLabel`, `paymentStatusLabel`), além do `status`
+legado. O PATCH aceita `productionStatus` e `paymentStatus` (juntos ou
+separados) e continua aceitando o `status` legado, traduzido para o
+eixo certo. A lista filtra pelo legado ou pelos dois eixos combinados
+(`?productionStatus=em_producao&paymentStatus=pago_50`), e o resumo
+agrega `byProductionStatus` e `byPaymentStatus`. Notificações internas,
+e-mail/WhatsApp e orçamento mostram produção e pagamento.
+
+A tabela de pagamentos entrou na Rodada 2 (§42) e a tela "Registrar
+pagamento" com histórico e estorno na Rodada 3 (§43).
+Produção continua com o comportamento antigo até a Suelen escrever
+`PUBLICAR` (aí: backup antes, CI verde, migrations V13/V14 listadas e
+conferência no ar).
+
+
+## 42. Passo 8, Rodada 2 — tabela de pagamentos (15/12/2026)
+
+Antes, o pagamento do pedido morava só nas duas entradas gravadas no
+próprio pedido. Agora cada pagamento é uma linha da tabela `payments`
+(migration **V14**, D1 e Postgres, publicada só no dev nesta rodada),
+com pedido, valor em centavos, forma de pagamento, parcelas e juros do
+cartão, situação (**pendente**, **confirmado** ou **estornado**), origem,
+datas de criação/confirmação/estorno e quem confirmou ou estornou. Um
+pedido aceita **várias parcelas e formas misturadas**: por exemplo,
+R$ 100,00 no Pix hoje e R$ 100,00 em dinheiro na retirada.
+
+A regra central é simples: **só pagamento confirmado conta como pago**.
+
+- O que o **cliente informa** (ao registrar o pedido ou depois) nasce
+  **pendente**, aguardando confirmação da equipe, e não abate do falta
+  pagar. Exemplo: pedido de R$ 200,00 com R$ 100,00 informados pelo
+  cliente mostra pago R$ 0,00, aguardando confirmação R$ 100,00 e falta
+  pagar R$ 200,00. Quando a equipe confirma, vira pago R$ 100,00,
+  falta pagar R$ 100,00 e o status de pagamento vira Pago 50%.
+- O que a **equipe registra** já nasce confirmado. As entradas do
+  formulário atual continuam funcionando e cada uma vira uma linha de
+  `payments`; editar entrada pela equipe sincroniza a linha dela e
+  zerar uma entrada estorna a linha ativa, sem apagar o histórico.
+- **Estorno** tira o valor da conta sem apagar a linha: fica registrado
+  quem estornou, quando e a nota. Se o estorno derrubar a soma abaixo
+  de 50% ou do total, os carimbos de confirmação e o prazo deixam de
+  valer, porque o prazo só conta com pagamento confirmado.
+- O **status de pagamento** é calculado da soma confirmada: total
+  confirmado = Pago; 50% ou mais = Pago 50%; confirmado abaixo do
+  sinal, valor pendente informado ou manual zerado = Pagamento pendente
+  de aprovação; nada consta = Aguardando pagamento. Falta pagar e o
+  "a receber" do resumo também saem só dos confirmados.
+- As regras vivas continuam: impressão só após no mínimo 50%
+  **confirmado**; valor a pagar nunca aparece zerado nem como já pago;
+  contratar arte nunca marca valor como pago (o total sobe e o falta
+  pagar recalcula sobre os confirmados); cliente só finaliza informando
+  no mínimo 50% e não tem valor manual; prazo só após arte aprovada e
+  pagamento confirmado.
+
+**Pedidos que já existiam** foram convertidos pela V14 sem inventar
+pagamento: cada entrada registrada maior que zero virou uma linha de
+pagamento confirmado preservando valor, forma, parcelas e juros
+(origem `migracao`, entrada legada 1 ou 2); entrada zerada não virou
+nada. Exemplo: pedido de R$ 200,00 com entradas de R$ 30,00 e
+R$ 50,00 vira dois pagamentos confirmados, pago R$ 80,00, falta pagar
+R$ 120,00 e status pendente de aprovação. As colunas de entrada do
+pedido continuam como projeção legada para a tela atual.
+
+Na API, a base da tela (§43) é esta:
+
+- `GET /api/orders/:id/payments` — histórico + pago confirmado,
+  aguardando confirmação e falta pagar (equipe ou cliente dono).
+- `POST /api/orders/:id/payments` — cliente informa (pendente) ou
+  equipe registra (confirmado), com valor em centavos conferido no
+  servidor e sem passar do falta pagar.
+- `POST /api/orders/:id/payments/:paymentId/confirm` — só equipe.
+- `POST /api/orders/:id/payments/:paymentId/reverse` — só equipe,
+  com nota opcional: estorna o confirmado ou recusa o pendente.
+
+Erros próprios: `PAGAMENTO_NAO_ENCONTRADO` (404),
+`PAGAMENTO_VALOR_INVALIDO`, `PAGAMENTO_JA_CONFIRMADO` e
+`PAGAMENTO_JA_ESTORNADO` (422). Produção continua com o comportamento
+antigo até a Suelen escrever `PUBLICAR` (aí: backup antes, CI verde,
+migrations V13/V14 listadas e conferência no ar).
+
+## 43. Passo 8, Rodada 3 — tela "Registrar pagamento" (15/12/2026)
+
+Ao abrir um pedido na lista, o bloco **Pagamentos** mostra o total do
+pedido, o **pago (confirmado)**, o valor **aguardando confirmação**
+(quando houver) e o **falta pagar** — sempre calculados pelo servidor
+só dos pagamentos confirmados da tabela `payments` (§42). Valor a
+pagar nunca aparece zerado nem como já pago: zerado só quando o pedido
+está pago de verdade.
+
+**Registrar (equipe) × informar (cliente).** No formulário do bloco,
+valor, forma de pagamento (Pix, dinheiro, cartão de crédito com
+parcelas, cartão de débito, transferência, boleto; "a combinar" só
+para a equipe) e observação opcional. O teto é o que falta pagar menos
+o já informado e aguardando confirmação, conferido de novo no
+servidor em centavos.
+
+- **Equipe** (administradora, atendente e designer) registra e o
+  pagamento já nasce **confirmado**, porque a equipe viu o dinheiro.
+  Várias parcelas e formas no mesmo pedido: por exemplo, R$ 100,00 no
+  Pix hoje e R$ 100,00 em dinheiro na retirada.
+- **Cliente** só **informa** o pagamento que fez, e só nos próprios
+  pedidos: nasce **pendente**, não conta como pago, o falta pagar não
+  abate e a equipe recebe o aviso "Pagamento informado" no sininho.
+  Cliente nunca confirma nem recusa/estorna o próprio pagamento, e
+  tentar informar em pedido de outro cliente é recusado.
+
+**Histórico completo.** Cada pagamento aparece com valor, forma,
+parcelas/juros do cartão, situação (**aguardando confirmação**,
+**confirmado**, **estornado** ou **recusado**), quem registrou, quem
+confirmou/estornou/recusou e as datas. Nada é apagado.
+
+**Confirmar, recusar e estornar (só equipe, com confirmação na tela).**
+
+- Pagamento **pendente**: **Confirmar pagamento** faz o valor contar
+  como pago e recalcula falta pagar e status de pagamento (ex.:
+  confirmar o sinal de R$ 100,00 num total de R$ 200,00 vira Pago 50%,
+  falta pagar R$ 100,00). **Recusar** mantém o registro no histórico
+  como recusado, sem contar como pago, e libera o cliente a informar
+  de novo.
+- Pagamento **confirmado**: **Estornar** tira o valor da conta — o
+  falta pagar volta a mostrar o valor e o status recalcula; se a soma
+  cair abaixo de 50% ou do total, os carimbos de confirmação e o prazo
+  deixam de valer, porque o prazo só conta após arte aprovada e
+  pagamento confirmado. A linha continua no histórico com quem
+  estornou e quando.
+
+As regras vivas continuam: impressão só após no mínimo 50%
+**confirmado**; contratar arte nunca marca valor como pago; valor
+manual zerado/parcial abaixo de 50% nasce em pagamento pendente de
+aprovação. Sem migration nova nesta rodada — a tela usa a tabela e as
+rotas da Rodada 2. Produção continua com o comportamento antigo até a
+Suelen escrever `PUBLICAR` (aí: backup antes, CI verde, migrations
+V13/V14 listadas e conferência no ar).
+
+## 44. Confiabilidade: pedido sem duplicar, avisos em segundo plano e feriados (Passo 9)
+
+Três correções de bastidor, sem mudar o jeito de usar o sistema:
+
+**Pedido gravado de uma vez só, sem duplicar.** Ao finalizar, a tela
+gera uma **chave de idempotência** para aquela tentativa. Se a pessoa
+tocar duas vezes em finalizar, ou a internet cair e ela tentar de
+novo com o mesmo formulário, o servidor reconhece a chave e devolve
+o **mesmo pedido** já criado — nunca cria um segundo pedido nem um
+segundo pagamento. Se ela mudar o formulário, nasce uma chave nova e
+aí sim é um pedido novo. Por baixo, pedido, itens e pagamento
+inicial gravam num **batch transacional** (migration V15): ou entra
+tudo junto, ou não entra nada — falha no meio não deixa pedido sem
+itens nem pagamento sem pedido. A chave também pode vir no cabeçalho
+`Idempotency-Key` da API e tem escopo de quem registrou: a chave de
+outra conta nunca alcança o pedido alheio.
+
+**E-mail e WhatsApp não travam a resposta.** Registrar ou atualizar
+um pedido responde na hora; o aviso ao cliente (e-mail com PDF do
+orçamento e WhatsApp) sai em segundo plano com `ctx.waitUntil` do
+Worker. Se o envio falhar, ele fica na fila com espera crescente e
+um **Cron a cada 30 minutos** reenvia os pendentes (48 invocações por
+dia, folgado na cota gratuita). Aviso já enviado nunca é reenviado —
+a fila tem chave anti-duplicação por evento/canal. No ambiente dev
+os canais continuam desligados: o Cron só marca o pendente como
+`nao_enviado` com o motivo, sem enviar nada real. Falha de aviso
+continua sem derrubar o pedido.
+
+**Datas no fuso de Recife, com feriados.** A virada do dia, o "hoje"
+do prazo e a contagem de dias úteis seguem **America/Recife** — às
+21h30 na loja o pedido com prazo de hoje ainda não está atrasado,
+mesmo o servidor (UTC) já tendo virado o dia. Dia útil agora pula
+sábado, domingo e **feriado nacional** (01/01, Sexta-feira Santa,
+21/04, 01/05, 07/09, 12/10, 02/11, 15/11, 20/11 e 25/12). Exemplo:
+arte aprovada e pagamento confirmado na quarta 24/12/2026, prazo de
+1 dia útil: a previsão é segunda 28/12, porque 25/12 é feriado e
+26–27 são fim de semana. Carnaval e Corpus Christi são ponto
+facultativo (não feriado nacional) e feriados municipais/estaduais
+de Recife, Jaboatão e PE ainda **não** entram — fica para a Suelen
+confirmar quais dias a gráfica fecha. O prazo continua contando só
+após arte aprovada **e** pagamento confirmado; antes das duas
+confirmações não há data nem "atrasado".
+
+Produção continua com o comportamento antigo até a Suelen escrever
+`PUBLICAR` (aí: backup antes, CI verde, migrations V13/V14/V15
+listadas e conferência no ar).
+
+## 45. Limites do plano gratuito: medições no dev e propostas (Passo 10)
+
+Rodada de **medir e propor**, sem aplicar correção. Os logs do Worker
+foram ligados **somente no dev** (`[env.dev.observability]` no
+`apps/api/wrangler.toml`, amostragem de 100%, traces desligados) e
+conferidos de volta na Cloudflare com os bindings do dev preservados
+(`cardgraf-db-dev`, `cardgraf-arquivos-dev`, segredo próprio, sem
+e-mail/WhatsApp). Para desligar: `enabled = false` na seção
+`env.dev.observability` e publicar só no dev. A cota de ingestão de
+logs é da **conta toda**: no plano gratuito são **0,5 GB/dia**
+(500.000.000 bytes, conferido na API de uso em 16/12/2026), então
+logs em 100% servem para medir no dev e devem ser reduzidos ou
+desligados depois, para não disputar cota com produção.
+
+Medição feita em 15–16/12/2026 (noite de Recife) só no dev, com
+usuário e pedidos falsos criados para isso e **apagados ao final**
+(voltou a 2 usuários, 4 pedidos e 0 notificações). Tempos de parede
+incluem rede até a Cloudflare; CPU é a métrica da Cloudflare
+(microssegundos convertidos para ms). Consultas por requisição foram
+contadas localmente com o mesmo código sobre SQLite real (o D1 não
+expõe essa contagem por rota); linhas lidas/escritas do dia vieram
+das métricas do D1.
+
+| O que foi medido | Resultado | Teto gratuito | Leitura |
+| --- | --- | --- | --- |
+| Login (10 logins seguidos no dev) | CPU p50 **39,7 ms**, p90 57,4 ms, p99 64,9 ms; parede mediana ~0,70 s no lote e 220 ms nos 5 primeiros | CPU **10 ms/invocação** | ⚠️ **Acima do teto**: PBKDF2 de 100 mil iterações. Funcionou (0 erros), mas a Cloudflare admite só alguma folga ocasional; é o primeiro limite a apertar. 2 consultas D1 por login |
+| Requisições do dev no dia da medição | 177 com sucesso + 4 desconectadas pelo cliente; CPU geral p50 4,4 ms, p99 57,4 ms | **100 mil/dia na conta toda** | Folga enorme hoje; o risco é crescimento (sininho/assets), não o uso atual |
+| Consultas por requisição (local, mesmo código) | login 2; aparência 1; produtos 2; lista de pedidos 3 (vazia) a 6 (com pedido de 50 itens); resumo 2; clientes 4; sininho 3; lista de notificações 5; detalhe do pedido grande 5; pagamentos 3 | D1: **5 milhões de linhas lidas/dia** e **100 mil escritas/dia** (conta toda) | Sem N+1 nas telas principais. Autenticação relê o usuário no D1 em toda chamada logada (revogação imediata) e entra nessa conta |
+| Pedido com 50 itens | dev: **825 ms** de parede, resposta de 20.407 bytes; local: 29 consultas, 1 batch com 16 comandos | CPU 10 ms; D1 linhas escritas 100 mil/dia | Grava de uma vez (Passo 9). Itens em lotes de 4 pelo limite de variáveis do D1 |
+| PDF do orçamento com 50 itens | **4,3–6,0 ms** locais, 5.282 bytes (função pura, sem biblioteca) | CPU 10 ms/invocação | Barato; somado ao registro do pedido e ao envio, ajuda a passar dos 10 ms em pedidos grandes |
+| Excluir 100 pedidos de uma vez | dev: **1.722 ms** de parede, 100 excluídos, 0 pulados; local: 24 consultas | CPU 10 ms; escritas 100 mil/dia | Funciona em lotes; é operação rara da equipe, não caminho da cliente |
+| Sininho (aba aberta e visível) | poll a cada 30 s = **120 requisições/hora por usuário**; parede mediana 164 ms, 3 consultas por poll | 100 mil/dia na conta toda | 10 usuários/8 h = 9.600; **100 usuários/8 h = 96.000 (96% da cota)** antes de qualquer clique. Aba escondida não busca; erro tem backoff até 240 s |
+| Arquivos da tela (`run_worker_first = true`) | `/` 422 bytes, JS 372.328 bytes, CSS 48.341 bytes — cada um é 1 invocação do Worker | 100 mil/dia na conta toda | Abertura da tela gasta ~3 invocações + chunks por tela, antes da API. Bots em assets também contam |
+| D1 do dev no dia | 3.152 linhas lidas, 1.747 escritas (a medição incluiu inserir os 100 pedidos falsos: 1.401 escritas); banco com 774.144 bytes | 5M lidas/dia, 100 mil escritas/dia, 500 MB/banco e 5 GB na conta | Folga grande. Imagens de aparência no banco: 4 linhas somando ~432 mil caracteres em `settings` no dev |
+| R2 do dev | 23 objetos, 1.526.860 bytes; no dia, 18 puts, 18 gets e 18 deletes (publicações/temporários) | **10 GB-mês**, 1 milhão de operações classe A e 10 milhões classe B/mês (excedente é cobrado, não bloqueado) | Folga grande; mover imagens de aparência para cá custa troco |
+| Cron de reenvio (Passo 9) | a cada 30 min = **48 invocações/dia** por ambiente | 100 mil/dia na conta toda | Desprezível; em produção e dev somam 96/dia |
+
+### Erros conhecidos de cota (listados, sem corrigir sem OK)
+
+1. **CPU do login acima dos 10 ms gratuitos** (p50 39,7 ms medido).
+   Não quebrou na medição, mas login é a rota mais cara e pública.
+   A Rodada D **não** baixou as iterações do PBKDF2 para caber na cota
+   (enfraqueceria a senha): manteve 100 mil, versionou o formato do
+   hash para poder ajustar o custo no futuro e atacou o abuso com
+   atraso progressivo por conta/IP. A CPU por login continua a mesma;
+   o que cai é quantas tentativas um atacante consegue fazer.
+2. ~~**Sininho em escala**~~ **CORRIGIDO na Rodada A do Passo 10
+   (16/12/2026, só no dev)**: polling de ~60 s (equipe) / ~120 s
+   (cliente) com jitter de ±20%, pausa real com a aba escondida
+   (relógio cancelado, zero requisições; busca imediata ao voltar),
+   poll sem retry da tela com recuo e respeito ao `Retry-After`, e
+   geração de avisos de atrasados movida do poll para o Cron de
+   30 min que já existia. 100 usuários/8 h caem de ~96 mil para
+   ~48 mil (equipe) / ~24 mil (cliente) requisições, e some a
+   consulta de atrasados a cada poll. Toast e contador preservados;
+   aviso de atraso pode levar até ~30 min após a virada do prazo.
+3. **Retry de GET em 429**: a tela repete leitura até 3× em erro,
+   inclusive quando o servidor já está limitando, ignorando o
+   `Retry-After` — amplifica consumo justamente no aperto. (O poll
+   do sininho saiu desse retry na Rodada A; as demais leituras
+   continuam repetindo.)
+4. **Rate limit só segura rajada, não o dia**: 600/min por usuário
+   permite a um usuário em loop queimar as 100 mil/dia em ~2,8 h.
+5. ~~**Imagens de aparência**~~ **CORRIGIDO na Rodada C do Passo 10
+   (16/12/2026, só no dev)**: arquivo no R2 com ponteiro em `settings`,
+   órfãs de vitrine coletadas ao salvar a aparência (folga de 1 h, em
+   uso nunca) e 304 decidido pelo ponteiro, sem baixar do R2. Resta:
+   qualquer `?v=` ganha cache imutável de 1 ano (a versão é hash do
+   conteúdo, então o risco é só de URL montada à mão).
+6. **Notificações antigas lidas nunca são apagadas** (a limpeza existe
+   no repositório, mas ninguém chama): a tabela cresce sem limite.
+
+### Propostas (uma rodada cada, só com OK da Suelen)
+
+1. ~~**Sininho**~~ **APLICADA na Rodada A do Passo 10 (16/12/2026,
+   só no dev)**, exatamente como proposto: 60 s (equipe) / 120 s
+   (cliente) com jitter de ±20%, relógio pausado com a aba escondida,
+   poll sem retry da tela (recuo + `Retry-After`) e atrasados
+   gerados pelo Cron de 30 min. Testes novos em
+   `sininho-passo10.test.ts` (ritmo, recuo, Retry-After, toast, poll
+   sem retry e poll sem gerar atrasado) e integração do Cron
+   gerando atrasado uma vez, sem duplicar.
+2. ~~**`run_worker_first` restrito**~~ **APLICADA na Rodada B do
+   Passo 10 (16/12/2026, só no dev)**: `run_worker_first =
+   ["/api/*"]` no `wrangler.toml` (dev e produção; produção só
+   entra no `PUBLICAR`) e `apps/web/public/_headers` com `nosniff`
+   em tudo, cache imutável de 1 ano só em `/assets/*` (nomes com
+   hash) e index revalidando (`max-age=0, must-revalidate`).
+   Abertura da tela deixa de gastar invocações do Worker (index,
+   JS e CSS na borda; repetidas nem chegam à borda pelo cache
+   imutável). Conferido no dev com `curl -I` e fumaça: `/` e rota
+   profunda `200 text/html` revalidando, JS `application/javascript`
+   e CSS `text/css` imutáveis, `nosniff` em todos, `/api/health`
+   ok, `/api/orders` sem login `401` JSON e `/api/*` inexistente
+   respondendo JSON do Worker (nunca `index.html`). A correção por
+   extensão em `http/static-assets.ts` ficou como segunda camada.
+   Guarda de configuração em `assets-borda-passo10.test.ts` (10
+   testes: lista só `/api/*` nos dois ambientes, fallback da SPA,
+   dev isolado, regras do `_headers`). Falta a abertura real no
+   celular/PC da Suelen antes de qualquer produção.
+3. ~~**Imagens de aparência no R2**~~ **APLICADA na Rodada C do
+   Passo 10 (16/12/2026, só no dev)**: URLs e Personalizar como
+   estavam; o servidor grava o arquivo no R2 (`aparencia/<destino>/
+   <versão>.<ext>`) e guarda em `settings` só o ponteiro (chave, tipo,
+   tamanho, versão). Ordem segura: arquivo gravado e conferido (head)
+   antes do ponteiro; objeto antigo só sai depois do ponteiro novo.
+   Base64 antigo continua sendo lido (reserva) e migra na primeira
+   leitura da imagem ou ao salvar a aparência — migração única,
+   idempotente e conferida (o base64 só sai depois de confirmar o
+   objeto no R2; falha mantém o base64 e a imagem no ar). Sem binding
+   R2 ou com falha ao gravar, imagem nova volta à reserva em base64,
+   sem quebrar Personalizar nem a vitrine. Órfãs de vitrine (fora de
+   uso na aparência salva, só `vitrine-*`, folga de 1 h do envio) são
+   coletadas ao salvar a aparência; imagem em uso e logo/banner nunca
+   são coletados. Teto de 180 KiB e validação por conteúdo preservados;
+   ETag igual responde 304 sem baixar do R2. Conferido no dev: as 4
+   imagens existentes (banner, 2 banners da vitrine e 1 órfã) migraram
+   na leitura — `settings` caiu de 431.885 para 663 caracteres nas 4
+   linhas, objetos no `cardgraf-arquivos-dev` com os mesmos tamanhos
+   servidos (200, `image/webp`, `nosniff`) e fumaça verde. Em produção
+   nada mudou: a migração acontece sozinha no primeiro salvamento/
+   leitura depois do `PUBLICAR`, com o backup de antes (regra 17).
+4. ~~**Tentativas de login**~~ **APLICADA na Rodada D do Passo 10
+   (16/12/2026, só no dev)**, exatamente como proposto, com migration
+   **V16** (`login_attempt_counters`, D1 e Postgres; aplicada só no
+   dev nesta rodada):
+   - **Só falhas contam**, por conta — usuário e e-mail caem no mesmo
+     balde (`conta:<id>`); identificador inexistente usa balde com
+     hash (`ident:<HMAC>`), com o mesmo comportamento, para a resposta
+     não revelar se a conta existe. Login certo **não grava nada** e,
+     ao entrar, limpa o contador da conta (sucesso comum não queima
+     escrita do D1).
+   - **Atraso progressivo após 5 falhas**: 5 s dobrando a cada falha
+     nova (5, 10, 20, 40, 80, 160) com **teto de 5 min**. Durante o
+     atraso a resposta é `429 LOGIN_AGUARDE` com mensagem clara em
+     pt-BR (“Aguarde X segundos…”) e cabeçalho `Retry-After` — mesmo
+     para a senha certa, senão o atraso não frearia a adivinhação.
+     Tentativa recusada pelo atraso **não conta nem estende** o
+     atraso. Passado o atraso, a senha certa entra: **nunca bloqueio
+     duro** por conta (bloquear viraria negação de serviço contra a
+     dona/clientes). 1 h sem falha nova zera a contagem da conta.
+   - **Teto agregado por IP contando só falhas**: 100 falhas em 1 h
+     do mesmo IP ligam atraso de 5 s dobrando com **teto de 60 s**
+     (balde `ip:<HMAC>`, IP nunca em claro). Rede compartilhada
+     (loja/escola, muita gente no mesmo IP) logando certo nunca conta
+     nem é bloqueada — regra 18 do `AGENTS.md`: nunca só por IP. A
+     trava de rajada do middleware (30/min por IP+usuário) continua.
+   - **Contador persistente fora do isolate** (tabela no banco),
+     gravando só falhas, com expiração de 24 h após a última falha e
+     limpeza no Cron de 30 min que já existia — a tabela não cresce
+     sem limite. Se o contador falhar (ex.: migration ainda não
+     aplicada), o login segue sem ele e só avisa no log: a dona nunca
+     fica trancada fora por causa do contador.
+   - **Hash de senha versionado**: formato novo
+     `pbkdf2-sha256$v1$<iterações>$<salt>$<hash>`. Senha antiga
+     (`pbkdf2$<salt>$<hash>`) continua entrando e é regravada no
+     formato novo, de forma transparente, no login bem-sucedido;
+     custo abaixo do alvo sobe, custo acima nunca é rebaixado. O alvo
+     continua **100 mil iterações** de propósito: baixar para caber
+     nos 10 ms de CPU enfraqueceria a senha — o formato versionado
+     deixa o caminho pronto para **subir** o custo quando o
+     plano/CPU permitir, sem nova migração de senhas. Sessão/JWT e
+     troca de senha não mudaram.
+   - Testes: `login-tentativas-passo10.test.ts` (13: atraso/tetos,
+     janela/expiração, hash novo/antigo/custo, service com relógio
+     controlado, contador quebrado não tranca) e integração
+     `login-tentativas.test.ts` (6: só falhas gravam, mesmo balde
+     usuário/e-mail, 429 + `Retry-After`, senha certa após o atraso
+     limpa, inexistente igual, rede compartilhada com 12 pessoas,
+     teto do IP e janela vencida, limpeza de expirados, hash antigo
+     migrando). Turnstile só após muitas falhas continua sendo
+     decisão da dona, se um dia quiser.
+
+Produção não foi tocada nesta rodada e continua sem os Passos 8–10
+até a Suelen escrever `PUBLICAR`.

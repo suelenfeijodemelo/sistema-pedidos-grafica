@@ -99,6 +99,7 @@ describe('excluir cliente/funcionário com referências (bug ERRO_INTERNO)', () 
       CREATE TABLE notifications (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, type TEXT, title TEXT, message TEXT, order_id INTEGER, actor_name TEXT DEFAULT '', dedupe_key TEXT, is_read INTEGER DEFAULT 0, created_at TEXT, read_at TEXT);
       CREATE TABLE user_addresses (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, label TEXT DEFAULT '', address TEXT DEFAULT '', cep TEXT DEFAULT '', number TEXT DEFAULT '', reference TEXT DEFAULT '', is_primary INTEGER DEFAULT 0, created_at TEXT, updated_at TEXT);
       CREATE TABLE user_audit_log (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, actor_id INTEGER, actor_name TEXT DEFAULT '', fields TEXT DEFAULT '', created_at TEXT);
+      CREATE TABLE login_attempt_counters (bucket_key TEXT PRIMARY KEY, failure_count INTEGER NOT NULL DEFAULT 0, window_started_at TEXT NOT NULL, last_failure_at TEXT NOT NULL, next_allowed_at TEXT, expires_at TEXT NOT NULL);
       INSERT INTO users VALUES (1, 'Adm', 'admin'), (2, 'Maria Cliente', 'cliente'), (3, 'Ana Atendente', 'atendente');
       INSERT INTO customers (user_id, name) VALUES (2, 'Maria Cliente');
       INSERT INTO orders (client_user_id, attendant_id, client_name, attendant_name)
@@ -107,6 +108,7 @@ describe('excluir cliente/funcionário com referências (bug ERRO_INTERNO)', () 
       INSERT INTO notifications (user_id, type, title, message, dedupe_key, created_at)
         VALUES (2, 'pedido', 'Oi', 'Msg', 'k1', '2026-12-13'), (3, 'pedido', 'Oi', 'Msg', 'k2', '2026-12-13');
       INSERT INTO user_addresses (user_id, address, created_at, updated_at) VALUES (2, 'Rua A', '2026-12-13', '2026-12-13');
+      INSERT INTO login_attempt_counters VALUES ('conta:2', 3, '2026-12-13', '2026-12-13', NULL, '2026-12-14'), ('conta:3', 1, '2026-12-13', '2026-12-13', NULL, '2026-12-14');
       INSERT INTO user_audit_log (user_id, actor_id, actor_name, fields, created_at)
         VALUES (2, 1, 'Adm', 'name', '2026-12-13'), (1, 3, 'Ana Atendente', 'email', '2026-12-13');
     `);
@@ -137,6 +139,9 @@ describe('excluir cliente/funcionário com referências (bug ERRO_INTERNO)', () 
     expect(notificacoes.results.map((n) => n.user_id)).toEqual([3]);
     const enderecos = await d1.prepare('SELECT id FROM user_addresses').all();
     expect(enderecos.results).toEqual([]);
+    // Balde de falhas de login da conta excluída sai junto (V16).
+    const baldes = await d1.prepare('SELECT bucket_key FROM login_attempt_counters').all();
+    expect(baldes.results.map((b) => b.bucket_key)).toEqual(['conta:3']);
   });
 
   it('exclui funcionário que atendeu pedido, sem apagar o pedido', async () => {
@@ -232,9 +237,7 @@ describe('usuário sem espaços', () => {
     // Mesmo usuário (com espaço) + outro campo: salva.
     await servico.atualizar(admin, 4, { name: 'Maria S.', username: 'maria silva' });
     // Troca para um novo usuário com espaço: recusa com motivo claro.
-    await expect(
-      servico.atualizar(admin, 4, { username: 'maria souza' }),
-    ).rejects.toMatchObject({
+    await expect(servico.atualizar(admin, 4, { username: 'maria souza' })).rejects.toMatchObject({
       codigo: 'VALIDACAO',
       message: expect.stringContaining('não pode ter espaços'),
     });

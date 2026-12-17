@@ -1,8 +1,10 @@
 /**
- * pagamento.ts — regras puras da Fase 2: duas entradas, cartão parcelado,
- * sinal de 50% do cliente, criação de arte, prazo do produto e tipo de pessoa.
+ * pagamento.ts — regras puras de pagamento: tabela de pagamentos
+ * (Passo 8, Rodada 2), duas entradas legadas, cartão parcelado, sinal
+ * de 50% do cliente, criação de arte, prazo do produto e tipo de pessoa.
  * Tudo em centavos; testável sem banco (ver __tests__/fase2.test.ts).
  */
+import { somarDiasUteis } from './datas';
 
 /**
  * Taxa de juros SIMULADA do cartão de crédito: 2,99% ao mês.
@@ -16,6 +18,53 @@ export const MAX_PARCELAS_CARTAO = 12;
 /** Criação de arte contratada pelo cliente: R$ 40,00. */
 export const VALOR_CRIACAO_ARTE_CENTAVOS = 4000;
 export const WHATSAPP_FALE_CONOSCO = '5581996587414';
+
+/**
+ * Passo 8, Rodada 2 — cada pagamento é uma linha da tabela `payments`.
+ * Só `confirmado` conta como pago/a receber; `pendente` é o valor que
+ * o cliente informou e a equipe ainda vai conferir; `estornado` sai
+ * da conta, mas continua no histórico (nunca é apagado).
+ */
+export const STATUS_REGISTRO_PAGAMENTO = ['pendente', 'confirmado', 'estornado'] as const;
+export type StatusRegistroPagamento = (typeof STATUS_REGISTRO_PAGAMENTO)[number];
+
+export interface PagamentoResumoEntrada {
+  amountCents: number;
+  status: string;
+}
+
+export interface ResumoPagamentos {
+  /** Soma SOMENTE dos pagamentos confirmados (o que está pago). */
+  confirmedCents: number;
+  /** Informado pelo cliente, aguardando confirmação da equipe. */
+  pendingCents: number;
+  /** Estornado: fora da conta, preservado no histórico. */
+  reversedCents: number;
+  /** Falta pagar/a receber: total − confirmado (nunca negativo). */
+  remainingCents: number;
+}
+
+/** Resume pagamentos em centavos, sem contar pendente/estornado como pago. */
+export function resumirPagamentos(
+  pagamentos: PagamentoResumoEntrada[],
+  totalCents: number,
+): ResumoPagamentos {
+  let confirmedCents = 0;
+  let pendingCents = 0;
+  let reversedCents = 0;
+  for (const pagamento of pagamentos) {
+    const valor = Math.max(0, Math.round(pagamento.amountCents || 0));
+    if (pagamento.status === 'confirmado') confirmedCents += valor;
+    else if (pagamento.status === 'pendente') pendingCents += valor;
+    else if (pagamento.status === 'estornado') reversedCents += valor;
+  }
+  return {
+    confirmedCents,
+    pendingCents,
+    reversedCents,
+    remainingCents: Math.max(0, Math.max(0, Math.round(totalCents)) - confirmedCents),
+  };
+}
 
 export interface SimulacaoParcelas {
   parcelas: number;
@@ -113,9 +162,9 @@ export interface DuasEntradas {
   /** Total a pagar do pedido: SEMPRE total + juros, em qualquer modo. */
   amountDueCents: number;
   /**
-   * Restante a pagar na retirada/antes da entrega, em centavos e SEM
-   * juros. 'pago_50' = a outra metade; 'pago'/único = 0; manual/sem opção
-   * = total − 1ª entrada (inclui a 2ª entrada planejada).
+   * Prévia do restante das duas entradas legadas, em centavos e SEM
+   * juros: total − 1ª entrada. No pedido gravado, quem manda é a soma
+   * dos pagamentos confirmados da tabela `payments` (Rodada 2).
    */
   remainingCents: number;
   depositPercent: number;
@@ -144,8 +193,9 @@ export interface DuasEntradas {
  *
  * amountDueCents é SEMPRE total + juros (inclusive no manual zerado e
  * nas opções travadas com a 2ª zerada): é o total a pagar do pedido,
- * não a soma do que já foi digitado nas entradas. remainingCents é o
- * que falta pagar: total − 1ª entrada (inclui a 2ª entrada devida).
+ * não a soma do que já foi digitado nas entradas. remainingCents aqui
+ * é só a prévia do formulário legado; no pedido gravado, falta pagar
+ * = total − pagamentos confirmados (ver resumirPagamentos).
  * Entrada zerada nunca tem forma de pagamento.
  */
 export function montarDuasEntradas(op: OpcoesEntradas): DuasEntradas {
@@ -200,7 +250,7 @@ export function tipoPessoaPorDocumento(documento: string): 'fisica' | 'juridica'
 /**
  * Prazo de produção: o da variação escolhida vence o do produto.
  * O prazo do pedido é o maior prazo entre os itens, em dias ÚTEIS
- * (sábado e domingo não contam — ver dataPrevistaEntrega).
+ * (sábado, domingo e feriado não contam — ver dataPrevistaEntrega).
  */
 export function prazoProducaoDias(
   produto: { productionDays?: number | null },
@@ -211,22 +261,14 @@ export function prazoProducaoDias(
 }
 
 /**
- * Data prevista somando dias ÚTEIS: avança dia a dia e só conta
- * segunda–sexta (sábado/domingo são pulados). dias = 0 devolve hoje,
- * mesmo caindo no fim de semana. Ex.: sexta + 1 = segunda;
- * sábado + 1 = segunda; domingo + 5 = sexta.
- * Usa UTC para a data não mudar conforme o fuso de quem roda (Worker
- * roda em UTC; o teste local também precisa dar o mesmo resultado).
+ * Data prevista somando dias ÚTEIS no fuso da loja (America/Recife),
+ * pulando sábado, domingo e feriado nacional (Passo 9 — ver
+ * domain/datas.ts). dias = 0 devolve o dia da base em Recife.
+ * Ex.: sexta + 1 = segunda; quarta 24/12 + 1 = segunda 28/12
+ * (25/12 é feriado e 26–27 são fim de semana).
  */
 export function dataPrevistaEntrega(diasProducao: number, hoje = new Date()): string {
-  const data = new Date(hoje);
-  let restantes = Math.max(0, Math.floor(diasProducao) || 0);
-  while (restantes > 0) {
-    data.setUTCDate(data.getUTCDate() + 1);
-    const diaSemana = data.getUTCDay(); // 0 = domingo, 6 = sábado
-    if (diaSemana !== 0 && diaSemana !== 6) restantes--;
-  }
-  return data.toISOString().slice(0, 10);
+  return somarDiasUteis(diasProducao, hoje);
 }
 
 /**

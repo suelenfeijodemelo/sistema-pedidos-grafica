@@ -262,7 +262,7 @@ describe('perfil: maioridade, edição única e endereços', () => {
     const repo = new UsuariosMemoria();
     const semProvedor = new AuthService(repo, 'segredo-teste', async () => undefined);
     await expect(semProvedor.solicitarTrocaEmail(cliente, 'nova@exemplo.com')).rejects.toMatchObject({
-      codigo: 'EMAIL_TROCA_JA_USADA',
+      codigo: 'EMAIL_SOMENTE_ADMIN',
     });
     repo.lista[0].email = null;
     repo.lista[0].emailVerifiedAt = null;
@@ -291,7 +291,7 @@ describe('perfil: maioridade, edição única e endereços', () => {
     expect(perfil.emailVerified).toBe(true);
     expect(perfil.emailChangeAvailable).toBe(false);
     await expect(auth.solicitarTrocaEmail(cliente, 'outra@exemplo.com')).rejects.toMatchObject({
-      codigo: 'EMAIL_TROCA_JA_USADA',
+      codigo: 'EMAIL_SOMENTE_ADMIN',
     });
   });
 
@@ -397,6 +397,8 @@ describe('fluxo com pagamento confirmado e prazo', () => {
       document: '',
       paymentMethod: 'Pix',
       status: 'arte_aprovada',
+      productionStatus: 'arte_aprovada',
+      paymentStatus: 'pago_50',
       customStatusId: null,
       subtotalCents: 10000,
       discountCents: 0,
@@ -430,6 +432,7 @@ describe('fluxo com pagamento confirmado e prazo', () => {
       paymentConfirmedBy: null,
       paymentFinalConfirmedAt: null,
       paymentFinalConfirmedBy: null,
+      idempotencyKey: null,
       createdAt: '2026-12-09T00:00:00Z',
       updatedAt: '2026-12-10T00:00:00Z',
       ...extra,

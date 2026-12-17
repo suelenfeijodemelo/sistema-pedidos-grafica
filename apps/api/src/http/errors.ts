@@ -39,12 +39,12 @@ export const CODIGOS_ERRO = {
   },
   EMAIL_SOMENTE_ADMIN: {
     http: 403,
-    mensagem: 'Só o administrador pode alterar o e-mail de um perfil. Fale com a CardGraf.',
+    mensagem: 'Só a administradora pode alterar e-mail. Fale com a CardGraf.',
   },
   EMAIL_TROCA_JA_USADA: {
     http: 403,
     mensagem:
-      'O e-mail só pode ser adicionado uma única vez por você. Para alterar, fale com a equipe da CardGraf (atendente ou administradora).',
+      'O e-mail só pode ser adicionado uma única vez por você. Para alterar, fale com a administradora da CardGraf.',
   },
   MENOR_DE_IDADE: {
     http: 422,
@@ -58,6 +58,20 @@ export const CODIGOS_ERRO = {
   ENDERECOS_LIMITE: {
     http: 422,
     mensagem: 'Você pode ter no máximo 2 endereços cadastrados.',
+  },
+  PAGAMENTO_NAO_ENCONTRADO: { http: 404, mensagem: 'Pagamento não encontrado.' },
+  PAGAMENTO_VALOR_INVALIDO: {
+    http: 422,
+    mensagem:
+      'Informe um valor de pagamento maior que R$ 0,00 e que não passe do que falta pagar neste pedido.',
+  },
+  PAGAMENTO_JA_CONFIRMADO: {
+    http: 422,
+    mensagem: 'Este pagamento já está confirmado. Para corrigir, estorne e registre de novo.',
+  },
+  PAGAMENTO_JA_ESTORNADO: {
+    http: 422,
+    mensagem: 'Este pagamento já foi estornado e não volta para a conta.',
   },
   PAGAMENTO_NAO_CONFIRMADO: {
     http: 422,
@@ -94,6 +108,11 @@ export const CODIGOS_ERRO = {
   ARTE_NAO_APROVADA: {
     http: 422,
     mensagem: 'A arte precisa ser aprovada (com layout anexado) antes de ir para produção.',
+  },
+  PEDIDO_ENCERRADO: {
+    http: 422,
+    mensagem:
+      'Este pedido já foi encerrado (entregue ou cancelado) e não pode voltar de etapa. Fale com a CardGraf se precisar de um novo pedido.',
   },
   PEDIDO_NAO_PODE_EXCLUIR: {
     http: 403,
@@ -146,6 +165,16 @@ export const CODIGOS_ERRO = {
     mensagem:
       'Este cliente foi excluído do sistema e a ficha dele é só histórico. Cadastre o cliente de novo para registrar um pedido.',
   },
+  PRODUTO_INATIVO: {
+    http: 422,
+    mensagem:
+      'Este produto está inativo e não está à venda. Escolha outro produto ou fale com a CardGraf.',
+  },
+  OPCAO_PRODUTO_INVALIDA: {
+    http: 422,
+    mensagem:
+      'Uma das opções escolhidas não existe para este produto. Escolha tamanho, cores e variação entre as opções cadastradas.',
+  },
   PONTO_RETIRADA_INVALIDO: {
     http: 422,
     mensagem: 'Escolha um ponto de retirada válido ou selecione entrega.',
@@ -186,6 +215,11 @@ export const CODIGOS_ERRO = {
     http: 429,
     mensagem: 'Muitas requisições em pouco tempo. Aguarde alguns segundos e tente de novo.',
   },
+  LOGIN_AGUARDE: {
+    http: 429,
+    mensagem:
+      'Muitas tentativas de login sem sucesso. Aguarde um pouco e tente de novo com a sua senha.',
+  },
   CORPO_MUITO_GRANDE: {
     http: 413,
     mensagem: 'O arquivo ou os dados enviados são grandes demais.',
@@ -216,6 +250,8 @@ export class AppError extends Error {
     readonly codigo: CodigoErro,
     mensagem?: string,
     readonly detalhes?: unknown,
+    /** Espera pedida ao cliente (429): vira o cabeçalho Retry-After. */
+    readonly retryAfterSeconds?: number,
   ) {
     super(mensagem ?? CODIGOS_ERRO[codigo].mensagem);
     this.name = new.target.name;

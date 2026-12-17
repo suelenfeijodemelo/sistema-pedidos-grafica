@@ -41,6 +41,10 @@ export interface PedidoExterno {
   clientName: string;
   whatsapp: string;
   status: string;
+  productionStatus?: string;
+  paymentStatus?: string;
+  productionStatusLabel?: string;
+  paymentStatusLabel?: string;
   customStatusId: number | null;
   artOption: string;
   subtotalCents: number;
@@ -123,6 +127,16 @@ export function textoEtapaAtual(pedido: PedidoExterno): string {
 }
 
 /** Próximo passo em palavras simples, conforme o status. */
+export function proximoPassoPedido(pedido: PedidoExterno): string {
+  const producao = pedido.productionStatus;
+  if (
+    producao &&
+    ['arte_em_criacao', 'arte_em_aprovacao', 'arte_aprovada', 'em_producao', 'pronto', 'entregue', 'cancelado', 'pedido_em_verificacao'].includes(producao)
+  )
+    return proximoPassoStatus(producao);
+  return proximoPassoStatus(pedido.status);
+}
+
 export function proximoPassoStatus(status: string): string {
   const passos: Record<string, string> = {
     aguardando_pagamento:
@@ -181,6 +195,12 @@ function linhasResumo(pedido: PedidoExterno): string[] {
   );
   if (pedido.dueDate) linhas.push(`Previsão de entrega: ${pedido.dueDate}`);
   linhas.push(textoEtapaAtual(pedido));
+  if (pedido.productionStatusLabel || pedido.paymentStatusLabel) {
+    linhas.push(
+      `Produção: ${pedido.productionStatusLabel ?? rotuloStatusFixo(pedido.productionStatus ?? pedido.status)} · ` +
+        `Pagamento: ${pedido.paymentStatusLabel ?? rotuloStatusFixo(pedido.paymentStatus ?? pedido.status)}`,
+    );
+  }
   return linhas;
 }
 
@@ -223,7 +243,7 @@ export function mensagemPedidoRegistrado(pedido: PedidoExterno): MensagemExterna
     '',
     ...linhasResumo(pedido),
     '',
-    proximoPassoStatus(pedido.status),
+    proximoPassoPedido(pedido),
     'O orçamento em PDF vai anexo a este e-mail.',
     `Acompanhe seu pedido: ${LINK_SISTEMA}`,
     `Fale conosco no WhatsApp: ${LINK_FALE_CONOSCO}`,
@@ -238,7 +258,7 @@ export function mensagemPedidoRegistrado(pedido: PedidoExterno): MensagemExterna
       `Total: *${reais(pedido.totalCents)}*\n` +
       `${textoFaltaPagarExterno(pedido)}\n` +
       `${textoEtapaAtual(pedido)}\n` +
-      `${proximoPassoStatus(pedido.status)}\n` +
+      `${proximoPassoPedido(pedido)}\n` +
       `Acompanhe: ${LINK_SISTEMA}`,
   };
 }
@@ -261,7 +281,7 @@ export function mensagemStatusAlterado(
     textoFaltaPagarExterno(pedido),
     ...(pedido.dueDate ? [`Previsão de entrega: ${pedido.dueDate}`] : []),
     '',
-    proximoPassoStatus(pedido.status),
+    proximoPassoPedido(pedido),
     `Acompanhe seu pedido: ${LINK_SISTEMA}`,
     `Fale conosco no WhatsApp: ${LINK_FALE_CONOSCO}`,
     'Instagram: @cardgrafsg',
@@ -274,7 +294,7 @@ export function mensagemStatusAlterado(
       `Olá, ${nome}! Seu pedido *${pedido.code}* mudou de status: *${rotulo}*.\n` +
       `${textoEtapaAtual(pedido)}\n` +
       `${textoFaltaPagarExterno(pedido)}\n` +
-      `${proximoPassoStatus(pedido.status)}\n` +
+      `${proximoPassoPedido(pedido)}\n` +
       `Acompanhe: ${LINK_SISTEMA}`,
   };
 }

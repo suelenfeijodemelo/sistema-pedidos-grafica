@@ -2,7 +2,9 @@ import { Hono } from 'hono';
 import {
   atualizarPedidoSchema,
   criarPedidoSchema,
+  estornarPagamentoSchema,
   excluirPedidosLoteSchema,
+  registrarPagamentoSchema,
   listarPedidosQuerySchema,
   TIPOS_ARQUIVO_PEDIDO,
   type TipoArquivoPedido,
@@ -24,18 +26,22 @@ export function rotasOrders() {
     );
     return ok(c, { orders: pedidos }, 200, meta);
   });
-  app.post('/orders', async (c) =>
-    ok(
+  app.post('/orders', async (c) => {
+    const dto = await validarCorpo(c, criarPedidoSchema);
+    // Passo 9: a chave de idempotência pode vir no corpo ou no
+    // cabeçalho Idempotency-Key (padrão de APIs); o corpo vence.
+    const chaveCabecalho = c.req.header('Idempotency-Key')?.trim();
+    return ok(
       c,
       {
-        order: await servicosDe(c).orders.criar(
-          c.get('user'),
-          await validarCorpo(c, criarPedidoSchema),
-        ),
+        order: await servicosDe(c).orders.criar(c.get('user'), {
+          ...dto,
+          idempotencyKey: dto.idempotencyKey ?? (chaveCabecalho || undefined),
+        }),
       },
       201,
-    ),
-  );
+    );
+  });
   // Exclusão em massa da seleção da lista (antes de /orders/:id).
   app.post('/orders/bulk-delete', async (c) =>
     ok(c, {
@@ -101,6 +107,43 @@ export function rotasOrders() {
     return ok(c, { ok: true });
   });
 
+  // Pagamentos (Passo 8, Rodada 2): histórico, registrar (cliente
+  // informa pendente; equipe confirma), confirmar e estornar.
+  app.get('/orders/:id/payments', async (c) =>
+    ok(c, await servicosDe(c).orders.listarPagamentos(c.get('user'), idDaRota(c))),
+  );
+  app.post('/orders/:id/payments', async (c) =>
+    ok(
+      c,
+      await servicosDe(c).orders.registrarPagamento(
+        c.get('user'),
+        idDaRota(c),
+        await validarCorpo(c, registrarPagamentoSchema),
+      ),
+      201,
+    ),
+  );
+  app.post('/orders/:id/payments/:paymentId/confirm', async (c) =>
+    ok(
+      c,
+      await servicosDe(c).orders.confirmarPagamento(
+        c.get('user'),
+        idDaRota(c),
+        idDaRota(c, 'paymentId'),
+      ),
+    ),
+  );
+  app.post('/orders/:id/payments/:paymentId/reverse', async (c) =>
+    ok(
+      c,
+      await servicosDe(c).orders.estornarPagamento(
+        c.get('user'),
+        idDaRota(c),
+        idDaRota(c, 'paymentId'),
+        await validarCorpo(c, estornarPagamentoSchema),
+      ),
+    ),
+  );
   app.post('/orders/:id/art-service', async (c) =>
     ok(c, { order: await servicosDe(c).orders.contratarArte(c.get('user'), idDaRota(c)) }),
   );

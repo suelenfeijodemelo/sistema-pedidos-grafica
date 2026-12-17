@@ -3,24 +3,25 @@ import { AppError } from '../http/errors';
 /**
  * Imagem do banner/logomarca escolhida do aparelho (galeria/arquivos).
  *
- * O R2 ainda não foi ativado em produção, então a imagem OTIMIZADA no
- * aparelho (canvas: redimensiona + comprime) é guardada no banco, na
- * tabela `settings` que já existe — sem migration nova. Para isso ser
- * seguro e não pesar no plano gratuito, valem limites rígidos:
+ * A imagem OTIMIZADA no aparelho (canvas: redimensiona + comprime) é
+ * gravada no R2 (binding FILES) e em `settings` fica só o ponteiro
+ * (chave do objeto, tipo, tamanho, versão) — Passo 10, Rodada C,
+ * manual §45. Sem R2 (binding ausente ou falha ao gravar), a reserva
+ * honesta é o formato antigo: base64 na própria linha de `settings`,
+ * que a leitura continua aceitando e migra para o R2 na primeira
+ * leitura/salvamento depois que o R2 voltar. Para isso ser seguro e
+ * não pesar no plano gratuito, valem limites rígidos:
  * - só JPEG, PNG ou WebP (SVG/HTML nunca: poderiam carregar script);
  * - no máximo 180 KiB por imagem já comprimida. Destinos: `logo`,
  *   `banner` e um `vitrine-<slug>` por imagem da vitrine (banners e
- *   categorias). No pior caso teórico (logo + banner + 6 banners +
- *   30 categorias = 38 imagens) seriam ~6,7 MiB de bytes (~8,9 MiB em
- *   base64) em `settings`, uma linha por imagem — na prática a tela
- *   reutiliza os destinos e poucas imagens são enviadas; se um dia
- *   pesar, é o sinal para ativar o R2 e migrar sem mudar as URLs;
+ *   categorias). No R2 isso é troco (cota de 10 GB-mês); o teto
+ *   continua valendo porque protege a reserva em base64 e a tela;
  * - o tipo é conferido pelos bytes iniciais ("magic bytes"), não só
  *   pelo que o navegador declarou;
  * - só a administradora grava/remove; a leitura é pública (é a vitrine)
  *   com `nosniff` e cache longo, pois a URL leva versão (?v=hash).
- * Quando o R2 for ativado, dá para migrar estas imagens para lá
- * sem mudar as URLs públicas nem a tela.
+ * As URLs públicas (/api/appearance/images/<destino>?v=<versão>) não
+ * mudaram com a ida ao R2: quem serve continua sendo o Worker.
  */
 export const TAMANHO_MAXIMO_IMAGEM_APARENCIA_BYTES = 180 * 1024;
 export const TIPOS_IMAGEM_APARENCIA = ['image/jpeg', 'image/png', 'image/webp'] as const;
@@ -39,6 +40,25 @@ const DESTINO_IMAGEM_REGEX = /^(logo|banner|vitrine-[a-z0-9-]{1,40})$/;
 /** Confere um destino vindo da rota antes de virar chave/URL. */
 export function destinoImagemValido(valor: unknown): valor is DestinoImagemAparencia {
   return typeof valor === 'string' && DESTINO_IMAGEM_REGEX.test(valor);
+}
+
+const EXTENSAO_POR_TIPO: Record<TipoImagemAparencia, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+};
+
+/**
+ * Chave do objeto no R2: destino + versão (hash do conteúdo). Trocar a
+ * imagem gera chave nova, então o objeto antigo só é apagado depois que
+ * o ponteiro novo está gravado — nunca fica URL apontando p/ o vazio.
+ */
+export function chaveObjetoImagemAparencia(
+  destino: DestinoImagemAparencia,
+  versao: string,
+  contentType: TipoImagemAparencia,
+): string {
+  return `aparencia/${destino}/${versao}.${EXTENSAO_POR_TIPO[contentType]}`;
 }
 
 export interface ImagemAparenciaValidada {

@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "CardGraf SG — Sistema de Pedidos (API REST)",
-    "description": "Coleção da API do Sistema de Pedidos CardGraf. Use o ambiente Local ou Produção, faça login (o token é salvo automaticamente na variável token) e teste as rotas. Sucesso: { data }. Erro: { codigo, mensagem, detalhes? }. Banner/adesivo por m²: veja o grupo 'Banner e adesivo por m²' (widthMeters/heightMeters em metros; recorte soma o adicional POR m²).",
+    "description": "Coleção da API do Sistema de Pedidos CardGraf. Use o ambiente Local ou Produção, faça login (o token é salvo automaticamente na variável token) e teste as rotas. Sucesso: { data }. Erro: { codigo, mensagem, detalhes? }. Banner/adesivo por m²: veja o grupo 'Banner e adesivo por m²' (widthMeters/heightMeters em metros; recorte soma o adicional POR m²). Passo 10 (limites do plano gratuito, manual §45): nenhuma rota nova; medições no dev e propostas de cota sem aplicar correções.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -41,6 +41,10 @@
     },
     {
       "key": "fileId",
+      "value": "1"
+    },
+    {
+      "key": "paymentId",
       "value": "1"
     }
   ],
@@ -162,7 +166,7 @@
                 "login"
               ]
             },
-            "description": "Salva o token automaticamente na variável {{token}}.",
+            "description": "Salva o token automaticamente na variável {{token}}.\n\nLimite de tentativas (Passo 10, Rodada D, manual §45): só falhas contam, por conta (usuário/e-mail no mesmo balde). Após 5 falhas, atraso progressivo (5s dobrando, teto de 5 min) com 429 LOGIN_AGUARDE, mensagem em pt-BR e cabeçalho Retry-After; passado o atraso, a senha certa entra e limpa o contador — nunca bloqueio duro. Teto agregado por IP contando só falhas (100/h, atraso com teto de 60s) sem bloquear rede compartilhada.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"username\": \"suelen\",\n  \"password\": \"troque-esta-senha\"\n}",
@@ -716,12 +720,12 @@
       "name": "Pedidos",
       "item": [
         {
-          "name": "Listar pedidos (paginado, busca e filtro)",
+          "name": "Listar pedidos (paginado, busca, status legado e eixos)",
           "request": {
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/api/orders?page=1&limit=50&busca=&status=",
+              "raw": "{{baseUrl}}/api/orders?page=1&limit=50&busca=&status=&productionStatus=&paymentStatus=",
               "host": [
                 "{{baseUrl}}"
               ],
@@ -780,7 +784,7 @@
           }
         },
         {
-          "name": "Alterar status do pedido",
+          "name": "Alterar status de produção e/ou pagamento (eixos independentes)",
           "request": {
             "method": "PATCH",
             "header": [
@@ -800,10 +804,10 @@
                 "{{orderId}}"
               ]
             },
-            "description": "Status fixo ou custom:<id>. Ir para em_producao exige arte aprovada.",
+            "description": "Status fixo ou custom:<id>. Ir para em_producao exige arte aprovada. Editar para retirada exige pickupPointId existente e ativo (422 PONTO_RETIRADA_INVALIDO); voltar para entrega limpa o ponto.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"status\": \"aguardando_pagamento\"\n}",
+              "raw": "{\n  \"productionStatus\": \"em_producao\",\n  \"paymentStatus\": \"pago_50\",\n  \"_legado\": \"O campo status continua aceito e é traduzido para o eixo certo; productionStatus/paymentStatus podem vir juntos ou separados.\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -834,7 +838,7 @@
                 "approve"
               ]
             },
-            "description": "Sem layout: 422 ARTE_SEM_LAYOUT. Com layout: vai para em_producao e registra quem aprovou.",
+            "description": "Sem layout: 422 ARTE_SEM_LAYOUT. Pedido entregue/cancelado: 422 PEDIDO_ENCERRADO, sem voltar etapa. Com layout e pedido aberto: aprova a arte e registra quem aprovou.",
             "body": {
               "mode": "raw",
               "raw": "{}",
@@ -962,7 +966,7 @@
                 "orders"
               ]
             },
-            "description": "Status inicial pago_50; falta pagar (remainingCents) é devido na 2ª entrada. Valor manual: paidOption \"\" com entry1/2AmountCents 0 nasce pagamento_pendente_aprovacao; manual parcial nasce pedido_em_verificacao; artOption contratar nasce pedido_em_verificacao (independente do valor pago). Prazo em dias úteis.",
+            "description": "Status inicial pago_50; falta pagar (remainingCents) é devido na 2ª entrada. Valor manual: paidOption \"\" com entry1/2AmountCents 0 nasce pagamento_pendente_aprovacao; manual parcial abaixo de 50% nasce pagamento_pendente_aprovacao (decisao da dona em 14/12/2026, corrigido na Rodada 4 de correcoes); artOption contratar nasce pedido_em_verificacao (independente do valor pago). Prazo em dias úteis.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"clientName\": \"Cliente Exemplo\",\n  \"whatsapp\": \"81999990000\",\n  \"paymentMethod\": \"Pix\",\n  \"items\": [\n    {\n      \"productId\": 1,\n      \"size\": \"P\",\n      \"colors\": 1,\n      \"quantity\": 100\n    },\n    {\n      \"productId\": 10,\n      \"size\": \"\",\n      \"colors\": 1,\n      \"quantity\": 1,\n      \"widthMeters\": 1.2,\n      \"heightMeters\": 0.8,\n      \"cutOption\": \"\"\n    }\n  ],\n  \"paidOption\": \"pago_50\",\n  \"entry1Method\": \"Pix\",\n  \"deliveryType\": \"entrega\",\n  \"artOption\": \"enviar\",\n  \"cep\": \"54440000\",\n  \"addressNumber\": \"10\",\n  \"addressReference\": \"perto da praça\"\n}"
@@ -995,6 +999,137 @@
               ]
             },
             "description": "Exclui os pedidos selecionados respeitando a permissão por perfil (admin qualquer status; atendente/designer com permissão só cancelado). Retorna excluidos/naoExcluidos — quem não pode é pulado e contado. Ordenação da lista: GET /api/orders?ordenar=data_desc|data_asc|nome_asc|nome_desc."
+          }
+        },
+        {
+          "name": "Listar pagamentos do pedido (histórico e somas)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/{{orderId}}/payments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "{{orderId}}",
+                "payments"
+              ]
+            },
+            "description": "Histórico da tabela payments + paidCents (confirmado), pendingPaymentCents (aguardando confirmação) e remainingCents (falta pagar). Equipe ou cliente dono."
+          }
+        },
+        {
+          "name": "Registrar/informar pagamento (cliente pendente, equipe confirmado)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/{{orderId}}/payments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "{{orderId}}",
+                "payments"
+              ]
+            },
+            "description": "Cliente informa nos próprios pedidos e fica pendente (equipe avisada no sininho, confirma ou recusa); equipe registra já confirmado. Valor em centavos, conferido no servidor e sem passar do falta pagar menos o já informado. Tela \"Registrar pagamento\" (manual §43).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amountCents\": 10000,\n  \"method\": \"Pix\",\n  \"installments\": 1,\n  \"notes\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Confirmar pagamento (só equipe)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/{{orderId}}/payments/{{paymentId}}/confirm",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "{{orderId}}",
+                "payments",
+                "{{paymentId}}",
+                "confirm"
+              ]
+            },
+            "description": "Confirma um pagamento pendente e recalcula status de pagamento, falta pagar, carimbos e prazo pela soma confirmada.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Estornar confirmado ou recusar informado (só equipe, histórico preservado)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/{{orderId}}/payments/{{paymentId}}/reverse",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "{{orderId}}",
+                "payments",
+                "{{paymentId}}",
+                "reverse"
+              ]
+            },
+            "description": "Estorna o confirmado ou recusa o pendente informado pelo cliente, sem apagar o histórico; o valor sai da conta (recusado nunca contou como pago) e status/falta pagar recalculam. Tela \"Registrar pagamento\" (manual §43).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"notes\": \"valor devolvido\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
           }
         }
       ]
@@ -1391,6 +1526,7 @@
                 "art-service"
               ]
             },
+            "description": "Contrata a criação de arte uma única vez. Pedido cancelado/entregue: 422 PEDIDO_ENCERRADO, sem somar valor nem reabrir.",
             "body": {
               "mode": "raw",
               "raw": "{}"
@@ -1576,7 +1712,7 @@
                 "unread-count"
               ]
             },
-            "description": "Leve; a tela chama a cada 30s com aba visível."
+            "description": "Leve; a tela chama a cada ~60s (equipe) / ~120s (cliente) com jitter de ±20%, só com a aba visível (pausa real escondida), sem retry em erro (recuo + Retry-After). Não gera aviso de atrasado: quem gera é o Cron de 30 min (Passo 10, Rodada A)."
           }
         },
         {
@@ -1760,7 +1896,7 @@
           "response": []
         },
         {
-          "name": "Criar pedido com CEP e pago 50% travado",
+          "name": "Criar pedido com CEP, pago 50% travado e chave de idempotência (Passo 9)",
           "request": {
             "method": "POST",
             "header": [
@@ -1779,10 +1915,10 @@
                 "orders"
               ]
             },
-            "description": "pago_50: 1ª entrada travada em 50%, 2ª zerada, remainingCents = restante p/ retirada/entrega.",
+            "description": "pago_50: 1ª entrada travada em 50%, 2ª zerada, remainingCents = restante p/ retirada/entrega.\n\nPasso 9: idempotencyKey é a chave da tentativa de finalizar (também aceita o cabeçalho Idempotency-Key). Reenviar a mesma chave devolve o mesmo pedido, sem duplicar pedido/pagamento/aviso.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"clientName\": \"Maria\",\n  \"whatsapp\": \"(81) 99999-0000\",\n  \"cep\": \"50000-000\",\n  \"address\": \"Rua Exemplo, Centro, Recife/PE\",\n  \"addressNumber\": \"123\",\n  \"addressReference\": \"Perto da praça\",\n  \"paidOption\": \"pago_50\",\n  \"entry1Method\": \"Pix\",\n  \"items\": [\n    {\n      \"productId\": 1,\n      \"quantity\": 100\n    }\n  ]\n}"
+              "raw": "{\n  \"clientName\": \"Maria\",\n  \"whatsapp\": \"(81) 99999-0000\",\n  \"cep\": \"50000-000\",\n  \"address\": \"Rua Exemplo, Centro, Recife/PE\",\n  \"addressNumber\": \"123\",\n  \"addressReference\": \"Perto da praça\",\n  \"paidOption\": \"pago_50\",\n  \"entry1Method\": \"Pix\",\n  \"items\": [\n    {\n      \"productId\": 1,\n      \"quantity\": 100\n    }\n  ],\n  \"idempotencyKey\": \"tentativa-exemplo-123\"\n}"
             }
           },
           "response": []
@@ -2249,7 +2385,8 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"username\": \"maria@exemplo.com\",\n  \"password\": \"senha123\"\n}"
-            }
+            },
+            "description": "Limite de tentativas (Passo 10, Rodada D, manual §45): só falhas contam, por conta (usuário/e-mail no mesmo balde). Após 5 falhas, atraso progressivo (5s dobrando, teto de 5 min) com 429 LOGIN_AGUARDE, mensagem em pt-BR e cabeçalho Retry-After; passado o atraso, a senha certa entra e limpa o contador — nunca bloqueio duro. Teto agregado por IP contando só falhas (100/h, atraso com teto de 60s) sem bloquear rede compartilhada."
           }
         },
         {
@@ -2413,7 +2550,7 @@
       "name": "Rodapé, perfil e pagamento confirmado",
       "item": [
         {
-          "name": "Trocar e-mail (única vez, código no novo e-mail)",
+          "name": "Adicionar 1º e-mail (uma vez) / adm altera o próprio (código no novo, aviso ao antigo)",
           "request": {
             "method": "POST",
             "header": [
@@ -2522,7 +2659,7 @@
           }
         },
         {
-          "name": "Adm edita usuário / confirma e-mail manualmente",
+          "name": "Adm edita usuário (troca de e-mail exige código no novo + aviso ao antigo; role/canDelete derruba sessão)",
           "request": {
             "method": "PATCH",
             "header": [

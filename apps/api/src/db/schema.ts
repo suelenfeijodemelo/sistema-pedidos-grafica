@@ -126,6 +126,10 @@ export const orders = sqliteTable(
     document: text('document').notNull().default(''),
     paymentMethod: text('payment_method').notNull().default('A combinar'),
     status: text('status').notNull().default('arte_em_aprovacao'),
+    // Passo 8 (V13): produção e pagamento independentes. `status` é a
+    // projeção legada de compatibilidade; os eixos são a verdade.
+    productionStatus: text('production_status').notNull().default('orcamento_enviado'),
+    paymentStatus: text('payment_status').notNull().default('aguardando_pagamento'),
     customStatusId: integer('custom_status_id'),
     subtotalCents: integer('subtotal_cents').notNull().default(0),
     discountCents: integer('discount_cents').notNull().default(0),
@@ -162,6 +166,11 @@ export const orders = sqliteTable(
     paymentConfirmedBy: text('payment_confirmed_by'),
     paymentFinalConfirmedAt: text('payment_final_confirmed_at'),
     paymentFinalConfirmedBy: text('payment_final_confirmed_by'),
+    // Passo 9 (V15): chave de idempotência da tentativa de finalizar,
+    // com escopo de quem registrou ("u<id>:<chave>"). Índice único
+    // parcial no banco: reenvio da mesma tentativa devolve o pedido já
+    // criado em vez de duplicar. Nunca sai em DTO.
+    idempotencyKey: text('idempotency_key'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
@@ -173,6 +182,50 @@ export const orders = sqliteTable(
     index('idx_orders_client_name').on(t.clientName),
     index('idx_orders_custom_status').on(t.customStatusId),
     index('idx_orders_status_due').on(t.status, t.dueDate),
+    index('idx_orders_production_status').on(t.productionStatus),
+    index('idx_orders_payment_status').on(t.paymentStatus),
+    index('idx_orders_production_payment').on(t.productionStatus, t.paymentStatus),
+  ],
+);
+
+/**
+ * Pagamentos do pedido (Passo 8, Rodada 2, migration V14): cada linha
+ * é uma parcela/forma. Só `confirmado` conta como pago/a receber;
+ * `pendente` é o que o cliente informou aguardando a equipe conferir;
+ * `estornado` sai da conta sem apagar o histórico. As colunas legadas
+ * entry1/entry2 do pedido continuam como projeção p/ a tela atual.
+ */
+export const payments = sqliteTable(
+  'payments',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    orderId: integer('order_id').notNull(),
+    amountCents: integer('amount_cents').notNull(),
+    method: text('method').notNull().default('Pix'),
+    installments: integer('installments').notNull().default(1),
+    interestCents: integer('interest_cents').notNull().default(0),
+    // 'pendente' | 'confirmado' | 'estornado'
+    status: text('status').notNull().default('pendente'),
+    // De onde veio: entrada1/entrada2 (legado), cliente, equipe, migracao.
+    origin: text('origin').notNull().default('equipe'),
+    // 1 ou 2 quando representa a entrada legada; nulo nas demais.
+    legacyEntry: integer('legacy_entry'),
+    notes: text('notes').notNull().default(''),
+    createdById: integer('created_by_id'),
+    createdByName: text('created_by_name').notNull().default(''),
+    confirmedById: integer('confirmed_by_id'),
+    confirmedByName: text('confirmed_by_name'),
+    confirmedAt: text('confirmed_at'),
+    reversedById: integer('reversed_by_id'),
+    reversedByName: text('reversed_by_name'),
+    reversedAt: text('reversed_at'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [
+    index('idx_payments_order_status').on(t.orderId, t.status),
+    index('idx_payments_order_created').on(t.orderId, t.createdAt),
+    index('idx_payments_status').on(t.status),
   ],
 );
 
@@ -344,4 +397,27 @@ export const externalNotifications = sqliteTable(
     index('idx_external_notifications_order').on(t.orderId, t.createdAt),
     index('idx_external_notifications_canal_enviado').on(t.channel, t.status, t.sentAt),
   ],
+);
+
+/**
+ * Contador persistente de falhas de login (migration V16, Passo 10
+ * Rodada D). Uma linha por balde (`conta:<id>`, `ident:<hash>` ou
+ * `ip:<hash>` — identificador/IP só como HMAC, nunca em claro), criada
+ * SOMENTE depois de falha: login certo não grava nada aqui e limpa a
+ * linha da conta. Sem FK de propósito (baldes de identificador/IP não
+ * têm conta; excluir a conta apaga o balde dela em users.repository).
+ * `expires_at` + limpeza no Cron impedem crescimento sem limite.
+ * Regras/parâmetros em domain/login-tentativas.ts.
+ */
+export const loginAttemptCounters = sqliteTable(
+  'login_attempt_counters',
+  {
+    bucketKey: text('bucket_key').primaryKey(),
+    failureCount: integer('failure_count').notNull().default(0),
+    windowStartedAt: text('window_started_at').notNull(),
+    lastFailureAt: text('last_failure_at').notNull(),
+    nextAllowedAt: text('next_allowed_at'),
+    expiresAt: text('expires_at').notNull(),
+  },
+  (t) => [index('idx_login_attempt_counters_expires').on(t.expiresAt)],
 );

@@ -32,7 +32,7 @@ export function FluxoPedido({
   const derivado = derivarFluxoPedido(pedido ?? dados ?? {});
   const fluxo = antesDoRegistro ? { ...derivado, currentStep: null } : derivado;
   const cancelado =
-    !antesDoRegistro && (pedido?.status === 'cancelado' || dados?.status === 'cancelado');
+    !antesDoRegistro && (pedido?.productionStatus === 'cancelado' || pedido?.status === 'cancelado' || dados?.status === 'cancelado');
   const etapaAtual = fluxo.currentStep != null ? fluxo.steps[fluxo.currentStep] : undefined;
 
   return (
