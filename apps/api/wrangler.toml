@@ -19,6 +19,8 @@ run_worker_first = true
 # Passo 9: reenvio das notificações externas pendentes (e-mail/
 # WhatsApp) a cada 30 min = 48 invocações/dia, folgado na cota
 # gratuita da conta inteira. Aviso já enviado nunca reenvia.
+# Passo 10 (Rodada A): o mesmo Cron gera os avisos internos de
+# pedido atrasado — fora do poll do sininho.
 [triggers]
 crons = ["*/30 * * * *"]
 
@@ -80,7 +82,8 @@ enabled = false
 
 # Mesmo Cron do Passo 9 no dev: canais desligados, então pendente
 # vira 'nao_enviado' com o motivo — nada real é enviado nem a cota
-# de e-mail/WhatsApp é consumida.
+# de e-mail/WhatsApp é consumida. Avisos de atrasado do sininho
+# (Passo 10, Rodada A) também nascem aqui, só com dados do dev.
 [env.dev.triggers]
 crons = ["*/30 * * * *"]
 

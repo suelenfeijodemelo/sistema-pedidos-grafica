@@ -4,11 +4,14 @@
  * - fetch: requisições HTTP (API + frontend), com ctx.waitUntil
  *   disponível para e-mail/WhatsApp fora do caminho da resposta;
  * - scheduled: Cron Trigger a cada 30 min (wrangler.toml) que reenvia
- *   as notificações externas pendentes da fila (Passo 9). São 48
- *   invocações/dia, folgado na cota gratuita da conta; no dev os
- *   canais seguem desligados e pendente vira 'nao_enviado' com o
- *   motivo, sem enviar nada real. Aviso já enviado nunca reenvia
- *   (dedupe_key + reivindicação condicional da fila).
+ *   as notificações externas pendentes da fila (Passo 9) e gera os
+ *   avisos internos de pedido atrasado (Passo 10, Rodada A — antes
+ *   isso rodava a cada poll do sininho). São 48 invocações/dia,
+ *   folgado na cota gratuita da conta; no dev os canais seguem
+ *   desligados e pendente vira 'nao_enviado' com o motivo, sem enviar
+ *   nada real. Aviso já enviado nunca reenvia (dedupe_key +
+ *   reivindicação condicional da fila) e atrasado não duplica
+ *   (dedupe_key por pedido+prazo).
  */
 import app from './app';
 import { criarServicos } from './container';
@@ -18,6 +21,12 @@ export default {
   fetch: (requisicao: Request, env: Bindings, ctx: ExecutionContext) =>
     app.fetch(requisicao, env, ctx),
   scheduled: (_controlador: ScheduledController, env: Bindings, ctx: ExecutionContext) => {
-    ctx.waitUntil(criarServicos(env).notificacoesExternas.processarPendentes(10));
+    const servicos = criarServicos(env);
+    ctx.waitUntil(
+      Promise.all([
+        servicos.notificacoesExternas.processarPendentes(10),
+        servicos.notifications.gerarAtrasados(),
+      ]).then(() => undefined),
+    );
   },
 };
