@@ -359,3 +359,62 @@ describe('Passo 9.3 — datas em America/Recife e feriados nacionais', () => {
     expect(statusEfetivo(pedido, '2026-12-18')).toBe('atrasado');
   });
 });
+
+describe('Passo 10, Rodada A — atrasados nascem no Cron, não no poll do sininho', () => {
+  it('contar/listar não gera aviso; o Cron gera uma vez e não duplica', async () => {
+    const { amb, admin, cliente } = await ambienteComProduto();
+    const agora = new Date().toISOString();
+    // Pedido falso já atrasado: arte aprovada + pagamento confirmado e
+    // prazo vencido (regra do atrasado automático, manual §15/§44).
+    amb.db.executarScript(
+      `INSERT INTO orders (code, client_user_id, client_name, status, production_status,
+         payment_status, total_cents, due_date, approved_at, payment_confirmed_at,
+         created_at, updated_at)
+       VALUES ('CG-ATRASADO-TESTE', ${cliente.user.id}, 'Cliente Atraso', 'em_producao',
+         'em_producao', 'pago_50', 20000, '2020-01-01', '${agora}', '${agora}',
+         '${agora}', '${agora}')`,
+    );
+
+    // Poll do sininho (contagem e lista) NÃO gera o aviso de atrasado.
+    const contagem = await amb.chamar('GET', '/api/notifications/unread-count', {
+      token: admin.token,
+    });
+    expect(contagem.status).toBe(200);
+    const listaAntes = await amb.chamar('GET', '/api/notifications', { token: admin.token });
+    const tiposAntes = (dados(listaAntes).notifications as Dados[]).map((n) => n.type);
+    expect(tiposAntes).not.toContain('atrasado');
+
+    // O Cron de 30 min gera: equipe + cliente dono, uma linha cada.
+    const worker = (await import('../../index')).default;
+    const rodarCron = async () => {
+      const agendadas: Promise<void>[] = [];
+      worker.scheduled(
+        {} as never,
+        { DB: amb.db, JWT_SECRET: 'segredo-teste-cron' } as never,
+        { waitUntil: (tarefa: Promise<void>) => agendadas.push(tarefa) } as never,
+      );
+      await Promise.all(agendadas);
+    };
+    await rodarCron();
+    const listaDepois = await amb.chamar('GET', '/api/notifications', { token: admin.token });
+    const atrasadosAdmin = (dados(listaDepois).notifications as Dados[]).filter(
+      (n) => n.type === 'atrasado',
+    );
+    expect(atrasadosAdmin).toHaveLength(1);
+    expect(atrasadosAdmin[0].title).toContain('CG-ATRASADO-TESTE');
+    const listaCliente = await amb.chamar('GET', '/api/notifications', { token: cliente.token });
+    expect(
+      (dados(listaCliente).notifications as Dados[]).filter((n) => n.type === 'atrasado'),
+    ).toHaveLength(1);
+    // Contador do poll reflete o aviso gerado pelo Cron.
+    const contagemDepois = await amb.chamar('GET', '/api/notifications/unread-count', {
+      token: admin.token,
+    });
+    expect(dados(contagemDepois).unreadCount).toBeGreaterThan(dados(contagem).unreadCount);
+
+    // Cron de novo: dedupe_key impede duplicar.
+    await rodarCron();
+    const linhas = await amb.consultar("SELECT id FROM notifications WHERE type = 'atrasado'");
+    expect(linhas).toHaveLength(2); // adm + cliente dono, sem repetição
+  });
+});

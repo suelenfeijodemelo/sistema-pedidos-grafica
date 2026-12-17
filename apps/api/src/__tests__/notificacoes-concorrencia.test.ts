@@ -99,9 +99,9 @@ describe('NotificationsService — geração e leitura', () => {
     expect(criadas.every((c) => c.dedupeKey === 'novo_pedido:10')).toBe(true);
   });
 
-  it('atrasado é gerado com dedupe por pedido+prazo (polling não duplica)', async () => {
+  it('atrasado é gerado com dedupe por pedido+prazo (Cron não duplica)', async () => {
     const { service, criadas } = montar();
-    await service.gerarAtrasadosSeNecessario();
+    await service.gerarAtrasados();
     expect(criadas.length).toBeGreaterThan(0);
     expect(criadas.every((c) => c.dedupeKey === 'atrasado:10:2020-01-01')).toBe(true);
     expect(criadas.map((c) => c.userId)).toContain(4); // cliente dono também
