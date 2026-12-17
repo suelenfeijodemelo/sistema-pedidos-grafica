@@ -225,8 +225,13 @@ compartilhada `.cg-modal*` (largura/altura máximas em vw/dvh, rolagem
 interna) — nunca `fixed inset-0` solto sem limite de altura. 19. **Ver como cliente / imagem do aparelho / banner / hambúrguer**: prévia
 da adm nunca cria pedido nem toca o carrinho real (ações bloqueadas com
 pop-up). Imagem de logo/banner do aparelho é comprimida no cliente e
-guardada no banco com teto de 180 KiB e validação por conteúdo enquanto
-o R2 não ativa (`domain/imagem-aparencia.ts`, códigos `IMAGEM_*`); URL
+gravada no R2 (binding `FILES`, chave `aparencia/<destino>/<versão>`)
+com ponteiro em `settings`, teto de 180 KiB e validação por conteúdo
+(Passo 10, Rodada C, manual §45; `domain/imagem-aparencia.ts`, códigos
+`IMAGEM_*`); base64 antigo é reserva de leitura e migra na primeira
+leitura/salvamento conferindo o objeto antes de remover o base64; sem
+R2, imagem nova volta à reserva em base64 sem quebrar o Personalizar;
+URL
 externa continua válida. Tamanho do banner (`bannerAlturaPx` 0=auto ou
 120–560, `bannerLarguraPercentual` 60–100) sempre com tetos relativos à
 tela. Logo clicável volta ao início do perfil. Navegação é um único
@@ -270,7 +275,7 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     banner principal legado; seções vazias ⇒ padrão "Nossos produtos" com
     todos. Categorias redondas são as categorias reais dos produtos
     (imagem URL ou aparelho via `vitrine-cat-<slug>`, banner via
-    `vitrine-banner-<id>`; teto de 180 KiB/R2 pendente da regra 19) e
+    `vitrine-banner-<id>`; teto de 180 KiB, arquivo no R2 — regra 19) e
     tocar numa filtra o catálogo, igual ao dropdown/menu de categorias —
     não crie filtro paralelo. **Loop de rolagem não para ao tocar/arrastar**
     (vitrine, não carrossel); a única pausa é `prefers-reduced-motion`,
@@ -543,8 +548,12 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     mais pelo Worker (**corrigido na Rodada B, 16/12/2026, só no
     dev**: `run_worker_first = ["/api/*"]` + `_headers` de cache,
     regra 21, Content-Type/cache conferidos no dev); imagens de
-    aparência em base64 em `settings` (teto 180 KiB, órfãos de
-    vitrine sem coleta); D1/R2/Cron com folga grande. Logs
+    aparência em base64 em `settings` (**corrigido na Rodada C,
+    16/12/2026, só no dev**: arquivo no R2, ponteiro em `settings`,
+    migração conferida das 4 imagens do dev e coleta de órfãs de
+    vitrine ao salvar a aparência, com folga de 1 h e em uso nunca;
+    produção migra sozinha após o PUBLICAR); D1/R2/Cron com folga
+    grande. Logs
     (`observability`) ligados **só no dev** para medir, amostragem de
     100% — cota de ingestão de 0,5 GB/dia é da conta; reduzir/desligar
     depois de medir. Correções são propostas no manual §45, uma por

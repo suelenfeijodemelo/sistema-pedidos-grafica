@@ -181,9 +181,9 @@ O sistema organiza esse fluxo de ponta a ponta:
   pop-up — nada é criado na prévia.
 - **Imagem do aparelho para banner e logo**: upload da galeria/arquivos com
   compressão no aparelho (canvas) e teto rígido de 180 KiB por imagem no
-  servidor (JPEG/PNG/WebP conferidos por conteúdo); enquanto o R2 não está
-  ativado, a imagem otimizada fica no banco com leitura pública cacheável —
-  alternativa segura e limitada, migrável ao R2 depois. URL continua aceita.
+  servidor (JPEG/PNG/WebP conferidos por conteúdo); o arquivo fica no R2
+  e no banco só um ponteiro, com leitura pública cacheável e reserva em
+  base64 se o R2 faltar (manual §45, Rodada C). URL continua aceita.
 - **Tamanho do banner configurável** (altura/largura responsivas), **logo
   clicável** voltando ao início de cada perfil e **menu hambúrguer no
   celular** (3 listras, acessível, fecha ao escolher/fora/Esc; um único
@@ -352,7 +352,7 @@ O sistema organiza esse fluxo de ponta a ponta:
   ordem) e selos (até 6). Tudo mexe só no formulário local e grava no
   mesmo JSON da aparência (`Aparencia.vitrine`) pelo botão “Salvar
   personalização”; imagem do aparelho é otimizada no cliente e enviada
-  para gerar a URL (teto de 180 KiB enquanto o R2 não ativa), mas só entra
+  para gerar a URL (teto de 180 KiB, arquivo no R2), mas só entra
   na página ao salvar. Passo a passo no manual, seção 22.
 - **Central de notificações interna** (sininho com não lidas): novo
   pedido, arte em aprovação/aprovada, pagamento, status, orçamento,

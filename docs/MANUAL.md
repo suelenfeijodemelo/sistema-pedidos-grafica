@@ -990,15 +990,18 @@ no próprio aparelho (logo até 512px, banner até 1600px) e salva na hora, com
 prévia; **Remover imagem enviada** volta ao padrão/URL. O campo por URL
 continua existindo.
 
-Enquanto o **R2 não está ativado**, a imagem otimizada fica guardada no banco
-(tabela de configurações, fora do JSON da aparência), com teto rígido de
-**180 KiB por imagem** conferido no servidor pelo conteúdo real do arquivo
-(só JPEG/PNG/WebP; SVG/HTML são recusados). É pouco espaço (≈360 KiB no
-total) e a leitura é pública com cache. Erros com código e pop-up:
-`IMAGEM_TIPO_INVALIDO`, `IMAGEM_INVALIDA`, `IMAGEM_MUITO_GRANDE`,
-`IMAGEM_NAO_ENCONTRADA`. Foto HEIC de iPhone pode não abrir em alguns
-navegadores — o pop-up orienta usar JPG/PNG ou URL. Quando o R2 ativar, dá
-para migrar mantendo os endereços. Rotas:
+A imagem otimizada é gravada no **R2** (bucket de arquivos) e no banco
+fica só um ponteiro pequeno (tabela de configurações, fora do JSON da
+aparência) — Passo 10, Rodada C, §45. O teto rígido de **180 KiB por
+imagem** continua, conferido no servidor pelo conteúdo real do arquivo
+(só JPEG/PNG/WebP; SVG/HTML são recusados), e a leitura é pública com
+cache. Imagem antiga guardada no banco continua exibindo e migra para o
+R2 sozinha na primeira leitura/salvamento, sem mudar o endereço; sem R2,
+a imagem volta a ficar no banco como reserva, sem quebrar a tela. Erros
+com código e pop-up: `IMAGEM_TIPO_INVALIDO`, `IMAGEM_INVALIDA`,
+`IMAGEM_MUITO_GRANDE`, `IMAGEM_NAO_ENCONTRADA`. Foto HEIC de iPhone pode
+não abrir em alguns navegadores — o pop-up orienta usar JPG/PNG ou URL.
+Rotas:
 `GET|PUT|DELETE /api/appearance/images/logo|banner` (gravar/remover só adm;
 no Postman, pasta "Personalização avançada").
 
@@ -1443,7 +1446,7 @@ quem ativou essa opção vê a vitrine parada, sem precisar fazer nada.
 Use com moderação: tudo se mexendo ao mesmo tempo cansa e esconde o
 produto.
 
-### 22.7 Imagem por URL ou do aparelho (teto de 180 KiB e R2 pendente)
+### 22.7 Imagem por URL ou do aparelho (teto de 180 KiB, arquivo no R2)
 
 Em banner e categoria redonda, a imagem pode vir de dois jeitos:
 
@@ -1458,16 +1461,17 @@ Em banner e categoria redonda, a imagem pode vir de dois jeitos:
   limpa o campo (volta a valer URL vazia/foto do produto, conforme o
   item).
 
-Enquanto o **R2 não é ativado** na Cloudflare (pendência conhecida,
-seção 18.2), cada imagem do aparelho fica guardada no banco com teto
+Cada imagem do aparelho é gravada no **R2** (seção 18.2), com teto
 rígido de **180 KiB por imagem**, conferido pelo servidor pelo conteúdo
-real do arquivo (só JPEG/PNG/WebP). Na prática: foto comum de celular
+real do arquivo (só JPEG/PNG/WebP). Imagem de banner/categoria que sai
+da vitrine é limpa sozinha ao salvar a personalização (com folga de 1 h
+do envio, para nunca apagar imagem recém-enviada ou em uso). Na prática: foto comum de celular
 cabe depois da otimização automática; imagem muito detalhada pode não
 caber e aí aparece pop-up explicando (`IMAGEM_MUITO_GRANDE`,
 `IMAGEM_TIPO_INVALIDO` ou `IMAGEM_INVALIDA`) **sem alterar nada** — use
 uma imagem menor/mais simples ou uma URL pública. Foto **HEIC** de iPhone
 às vezes não abre no navegador: o pop-up orienta usar JPG/PNG ou URL.
-Quando o R2 for ativado, os endereços continuam valendo.
+Os endereços das imagens não mudaram com a ida ao R2.
 
 Lembrete: enviar a imagem do aparelho **não publica sozinho** — ela entra
 no formulário e só aparece na página depois de **Salvar
@@ -1482,7 +1486,7 @@ personalização** (seção 22.1).
 | Seções rolantes      | 10                                |
 | Quantidade por seção | 1 a 60 produtos mostrados         |
 | Selos de confiança   | 6                                 |
-| Imagem do aparelho   | 180 KiB por imagem (R2 pendente)  |
+| Imagem do aparelho   | 180 KiB por imagem (arquivo no R2) |
 
 Erros e situações reais:
 
@@ -1837,9 +1841,10 @@ Passo a passo do que foi feito (dez/2026), para repetir numa conta nova:
 
 Sem o passo 1, criar o bucket falha com o erro 10042 (seção 13.6) e os
 anexos respondem `ARMAZENAMENTO_INDISPONIVEL` sem quebrar o resto.
-Com o R2 ativo, foto/gabarito do produto e layout/produção/comprovante
-do pedido salvam no bucket; a imagem de logo/banner/vitrine do aparelho
-continua com o teto de 180 KiB no banco (funciona igual).
+Com o R2 ativo, foto/gabarito do produto, layout/produção/comprovante
+do pedido e a imagem de logo/banner/vitrine do aparelho salvam no
+bucket (esta com o teto de 180 KiB e ponteiro no banco — Rodada C,
+§45); sem R2, a imagem de aparência usa a reserva em base64.
 
 ### 28.4 Código de verificação por e-mail (Brevo) ou WhatsApp (WAHA)
 
@@ -2681,9 +2686,12 @@ das métricas do D1.
    continuam repetindo.)
 4. **Rate limit só segura rajada, não o dia**: 600/min por usuário
    permite a um usuário em loop queimar as 100 mil/dia em ~2,8 h.
-5. **Imagens de aparência**: destinos de vitrine sem coleta de órfãos
-   e revalidação (304) decidida depois de ler a linha grande do D1 e
-   decodificar o base64; qualquer `?v=` ganha cache imutável de 1 ano.
+5. ~~**Imagens de aparência**~~ **CORRIGIDO na Rodada C do Passo 10
+   (16/12/2026, só no dev)**: arquivo no R2 com ponteiro em `settings`,
+   órfãs de vitrine coletadas ao salvar a aparência (folga de 1 h, em
+   uso nunca) e 304 decidido pelo ponteiro, sem baixar do R2. Resta:
+   qualquer `?v=` ganha cache imutável de 1 ano (a versão é hash do
+   conteúdo, então o risco é só de URL montada à mão).
 6. **Notificações antigas lidas nunca são apagadas** (a limpeza existe
    no repositório, mas ninguém chama): a tabela cresce sem limite.
 
@@ -2715,13 +2723,28 @@ das métricas do D1.
    testes: lista só `/api/*` nos dois ambientes, fallback da SPA,
    dev isolado, regras do `_headers`). Falta a abertura real no
    celular/PC da Suelen antes de qualquer produção.
-3. **Imagens de aparência no R2**: manter URLs e o Personalizar como
-   estão; o servidor grava o arquivo no R2 e guarda em `settings` só
-   o ponteiro (chave, tipo, tamanho, versão), com leitura de reserva
-   do base64 antigo e migração única conferida das existentes.
-   Ganho: some a linha grande do D1, o decode por leitura e o peso no
-   backup; não reduz invocações (a rota continua no Worker). Risco
-   baixo-médio, maior cuidado com órfãos e ordem segura de gravação.
+3. ~~**Imagens de aparência no R2**~~ **APLICADA na Rodada C do
+   Passo 10 (16/12/2026, só no dev)**: URLs e Personalizar como
+   estavam; o servidor grava o arquivo no R2 (`aparencia/<destino>/
+   <versão>.<ext>`) e guarda em `settings` só o ponteiro (chave, tipo,
+   tamanho, versão). Ordem segura: arquivo gravado e conferido (head)
+   antes do ponteiro; objeto antigo só sai depois do ponteiro novo.
+   Base64 antigo continua sendo lido (reserva) e migra na primeira
+   leitura da imagem ou ao salvar a aparência — migração única,
+   idempotente e conferida (o base64 só sai depois de confirmar o
+   objeto no R2; falha mantém o base64 e a imagem no ar). Sem binding
+   R2 ou com falha ao gravar, imagem nova volta à reserva em base64,
+   sem quebrar Personalizar nem a vitrine. Órfãs de vitrine (fora de
+   uso na aparência salva, só `vitrine-*`, folga de 1 h do envio) são
+   coletadas ao salvar a aparência; imagem em uso e logo/banner nunca
+   são coletados. Teto de 180 KiB e validação por conteúdo preservados;
+   ETag igual responde 304 sem baixar do R2. Conferido no dev: as 4
+   imagens existentes (banner, 2 banners da vitrine e 1 órfã) migraram
+   na leitura — `settings` caiu de 431.885 para 663 caracteres nas 4
+   linhas, objetos no `cardgraf-arquivos-dev` com os mesmos tamanhos
+   servidos (200, `image/webp`, `nosniff`) e fumaça verde. Em produção
+   nada mudou: a migração acontece sozinha no primeiro salvamento/
+   leitura depois do `PUBLICAR`, com o backup de antes (regra 17).
 4. **Tentativas de login**: contar só falhas por conta (usuário e
    e-mail no mesmo balde), atraso progressivo após 5 falhas, teto
    agregado alto por IP para barrar varredura de senhas sem bloquear

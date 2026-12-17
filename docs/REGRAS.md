@@ -339,8 +339,15 @@ no `wrangler.toml` (dev e produção; produção só no `PUBLICAR`) e
 `/assets/*` com hash e index revalidando; abertura da tela não
 gasta mais invocação do Worker e o Content-Type foi conferido no
 dev (`curl -I` + fumaça), cuidando da regressão do manual §20.
-As demais correções propostas (imagens de aparência no R2 e
-tentativas de login) só entram uma por rodada, com OK da Suelen. Logs ligados só no dev para medir; reduzir ou
+**Rodada C aplicada em 16/12/2026 (só no dev): imagens de aparência
+no R2** — arquivo no binding `FILES`, ponteiro em `settings`, base64
+antigo como reserva com migração única/idempotente/conferida na
+leitura ou ao salvar a aparência, órfãs de vitrine coletadas com
+folga de 1 h (em uso nunca), teto de 180 KiB preservado e URLs
+iguais; no dev as 4 imagens migraram (`settings` de 431.885 para 663
+caracteres) e a fumaça ficou verde. Produção migra sozinha depois do
+`PUBLICAR`, com backup antes. A correção restante proposta
+(tentativas de login) só entra em rodada própria, com OK da Suelen. Logs ligados só no dev para medir; reduzir ou
 desligar depois da medição para não disputar a cota da conta.
 
 ## Ambientes

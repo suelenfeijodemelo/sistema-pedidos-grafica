@@ -12,6 +12,24 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ### Alterado
 
+- **Passo 10, Rodada C — imagens de aparência no R2 (16/12/2026, só
+  no dev)**: logo, banner e imagens da vitrine enviadas do aparelho
+  passam a morar no **R2** (binding `FILES`, chave
+  `aparencia/<destino>/<versão>`), com só um ponteiro pequeno em
+  `settings` — URLs e tela Personalizar **não mudam**. Imagem antiga
+  em base64 continua exibindo e **migra sozinha** na primeira leitura
+  ou ao salvar a aparência, conferindo o objeto no R2 antes de
+  remover o base64 (migração única e idempotente; falha não perde
+  imagem). Sem R2, a imagem nova usa a reserva em base64, sem quebrar
+  a tela. Órfãs da vitrine fora de uso são coletadas ao salvar a
+  aparência (folga de 1 h do envio; imagem em uso nunca). Teto de
+  180 KiB e validação por conteúdo preservados; ETag igual responde
+  304 sem baixar do R2. Conferido no dev: 4 imagens migradas,
+  `settings` de 431.885 para 663 caracteres, imagens servindo 200
+  `image/webp` e fumaça verde (agora conferindo as imagens também).
+  Sem migration, sem dependência nova e sem custo; produção migra
+  sozinha após o `PUBLICAR`, com backup antes. Manual §18.2/§22.7/§45.
+
 - **Passo 10, Rodada B — assets da tela na borda (16/12/2026, só no
   dev)**: `run_worker_first` sai de `true` para **`["/api/*"]`** no
   `wrangler.toml` (dev e produção; produção só entra no `PUBLICAR`).

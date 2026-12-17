@@ -127,13 +127,23 @@ Onde fica cada peça (Rodada 1, sem dependência nova — custo zero,
   poucas requisições só de leitura no link publicado (página/assets com
   Content-Type certo, cache da borda — `/assets/*` imutável, index
   revalidando, `nosniff` —, rota profunda da SPA servindo o index,
-  saúde, vitrine, canais desligados, `/api/*` inexistente respondendo
+  saúde, vitrine, imagens de aparência referenciadas (200 + tipo de
+  imagem + `nosniff`, Rodada C), canais desligados, `/api/*` inexistente respondendo
   JSON do Worker e rota protegida barrando visitante), sem criar dado,
   sem login, sem e-mail/WhatsApp e recusando rodar contra produção.
   Prova que o link responde; regra de negócio quem prova é a
   integração local. A configuração da Rodada B tem guarda própria em
   `assets-borda-passo10.test.ts` (10 testes sobre `wrangler.toml` e
   `_headers`); o comportamento no ar quem prova é a fumaça/`curl -I`.
+- `imagens-r2-passo10.test.ts` — Rodada C (12 testes): upload novo vai
+  ao R2 e `settings` guarda só o ponteiro; base64 antigo serve e migra
+  na leitura; migração em lote idempotente com contagem; falha no R2
+  preserva o base64 (nada se perde); sem binding, reserva em base64 e
+  Personalizar funcionando; órfã de vitrine fora de uso coletada ao
+  salvar a aparência, em uso/recente/logo preservados; só adm
+  grava/remove; remover/trocar apaga o objeto antigo; ETag igual = 304
+  sem baixar do R2; teto/validação por conteúdo; `R2Storage.existe`
+  via head com reserva no get.
 
 ## 4. Convenções de casos por rota
 
@@ -426,8 +436,12 @@ Worker **corrigidos na Rodada B (16/12/2026, só no dev)**:
 dev pela fumaça; (3) retry de GET em 429
 amplifica consumo ignorando `Retry-After` (o poll do sininho saiu
 dele na Rodada A; demais leituras continuam); (4) rate limit de 600/min não protege a cota diária;
-(5) imagens de aparência com órfãos sem coleta e 304 após ler/decodificar
-a linha grande do D1; (6) notificações lidas antigas nunca são
+(5) ~~imagens de aparência com órfãos sem coleta e 304 após
+ler/decodificar a linha grande do D1~~ **CORRIGIDO na Rodada C do
+Passo 10 (16/12/2026, só no dev)**: arquivo no R2, ponteiro em
+`settings`, migração conferida das 4 imagens do dev, órfãs coletadas
+ao salvar a aparência e 304 sem baixar do R2 — testes em
+`imagens-r2-passo10.test.ts` e imagens na fumaça; (6) notificações lidas antigas nunca são
 apagadas. Tabela de medições e propostas no manual §45; correção só
 em rodada própria com OK da Suelen.
 
