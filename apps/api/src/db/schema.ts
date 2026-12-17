@@ -398,3 +398,26 @@ export const externalNotifications = sqliteTable(
     index('idx_external_notifications_canal_enviado').on(t.channel, t.status, t.sentAt),
   ],
 );
+
+/**
+ * Contador persistente de falhas de login (migration V16, Passo 10
+ * Rodada D). Uma linha por balde (`conta:<id>`, `ident:<hash>` ou
+ * `ip:<hash>` — identificador/IP só como HMAC, nunca em claro), criada
+ * SOMENTE depois de falha: login certo não grava nada aqui e limpa a
+ * linha da conta. Sem FK de propósito (baldes de identificador/IP não
+ * têm conta; excluir a conta apaga o balde dela em users.repository).
+ * `expires_at` + limpeza no Cron impedem crescimento sem limite.
+ * Regras/parâmetros em domain/login-tentativas.ts.
+ */
+export const loginAttemptCounters = sqliteTable(
+  'login_attempt_counters',
+  {
+    bucketKey: text('bucket_key').primaryKey(),
+    failureCount: integer('failure_count').notNull().default(0),
+    windowStartedAt: text('window_started_at').notNull(),
+    lastFailureAt: text('last_failure_at').notNull(),
+    nextAllowedAt: text('next_allowed_at'),
+    expiresAt: text('expires_at').notNull(),
+  },
+  (t) => [index('idx_login_attempt_counters_expires').on(t.expiresAt)],
+);
