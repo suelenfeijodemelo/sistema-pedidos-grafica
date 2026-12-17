@@ -1,4 +1,6 @@
 import type { Usuario } from '../types';
+import { retryAfterMsDe } from '../utils/sininho';
+import { podeRepetirLeitura } from '../utils/retryLeitura';
 
 /**
  * Cliente HTTP da API REST.
@@ -16,6 +18,8 @@ export class ApiError extends Error {
     mensagem: string,
     readonly status: number,
     readonly detalhes?: unknown,
+    /** Espera pedida pelo servidor no cabeçalho Retry-After (429/503). */
+    readonly retryAfterMs?: number,
   ) {
     super(mensagem);
     this.name = 'ApiError';
@@ -56,6 +60,7 @@ async function tratarResposta<T>(resposta: Response): Promise<T> {
       corpo.mensagem ?? 'Algo deu errado. Tente novamente.',
       resposta.status,
       corpo.detalhes,
+      retryAfterMsDe(resposta.headers.get('Retry-After')),
     );
   }
   return corpo.data as T;
@@ -72,10 +77,17 @@ const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
  * - escrita (POST/PATCH/DELETE) NUNCA repete sozinha: repetir poderia
  *   duplicar pedido/pagamento. Quem decide tentar de novo é a pessoa,
  *   vendo o pop-up com o motivo.
+ * - `semRetry`: leitura que NÃO repete na hora (poll do sininho,
+ *   Passo 10): repetir em 429 só queima a cota gratuita; o erro leva
+ *   o Retry-After e quem chamou agenda a próxima tentativa com recuo.
  */
-export async function api<T>(caminho: string, opcoes: RequestInit = {}): Promise<T> {
-  const metodo = (opcoes.method ?? 'GET').toUpperCase();
-  const podeRepetir = metodo === 'GET';
+export async function api<T>(
+  caminho: string,
+  opcoes: RequestInit & { semRetry?: boolean } = {},
+): Promise<T> {
+  const { semRetry, ...init } = opcoes;
+  const metodo = (init.method ?? 'GET').toUpperCase();
+  const podeRepetir = podeRepetirLeitura(metodo, semRetry);
   let ultimoErro: unknown;
   for (let tentativa = 0; tentativa < (podeRepetir ? 3 : 1); tentativa++) {
     if (tentativa > 0) await esperar(400 * 2 ** tentativa + Math.random() * 300);
@@ -84,12 +96,12 @@ export async function api<T>(caminho: string, opcoes: RequestInit = {}): Promise
     const relogio = setTimeout(() => controle.abort(), TIMEOUT_MS);
     try {
       const resposta = await fetch(caminho, {
-        ...opcoes,
+        ...init,
         signal: controle.signal,
         headers: {
           'Content-Type': 'application/json',
           ...(sessao ? { Authorization: `Bearer ${sessao.token}` } : {}),
-          ...(opcoes.headers ?? {}),
+          ...(init.headers ?? {}),
         },
       });
       if (podeRepetir && (resposta.status === 429 || resposta.status === 503) && tentativa < 2) {
@@ -97,6 +109,8 @@ export async function api<T>(caminho: string, opcoes: RequestInit = {}): Promise
           'MUITAS_REQUISICOES',
           'O servidor está ocupado. Aguarde alguns segundos e tente de novo.',
           resposta.status,
+          undefined,
+          retryAfterMsDe(resposta.headers.get('Retry-After')),
         );
         continue;
       }

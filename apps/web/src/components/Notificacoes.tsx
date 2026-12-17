@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { notificationsService } from '../services/cardgrafService';
+import { ApiError } from '../services/apiClient';
+import {
+  deveAvisarNovaNotificacao,
+  esperaAposFalhaSininho,
+  intervaloPollingSininho,
+} from '../utils/sininho';
 import type { Notificacao } from '../types';
 import { useToasts } from './Toasts';
 import { classeModal, classeModalFundo } from './ui';
@@ -21,16 +27,23 @@ const ICONES: Record<string, string> = {
 /**
  * Sininho + central de notificações.
  *
- * Polling leve e educado com o plano gratuito: contagem a cada 30s,
- * pausada com a aba escondida, com recuo (backoff) se der erro.
- * 100 pessoas logadas = ~200 requisições/min de contagem — bem dentro
- * das 100 mil/dia, e a lista completa só carrega ao abrir o sininho.
+ * Polling espaçado e educado com o plano gratuito (Passo 10, Rodada A
+ * — manual §45): contagem a cada ~60s para a equipe e ~120s para a
+ * cliente, com variação aleatória de ±20% (jitter) para as abas não
+ * buscarem todas no mesmo segundo. Aba escondida = pausa de verdade:
+ * o relógio é cancelado e NENHUMA requisição sai; ao voltar, busca na
+ * hora e o ritmo recomeça. Poll que falha não repete na hora (sem
+ * retry da tela): recua dobrando a espera e respeita o Retry-After
+ * do servidor. A lista completa só carrega ao abrir o sininho.
  * A visibilidade por perfil é decidida no servidor; aqui só exibimos.
  */
 export function SinoNotificacoes({
+  ehEquipe,
   aoAbrirPedidos,
   aoAbrirPedido,
 }: {
+  /** Equipe busca a cada ~60s; cliente, a cada ~120s (Passo 10). */
+  ehEquipe: boolean;
   aoAbrirPedidos?: () => void;
   /** Toque numa notificação de pedido: abre aquele pedido (detalhe). */
   aoAbrirPedido?: (pedidoId: number, notificacao: Notificacao) => void;
@@ -42,43 +55,71 @@ export function SinoNotificacoes({
   const [carregando, setCarregando] = useState(false);
   const falhasSeguidas = useRef(0);
   const maiorIdVisto = useRef(0);
+  const contadorAnterior = useRef(0);
+  const jaCarregouUmaVez = useRef(false);
+  const buscando = useRef(false);
 
-  const atualizarContagem = useCallback(async () => {
-    if (document.visibilityState === 'hidden') return;
+  /** Uma busca de contagem. Devolve a espera até a próxima (ms). */
+  const atualizarContagem = useCallback(async (): Promise<number> => {
+    if (document.visibilityState === 'hidden' || buscando.current) {
+      return intervaloPollingSininho(ehEquipe);
+    }
+    buscando.current = true;
     try {
       const r = await notificationsService.contarNaoLidas();
       falhasSeguidas.current = 0;
-      setNaoLidas((antes) => {
-        if (r.unreadCount > antes && antes > 0) {
-          toasts.sucesso('Você tem notificação nova. Toque no sininho para ver.');
-        }
-        return r.unreadCount;
-      });
-    } catch {
-      // Polling falhou (rede/servidor ocupado): recua e tenta depois,
-      // sem pop-up — degradação graciosa, a tela continua utilizável.
+      if (
+        deveAvisarNovaNotificacao(contadorAnterior.current, r.unreadCount, jaCarregouUmaVez.current)
+      ) {
+        toasts.sucesso('Você tem notificação nova. Toque no sininho para ver.');
+      }
+      contadorAnterior.current = r.unreadCount;
+      jaCarregouUmaVez.current = true;
+      setNaoLidas(r.unreadCount);
+      return intervaloPollingSininho(ehEquipe);
+    } catch (erro) {
+      // Polling falhou (rede/servidor ocupado/limitando): sem pop-up e
+      // sem repetir na hora — recua e respeita o Retry-After, se veio.
       falhasSeguidas.current += 1;
+      return esperaAposFalhaSininho({
+        ehEquipe,
+        falhasSeguidas: falhasSeguidas.current,
+        retryAfterMs: erro instanceof ApiError ? erro.retryAfterMs : undefined,
+      });
+    } finally {
+      buscando.current = false;
     }
-  }, [toasts]);
+  }, [ehEquipe, toasts]);
 
   useEffect(() => {
-    void atualizarContagem();
-    let timer: ReturnType<typeof setTimeout>;
-    const agendar = () => {
-      const espera = Math.min(30_000 * 2 ** falhasSeguidas.current, 240_000);
-      timer = setTimeout(async () => {
-        await atualizarContagem();
-        agendar();
-      }, espera);
-    };
-    agendar();
-    const aoVoltar = () => {
-      if (document.visibilityState === 'visible') void atualizarContagem();
-    };
-    document.addEventListener('visibilitychange', aoVoltar);
-    return () => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let cancelado = false;
+    const agendar = (esperaMs: number) => {
+      if (cancelado || document.visibilityState === 'hidden') return;
       clearTimeout(timer);
-      document.removeEventListener('visibilitychange', aoVoltar);
+      timer = setTimeout(() => {
+        void atualizarContagem().then(agendar);
+      }, esperaMs);
+    };
+    const buscarEAgendar = () => {
+      void atualizarContagem().then(agendar);
+    };
+    const aoMudarVisibilidade = () => {
+      if (document.visibilityState === 'hidden') {
+        // Pausa real: cancela o relógio — aba escondida não busca nada.
+        clearTimeout(timer);
+        timer = undefined;
+      } else {
+        // Voltou para a aba: busca já (aviso não espera o próximo poll).
+        buscarEAgendar();
+      }
+    };
+    if (document.visibilityState === 'visible') buscarEAgendar();
+    document.addEventListener('visibilitychange', aoMudarVisibilidade);
+    return () => {
+      cancelado = true;
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', aoMudarVisibilidade);
     };
   }, [atualizarContagem]);
 
@@ -91,6 +132,8 @@ export function SinoNotificacoes({
       const r = await notificationsService.listar();
       setLista(r.notifications);
       setNaoLidas(r.unreadCount);
+      contadorAnterior.current = r.unreadCount;
+      jaCarregouUmaVez.current = true;
       maiorIdVisto.current = r.notifications[0]?.id ?? 0;
     } catch (erro) {
       toasts.erro(erro, 'Não foi possível carregar as notificações');
@@ -114,6 +157,7 @@ export function SinoNotificacoes({
       try {
         const r = await notificationsService.marcarLida(notificacao.id);
         setNaoLidas(r.unreadCount);
+        contadorAnterior.current = r.unreadCount;
         setLista((atuais) =>
           atuais.map((n) => (n.id === notificacao.id ? { ...n, isRead: true } : n)),
         );
@@ -136,6 +180,7 @@ export function SinoNotificacoes({
     try {
       await notificationsService.marcarTodasLidas();
       setNaoLidas(0);
+      contadorAnterior.current = 0;
       setLista((atuais) => atuais.map((n) => ({ ...n, isRead: true })));
     } catch (erro) {
       toasts.erro(erro);
@@ -156,6 +201,7 @@ export function SinoNotificacoes({
       const r = await notificationsService.limparLidas();
       setLista((atuais) => atuais.filter((n) => !n.isRead));
       setNaoLidas(r.unreadCount);
+      contadorAnterior.current = r.unreadCount;
       toasts.sucesso(
         r.removidas === 1
           ? '1 notificação lida foi limpa.'
@@ -172,6 +218,7 @@ export function SinoNotificacoes({
       const r = await notificationsService.removerLida(notificacao.id);
       setLista((atuais) => atuais.filter((n) => n.id !== notificacao.id));
       setNaoLidas(r.unreadCount);
+      contadorAnterior.current = r.unreadCount;
     } catch (erro) {
       toasts.erro(erro, 'Não foi possível remover a notificação');
     }
@@ -269,51 +316,51 @@ export function SinoNotificacoes({
                       n.isRead ? 'opacity-70' : 'cg-painel/60'
                     }`}
                   >
-                  <button
-                    type="button"
-                    onClick={() => void marcarLida(n)}
-                    aria-label={
-                      clicavel
-                        ? `${n.title}. ${n.message} Toque para abrir o pedido.`
-                        : `${n.title}. ${n.message}`
-                    }
-                    className={`block min-h-11 min-w-0 flex-1 px-4 py-3 text-left ${
-                      clicavel ? 'cursor-pointer cg-hover' : ''
-                    }`}
-                  >
-                    <span className="flex items-start gap-2">
-                      <span aria-hidden>{ICONES[n.type] ?? '🔔'}</span>
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-center gap-2 font-bold">
-                          <span className="min-w-0 truncate">{n.title}</span>
-                          {!n.isRead && (
-                            <span className="cg-primaria h-2 w-2 shrink-0 rounded-full" />
-                          )}
-                        </span>
-                        <span className="block break-words cg-descricao">{n.message}</span>
-                        <span className="block text-xs cg-descricao">
-                          {new Date(n.createdAt).toLocaleString('pt-BR')}
-                          {n.actorName ? ` • ${n.actorName}` : ''}
-                        </span>
-                        {clicavel && (
-                          <span className="mt-0.5 block text-sm font-bold cg-texto-primaria">
-                            Toque para abrir o pedido →
-                          </span>
-                        )}
-                      </span>
-                    </span>
-                  </button>
-                  {n.isRead && (
                     <button
                       type="button"
-                      onClick={() => void removerLida(n)}
-                      aria-label={`Remover notificação lida: ${n.title}`}
-                      title="Remover esta notificação lida"
-                      className="grid min-h-11 w-11 shrink-0 place-items-center font-black text-red-600"
+                      onClick={() => void marcarLida(n)}
+                      aria-label={
+                        clicavel
+                          ? `${n.title}. ${n.message} Toque para abrir o pedido.`
+                          : `${n.title}. ${n.message}`
+                      }
+                      className={`block min-h-11 min-w-0 flex-1 px-4 py-3 text-left ${
+                        clicavel ? 'cursor-pointer cg-hover' : ''
+                      }`}
                     >
-                      🗑️
+                      <span className="flex items-start gap-2">
+                        <span aria-hidden>{ICONES[n.type] ?? '🔔'}</span>
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-center gap-2 font-bold">
+                            <span className="min-w-0 truncate">{n.title}</span>
+                            {!n.isRead && (
+                              <span className="cg-primaria h-2 w-2 shrink-0 rounded-full" />
+                            )}
+                          </span>
+                          <span className="block break-words cg-descricao">{n.message}</span>
+                          <span className="block text-xs cg-descricao">
+                            {new Date(n.createdAt).toLocaleString('pt-BR')}
+                            {n.actorName ? ` • ${n.actorName}` : ''}
+                          </span>
+                          {clicavel && (
+                            <span className="mt-0.5 block text-sm font-bold cg-texto-primaria">
+                              Toque para abrir o pedido →
+                            </span>
+                          )}
+                        </span>
+                      </span>
                     </button>
-                  )}
+                    {n.isRead && (
+                      <button
+                        type="button"
+                        onClick={() => void removerLida(n)}
+                        aria-label={`Remover notificação lida: ${n.title}`}
+                        title="Remover esta notificação lida"
+                        className="grid min-h-11 w-11 shrink-0 place-items-center font-black text-red-600"
+                      >
+                        🗑️
+                      </button>
+                    )}
                   </div>
                 );
               })}

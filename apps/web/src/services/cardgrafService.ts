@@ -349,7 +349,11 @@ export const notificationsService = {
     api<{ notifications: Notificacao[]; unreadCount: number }>(
       '/api/notifications?page=1&limit=50',
     ),
-  contarNaoLidas: () => api<{ unreadCount: number }>('/api/notifications/unread-count'),
+  // Poll do sininho sem retry da tela (Passo 10): em 429/erro quem
+  // agenda a próxima tentativa é o recuo do componente, respeitando
+  // o Retry-After — repetir na hora só queima a cota gratuita.
+  contarNaoLidas: () =>
+    api<{ unreadCount: number }>('/api/notifications/unread-count', { semRetry: true }),
   marcarLida: (id: number) =>
     api<{ ok: boolean; unreadCount: number }>(`/api/notifications/${id}/read`, {
       method: 'PATCH',
