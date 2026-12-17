@@ -356,8 +356,11 @@ O sistema organiza esse fluxo de ponta a ponta:
   cliente notifica **administradora e todos os funcionários** (atendentes e designers); mudança de
   status notifica equipe + cliente dono, sem autonotificar quem agiu.
   Tocar na notificação abre o pedido (DTO com `orderId`/`link`). Polling
-  leve de 30s, pausado com a aba escondida, e chave anti-duplicação no
-  banco (retry/polling nunca duplica aviso). Depois de ler, dá para
+  espaçado de ~60s (equipe) / ~120s (cliente) com jitter de ±20%, pausa
+  real com a aba escondida (zero requisições; busca imediata ao voltar),
+  poll sem retry da tela respeitando recuo/`Retry-After`, avisos de
+  atrasado gerados pelo Cron de 30 min e chave anti-duplicação no banco
+  (polling/Cron nunca duplicam aviso; Passo 10, Rodada A, manual §45). Depois de ler, dá para
   **limpar as lidas** (todas de uma vez ou uma a uma) — regra no
   servidor por usuário, não lidas ficam (`DELETE /api/notifications/read`,
   `DELETE /api/notifications/:id`).
@@ -857,7 +860,7 @@ Passo a passo completo na seção 9 do [manual](docs/MANUAL.md). Resumo:
 | **Cálculo espelhado no frontend**                      | Só o servidor calcula                    | Prévia instantânea na tela; o servidor continua sendo a fonte oficial e recalcula tudo ao salvar. Constantes espelhadas (juros, recorte) precisam mudar nos dois lugares — documentado.                                                                                                                                                                                          |
 | **JWT próprio + PBKDF2 (Web Crypto)**                  | Biblioteca de auth / provedor externo    | Sem dependência nem custo e funciona no Worker; a contrapartida é não ter recuperação de senha por e-mail nem refresh token (limitação conhecida).                                                                                                                                                                                                                               |
 | **Status “atrasado” calculado**                        | Job gravando o status                    | Sempre correto na leitura, sem tarefa agendada; filtro por status efetivo resolvido no SQL com índices. A notificação de atraso é gerada na leitura da central, com chave anti-duplicação.                                                                                                                                                                                       |
-| **Notificações por polling (30s)**                     | WebSocket / Durable Objects              | Polling pausado com aba escondida e backoff cabe no gratuito e é simples de depurar; perde-se o "instantâneo" (até 30s de atraso no sininho).                                                                                                                                                                                                                                    |
+| **Notificações por polling (~60s equipe / ~120s cliente)** | WebSocket / Durable Objects | Polling com jitter, pausa real com aba escondida, sem retry no poll e atrasados pelo Cron cabe no gratuito e é simples de depurar; perde-se o "instantâneo" (até ~1–2 min no sininho, até ~30 min no aviso de atraso). |
 | **Rate limit em memória do isolate**                   | Rate Limiting da Cloudflare / KV         | Zero custo/configuração e protege contra loop/força bruta; o contador é aproximado por isolate, não global — suficiente neste tamanho.                                                                                                                                                                                                                                           |
 | **Monorepo com npm workspaces**                        | Repositórios separados                   | Um `npm run check` valida os dois lados e o deploy é um comando; para times grandes, repos separados poderiam fazer mais sentido.                                                                                                                                                                                                                                                |
 

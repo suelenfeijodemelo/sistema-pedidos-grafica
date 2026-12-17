@@ -727,11 +727,22 @@ Quem fez a ação não se autonotifica. A mesma notificação nunca duplica:
 cada evento tem uma chave anti-duplicação no banco
 (`user_id + dedupe_key` único), então polling e retry são seguros.
 
-**Como a tela busca:** polling leve da contagem a cada **30 segundos**,
-pausado com a aba escondida e com recuo automático se der erro
-(30s → 60s → 120s → 240s). A lista completa só carrega ao abrir o
-sininho. Sem WebSocket: para este tamanho, polling é mais simples e
-cabe folgado no plano gratuito.
+**Como a tela busca:** polling espaçado da contagem — **~60 segundos**
+para a equipe e **~120 segundos** para a cliente, com variação
+aleatória de ±20% (*jitter*, para as abas não buscarem todas no mesmo
+segundo; Passo 10, Rodada A, §45). Aba escondida é **pausa de
+verdade**: o relógio é cancelado e nenhuma requisição sai; ao voltar
+para a aba, a busca é imediata. Poll que falha **não repete na hora**
+(sem retry da tela): recua dobrando a espera (teto de 8 min) e
+respeita o `Retry-After` do servidor. Quando o contador sobe depois
+da primeira leitura, aparece o aviso (toast) de notificação nova. A
+lista completa só carrega ao abrir o sininho. Sem WebSocket: para
+este tamanho, polling é mais simples e cabe folgado no plano
+gratuito. O aviso de **pedido atrasado** nasce no Cron de 30 min (o
+mesmo do reenvio de e-mail/WhatsApp), não mais a cada poll — pode
+levar até ~30 min depois da virada do prazo; os demais eventos
+continuam imediatos, gerados na própria ação, sempre sem duplicar
+(chave anti-duplicação no banco).
 
 Rotas (também na coleção do Postman):
 
@@ -2636,13 +2647,21 @@ das métricas do D1.
 
 1. **CPU do login acima dos 10 ms gratuitos** (p50 39,7 ms medido).
    Não quebrou na medição, mas login é a rota mais cara e pública.
-2. **Sininho em escala**: 100 usuários de aba aberta por 8 h consomem
-   ~96% da cota diária só de polling; além disso, cada poll roda a
-   geração de avisos de atrasados (consulta de pedidos atrasados e,
-   havendo atrasado, leitura de usuários + tentativa de escrita).
+2. ~~**Sininho em escala**~~ **CORRIGIDO na Rodada A do Passo 10
+   (16/12/2026, só no dev)**: polling de ~60 s (equipe) / ~120 s
+   (cliente) com jitter de ±20%, pausa real com a aba escondida
+   (relógio cancelado, zero requisições; busca imediata ao voltar),
+   poll sem retry da tela com recuo e respeito ao `Retry-After`, e
+   geração de avisos de atrasados movida do poll para o Cron de
+   30 min que já existia. 100 usuários/8 h caem de ~96 mil para
+   ~48 mil (equipe) / ~24 mil (cliente) requisições, e some a
+   consulta de atrasados a cada poll. Toast e contador preservados;
+   aviso de atraso pode levar até ~30 min após a virada do prazo.
 3. **Retry de GET em 429**: a tela repete leitura até 3× em erro,
    inclusive quando o servidor já está limitando, ignorando o
-   `Retry-After` — amplifica consumo justamente no aperto.
+   `Retry-After` — amplifica consumo justamente no aperto. (O poll
+   do sininho saiu desse retry na Rodada A; as demais leituras
+   continuam repetindo.)
 4. **Rate limit só segura rajada, não o dia**: 600/min por usuário
    permite a um usuário em loop queimar as 100 mil/dia em ~2,8 h.
 5. **Imagens de aparência**: destinos de vitrine sem coleta de órfãos
@@ -2653,13 +2672,14 @@ das métricas do D1.
 
 ### Propostas (uma rodada cada, só com OK da Suelen)
 
-1. **Sininho**: intervalo de 60 s (equipe) / 120 s (cliente) com
-   variação aleatória de ±20%, pausar o relógio com a aba escondida,
-   poll sem retry da tela e tirar a geração de atrasados do poll
-   (mover para o Cron de 30 min que já existe). Ganho: 100 usuários/8 h
-   caem de 96 mil para 48 mil/24 mil requisições e some a consulta de
-   atrasados a cada 30 s. Risco baixo; aviso pode demorar até 1–2 min
-   a mais, com busca imediata ao voltar à aba/abrir o sininho.
+1. ~~**Sininho**~~ **APLICADA na Rodada A do Passo 10 (16/12/2026,
+   só no dev)**, exatamente como proposto: 60 s (equipe) / 120 s
+   (cliente) com jitter de ±20%, relógio pausado com a aba escondida,
+   poll sem retry da tela (recuo + `Retry-After`) e atrasados
+   gerados pelo Cron de 30 min. Testes novos em
+   `sininho-passo10.test.ts` (ritmo, recuo, Retry-After, toast, poll
+   sem retry e poll sem gerar atrasado) e integração do Cron
+   gerando atrasado uma vez, sem duplicar.
 2. **`run_worker_first` restrito**: trocar `true` por lista de rotas
    (`/api/*`) e servir o restante como asset na borda, com `_headers`
    de cache imutável para `/assets/*` (nomes com hash) e `nosniff`.

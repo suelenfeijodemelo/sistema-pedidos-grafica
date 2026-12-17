@@ -139,7 +139,13 @@ Abas pesadas são carregadas com `React.lazy` (code splitting).
     (admin e todos os atendentes nos eventos de pedido; cliente só
     os próprios — ver rodada fluxo/e-mail abaixo). `dedupe_key` único por usuário — polling/retry nunca
     duplica. Falha ao notificar **não** derruba a ação principal.
-    Polling da tela: 30s, pausado com aba escondida, backoff em erro.
+    Polling da tela (Passo 10, Rodada A): ~60s equipe / ~120s cliente
+    com jitter ±20% (`apps/web/src/utils/sininho.ts`), pausa real com
+    aba escondida (relógio cancelado, zero requisições, busca imediata
+    ao voltar), poll sem retry da tela (`semRetry` no apiClient) com
+    recuo dobrando até 8 min e respeito ao `Retry-After`. Aviso de
+    atrasado nasce no Cron de 30 min (`gerarAtrasados` em
+    notifications.service, chamado em index.ts), nunca no poll.
 16. **Tema modular + responsividade**: aparência é JSON em configurações
     (`dto/config.dto.ts`, defaults na leitura, PUT parcial só admin) e a
     tela aplica CSS variables `--cg-*` (`utils/tema.ts`). Resumo do
@@ -520,8 +526,11 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     login p50 de 39,7 ms (teto gratuito: 10 ms/invocação — erro
     conhecido, PBKDF2 de 100 mil iterações, formato de hash sem nº de
     iterações: versionar antes de mexer no custo); sininho a cada 30 s
-    = 120 req/h por usuário e cada poll gera avisos de atrasados
-    (100 usuários/8 h ≈ 96 mil das 100 mil req/dia); assets passam
+    = 120 req/h por usuário e cada poll gerava avisos de atrasados
+    (100 usuários/8 h ≈ 96 mil das 100 mil req/dia) — **corrigido na
+    Rodada A (16/12/2026, só no dev)**: ~60 s equipe / ~120 s cliente
+    com jitter, pausa real com aba escondida, poll sem retry e
+    atrasados pelo Cron (regra 15); assets passam
     pelo Worker (`run_worker_first = true`, regra 21 — restringir só
     testando Content-Type no dev, é a regressão do §20); imagens de
     aparência em base64 em `settings` (teto 180 KiB, órfãos de

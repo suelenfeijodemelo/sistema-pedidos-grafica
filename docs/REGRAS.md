@@ -325,9 +325,16 @@ Medido no dev: CPU do login p50 de **39,7 ms** (acima do teto, erro
 conhecido sem correção aplicada), sininho a 120 requisições/hora por
 usuário (100 usuários/8 h = 96 mil), pedido de 50 itens em 825 ms,
 exclusão de 100 pedidos em 1.722 ms e D1/R2/Cron com folga grande.
-Correções propostas (sininho, `run_worker_first` restrito, imagens
-de aparência no R2 e tentativas de login) só entram uma por rodada,
-com OK da Suelen. Logs ligados só no dev para medir; reduzir ou
+**Rodada A aplicada em 16/12/2026 (só no dev): sininho espaçado** —
+polling de ~60 s (equipe) / ~120 s (cliente) com jitter de ±20%
+(60/30 requisições/hora por usuário, contra 120 antes), pausa real
+com a aba escondida (zero requisições, busca imediata ao voltar),
+poll sem retry da tela com recuo dobrando até 8 min e respeito ao
+`Retry-After`, e avisos de pedido atrasado gerados pelo Cron de
+30 min (não mais a cada poll), com toast, contador e
+anti-duplicação preservados. As demais correções propostas
+(`run_worker_first` restrito, imagens de aparência no R2 e
+tentativas de login) só entram uma por rodada, com OK da Suelen. Logs ligados só no dev para medir; reduzir ou
 desligar depois da medição para não disputar a cota da conta.
 
 ## Ambientes

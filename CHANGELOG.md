@@ -10,6 +10,22 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ## [Não lançado]
 
+### Alterado
+
+- **Passo 10, Rodada A — sininho espaçado (16/12/2026, só no dev)**:
+  o polling da contagem de notificações sai de 30 s para **~60 s
+  (equipe) / ~120 s (cliente)**, com variação aleatória de ±20%
+  (jitter) para as abas não buscarem juntas — de 120 para 60/30
+  requisições/hora por usuário. Aba escondida vira **pausa de
+  verdade** (relógio cancelado, nenhuma requisição; busca imediata
+  ao voltar). Poll que falha **não repete na hora** (sem retry da
+  tela): recua dobrando a espera até 8 min e respeita o
+  `Retry-After` do servidor. Os **avisos de pedido atrasado** passam
+  a nascer no Cron de 30 min que já existia, não mais a cada poll
+  (podem levar até ~30 min após a virada do prazo). Toast de
+  notificação nova, contador e anti-duplicação preservados; sem
+  migration, sem dependência nova e sem custo. Manual §15/§45.
+
 ### Adicionado
 
 - **Passo 10 — limites do plano gratuito medidos no dev (15/12/2026,

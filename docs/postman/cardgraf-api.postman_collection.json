@@ -1712,7 +1712,7 @@
                 "unread-count"
               ]
             },
-            "description": "Leve; a tela chama a cada 30s com aba visível."
+            "description": "Leve; a tela chama a cada ~60s (equipe) / ~120s (cliente) com jitter de ±20%, só com a aba visível (pausa real escondida), sem retry em erro (recuo + Retry-After). Não gera aviso de atrasado: quem gera é o Cron de 30 min (Passo 10, Rodada A)."
           }
         },
         {

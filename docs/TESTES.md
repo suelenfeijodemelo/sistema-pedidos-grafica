@@ -348,7 +348,7 @@ fluxos ponta a ponta e a varredura sem login das 73 rotas.
 
 | Método | Rota                              | Perfis permitidos                      | Regra (referência)                                                                                                                              | Casos                                                                                                                                                                                  | Status    |
 | ------ | --------------------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| GET    | `/api/notifications`              | todos logados, só as próprias          | Uma linha por destinatário; cliente só os próprios eventos, equipe nos de pedido; sem duplicar (`dedupe_key`); `AGENTS.md` regra 15, manual §15 | S cada perfil vê só as suas, paginado, com `unreadCount`; ALHEIO: notificação de outro não aparece; 401; query inválida ⇒ 400; repetir a leitura não duplica (atrasado gerado uma vez) | Rodada 3 |
+| GET    | `/api/notifications`              | todos logados, só as próprias          | Uma linha por destinatário; cliente só os próprios eventos, equipe nos de pedido; sem duplicar (`dedupe_key`); `AGENTS.md` regra 15, manual §15 | S cada perfil vê só as suas, paginado, com `unreadCount`; ALHEIO: notificação de outro não aparece; 401; query inválida ⇒ 400; repetir a leitura não duplica; listar/contar NÃO geram aviso de atrasado (quem gera é o Cron de 30 min — Passo 10, Rodada A) | Rodada 3 |
 | GET    | `/api/notifications/unread-count` | todos logados, só as próprias          | Contagem leve do sininho; manual §15                                                                                                            | S conta só as próprias não lidas; 401                                                                                                                                                  | Rodada 3 |
 | PATCH  | `/api/notifications/:id/read`     | todos logados, só as próprias          | Marcar lida é do dono da notificação; manual §15/§27                                                                                            | S dono marca e contador cai; ALHEIO ⇒ 404 (não vaza existência); 401; 404 inexistente                                                                                                  | Rodada 3 |
 | POST   | `/api/notifications/read-all`     | todos logados, só as próprias          | Marcar todas as próprias como lidas; manual §15                                                                                                 | S marca só as próprias e contador zera; notificações de outro intactas; 401                                                                                                            | Rodada 3 |
@@ -404,10 +404,18 @@ zerada** (nenhum `it.fails` restante).
 sem `it.fails` porque CPU/cota não se provam no SQLite local):**
 (1) CPU do login p50 de 39,7 ms, acima dos 10 ms/invocação do plano
 gratuito (PBKDF2 de 100 mil iterações; 0 erros na medição, mas sem
-folga); (2) sininho a 120 requisições/hora por usuário — 100
-usuários/8 h = 96 mil, 96% da cota diária — e cada poll gera avisos
-de atrasados; (3) retry de GET em 429 amplifica consumo ignorando
-`Retry-After`; (4) rate limit de 600/min não protege a cota diária;
+folga); (2) ~~sininho a 120 requisições/hora por usuário e cada poll
+gerando avisos de atrasados~~ **CORRIGIDO na Rodada A do Passo 10
+(16/12/2026, só no dev)**: polling ~60 s equipe / ~120 s cliente com
+jitter ±20%, pausa real com aba escondida, poll sem retry respeitando
+recuo/`Retry-After` e atrasados pelo Cron de 30 min — testes em
+`sininho-passo10.test.ts` (ritmo por perfil, jitter, recuo com teto,
+Retry-After em segundos/data, toast, poll sem retry em 429/rede,
+listar/contar sem gerar atrasado) e integração em
+`confiabilidade.test.ts` (poll não gera; Cron gera p/ equipe e dono,
+contador sobe, segunda rodada não duplica); (3) retry de GET em 429
+amplifica consumo ignorando `Retry-After` (o poll do sininho saiu
+dele na Rodada A; demais leituras continuam); (4) rate limit de 600/min não protege a cota diária;
 (5) imagens de aparência com órfãos sem coleta e 304 após ler/decodificar
 a linha grande do D1; (6) notificações lidas antigas nunca são
 apagadas. Tabela de medições e propostas no manual §45; correção só
