@@ -8,9 +8,11 @@
  *
  * O que ele faz: poucas requisições de LEITURA no link do dev depois de
  * cada publicação — página inicial e assets com Content-Type certo
- * (o erro do manual §20 era o navegador baixar o site), saúde da API,
- * vitrine pública (aparência/produtos/pontos), canais de código
- * desligados e rota protegida barrando visitante.
+ * (o erro do manual §20 era o navegador baixar o site), cache da
+ * borda (Passo 10, Rodada B: /assets/* imutável, index revalidando,
+ * nosniff), navegação SPA em rota profunda, saúde da API, vitrine
+ * pública (aparência/produtos/pontos), canais de código desligados
+ * e rota protegida barrando visitante.
  *
  * O que ele NÃO faz: não cria dado nenhum (nem falso), não faz login,
  * não envia e-mail/WhatsApp e NUNCA roda contra produção — se o
@@ -54,6 +56,8 @@ async function buscar(caminho) {
   return {
     status: resposta.status,
     tipo: resposta.headers.get('content-type') ?? '',
+    cache: resposta.headers.get('cache-control') ?? '',
+    nosniff: resposta.headers.get('x-content-type-options') ?? '',
     texto,
     ms: Math.round(performance.now() - inicio),
   };
@@ -80,6 +84,15 @@ try {
     inicio.status === 200 && inicio.tipo.includes('text/html'),
     `${inicio.status} ${inicio.tipo} ${inicio.ms}ms`,
   );
+  // Rodada B: index sem hash não pode ficar preso em cache velho e
+  // a borda manda nosniff (navegador não adivinha o tipo — §20).
+  conferir(
+    'GET / revalida (sem cache imutável) e com nosniff',
+    !inicio.cache.includes('immutable') &&
+      (inicio.cache.includes('max-age=0') || inicio.cache.includes('no-cache')) &&
+      inicio.nosniff === 'nosniff',
+    `cache=${inicio.cache || '(sem)'} nosniff=${inicio.nosniff || '(sem)'}`,
+  );
   const assets = [
     ...inicio.texto.matchAll(/(?:src|href)="([^"]+\.(?:js|css))"/g),
   ].map((m) => m[1]);
@@ -93,7 +106,24 @@ try {
       r.status === 200 && r.tipo.includes(esperado) && !r.tipo.includes('octet-stream'),
       `${r.status} ${r.tipo}`,
     );
+    // Rodada B: asset com hash no nome fica 1 ano no cache (immutable)
+    // e também sai com nosniff da borda.
+    conferir(
+      `GET ${caminho} com cache imutável e nosniff`,
+      r.cache.includes('immutable') &&
+        r.cache.includes('max-age=31536000') &&
+        r.nosniff === 'nosniff',
+      `cache=${r.cache || '(sem)'} nosniff=${r.nosniff || '(sem)'}`,
+    );
   }
+
+  // 1b. Navegação SPA: rota profunda serve o index (não 404/download).
+  const profunda = await buscar('/pedidos/rota-profunda-da-fumaca');
+  conferir(
+    'GET rota profunda da SPA serve o index.html',
+    profunda.status === 200 && profunda.tipo.includes('text/html'),
+    `${profunda.status} ${profunda.tipo}`,
+  );
 
   // 2. Saúde e vitrine pública da API.
   const saude = await buscarJson('/api/health');
@@ -131,6 +161,15 @@ try {
   );
 
   // 4. Rota protegida continua barrando visitante.
+  // Rodada B: /api/* continua no Worker — rota de API inexistente
+  // responde JSON (401 sem login ou 404), nunca o index.html da SPA.
+  const apiInexistente = await buscar('/api/rota-inexistente-da-fumaca');
+  conferir(
+    'GET /api/* inexistente responde JSON do Worker (não index.html)',
+    (apiInexistente.status === 401 || apiInexistente.status === 404) &&
+      apiInexistente.tipo.includes('application/json'),
+    `${apiInexistente.status} ${apiInexistente.tipo}`,
+  );
   const protegido = await buscarJson('/api/orders');
   conferir(
     'GET /api/orders sem login é 401',
