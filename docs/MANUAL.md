@@ -2826,3 +2826,16 @@ das métricas do D1.
 
 Produção não foi tocada nesta rodada e continua sem os Passos 8–10
 até a Suelen escrever `PUBLICAR`.
+
+**Atualização (20/12/2026):** com autorização da Suelen, a publicação
+dos Passos 8–10 foi concluída em produção, retomando de onde tinha
+parado. Backup novo do D1 de produção foi guardado na pasta privada
+do Drive (sem compartilhamento/link) e restaurado localmente para
+conferência; as migrations V13–V16 já estavam aplicadas e não foram
+reaplicadas; o Worker foi publicado preservando bindings e segredos,
+com Brevo ativo, WhatsApp desligado e Cron de 30 min ligado. A
+conferência no ar cobriu home, rota profunda, JS/CSS com
+Content-Type/cache/`nosniff`, `/api/health`, catálogo público, canais
+de código e rota protegida sem login. Detalhe em `docs/OPERACAO.md`
+§8 e no CHANGELOG. Continua pendente o teste visual/logado da Suelen
+no aparelho dela; o Passo 11 não começou nesta rodada.

@@ -102,7 +102,9 @@ olhar no código:
   extensão em `http/static-assets.ts` como segunda camada): já
   houve incidente de assets como `application/octet-stream`
   fazendo o navegador baixar o site em vez de abrir (manual §20).
-  Rodada B aplicada só no dev; produção entra no `PUBLICAR`.
+  Rodada B publicada em produção em 20/12/2026, junto dos Passos
+  8–10 (backup antes, migrations V13–V16 já aplicadas, Cron de
+  30 min ligado; detalhe em `docs/OPERACAO.md` §8).
 
 ---
 

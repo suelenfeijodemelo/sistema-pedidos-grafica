@@ -274,3 +274,20 @@ Passo a passo que a dona pode conferir/aplicar sozinha:
 
 O banco temporário `cardgraf-db-backup-teste-20261214` (cópia do teste
 de restauração) só é apagado no próximo backup, por decisão da dona.
+
+Registro da publicação dos Passos 8–10 (20/12/2026, autorizada pela
+dona): backup novo `cardgraf-db-producao-2026-12-20-1442.sql`
+(40.287 bytes) na pasta privada do Drive, sem compartilhamento/link,
+com restauração local e contagens conferidas (2 usuários, 7 clientes,
+0 pedidos, 16 produtos, 0 pagamentos, 16 migrations); migrations
+V13–V16 já aplicadas, sem reaplicar; Worker publicado preservando
+bindings `DB`/`FILES`/`ASSETS` e segredos, Brevo ativo, WhatsApp
+desligado e Cron `*/30 * * * *` ligado; conferência no ar da home,
+rota profunda, JS/CSS (Content-Type, cache e `nosniff`),
+`/api/health`, catálogo público, canais de código e rota protegida
+sem login (401); temporários de publicação apagados só depois da
+conferência. O CI do GitHub não pôde ser lido pelo conector nesta
+rodada: a evidência usada foi o `npm run check` local verde
+(424 testes) e o PR #2 já mergeado na `main`. Não testado: leitura
+visual/logada no aparelho da dona, envio real de e-mail e disparo
+do Cron no horário.

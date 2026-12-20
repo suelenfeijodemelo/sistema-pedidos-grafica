@@ -10,6 +10,29 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ## [Não lançado]
 
+### Publicado
+
+- **Passos 8–10 em produção (20/12/2026)**: concluída a publicação
+  autorizada pela Suelen, retomando de onde tinha parado em
+  17–18/12/2026. Antes: `npm run check` verde (typecheck, lint,
+  **424 testes** e build) e backup novo do D1 de produção
+  (`cardgraf-db-producao-2026-12-20-1442.sql`, 40.287 bytes) na pasta
+  privada "CardGraf SG — Backups privados" do Google Drive, sem
+  compartilhamento/link, com restauração local conferida
+  (2 usuários, 7 clientes, 0 pedidos, 16 produtos, 0 pagamentos,
+  16 migrations). As migrations **V13–V16 já estavam aplicadas** em
+  produção e não foram reaplicadas. Worker publicado preservando
+  bindings `DB`/`FILES`/`ASSETS` e os segredos existentes, Brevo
+  ativo, WhatsApp desligado e **Cron de 30 min ligado**. Conferido
+  no ar: home, rota profunda, JS/CSS com Content-Type, cache e
+  `nosniff` corretos, `/api/health`, catálogo público com 16
+  produtos, canais de código (e-mail ligado, WhatsApp desligado),
+  rota protegida sem login respondendo 401 e contagens preservadas.
+  Os temporários de publicação foram apagados depois da conferência.
+  Não testado: leitura visual/logada da Suelen no aparelho, envio
+  real de e-mail e disparo do Cron no horário. O Passo 11 não
+  começou nesta rodada. Manual §45 e `docs/OPERACAO.md` §8.
+
 ### Testado
 
 - **Rodada agendada de testes de integração (19/12/2026, branch `dev`)**:
