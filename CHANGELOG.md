@@ -10,6 +10,19 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ## [Não lançado]
 
+### Testado
+
+- **Rodada agendada de testes de integração (17/12/2026, branch `dev`)**:
+  conferência das rotas do dia confirmou as mesmas **73 rotas**, sem rota
+  nova ou alterada e sem erro conhecido novo. `npm run test:integracao`
+  passou com **127 testes** em 11 arquivos; `npm run check` passou com
+  typecheck, lint, **424 testes** e build; `npm run test:fumaca` passou
+  no ambiente dev, só leitura, com e-mail/WhatsApp desligados. Não foram
+  testados leitura visual/logada no aparelho, D1/R2 reais além da fumaça
+  pública do dev, consulta real de CEP nem envio real de
+  e-mail/WhatsApp. Nenhum código mudou, nada foi publicado e produção
+  não foi tocada. Manual §39 e `docs/TESTES.md`.
+
 ### Alterado
 
 - **Passo 10, Rodada D — limite de tentativas de login e hash

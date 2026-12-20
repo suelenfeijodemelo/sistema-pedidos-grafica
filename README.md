@@ -812,6 +812,12 @@ consulta de CEP é substituída por resposta falsa); a validação visual
 continua manual no link publicado, com a fumaça conferindo que ele
 responde.
 
+Na rodada agendada de testes de **17/12/2026**, o guarda-chuva confirmou
+as mesmas **73 rotas**, sem rota nova e sem erro conhecido novo:
+integração com **127 testes**, `npm run check` com **424 testes** e
+fumaça verde no dev. Foi só teste e documentação; nenhum código mudou,
+nada foi publicado e produção não foi tocada.
+
 ## Rodar local (resumo — detalhes no [manual](docs/MANUAL.md))
 
 Sem Docker (API na Cloudflare local via Wrangler):
