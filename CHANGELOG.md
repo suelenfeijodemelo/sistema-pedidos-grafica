@@ -11,6 +11,27 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ## [Não lançado]
 
+### Documentação
+
+- **Passo 11 — documentação e cadastro (20/12/2026, branch `dev`)**:
+  só documentação, nenhum código alterado e produção intocada.
+  (1) O manual único foi dividido sem renumerar seção: seções 1–14
+  foram para `docs/INSTALACAO.md` e `docs/MANUAL.md` virou o índice da
+  documentação mantendo as seções 15–45, para referências "manual §X"
+  continuarem válidas. (2) Novo `docs/GUIA-ATENDENTE.md`, guia curto
+  sem termos técnicos para balcão e WhatsApp, fiel às regras vivas
+  (só imprime após mínimo de 50%, prazo após arte aprovada e pagamento
+  confirmado, valor a pagar nunca zerado/como pago, arte só aprova com
+  layout); README sem e-mail pessoal e com o estado atual honesto
+  (migrations V1–V16, R2 e e-mail ativos, WhatsApp pendente,
+  recuperação de senha e testes de integração existentes).
+  (3) `docs/PROPOSTA-CADASTRO-MENOR.md`: proposta de reduzir o
+  cadastro de cliente de 8 campos visíveis para 5 (nome, e-mail,
+  senha, WhatsApp e nascimento), tirando endereço/CPF do cadastro e
+  gerando o usuário a partir do e-mail — só proposta, aguardando a
+  decisão da Suelen, sem alterar código nem cadastro.
+
+
 ### Publicado
 
 - **Passos 8–10 em produção (20/12/2026)**: concluída a publicação
