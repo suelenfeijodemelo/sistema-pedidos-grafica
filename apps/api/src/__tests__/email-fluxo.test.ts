@@ -174,8 +174,8 @@ function montarAuth(opcoes: { configurado?: boolean; provedorFalha?: boolean } =
 
 const cadastroCliente = {
   name: 'Maria Cliente',
-  username: 'maria',
   email: 'maria@exemplo.com',
+  whatsapp: '(81) 99999-0000',
   password: 'senha123',
   birthDate: '1990-05-10',
   lgpdAccepted: true,
@@ -317,7 +317,7 @@ describe('cadastro público com verificação de e-mail', () => {
     const { auth } = montarAuth({ configurado: true });
     await auth.registrarCliente(cadastroCliente);
     await expect(
-      auth.registrarCliente({ ...cadastroCliente, username: 'outra' }),
+      auth.registrarCliente({ ...cadastroCliente, name: 'Outra' }),
     ).rejects.toMatchObject({ codigo: 'EMAIL_JA_CADASTRADO' });
   });
 });

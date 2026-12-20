@@ -30,7 +30,6 @@ async function ambienteComEquipe() {
 function dadosCadastro(amb: AmbienteTeste, extras: Record<string, unknown> = {}) {
   return {
     name: 'Maria Cliente',
-    username: `maria${amb.sufixo}`,
     email: `maria${amb.sufixo}@teste.local`,
     password: SENHA_TESTE,
     whatsapp: '(81) 99999-0000',
@@ -124,26 +123,30 @@ describe('cadastro público de cliente', () => {
 
     // Perfil forçado: pedir admin no corpo não vira admin.
     const linhas = await amb.consultar(
-      'SELECT role, can_delete, email_verified_at, whatsapp FROM users WHERE username = ?',
-      `maria${amb.sufixo}`,
+      'SELECT role, can_delete, email_verified_at, whatsapp, username, address, document FROM users WHERE email = ?',
+      `maria${amb.sufixo}@teste.local`,
     );
     expect(linhas[0]).toMatchObject({ role: 'cliente', can_delete: 0, email_verified_at: null });
     expect(linhas[0].whatsapp).toBe('5581999990000'); // normalizado com DDI
+    // Cadastro menor: usuário gerado do e-mail, sem endereço/CPF.
+    expect(linhas[0].username).toBe(`maria${amb.sufixo}`);
+    expect(linhas[0].address).toBeNull();
+    expect(linhas[0].document).toBeNull();
 
     // Sem verificar, não entra.
-    const login = await amb.login(`maria${amb.sufixo}`);
+    const login = await amb.login(`maria${amb.sufixo}@teste.local`);
     expect(login.status).toBe(403);
     expect(login.corpo.codigo).toBe('EMAIL_NAO_VERIFICADO');
   });
 
-  it('regras do cadastro: LGPD, 18+, nascimento obrigatório, usuário sem espaço, WhatsApp válido', async () => {
+  it('regras do cadastro: LGPD, 18+, nascimento e WhatsApp obrigatórios', async () => {
     const amb = criarAmbiente();
     const casos: [Record<string, unknown>, number, string][] = [
       [{ lgpdAccepted: false }, 422, 'LGPD_NAO_ACEITA'],
       [{ birthDate: NASCIMENTO_MENOR }, 422, 'MENOR_DE_IDADE'],
       [{ birthDate: undefined }, 400, 'VALIDACAO'],
-      [{ username: 'maria silva' }, 400, 'VALIDACAO'],
       [{ whatsapp: '123' }, 400, 'VALIDACAO'],
+      [{ whatsapp: undefined }, 400, 'VALIDACAO'],
       [{ email: 'invalido' }, 400, 'VALIDACAO'],
       [{ password: '123' }, 400, 'VALIDACAO'],
     ];
@@ -151,31 +154,83 @@ describe('cadastro público de cliente', () => {
       const corpo = dadosCadastro(amb, extras);
       if ('birthDate' in extras && extras.birthDate === undefined)
         delete (corpo as Record<string, unknown>).birthDate;
+      if ('whatsapp' in extras && extras.whatsapp === undefined)
+        delete (corpo as Record<string, unknown>).whatsapp;
       const r = await amb.chamar('POST', '/api/auth/register-client', { corpo });
       expect(r.status, JSON.stringify(extras)).toBe(status);
       expect(r.corpo.codigo).toBe(codigo);
     }
   });
 
-  it('usuário/e-mail repetidos = 409 (sem diferenciar maiúsculas)', async () => {
+  it('e-mail repetido = 409; mesmo prefixo de e-mail gera usuário com número, sem colidir', async () => {
     const amb = criarAmbiente();
     await amb.chamar('POST', '/api/auth/register-client', { corpo: dadosCadastro(amb) });
-    const mesmoUsuario = await amb.chamar('POST', '/api/auth/register-client', {
-      corpo: dadosCadastro(amb, {
-        username: `MARIA${amb.sufixo}`,
-        email: `outra${amb.sufixo}@teste.local`,
-      }),
+    const mesmoPrefixo = await amb.chamar('POST', '/api/auth/register-client', {
+      corpo: dadosCadastro(amb, { email: `maria${amb.sufixo}@outro.local` }),
     });
-    expect(mesmoUsuario.status).toBe(409);
-    expect(mesmoUsuario.corpo.codigo).toBe('USUARIO_JA_EXISTE');
+    expect(mesmoPrefixo.status).toBe(201);
+    const usuarios = await amb.consultar('SELECT username FROM users ORDER BY id');
+    expect(usuarios.map((u) => u.username)).toEqual([
+      `maria${amb.sufixo}`,
+      `maria${amb.sufixo}2`,
+    ]);
     const mesmoEmail = await amb.chamar('POST', '/api/auth/register-client', {
-      corpo: dadosCadastro(amb, {
-        username: `outra${amb.sufixo}`,
-        email: `MARIA${amb.sufixo}@TESTE.LOCAL`,
-      }),
+      corpo: dadosCadastro(amb, { email: `MARIA${amb.sufixo}@TESTE.LOCAL` }),
     });
     expect(mesmoEmail.status).toBe(409);
     expect(mesmoEmail.corpo.codigo).toBe('EMAIL_JA_CADASTRADO');
+  });
+
+  it('sem WhatsApp = 400 nomeando o campo whatsapp', async () => {
+    const amb = criarAmbiente();
+    const corpo = dadosCadastro(amb) as Record<string, unknown>;
+    delete corpo.whatsapp;
+    const r = await amb.chamar('POST', '/api/auth/register-client', { corpo });
+    expect(r.status).toBe(400);
+    expect(r.corpo.codigo).toBe('VALIDACAO');
+    expect(JSON.stringify(r.corpo)).toContain('whatsapp');
+    expect(JSON.stringify(r.corpo)).toContain('WhatsApp');
+  });
+});
+
+describe('cadastro menor: usuário editável e conta antiga', () => {
+  it('cliente troca o usuário gerado em Meu perfil; espaço e repetido são recusados', async () => {
+    const { amb, cliente, outroCliente } = await ambienteComEquipe();
+    const troca = await amb.chamar('PATCH', '/api/me', {
+      token: cliente.token,
+      corpo: { username: `novo${amb.sufixo}` },
+    });
+    expect(troca.status).toBe(200);
+    expect(troca.corpo.data?.user?.username).toBe(`novo${amb.sufixo}`);
+    expect((await amb.login(`novo${amb.sufixo}`)).status).toBe(200);
+
+    const comEspaco = await amb.chamar('PATCH', '/api/me', {
+      token: cliente.token,
+      corpo: { username: 'novo nome' },
+    });
+    expect(comEspaco.status).toBe(400);
+    expect(JSON.stringify(comEspaco.corpo)).toContain('username');
+
+    const repetido = await amb.chamar('PATCH', '/api/me', {
+      token: cliente.token,
+      corpo: { username: outroCliente.username },
+    });
+    expect(repetido.status).toBe(409);
+    expect(repetido.corpo.codigo).toBe('USUARIO_JA_EXISTE');
+  });
+
+  it('conta antiga com espaço no usuário continua entrando e salvando o perfil', async () => {
+    const { amb, cliente } = await ambienteComEquipe();
+    amb.db.executarScript(
+      `UPDATE users SET username = 'maria silva' WHERE id = ${Number(cliente.user.id)}`,
+    );
+    expect((await amb.login('maria silva')).status).toBe(200);
+    const salva = await amb.chamar('PATCH', '/api/me', {
+      token: cliente.token,
+      corpo: { username: 'maria silva', name: 'Maria Silva' },
+    });
+    expect(salva.status).toBe(200);
+    expect(salva.corpo.data?.user?.username).toBe('maria silva');
   });
 });
 
@@ -185,8 +240,8 @@ describe('verificação de e-mail, reenvio e recuperação de senha', () => {
     await amb.criarAdmin();
     await amb.chamar('POST', '/api/auth/register-client', { corpo: dadosCadastro(amb) });
     const [linha] = await amb.consultar(
-      'SELECT id FROM users WHERE username = ?',
-      `maria${amb.sufixo}`,
+      'SELECT id FROM users WHERE email = ?',
+      `maria${amb.sufixo}@teste.local`,
     );
     await amb.semearCodigo(Number(linha.id), 'verificar', '123456');
 
@@ -215,7 +270,8 @@ describe('verificação de e-mail, reenvio e recuperação de senha', () => {
     expect(certo.corpo.data?.token).toBeTruthy();
     expect(certo.corpo.data?.user).toMatchObject({ role: 'cliente', emailVerified: true });
 
-    const login = await amb.login(`maria${amb.sufixo}`);
+    // Cadastro novo entra com e-mail e senha.
+    const login = await amb.login(`maria${amb.sufixo}@teste.local`);
     expect(login.status).toBe(200);
   });
 
@@ -366,11 +422,11 @@ describe('meu perfil (GET/PATCH /api/me)', () => {
     const amb = criarAmbiente();
     await amb.criarAdmin();
     await amb.chamar('POST', '/api/auth/register-client', {
-      corpo: dadosCadastro(amb, { maritalStatus: 'solteira' }),
+      corpo: dadosCadastro(amb),
     });
     const [linha] = await amb.consultar(
-      'SELECT id FROM users WHERE username = ?',
-      `maria${amb.sufixo}`,
+      'SELECT id FROM users WHERE email = ?',
+      `maria${amb.sufixo}@teste.local`,
     );
     await amb.semearCodigo(Number(linha.id), 'verificar');
     const verificada = await amb.chamar('POST', '/api/auth/verify-email', {
@@ -392,6 +448,12 @@ describe('meu perfil (GET/PATCH /api/me)', () => {
     expect(nascimento.status).toBe(403);
     expect(nascimento.corpo.codigo).toBe('CAMPO_TRAVADO');
 
+    // Estado civil não vem mais do cadastro: define uma vez no perfil e trava.
+    const defineEstadoCivil = await amb.chamar('PATCH', '/api/me', {
+      token,
+      corpo: { maritalStatus: 'solteira' },
+    });
+    expect(defineEstadoCivil.status).toBe(200);
     const estadoCivil = await amb.chamar('PATCH', '/api/me', {
       token,
       corpo: { maritalStatus: 'casada' },
