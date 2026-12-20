@@ -55,6 +55,7 @@ export function MeuPerfil({
   const toasts = useToasts();
   const [perfil, setPerfil] = useState<Usuario>(usuario);
   const [nome, setNome] = useState(usuario.name ?? '');
+  const [usuarioEntrada, setUsuarioEntrada] = useState(usuario.username ?? '');
   const [whatsapp, setWhatsapp] = useState(usuario.whatsapp ?? '');
   const [documento, setDocumento] = useState(usuario.document ?? '');
   const [nascimento, setNascimento] = useState(usuario.birthDate ?? '');
@@ -88,6 +89,7 @@ export function MeuPerfil({
   function preencher(u: Usuario) {
     setPerfil(u);
     setNome(u.name ?? '');
+    setUsuarioEntrada(u.username ?? '');
     setWhatsapp(u.whatsapp ?? '');
     setDocumento(u.document ?? '');
     setNascimento(u.birthDate ?? '');
@@ -130,8 +132,16 @@ export function MeuPerfil({
       ),
     );
     const principal = enderecosSalvar.find((end) => end.principal) ?? enderecosSalvar[0];
+    if (usuarioEntrada.trim() && usuarioEntrada.trim().toLowerCase() !== perfil.username && /\s/.test(usuarioEntrada.trim())) {
+      toasts.erro(
+        new Error('O usuário não pode ter espaços. Use letras, números, ponto ou underline, sem espaços (ex.: maria.silva).'),
+        'Usuário com espaço',
+      );
+      return;
+    }
     const dados: DadosMeuPerfil = {
       name: nome,
+      username: usuarioEntrada.trim() || undefined,
       whatsapp: whatsapp || null,
       document: documento || null,
       addresses: enderecosSalvar,
@@ -358,11 +368,12 @@ export function MeuPerfil({
               autoComplete="name"
             />
           </Campo>
-          <Campo rotulo="Usuário (não muda)">
+          <Campo rotulo="Usuário">
             <input
               className={classeInput}
-              value={perfil.username ?? ''}
-              disabled
+              value={usuarioEntrada}
+              onChange={(e) => setUsuarioEntrada(e.target.value)}
+              autoComplete="username"
               aria-describedby="ajuda-usuario"
             />
           </Campo>
@@ -451,7 +462,8 @@ export function MeuPerfil({
         </div>
         <EditorEnderecos enderecos={enderecos} aoMudar={setEnderecos} />
         <p id="ajuda-usuario" className="cg-descricao">
-          O usuário de entrada não muda; você também pode entrar usando seu e-mail.
+          O usuário foi gerado do seu e-mail no cadastro e pode ser trocado aqui, sem espaços.
+          Você também pode entrar usando seu e-mail.
         </p>
         <Botao type="submit" className="min-h-11 w-full sm:w-auto" disabled={salvando}>
           {salvando ? 'Salvando...' : 'Salvar meus dados'}

@@ -42,8 +42,6 @@ export function TelaLogin({
   const [confirmarSenha, setConfirmarSenha] = useState('');
   const [codigo, setCodigo] = useState('');
   const [whatsapp, setWhatsapp] = useState('');
-  const [endereco, setEndereco] = useState('');
-  const [documento, setDocumento] = useState('');
   const [nascimento, setNascimento] = useState('');
   const [carregando, setCarregando] = useState(false);
   const [lgpdAceita, setLgpdAceita] = useState(false);
@@ -202,8 +200,9 @@ export function TelaLogin({
         return;
       }
 
-      // setup / cadastro de cliente
-      if (/\s/.test(usuario.trim())) {
+      // setup / cadastro de cliente (cliente não escolhe usuário:
+      // ele é gerado do e-mail e a entrada é com e-mail e senha)
+      if (modo === 'setup' && /\s/.test(usuario.trim())) {
         toasts.erro(
           new Error(
             'O usuário não pode ter espaços. Use letras, números, ponto ou underline, sem espaços (ex.: maria.silva).',
@@ -268,12 +267,9 @@ export function TelaLogin({
         }
         const resposta = await authService.registrarCliente({
           name: nome,
-          username: usuario.trim(),
           email: email.trim(),
           password: senha,
           whatsapp,
-          address: endereco,
-          document: documento,
           birthDate: nascimento,
           lgpdAccepted: lgpdAceita,
           canalCodigo,
@@ -441,7 +437,7 @@ export function TelaLogin({
           </Campo>
         )}
 
-        {(modo === 'login' || modo === 'setup' || modo === 'cliente') && (
+        {(modo === 'login' || modo === 'setup') && (
           <div className="min-w-0">
             <Campo
               rotulo={
@@ -506,30 +502,24 @@ export function TelaLogin({
 
         {modo === 'cliente' && (
           <>
-            <Campo rotulo="WhatsApp">
-              <input
-                className={classeInput}
-                value={whatsapp}
-                onChange={(e) => setWhatsapp(mascaraWhatsappBr(e.target.value))}
-                placeholder="(81) 99999-9999" inputMode="tel"
-                autoComplete="tel"
-              />
-            </Campo>
-            <Campo rotulo="Endereço (opcional)">
-              <input
-                className={classeInput}
-                value={endereco}
-                onChange={(e) => setEndereco(e.target.value)}
-                autoComplete="street-address"
-              />
-            </Campo>
-            <Campo rotulo="CPF/CNPJ (opcional)">
-              <input
-                className={classeInput}
-                value={documento}
-                onChange={(e) => setDocumento(e.target.value)}
-              />
-            </Campo>
+            <div className="min-w-0">
+              <Campo rotulo="WhatsApp (obrigatório)">
+                <input
+                  className={classeInput}
+                  value={whatsapp}
+                  onChange={(e) => setWhatsapp(mascaraWhatsappBr(e.target.value))}
+                  placeholder="(81) 99999-9999" inputMode="tel"
+                  autoComplete="tel"
+                  required
+                  aria-describedby="ajuda-whatsapp-cadastro"
+                />
+              </Campo>
+              <p id="ajuda-whatsapp-cadastro" className="cg-descricao mt-1">
+                É por ele que avisamos sobre o seu pedido: arte pronta, produção e entrega.
+                Você entra com e-mail e senha; endereço e CPF/CNPJ só pedimos no pedido, se
+                precisar.
+              </p>
+            </div>
             <div className="min-w-0">
               <Campo rotulo="Data de nascimento (obrigatória, só maiores de 18 anos)">
                 <input

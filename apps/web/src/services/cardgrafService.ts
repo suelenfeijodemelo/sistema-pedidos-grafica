@@ -48,6 +48,8 @@ export interface RespostaVerificacaoEmail {
 /** PATCH /api/me (sem e-mail: ver trocarEmail). Endereços: máximo 2. */
 export interface DadosMeuPerfil {
   name?: string;
+  /** Usuário gerado no cadastro; editável em Meu perfil (sem espaços). */
+  username?: string;
   whatsapp?: string | null;
   document?: string | null;
   birthDate?: string | null;
@@ -92,12 +94,10 @@ export const authService = {
     api<RespostaSessao>('/api/auth/login', json(dados)),
   registrarCliente: (dados: {
     name: string;
-    username: string;
     email: string;
     password: string;
-    whatsapp?: string;
-    address?: string;
-    document?: string;
+    /** Obrigatório: é por ele que a equipe avisa sobre o pedido. */
+    whatsapp: string;
     /** Obrigatória no cadastro; servidor valida 18+ (manual §30). */
     birthDate: string;
     lgpdAccepted?: boolean;
