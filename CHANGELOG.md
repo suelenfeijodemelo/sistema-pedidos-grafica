@@ -11,6 +11,23 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ## [Não lançado]
 
+### Alterado
+
+- **Passo 12, Rodada 1 — regras puras com fonte única (20/12/2026,
+  branch `dev`, publicado só no dev)**: organização do código sem mudar
+  resultado nem comportamento. Novo pacote do próprio projeto
+  `packages/regras` (`@cardgraf/regras`, workspace do npm, custo zero,
+  sem dependência nova) com datas/dias úteis, pagamento/juros do
+  cartão, preço/m²/desconto e status/fluxo/prazo — tela e servidor
+  importam da mesma fonte, sem os espelhos que viviam em
+  `apps/web/src/utils/format.ts`. Quatro prévias da tela ficaram locais
+  porque **não** eram idênticas ao servidor (`montarEntradas`,
+  `statusAoConcluir`, `calcularItemPorM2`, `ehCartaoCredito` — detalhe
+  no manual §47, aguardando decisão da dona). Validação: `npm run
+  check` verde (430 testes, igual à base), dry-run do Worker dev com
+  bindings dev, publicação só no dev preservando D1/R2/segredo/Cron e
+  `npm run test:fumaca` verde. Produção intocada.
+
 ### Adicionado
 
 - **Cadastro menor do cliente (20/12/2026, branch `dev`)**: Suelen

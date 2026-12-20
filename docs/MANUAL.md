@@ -9,7 +9,7 @@ quem cita "manual §X" continua achando a seção pelo número.
 | Documento | Para quê |
 | --- | --- |
 | [INSTALACAO.md](INSTALACAO.md) | Instalar e rodar (seções 1 a 14): versões, bibliotecas, primeira execução com e sem Docker, variáveis, migrations, testes, Postman, publicar na Cloudflare e no GitHub, Windows e Linux Mint, erros reais e instalação local completa (PostgreSQL/SQLite) |
-| [MANUAL.md](MANUAL.md) (este arquivo) | Uso e histórico do sistema (seções 15 a 45): notificações, tema, carrinho, pagamento, CEP, vitrine, rodapé, perfis, arte, lista de pedidos, avisos ao cliente, backup, testes de integração e os Passos 7 a 10 |
+| [MANUAL.md](MANUAL.md) (este arquivo) | Uso e histórico do sistema (seções 15 a 47): notificações, tema, carrinho, pagamento, CEP, vitrine, rodapé, perfis, arte, lista de pedidos, avisos ao cliente, backup, testes de integração e os Passos 7 a 12 |
 | [GUIA-ATENDENTE.md](GUIA-ATENDENTE.md) | Guia curto, sem termos técnicos, para quem atende no balcão e no WhatsApp |
 | [OPERACAO.md](OPERACAO.md) | Backup, restauração, cópia dos arquivos e como publicar com segurança |
 | [REGRAS.md](REGRAS.md) | Regras de trabalho da dona e tabelas de regras do negócio (preço, pagamento, status, prazo e permissões) |
@@ -216,7 +216,7 @@ Carrinho vazio não salva (pop-up explica).
   **uma** forma visível.
 - Para a equipe editar valores na mão, volte a opção para "ainda não
   pagou": aí as duas entradas manuais voltam. O servidor impõe a mesma
-  regra (`domain/pagamento.ts`) — valor manual divergente com opção
+  regra (`packages/regras/src/pagamento.ts`) — valor manual divergente com opção
   travada é ignorado, não é só a tela.
 
 ### 16.5 CEP puxando o endereço
@@ -2198,3 +2198,72 @@ termos.
 - Produção intocada nesta rodada: o cadastro menor entra em produção
   só quando a Suelen escrever `PUBLICAR`. Link de teste:
   https://cardgraf-sistema-dev.cardgraf-sg.workers.dev
+
+---
+
+## 47. Passo 12, Rodada 1 — regras puras com fonte única (20/12/2026, só no dev)
+
+Organização do código aprovada pela Suelen, **sem mudar resultado nem
+comportamento**: o que era regra pura espelhada entre o servidor
+(`apps/api/src/domain`) e a tela (`apps/web/src/utils/format.ts`) passou
+a morar num pacote do próprio projeto, **`packages/regras`**
+(`@cardgraf/regras`, workspace do npm, custo zero e nenhuma dependência
+nova). Tela e servidor importam da mesma fonte; mudar a regra é mudar
+num lugar só. O cálculo oficial continua sendo o do servidor, em
+centavos — a tela usa as mesmas funções só para a prévia mostrar o
+mesmo número.
+
+**O que passou a ter fonte única:**
+
+- `datas.ts` — fuso America/Recife, feriados nacionais (fixos + Sexta
+  Santa pela Páscoa) e dias úteis (`somarDiasUteis`, `hojeNaLoja`,
+  `ehFeriadoNacional`). A tela mantém os nomes que já usava
+  (`hojeRecife`, `adicionarDiasUteis`, `previsaoDiasUteis`) chamando o
+  pacote.
+- `pagamento.ts` — juros do cartão de 2,99% a.m. e simulação de
+  parcelas, valor da criação de arte (R$ 40,00), duas entradas
+  (`montarDuasEntradas`), resumo de pagamentos, sinal mínimo de 50% do
+  cliente, prazo do produto/variação e tipo de pessoa.
+- `pricing.ts` — preço unitário (base × tamanho × cores), banner/
+  adesivo por m² com recorte por m², desconto por quantidade (veio de
+  `domain/catalogo.ts`) e total do pedido.
+- `status.ts` — status fixos, eixos produção × pagamento, fluxos de
+  9/12 etapas com rótulos, status inicial, status efetivo (atrasado),
+  estado do prazo e conversão dos pedidos antigos (V13).
+
+**O que ficou na tela, de propósito (aguardando decisão da dona):**
+quatro prévias de `apps/web/src/utils/format.ts` **não eram idênticas**
+ao servidor, então unificar mudaria o número/texto que a tela mostra —
+não foi forçado nesta rodada:
+
+1. `montarEntradas` (prévia das duas entradas): aqui o "total com
+   juros" (`amountDueCents`) é a soma das entradas digitadas + juros;
+   no servidor é **sempre total + juros** (REGRAS.md, Tabela 2). No
+   valor manual parcial com cartão, a prévia mostra menos que o valor
+   que o pedido grava. O servidor também arredonda o manual p/
+   centavos.
+2. `statusAoConcluir` (prévia "Status ao concluir"): com total zerado
+   a prévia mostra "Pedido em verificação" e o servidor nasce em
+   "Pagamento pendente de aprovação".
+3. `calcularItemPorM2` (prévia do item por m²): aceita medida
+   zerada/negativa (mostra 0) e usa a área decimal digitada; o servidor
+   recusa medida inválida e arredonda p/ milímetros — em medida com
+   mais de 3 casas a prévia pode diferir centavos do valor gravado.
+4. `ehCartaoCredito` da tela só reconhece "crédito" com acento; o
+   servidor também aceita "credito". Nas formas fixas da tela dá o
+   mesmo hoje.
+
+Também continuam fora do pacote (não são espelho tela × servidor, ou
+mexeriam no Personalizar): tema/vitrine/rodapé (`utils/tema.ts` ×
+`domain/vitrine.ts`/`rodape.ts`), carrinho, permissões/perfil e as
+demais regras só do servidor em `apps/api/src/domain`.
+
+**Como roda em cada lugar:** o pacote é TypeScript direto, sem etapa de
+compilação própria — o Vite compila p/ a tela, o wrangler/esbuild p/ o
+Worker (dev e, no futuro `PUBLICAR`, produção) e o tsx p/ o servidor
+local/Docker (os `Dockerfile` copiam `packages/`). `npm run typecheck`
+confere os três workspaces e o lint cobre `packages/regras/src`.
+
+Produção intocada nesta rodada: o pacote entra em produção só quando a
+Suelen escrever `PUBLICAR`. Link de teste:
+https://cardgraf-sistema-dev.cardgraf-sg.workers.dev

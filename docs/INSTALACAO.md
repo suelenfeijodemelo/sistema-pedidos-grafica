@@ -258,8 +258,8 @@ continua o mesmo. Se a mudança tiver migration, rode
 - **Cartão parcelado:** ao escolher cartão de crédito, informe as parcelas;
   o sistema simula juros de **2,99% ao mês** (1x sem juros) e mostra
   quantidade/valor das parcelas e o total com juros. Para trocar a taxa,
-  edite `TAXA_JUROS_CARTAO_MENSAL` em `apps/api/src/domain/pagamento.ts` e o
-  espelho em `apps/web/src/utils/format.ts`.
+  edite `TAXA_JUROS_CARTAO_MENSAL` em `packages/regras/src/pagamento.ts` —
+  é a fonte única da tela e do servidor (Passo 12, Rodada 1), sem espelho.
 - **Cliente:** usa os dados do perfil (sem recadastrar), paga **50% de sinal**
   para finalizar, não tem “a combinar”, escolhe **entrega ou retirada** e
   **envia a arte ou contrata a criação por R$ 40,00**. Se o envio de arquivos

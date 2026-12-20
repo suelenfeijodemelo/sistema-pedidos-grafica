@@ -172,7 +172,7 @@ O sistema organiza esse fluxo de ponta a ponta:
   sem juros) e resumo de parcelas. Aviso claro em pedido/resumo/orçamento:
   **só imprime após pagamento de no mínimo 50% do total**; em Pix, instrução
   de enviar o comprovante pelo WhatsApp ou anexar a imagem. A regra é
-  imposta no servidor (`domain/pagamento.ts`), não só na tela.
+  imposta no servidor (`packages/regras/src/pagamento.ts`), não só na tela.
 - **CEP automático resiliente**: campo de CEP no pedido (busca ao completar,
   botão "Buscar CEP", ao sair do campo/colar) consulta `GET /api/cep/:cep`
   — ViaCEP no servidor com **fallback BrasilAPI**, timeout, rate limit e
@@ -493,7 +493,8 @@ numa pasta — produção não muda (ver “Rodar local” e a seção 14 do man
 routes/        controllers finos: validam o DTO, chamam o service, devolvem o envelope
 services/      regras de negócio (permissões, cálculo, aprovação, status, pagamento)
 repositories/  acesso a dados (Drizzle) e arquivos (R2) — interfaces + implementação
-domain/        regras puras e testáveis (pricing/m², pagamento, permissões, status, catálogo)
+domain/        regras puras do servidor (permissões, catálogo, vitrine, rodapé…)
+               — preço/m², pagamento, datas e status moram em packages/regras
 dto/           entrada validada com Zod; saída mapeada sem campos internos
 http/          exceções, catálogo de códigos de erro, envelope, paginação
 middleware/    autenticação JWT
@@ -506,6 +507,22 @@ local/         instalação local: adaptadores SQLite/Postgres + servidor Node
 A direção das dependências é respeitada: rota não acessa banco, service não
 conhece HTTP, domínio não conhece framework. É isso que permite testar as
 regras com mocks de repositório, sem subir servidor nem banco.
+
+### Regras compartilhadas (`packages/regras`, Passo 12, Rodada 1)
+
+`@cardgraf/regras` é um pacote do próprio projeto (workspace do npm, custo
+zero, sem dependência) com as regras puras que a tela e o servidor precisam
+calcular igual: `datas.ts` (fuso America/Recife, feriados, dias úteis),
+`pagamento.ts` (juros do cartão, duas entradas, sinal de 50%, arte de
+R$ 40,00), `pricing.ts` (unitário, m²/recorte, desconto por quantidade) e
+`status.ts` (status, eixos produção × pagamento, fluxo de 9/12 etapas,
+prazo). Antes cada regra vivia espelhada em `apps/api/src/domain` e
+`apps/web/src/utils/format.ts`; agora os dois lados importam da mesma
+fonte e mudar a regra é mudar num lugar só. O cálculo oficial continua
+sendo o do servidor (dinheiro em centavos); a tela usa as mesmas funções
+só para a prévia. Quatro prévias da tela **não** foram unificadas porque
+não eram idênticas ao servidor — estão listadas no manual §47 aguardando
+decisão.
 
 ### Frontend por componentes (`apps/web/src`)
 
@@ -698,8 +715,8 @@ npm run db:migrate:remote         # aplicar no D1 de produção
   produto.
 - **Desconto por quantidade** sobre o subtotal (faixas a partir de 100
   unidades), **criação de arte de R$ 40,00** somada ao total e **juros de
-  cartão de 2,99% a.m.** simulado por entrada (constante única no domínio,
-  espelhada no frontend).
+  cartão de 2,99% a.m.** simulado por entrada (constante única em
+  `packages/regras`, importada pela tela e pelo servidor — Passo 12).
 - **Aprovação de arte travada + prazo**: só vira `arte_aprovada` com
   layout anexado e aprovação registrada (quem/quando); é nesse momento
   que o **prazo em dias úteis começa a contar** e a data prevista nasce.
@@ -894,7 +911,7 @@ Passo a passo completo na seção 9 de [INSTALACAO.md](docs/INSTALACAO.md). Resu
 | **Vitrine no JSON da aparência** (`Aparencia.vitrine`) | Tabelas próprias p/ banners/seções/selos | A vitrine é configuração da loja, lida sempre junto do tema e editada só pela admin: defaults/normalização na leitura (`VITRINE_PADRAO`), tetos validados na borda e nenhuma migration nova. Custo: não dá para consultar “quais seções têm o produto X” em SQL — não é necessário hoje. Banner/seção vazios caem no legado/padrão, então aparência antiga continua funcionando. |
 | **Centavos / milímetros inteiros**                     | `float`/`decimal`                        | Elimina erro de arredondamento em dinheiro e área; exige converter na borda (DTO/tela).                                                                                                                                                                                                                                                                                          |
 | **Snapshot de preço no item**                          | Recalcular a partir do produto           | Orçamento antigo não muda com reajuste de tabela; ocupa mais colunas e duplica dado de propósito.                                                                                                                                                                                                                                                                                |
-| **Cálculo espelhado no frontend**                      | Só o servidor calcula                    | Prévia instantânea na tela; o servidor continua sendo a fonte oficial e recalcula tudo ao salvar. Constantes espelhadas (juros, recorte) precisam mudar nos dois lugares — documentado.                                                                                                                                                                                          |
+| **Cálculo compartilhado tela × servidor** | Só o servidor calcula | Prévia instantânea na tela com as **mesmas funções** do servidor (`packages/regras`, Passo 12); o servidor continua sendo a fonte oficial e recalcula tudo ao salvar. Constante de regra muda num lugar só. |
 | **JWT próprio + PBKDF2 (Web Crypto)**                  | Biblioteca de auth / provedor externo    | Sem dependência nem custo e funciona no Worker; a contrapartida é não ter recuperação de senha por e-mail nem refresh token (limitação conhecida).                                                                                                                                                                                                                               |
 | **Status “atrasado” calculado**                        | Job gravando o status                    | Sempre correto na leitura, sem tarefa agendada; filtro por status efetivo resolvido no SQL com índices. A notificação de atraso é gerada na leitura da central, com chave anti-duplicação.                                                                                                                                                                                       |
 | **Notificações por polling (~60s equipe / ~120s cliente)** | WebSocket / Durable Objects | Polling com jitter, pausa real com aba escondida, sem retry no poll e atrasados pelo Cron cabe no gratuito e é simples de depurar; perde-se o "instantâneo" (até ~1–2 min no sininho, até ~30 min no aviso de atraso). |
