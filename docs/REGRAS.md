@@ -87,6 +87,21 @@ e envio, passando tudo aos blocos por props. Nas tabelas abaixo,
 referência a textos do formulário vale para o bloco do assunto. As 4
 prévias divergentes do manual §47 não foram unificadas.
 
+## Organização do App (Passo 12, Rodada 4 — 20/12/2026; fechamento do Passo 12)
+
+O antigo `apps/web/src/App.tsx` (1.085 linhas) foi dividido por
+telas/rotas e casca, sem mudar tela nem comportamento:
+`components/TopoApp.tsx` (415, topo/categorias/prévia),
+`components/TelasApp.tsx` (303, telas por perfil com code splitting),
+`components/ModaisApp.tsx` (70, orçamento/prévia/LGPD),
+`components/CascaLogin.tsx` (55, entrar do visitante) e
+`components/app-base.ts` (21, tipos da casca). `App.tsx` (567)
+continua com estado e navegação, passando tudo por props. Com isso o
+Passo 12 fecha nas 4 rodadas (manual §47–§50), só no dev; produção
+segue sem cadastro menor e sem Passo 12 até a Suelen escrever
+`PUBLICAR`. As 4 prévias divergentes do manual §47 não foram
+unificadas.
+
 ## Tabelas de regras do negócio (levantadas em 15/12/2026)
 
 > Como ler: estas tabelas descrevem o que o **código faz hoje** na branch

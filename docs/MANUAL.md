@@ -2333,3 +2333,45 @@ da base, publicação só no dev preservando bindings/segredos/Cron e o
 `_headers` da borda, e `npm run test:fumaca` verde. Produção
 intocada: entra só quando a Suelen escrever `PUBLICAR`. Link de
 teste: https://cardgraf-sistema-dev.cardgraf-sg.workers.dev
+
+## 50. Passo 12, Rodada 4 — App dividido por telas e casca; fechamento do Passo 12 (20/12/2026, só no dev)
+
+Organização do código, **sem mudar tela nem comportamento**: o arquivo
+único `apps/web/src/App.tsx` (1.085 linhas) foi dividido por telas/rotas
+e componentes de casca, com o JSX movido na íntegra (textos, ordem,
+classes, navegação, perfis, menu hambúrguer, sininho, carrinho no topo,
+logo clicável, vitrine, Personalizar, "Ver como cliente", um único
+botão de contato sem exibir número, modais `.cg-modal*` e
+responsividade idênticos). Estado, navegação e regras de perfil
+continuam no `App.tsx`, que passa tudo por props:
+
+| Arquivo | Linhas | O que guarda |
+| --- | ---: | --- |
+| `App.tsx` | 567 | Estado (usuário, abas, carrinho, prévia, busca/categoria), navegação por perfil, itens do menu, ações do rodapé, tema e composição da casca |
+| `components/TopoApp.tsx` | 415 | Faixa do topo, logomarca clicável, busca, entrar/perfil, carrinho no topo, sininho, menu hambúrguer, linha de categorias com dropdown e barra da prévia |
+| `components/TelasApp.tsx` | 303 | Telas/rotas por perfil (prévia visitante/cliente, visitante, cliente e abas da equipe, incl. Personalizar) com o mesmo code splitting (`React.lazy`) de antes |
+| `components/ModaisApp.tsx` | 70 | Modais da casca: orçamento, aviso da prévia e aceite LGPD (`.cg-modal*`) |
+| `components/CascaLogin.tsx` | 55 | Tela de entrar do visitante: faixa, login/cadastro e rodapé com o único botão de contato |
+| `components/app-base.ts` | 21 | Tipos compartilhados da casca (`AbaCliente`, `PreviaCliente`) |
+
+**Fechamento do Passo 12 (organização sem mudar comportamento), nas
+4 rodadas, todas só no dev:** Rodada 1 (§47) — regras puras com fonte
+única em `packages/regras`; Rodada 2 (§48) — `orders.service.ts`
+dividido por assunto atrás da fachada; Rodada 3 (§49) —
+`FormularioPedido.tsx` dividido por blocos; Rodada 4 (esta seção) —
+`App.tsx` dividido por telas e casca. Nenhuma dependência nova, custo
+zero, Personalizar funcionando e os mesmos 430 testes verdes em todas
+as rodadas.
+
+As 4 prévias divergentes do §47 (`montarEntradas`, `statusAoConcluir`,
+`calcularItemPorM2`, `ehCartaoCredito`) **não** foram unificadas em
+nenhuma rodada — continuam aguardando decisão da dona, porque unificar
+mudaria o número/texto que a tela mostra.
+
+Validação da rodada: `npm run check` verde com os mesmos 430 testes
+da base, publicação só no dev preservando bindings/segredos/Cron e o
+`_headers` da borda (Content-Type/cache/`nosniff` conferidos com
+`curl -I` em `/`, num JS e num CSS), e `npm run test:fumaca` verde.
+Produção intocada: segue sem o cadastro menor (§46) e sem o Passo 12
+inteiro até a Suelen escrever `PUBLICAR`. Link de teste:
+https://cardgraf-sistema-dev.cardgraf-sg.workers.dev

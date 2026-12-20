@@ -13,6 +13,21 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ### Alterado
 
+- **Passo 12, Rodada 4 — App dividido por telas e casca; fechamento do
+  Passo 12 (20/12/2026, branch `dev`, publicado só no dev)**:
+  organização do código sem mudar tela nem comportamento. O `App.tsx`
+  de 1.085 linhas ficou com 567 (estado e navegação) e a apresentação
+  foi para `TopoApp.tsx` (415), `TelasApp.tsx` (303, mesmo code
+  splitting), `ModaisApp.tsx` (70) e `CascaLogin.tsx` (55), sobre
+  `app-base.ts` (21) — JSX movido na íntegra, regras vivas preservadas
+  e nenhuma dependência nova. Fecha o Passo 12 (Rodadas 1–4, manual
+  §47–§50); as 4 prévias divergentes do §47 seguem sem unificar,
+  aguardando decisão da dona. Validação: `npm run check` verde (430
+  testes, igual à base), publicação só no dev preservando
+  bindings/segredos/Cron/`_headers`, `curl -I` em `/`/JS/CSS e
+  `npm run test:fumaca` verde. Produção intocada: segue sem cadastro
+  menor e sem Passo 12 até `PUBLICAR`. Detalhe no manual §50.
+
 - **Passo 12, Rodada 3 — formulário de pedido dividido por blocos
   (20/12/2026, branch `dev`, publicado só no dev)**: organização do
   código sem mudar tela nem comportamento. O `FormularioPedido.tsx` de

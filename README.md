@@ -550,6 +550,22 @@ puros). Estado, cálculo, validações e envio continuam no
 props. As 4 prévias divergentes do manual §47 não foram unificadas.
 Detalhe no manual §49.
 
+### App dividido por telas e casca (Passo 12, Rodada 4)
+
+O `apps/web/src/App.tsx`, que tinha 1.085 linhas num arquivo só, foi
+dividido por telas/rotas e componentes de casca sem mudar tela nem
+comportamento: `components/TopoApp.tsx` (415 — faixa, logo clicável,
+busca, carrinho no topo, sininho, hambúrguer, categorias e barra da
+prévia), `components/TelasApp.tsx` (303 — telas por perfil e abas da
+equipe, com o mesmo code splitting), `components/ModaisApp.tsx` (70 —
+orçamento, aviso da prévia e LGPD), `components/CascaLogin.tsx` (55 —
+tela de entrar do visitante) e `components/app-base.ts` (21 — tipos da
+casca). Estado e navegação continuam no `App.tsx` (567 linhas), que
+passa tudo por props. Com isso o **Passo 12 fecha** (regras com fonte
+única, pedidos por assunto, formulário por blocos e App por telas —
+manual §47–§50), só no dev; as 4 prévias divergentes do §47 seguem sem
+unificar, aguardando decisão. Detalhe no manual §50.
+
 ### Frontend por componentes (`apps/web/src`)
 
 ```

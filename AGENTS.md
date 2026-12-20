@@ -616,3 +616,14 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     novo de tela do pedido nasce no arquivo do assunto, sem voltar a
     inchar o formulário; as 4 prévias divergentes do §47 seguem sem
     unificar até a dona decidir.
+42. **App dividido por telas e casca** (manual §50, Passo 12 Rodada 4,
+    20/12/2026, só no dev): `App.tsx` (567 linhas) guarda estado e
+    navegação; a apresentação mora em `components/TopoApp.tsx` (415,
+    topo/logo/busca/carrinho/sininho/hambúrguer/categorias/prévia),
+    `components/TelasApp.tsx` (303, telas por perfil com o mesmo
+    `React.lazy`), `components/ModaisApp.tsx` (70) e
+    `components/CascaLogin.tsx` (55), sobre `components/app-base.ts`
+    (21), recebendo tudo por props, com JSX/textos/classes idênticos.
+    Tela/casca nova nasce no arquivo do assunto, sem voltar a inchar o
+    `App.tsx`. Passo 12 fechado (manual §47–§50); as 4 prévias
+    divergentes do §47 seguem sem unificar até a dona decidir.
