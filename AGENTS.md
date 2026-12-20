@@ -572,3 +572,12 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     depois de medir. As 4 propostas do manual §45 foram aplicadas uma
     por rodada com OK da Suelen (Rodadas A–D, só no dev); produção só
     no PUBLICAR, com backup e migrations V13–V16 listadas.
+
+38. **Cadastro menor do cliente** (manual §46, 20/12/2026, só no dev):
+    cadastro público com 5 campos (nome, e-mail, senha, WhatsApp
+    **obrigatório** e nascimento 18+); usuário gerado no servidor da
+    parte do e-mail antes do @ (`domain/usuario.ts`), com número se
+    já existir, editável em Meu perfil sem espaços e sem repetir;
+    endereço/CPF só no pedido/perfil; conta antiga com espaço entra e
+    mantém o usuário ao salvar. Equipe/adm seguem com usuário
+    escolhido pela dona.

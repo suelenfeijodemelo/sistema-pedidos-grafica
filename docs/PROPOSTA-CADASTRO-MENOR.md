@@ -1,8 +1,9 @@
-# Proposta de cadastro menor — aguardando decisão da dona
+# Cadastro menor — proposta aprovada e implementada no dev
 
-Proposta escrita no Passo 11 (20/12/2026). **Nada foi alterado**: o
-cadastro continua como está até a Suelen decidir. Este documento só
-organiza o que dá para cortar, o risco de cada corte e a recomendação.
+Proposta escrita no Passo 11 (20/12/2026). Suelen viu as 3
+recomendações, confirmou as três e mandou implementar em 20/12/2026.
+Implementado só no dev (manual §46); produção só muda com `PUBLICAR`.
+Abaixo fica o registro da proposta como foi apresentada.
 
 ## Como o cadastro de cliente é hoje
 
@@ -78,14 +79,16 @@ não recebe o orçamento.
 o aceite dos termos. Endereço e CPF/CNPJ só no pedido/perfil, usuário
 gerado sozinho e editável depois.
 
-## Decisão que falta da Suelen
+## Decisão da Suelen (20/12/2026: confirmadas as 3)
 
 1. Aprova tirar endereço e CPF/CNPJ da tela de cadastro? (recomendado)
 2. Aprova gerar o usuário sozinho a partir do e-mail? (recomendado)
 3. WhatsApp continua no cadastro ou vai para o primeiro pedido?
    (recomendado: continua no cadastro)
 
-Se aprovar, a mudança entra numa rodada própria, só no dev primeiro,
-com teste: cadastro novo entra com e-mail e senha, conta antiga
-continua entrando, pedido pede endereço/CPF só quando precisa e
-nenhum dado já cadastrado se perde.
+Implementação (20/12/2026, dev): cadastro novo entra com e-mail e
+senha, usuário gerado sem colidir e editável em Meu perfil, conta
+antiga continua entrando, WhatsApp obrigatório nomeando o campo,
+endereço/CPF só no pedido/perfil e nenhum dado já cadastrado se
+perde. Testes em `cadastro-menor.test.ts` e integração
+`conta-acesso.test.ts`.

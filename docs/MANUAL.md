@@ -14,7 +14,7 @@ quem cita "manual §X" continua achando a seção pelo número.
 | [OPERACAO.md](OPERACAO.md) | Backup, restauração, cópia dos arquivos e como publicar com segurança |
 | [REGRAS.md](REGRAS.md) | Regras de trabalho da dona e tabelas de regras do negócio (preço, pagamento, status, prazo e permissões) |
 | [TESTES.md](TESTES.md) | Mapa dos testes de integração das rotas da API |
-| [PROPOSTA-CADASTRO-MENOR.md](PROPOSTA-CADASTRO-MENOR.md) | Proposta de cadastro menor, aguardando decisão da dona (nada foi alterado) |
+| [PROPOSTA-CADASTRO-MENOR.md](PROPOSTA-CADASTRO-MENOR.md) | Cadastro menor: proposta, decisão da dona e implementação no dev (manual §46) |
 | [../CHANGELOG.md](../CHANGELOG.md) | O que mudou e quando, o que foi testado e o que segue pendente |
 | [../README.md](../README.md) | Visão de portfólio e arquitetura do projeto |
 | [postman/](postman/) | Coleção para testar a API no Postman |
@@ -2164,3 +2164,37 @@ Content-Type/cache/`nosniff`, `/api/health`, catálogo público, canais
 de código e rota protegida sem login. Detalhe em `docs/OPERACAO.md`
 §8 e no CHANGELOG. Continua pendente o teste visual/logado da Suelen
 no aparelho dela; o Passo 11 não começou nesta rodada.
+
+
+## 46. Cadastro menor do cliente (20/12/2026, só no dev)
+
+Decisão da Suelen após ver as 3 recomendações da
+[PROPOSTA-CADASTRO-MENOR.md](PROPOSTA-CADASTRO-MENOR.md). O cadastro
+público de cliente ficou com **5 campos**: nome, e-mail, senha,
+**WhatsApp obrigatório** e data de nascimento, mais o aceite dos
+termos.
+
+- **Usuário gerado do e-mail**: a cliente não escolhe usuário. O
+  servidor gera da parte antes do @, sem espaços/símbolos/acentos
+  (`domain/usuario.ts`), com número no fim se já existir
+  (`maria`, `maria2`...). A entrada é com **e-mail e senha**; o usuário
+  pode ser trocado depois em **Meu perfil** (sem espaços, sem repetir
+  o de outra pessoa). Conta antiga continua entrando como hoje,
+  inclusive usuário antigo com espaço, e pode manter esse usuário ao
+  salvar o perfil. Equipe/administradora continuam com usuário
+  escolhido pela dona.
+- **WhatsApp obrigatório**: tela e servidor recusam cadastro sem
+  WhatsApp válido com DDD, nomeando o campo. Texto na tela: é por ele
+  que a equipe avisa sobre o pedido.
+- **Endereço e CPF/CNPJ fora do cadastro**: são pedidos no pedido ou
+  em Meu perfil, quando fizerem falta. Nenhum dado já cadastrado se
+  perde; conta nova nasce sem endereço/documento.
+- Continuam valendo: e-mail único confirmado por código, só 18+,
+  só a administradora altera e-mail e Personalizar funcionando.
+- Testes: `cadastro-menor.test.ts` (geração do usuário e DTO) e
+  integração em `conta-acesso.test.ts` (sem WhatsApp = 400 nomeando o
+  campo, mesmo prefixo gera usuário com número, login com e-mail,
+  troca de usuário em Meu perfil, conta antiga com espaço entrando).
+- Produção intocada nesta rodada: o cadastro menor entra em produção
+  só quando a Suelen escrever `PUBLICAR`. Link de teste:
+  https://cardgraf-sistema-dev.cardgraf-sg.workers.dev

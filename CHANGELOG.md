@@ -11,6 +11,17 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ## [Não lançado]
 
+### Adicionado
+
+- **Cadastro menor do cliente (20/12/2026, branch `dev`)**: Suelen
+  confirmou as 3 recomendações da proposta e mandou implementar.
+  Cadastro público com 5 campos (nome, e-mail, senha, WhatsApp
+  obrigatório e nascimento 18+); usuário gerado do e-mail sem
+  colidir e editável em Meu perfil; endereço e CPF/CNPJ fora do
+  cadastro, pedidos no pedido/perfil; conta antiga continua entrando
+  (inclusive usuário com espaço). Produção intocada. Detalhe no
+  manual §46.
+
 ### Documentação
 
 - **Passo 11 — documentação e cadastro (20/12/2026, branch `dev`)**:
