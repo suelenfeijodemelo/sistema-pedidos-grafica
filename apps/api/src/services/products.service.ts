@@ -1,7 +1,7 @@
 import { forbidden, notFound, ValidationError } from '../http/errors';
 import { CATALOGO_SIMULADO, type ProductVariation } from '../domain/catalogo';
 import { podeGerenciarProdutos } from '../domain/permissions';
-import { RECORTE_EXTRA_PADRAO_CENTAVOS } from '../domain/pricing';
+import { RECORTE_EXTRA_PADRAO_CENTAVOS } from '@cardgraf/regras/pricing';
 import type { ProductsRepository } from '../repositories/products.repository';
 import type { Storage } from '../repositories/storage';
 import type { TokenPayload } from '../security/auth';

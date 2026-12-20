@@ -13,9 +13,9 @@ import {
   fluxoPedido,
   pagamentoConfirmado,
   statusEfetivo,
-} from '../domain/status';
+} from '@cardgraf/regras/status';
 import { rodapeSchema } from '../dto/config.dto';
-import { montarDuasEntradas } from '../domain/pagamento';
+import { montarDuasEntradas } from '@cardgraf/regras/pagamento';
 import { normalizarWhatsappBr, whatsappBrValido } from '../domain/whatsapp';
 import { atualizarPedidoSchema, pedidoDto } from '../dto/orders.dto';
 import type { PedidoRegistro } from '../repositories/orders.repository';

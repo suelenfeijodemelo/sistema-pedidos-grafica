@@ -9,8 +9,8 @@ import {
   prazoProducaoDias,
   simularParcelas,
   tipoPessoaPorDocumento,
-} from '../domain/pagamento';
-import { STATUS_FIXOS, statusInicialPedido } from '../domain/status';
+} from '@cardgraf/regras/pagamento';
+import { STATUS_FIXOS, statusInicialPedido } from '@cardgraf/regras/status';
 import { rotuloStatus } from '../domain/notifications';
 import { OrdersService } from '../services/orders.service';
 import type { OrdersRepository } from '../repositories/orders.repository';

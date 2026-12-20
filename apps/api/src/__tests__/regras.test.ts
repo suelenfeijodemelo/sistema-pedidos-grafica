@@ -6,8 +6,8 @@ import {
   podeExcluirStatus,
   podeGerenciarProdutos,
 } from '../domain/permissions';
-import { calcularPedido, precoUnitarioCentavos, valorPagoCentavos } from '../domain/pricing';
-import { statusEfetivo } from '../domain/status';
+import { calcularPedido, precoUnitarioCentavos, valorPagoCentavos } from '@cardgraf/regras/pricing';
+import { statusEfetivo } from '@cardgraf/regras/status';
 import { AppError, BusinessRuleError, CODIGOS_ERRO } from '../http/errors';
 import type { TokenPayload } from '../security/auth';
 

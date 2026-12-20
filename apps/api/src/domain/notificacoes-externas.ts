@@ -1,4 +1,4 @@
-import { rotuloStatusFixo } from './status';
+import { rotuloStatusFixo } from '@cardgraf/regras/status';
 
 /**
  * Notificações externas ao cliente (e-mail Brevo + WhatsApp WAHA).

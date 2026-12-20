@@ -1,5 +1,6 @@
 {
   "dependencies": {
+    "@cardgraf/regras": "*",
     "drizzle-orm": "^0.45.2",
     "hono": "^4.10.0",
     "pg": "^8.23.1",

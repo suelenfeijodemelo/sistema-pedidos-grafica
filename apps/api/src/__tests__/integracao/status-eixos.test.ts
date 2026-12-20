@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { migrarStatusLegado } from '../../domain/status';
+import { migrarStatusLegado } from '@cardgraf/regras/status';
 import { SqliteD1Adapter } from '../../local/d1-adapters';
 import { criarAmbiente, type AmbienteTeste, type RespostaTeste } from './ajuda';
 

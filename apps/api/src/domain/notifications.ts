@@ -1,5 +1,5 @@
 import type { TokenPayload } from '../security/auth';
-import { ROTULOS_STATUS } from './status';
+import { ROTULOS_STATUS } from '@cardgraf/regras/status';
 import { ehFuncionario } from './permissions';
 
 /**
@@ -80,7 +80,7 @@ export function destinatariosEquipe(usuarios: UsuarioParaNotificacao[], atorId: 
     .map((u) => u.id);
 }
 
-/** Rótulos de status (fonte única em domain/status.ts). */
+/** Rótulos de status (fonte única em @cardgraf/regras/status). */
 export const ROTULOS_STATUS_NOTIFICACAO: Record<string, string> = ROTULOS_STATUS;
 
 export function rotuloStatus(status: string): string {

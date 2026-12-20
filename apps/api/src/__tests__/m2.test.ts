@@ -5,7 +5,7 @@ import {
   calcularPedido,
   calcularPrecoPorM2,
   formatarMetros,
-} from '../domain/pricing';
+} from '@cardgraf/regras/pricing';
 import { descontoPorQuantidade } from '../domain/catalogo';
 import { OrdersService } from '../services/orders.service';
 import { criarPedidoSchema } from '../dto/orders.dto';

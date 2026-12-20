@@ -8,8 +8,8 @@ import {
   FLUXO_SEM_CRIACAO_ARTE,
   etapaFluxo,
   etapasFluxo,
-} from '../domain/status';
-import { dataPrevistaEntrega } from '../domain/pagamento';
+} from '@cardgraf/regras/status';
+import { dataPrevistaEntrega } from '@cardgraf/regras/pagamento';
 import { notificacaoDto } from '../dto/notifications.dto';
 import { atualizarPedidoSchema, listarPedidosQuerySchema, pedidoDto } from '../dto/orders.dto';
 import { tratarErro } from '../http/responses';

@@ -19,7 +19,7 @@ import {
   calcularPrecoPorM2,
   formatarMetros,
   precoUnitarioCentavos,
-} from '../domain/pricing';
+} from '@cardgraf/regras/pricing';
 import {
   VALOR_CRIACAO_ARTE_CENTAVOS,
   clientePagouSinalMinimo,
@@ -30,7 +30,7 @@ import {
   simularParcelas,
   ehCartaoCredito,
   tipoPessoaPorDocumento,
-} from '../domain/pagamento';
+} from '@cardgraf/regras/pagamento';
 import type { ConfigRepository } from '../repositories/config.repository';
 import type { StatusesRepository } from '../repositories/statuses.repository';
 import type { UsersRepository } from '../repositories/users.repository';
@@ -49,7 +49,7 @@ import {
   statusesIniciaisPedido,
   type StatusPagamento,
   type StatusProducao,
-} from '../domain/status';
+} from '@cardgraf/regras/status';
 import { AVISO_PRAZO_PRODUCAO } from '../domain/rodape';
 import { rotuloStatus } from '../domain/notifications';
 import type { NotificationsService } from './notifications.service';
@@ -554,7 +554,7 @@ export class OrdersService {
       pickupPointName = ponto.name;
     }
 
-    // Status inicial pelo fluxo da dona — ver domain/status.ts. Com
+    // Status inicial pelo fluxo da dona — ver @cardgraf/regras/status. Com
     // criação de arte contratada nasce SEMPRE em "Pedido em verificação"
     // (etapa 4, após "Pagamento confirmado"), independente do valor pago.
     // criadoEm único: os prazos da arte contratada (DTO) derivam do

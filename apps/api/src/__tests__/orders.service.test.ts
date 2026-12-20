@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { OrdersService } from '../services/orders.service';
-import { dataPrevistaEntrega } from '../domain/pagamento';
+import { dataPrevistaEntrega } from '@cardgraf/regras/pagamento';
 import type { OrdersRepository, PedidoRegistro } from '../repositories/orders.repository';
 import type { ProductsRepository } from '../repositories/products.repository';
 import type { Storage } from '../repositories/storage';

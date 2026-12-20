@@ -1,7 +1,7 @@
 import { AppError, forbidden, notFound } from '../http/errors';
 import { ehEquipe, ehFuncionario } from '../domain/permissions';
 import type { UsersRepository } from '../repositories/users.repository';
-import { tipoPessoaPorDocumento } from '../domain/pagamento';
+import { tipoPessoaPorDocumento } from '@cardgraf/regras/pagamento';
 import type { ConfigRepository } from '../repositories/config.repository';
 import type { OrdersRepository } from '../repositories/orders.repository';
 import type { TokenPayload } from '../security/auth';

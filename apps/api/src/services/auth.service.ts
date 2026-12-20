@@ -5,7 +5,7 @@ import {
   ForbiddenError,
   UnauthorizedError,
 } from '../http/errors';
-import { tipoPessoaPorDocumento } from '../domain/pagamento';
+import { tipoPessoaPorDocumento } from '@cardgraf/regras/pagamento';
 import { normalizarWhatsappBr } from '../domain/whatsapp';
 import { baseUsuarioDoEmail } from '../domain/usuario';
 import {

@@ -12,8 +12,8 @@ import {
   statusEfetivo,
   type EstadoPrazo,
   type FluxoPedido,
-} from '../domain/status';
-import { dataPrevistaEntrega, resumirPagamentos } from '../domain/pagamento';
+} from '@cardgraf/regras/status';
+import { dataPrevistaEntrega, resumirPagamentos } from '@cardgraf/regras/pagamento';
 import { paginacaoSchema } from '../http/pagination';
 
 /**
