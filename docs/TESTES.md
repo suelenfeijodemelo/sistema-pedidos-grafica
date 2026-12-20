@@ -13,11 +13,21 @@ novas (Rodada 2) e a tela "Registrar pagamento" sobre essa API
 resultado esperado de cada teste vir da **regra combinada**, não do
 comportamento atual do código.
 
-> **Contagem conferida no código em 17/12/2026:** são **73 rotas** `/api`.
+> **Contagem conferida no código em 19/12/2026:** são **73 rotas** `/api`.
 > Eram 69 até o Passo 8, Rodada 2, que acrescentou as 4 rotas de
 > pagamentos do pedido. `orders.routes.ts` tem **18** rotas (inclui
 > `GET /api/storage/status`, `GET /api/clients`, `GET /api/summary` e as
 > 4 de `payments`). Este documento lista as 73.
+>
+> **Rodada agendada de 19/12/2026:** nenhuma rota nova ou alterada foi
+> encontrada pelo guarda-chuva de cobertura e nenhum erro conhecido novo
+> apareceu. `npm run test:integracao` passou com **127 testes** em 11
+> arquivos; `npm run check` passou com typecheck, lint, **424 testes** e
+> build; `npm run test:fumaca` passou no ambiente dev, só leitura. Não
+> houve mudança de código nem publicação nesta rodada, e produção não foi
+> tocada. Continuam fora desta prova a leitura visual/logada no aparelho,
+> D1/R2 reais além da fumaça pública do dev, consulta real de CEP e envio
+> real de e-mail/WhatsApp.
 >
 > **Rodada agendada de 17/12/2026:** nenhuma rota nova ou alterada foi
 > encontrada pelo guarda-chuva de cobertura e nenhum erro conhecido novo

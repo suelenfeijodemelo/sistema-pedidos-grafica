@@ -2366,6 +2366,17 @@ há teste com D1/R2 reais da Cloudflare, consulta de CEP real
 Nenhuma dependência nova foi instalada (custo zero) e produção não foi
 tocada: é só teste e documentação, na branch `dev`.
 
+**Rodada agendada de 19/12/2026:** a conferência das rotas do dia
+confirmou **73 rotas**, sem rota nova ou alterada e sem erro conhecido
+novo. Rodaram de verdade: `npm run test:integracao` (**127 testes** em
+11 arquivos), `npm run check` (typecheck, lint, **424 testes** e build)
+e `npm run test:fumaca` no link dev, só leitura, com canais de
+e-mail/WhatsApp desligados e rota protegida barrando visitante. Não
+foram testados nesta rodada: leitura visual/logada no aparelho, D1/R2
+reais além da fumaça pública do dev, consulta real de CEP e envio real
+de e-mail/WhatsApp. Nenhum código mudou, nada foi publicado e produção
+não foi tocada.
+
 **Rodada agendada de 17/12/2026:** a conferência das rotas do dia
 confirmou **73 rotas** (as 69 acima mais as 4 de pagamentos do Passo 8),
 sem rota nova ou alterada e sem erro conhecido novo. Rodaram de verdade:
