@@ -74,6 +74,19 @@ como fachada com a mesma API pública (`OrdersService`) que rotas e
 testes usam. Nas tabelas abaixo, a coluna "onde está" aponta o arquivo
 do assunto; referência genérica a `orders.service.ts` é a fachada.
 
+## Organização do formulário de pedido (Passo 12, Rodada 3 — 20/12/2026)
+
+O antigo `FormularioPedido.tsx` (1.583 linhas) foi dividido por blocos,
+sem mudar tela nem comportamento: `FormularioPedidoItens.tsx` (417,
+carrinho/m²), `FormularioPedidoEntrega.tsx` (170, entrega/CEP ou
+retirada), `FormularioPedidoArte.tsx` (97, enviar/contratar arte) e
+`FormularioPedidoPagamento.tsx` (283, entradas/formas), sobre a base
+`formulario-pedido-base.ts` (60, tipo da linha e ajudantes puros).
+`FormularioPedido.tsx` (834) continua com estado, cálculo, validações
+e envio, passando tudo aos blocos por props. Nas tabelas abaixo,
+referência a textos do formulário vale para o bloco do assunto. As 4
+prévias divergentes do manual §47 não foram unificadas.
+
 ## Tabelas de regras do negócio (levantadas em 15/12/2026)
 
 > Como ler: estas tabelas descrevem o que o **código faz hoje** na branch

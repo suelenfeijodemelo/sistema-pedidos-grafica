@@ -13,6 +13,21 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ### Alterado
 
+- **Passo 12, Rodada 3 — formulário de pedido dividido por blocos
+  (20/12/2026, branch `dev`, publicado só no dev)**: organização do
+  código sem mudar tela nem comportamento. O `FormularioPedido.tsx` de
+  1.583 linhas ficou com 834 (estado, cálculo, CEP, validações e
+  envio) e a apresentação foi para `FormularioPedidoItens.tsx` (417),
+  `FormularioPedidoPagamento.tsx` (283), `FormularioPedidoEntrega.tsx`
+  (170) e `FormularioPedidoArte.tsx` (97), sobre
+  `formulario-pedido-base.ts` (60) — JSX movido na íntegra, regras
+  vivas preservadas, nenhuma dependência nova e as 4 prévias
+  divergentes do manual §47 sem unificar, aguardando decisão da dona.
+  Validação: `npm run check` verde (430 testes, igual à base),
+  publicação só no dev preservando bindings/segredos/Cron/`_headers` e
+  `npm run test:fumaca` verde. Produção intocada. Detalhe no manual
+  §49.
+
 - **Passo 12, Rodada 2 — pedidos divididos por assunto (20/12/2026,
   branch `dev`, publicado só no dev)**: organização do código sem mudar
   comportamento. O `orders.service.ts` de 1.802 linhas virou fachada

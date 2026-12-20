@@ -2297,3 +2297,39 @@ da base, publicação só no dev preservando bindings/segredos/Cron e o
 `_headers` da borda, e `npm run test:fumaca` verde. Produção
 intocada: entra só quando a Suelen escrever `PUBLICAR`. Link de
 teste: https://cardgraf-sistema-dev.cardgraf-sg.workers.dev
+
+## 49. Passo 12, Rodada 3 — formulário de pedido dividido por blocos (20/12/2026, só no dev)
+
+Organização do código, **sem mudar tela nem comportamento**: o arquivo
+único `apps/web/src/components/FormularioPedido.tsx` (1.583 linhas) foi
+dividido por blocos, com o JSX movido na íntegra (textos, ordem,
+classes, validações e prévias idênticos). Estado, cálculo, busca de
+CEP, validações e envio continuam no `FormularioPedido.tsx`, que passa
+tudo aos blocos por props:
+
+| Arquivo | Linhas | O que guarda |
+| --- | ---: | --- |
+| `FormularioPedido.tsx` | 834 | Estado do formulário, cálculo/prévia, CEP, envio (idempotência), cabeçalho do cliente, fluxo, observações, resumo e pop-up de arte |
+| `FormularioPedidoItens.tsx` | 417 | Carrinho item a item: cards compactos, seleção/remoção, produto/variação, banner/adesivo por m² e quantidade |
+| `FormularioPedidoPagamento.tsx` | 283 | Sinal/valor manual, parcela única, caixas total/1ª/2ª entrada e seletor de forma/parcelas |
+| `FormularioPedidoEntrega.tsx` | 170 | Entrega (CEP/número/referência/endereço) ou retirada em ponto |
+| `FormularioPedidoArte.tsx` | 97 | Enviar arquivo ou contratar criação de arte |
+| `formulario-pedido-base.ts` | 60 | Tipo da linha do carrinho e ajudantes puros (linha padrão, metros, centavos, máscara de CEP) |
+
+Todas as regras vivas continuam iguais: carrinho sem perder itens e
+total somando o total dos itens; Pago 50%/Pago travados; valor a pagar
+nunca zerado nem como pago; cliente sem valor manual; aviso de
+impressão após o mínimo de 50%; prazo só após arte aprovada e
+pagamento confirmado; CEP com busca e reserva; banner/adesivo por m²;
+um único botão de contato sem exibir número; modais `.cg-modal*`;
+Personalizar intocado; sem rolagem horizontal. As 4 prévias
+divergentes do §47 (`montarEntradas`, `statusAoConcluir`,
+`calcularItemPorM2`, `ehCartaoCredito`) **não** foram unificadas —
+continuam aguardando decisão da dona. Nenhuma dependência nova, custo
+zero.
+
+Validação da rodada: `npm run check` verde com os mesmos 430 testes
+da base, publicação só no dev preservando bindings/segredos/Cron e o
+`_headers` da borda, e `npm run test:fumaca` verde. Produção
+intocada: entra só quando a Suelen escrever `PUBLICAR`. Link de
+teste: https://cardgraf-sistema-dev.cardgraf-sg.workers.dev

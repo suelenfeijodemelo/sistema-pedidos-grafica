@@ -607,3 +607,12 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     compartilhada `pedidos-base.ts` (dependências, montar DTO,
     sincronização de pagamentos, trava de pedido encerrado). Regra nova
     de pedido nasce no arquivo do assunto, não na fachada.
+41. **Formulário de pedido dividido por blocos** (manual §49, Passo 12
+    Rodada 3, 20/12/2026, só no dev): `FormularioPedido.tsx` (834
+    linhas) guarda estado, cálculo/prévia, CEP, validações e envio; a
+    apresentação mora em `FormularioPedidoItens/Entrega/Arte/
+    Pagamento.tsx` sobre `formulario-pedido-base.ts`, recebendo tudo
+    por props, com JSX/textos/classes idênticos aos de antes. Bloco
+    novo de tela do pedido nasce no arquivo do assunto, sem voltar a
+    inchar o formulário; as 4 prévias divergentes do §47 seguem sem
+    unificar até a dona decidir.

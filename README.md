@@ -537,6 +537,19 @@ sincronização de pagamentos). `services/orders.service.ts` virou a
 fachada `OrdersService` com a mesma API pública de sempre — rotas e
 testes não mudaram. Detalhe no manual §48.
 
+### Formulário de pedido dividido por blocos (Passo 12, Rodada 3)
+
+O `components/FormularioPedido.tsx`, que tinha 1.583 linhas num arquivo
+só, foi dividido por blocos sem mudar tela nem comportamento:
+`FormularioPedidoItens.tsx` (carrinho/m²), `FormularioPedidoEntrega.tsx`
+(entrega/CEP ou retirada), `FormularioPedidoArte.tsx` (enviar ou
+contratar arte) e `FormularioPedidoPagamento.tsx` (entradas/formas),
+sobre a base `formulario-pedido-base.ts` (tipo da linha e ajudantes
+puros). Estado, cálculo, validações e envio continuam no
+`FormularioPedido.tsx` (834 linhas), que passa tudo aos blocos por
+props. As 4 prévias divergentes do manual §47 não foram unificadas.
+Detalhe no manual §49.
+
 ### Frontend por componentes (`apps/web/src`)
 
 ```
