@@ -869,14 +869,14 @@ Passo a passo completo na seção 9 de [INSTALACAO.md](docs/INSTALACAO.md). Resu
 `npm run deploy` no mesmo link.
 
 > **Publicado:** https://cardgraf-sistema.cardgraf-sg.workers.dev
-> (Worker `cardgraf-sistema`, D1 `cardgraf-db` com migrations V1–V6,
-> `JWT_SECRET` como secret). **R2 ativado** (dez/2026): bucket
+> (Worker `cardgraf-sistema`, D1 `cardgraf-db` com migrations V1–V16,
+> segredos fora do código). **R2 ativado** (dez/2026): bucket
 > `cardgraf-arquivos` ligado como binding `FILES` — foto/gabarito do
 > produto e layout/produção/comprovante do pedido salvam de verdade
-> (manual §28.3). **Pendentes da dona:** conta/chave do Brevo para o
-> código por e-mail e servidor WAHA conectado para o código por
-> WhatsApp (manual §21.5 e §28.4) — até lá, nenhum envio é fingido e a
-> confirmação manual em Perfis é a reserva.
+> (manual §28.3). **E-mail ativo** via Brevo (código de verificação,
+> recuperação de senha e avisos de pedido/status com orçamento em PDF).
+> **Pendente:** servidor WAHA conectado para os avisos por WhatsApp
+> (manual §28.4) — até lá, nenhum envio é fingido.
 >
 > Limites do plano gratuito: 100 mil requisições/dia no backend, D1 com
 > 5 GB e R2 com 10 GB/mês — folga grande para o volume atual, com uso
@@ -902,18 +902,20 @@ Passo a passo completo na seção 9 de [INSTALACAO.md](docs/INSTALACAO.md). Resu
 
 ## Limitações conhecidas
 
-- **Anexos dependem da ativação do R2** na conta Cloudflare (pode pedir
-  forma de pagamento mesmo no plano gratuito). O sistema degrada com
-  pop-up claro e alternativa pelo WhatsApp, mas foto/gabarito/arte só
-  salvam depois da ativação.
+- **Anexos dependem do R2** na conta Cloudflare (ativado em dez/2026).
+  Sem o bucket, o sistema degrada com pop-up claro e alternativa pelo
+  WhatsApp, mas foto/gabarito/arte não salvam.
 - **Pagamento é registro, não cobrança**: não há integração com gateway
   (Pix/cartão são formas anotadas no pedido, com juros apenas simulado).
-- **Sem recuperação de senha por e-mail** e sem refresh token; reset é
-  feito com acesso ao banco.
+- **Sem refresh token**: a sessão é um JWT com versão conferida no
+  banco; trocar a senha revoga as outras sessões. Recuperação de senha
+  por código de e-mail existe (manual §21).
 - **Frete não é calculado** (entrega é combinada; retirada usa pontos
   cadastrados).
-- **Testes são unitários** (domínio/services com mock); falta suíte
-  end-to-end e teste de integração com D1/R2.
+- **Testes**: unitários de domínio/services e integração das 73 rotas
+  da API com SQLite real (sem mocks de repositório, `docs/TESTES.md`);
+  falta suíte end-to-end no navegador e teste com D1/R2 reais além da
+  fumaça pública do ambiente dev.
 - Docker/PostgreSQL local foi validado por testes da camada de tradução e
   pelo modo SQLite; a primeira subida completa com Postgres deve ser
   conferida na máquina de uso (manual, seção 14.6).
