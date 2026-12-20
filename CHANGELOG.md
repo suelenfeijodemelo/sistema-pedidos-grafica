@@ -13,6 +13,19 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ### Alterado
 
+- **Passo 12, Rodada 2 — pedidos divididos por assunto (20/12/2026,
+  branch `dev`, publicado só no dev)**: organização do código sem mudar
+  comportamento. O `orders.service.ts` de 1.802 linhas virou fachada
+  (139 linhas, mesma API pública) delegando para
+  `pedidos-criar.service.ts` (504), `pedidos-status.service.ts` (642),
+  `pedidos-arte.service.ts` (283) e `pedidos-pagamento.service.ts`
+  (204), sobre a base compartilhada `pedidos-base.ts` (225) — corpos
+  movidos na íntegra, regras vivas preservadas, nenhuma dependência
+  nova. Validação: `npm run check` verde (430 testes, igual à base),
+  publicação só no dev preservando bindings/segredos/Cron/`_headers` e
+  `npm run test:fumaca` verde. Produção intocada. Detalhe no manual
+  §48.
+
 - **Passo 12, Rodada 1 — regras puras com fonte única (20/12/2026,
   branch `dev`, publicado só no dev)**: organização do código sem mudar
   resultado nem comportamento. Novo pacote do próprio projeto

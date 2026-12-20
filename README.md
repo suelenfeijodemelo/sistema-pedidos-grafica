@@ -524,6 +524,19 @@ só para a prévia. Quatro prévias da tela **não** foram unificadas porque
 não eram idênticas ao servidor — estão listadas no manual §47 aguardando
 decisão.
 
+### Pedidos divididos por assunto (Passo 12, Rodada 2)
+
+O service de pedidos, que tinha 1.802 linhas num arquivo só, foi
+dividido por assunto sem mudar comportamento:
+`services/pedidos-criar.service.ts` (criar),
+`pedidos-status.service.ts` (listar/atualizar/excluir/clientes/resumo),
+`pedidos-arte.service.ts` (aprovar/contratar arte e arquivos) e
+`pedidos-pagamento.service.ts` (registrar/confirmar/estornar), sobre a
+base compartilhada `pedidos-base.ts` (dependências, DTO sem N+1,
+sincronização de pagamentos). `services/orders.service.ts` virou a
+fachada `OrdersService` com a mesma API pública de sempre — rotas e
+testes não mudaram. Detalhe no manual §48.
+
 ### Frontend por componentes (`apps/web/src`)
 
 ```

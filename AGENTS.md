@@ -600,3 +600,10 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     e `ehCartaoCredito` (só com acento) — não unificar sem OK dela,
     porque muda o número/texto da prévia. Docker/local precisam da
     pasta `packages/` (Dockerfiles já copiam).
+40. **Pedidos divididos por assunto** (manual §48, Passo 12 Rodada 2,
+    20/12/2026, só no dev): `orders.service.ts` é só a fachada
+    `OrdersService` (mesma API pública); as operações moram em
+    `pedidos-criar/status/arte/pagamento.service.ts` sobre a base
+    compartilhada `pedidos-base.ts` (dependências, montar DTO,
+    sincronização de pagamentos, trava de pedido encerrado). Regra nova
+    de pedido nasce no arquivo do assunto, não na fachada.

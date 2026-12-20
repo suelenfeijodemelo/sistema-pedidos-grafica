@@ -2267,3 +2267,33 @@ confere os três workspaces e o lint cobre `packages/regras/src`.
 Produção intocada nesta rodada: o pacote entra em produção só quando a
 Suelen escrever `PUBLICAR`. Link de teste:
 https://cardgraf-sistema-dev.cardgraf-sg.workers.dev
+
+## 48. Passo 12, Rodada 2 — pedidos divididos por assunto (20/12/2026, só no dev)
+
+Organização do código, **sem mudar comportamento nem tela**: o arquivo
+único `apps/api/src/services/orders.service.ts` (1.802 linhas) foi
+dividido por assunto, com os corpos dos métodos movidos na íntegra:
+
+| Arquivo | Linhas | O que guarda |
+| --- | ---: | --- |
+| `orders.service.ts` | 139 | Fachada `OrdersService`: mesmo construtor e mesmos métodos que rotas e testes já usavam; só delega |
+| `pedidos-criar.service.ts` | 504 | Criar pedido: cálculo no servidor, entradas, arte contratada, idempotência, gravação atômica e avisos |
+| `pedidos-status.service.ts` | 642 | Listar/obter, atualizar eixos produção × pagamento (travas de arte/sinal), excluir individual e em lote, clientes e resumo |
+| `pedidos-arte.service.ts` | 283 | Aprovar arte só com layout, contratar criação sem marcar pago e arquivos do pedido |
+| `pedidos-pagamento.service.ts` | 204 | Histórico, registrar (cliente pendente, equipe confirmado), confirmar e estornar pagamentos |
+| `pedidos-base.ts` | 225 | Dependências e ajudantes compartilhados: montar DTO sem N+1, buscar com permissão, resumo/sincronização de pagamentos e trava de pedido encerrado |
+
+Todas as regras vivas continuam onde estavam, só mudaram de arquivo:
+arte só aprova com layout; produção exige arte aprovada + mínimo de
+50% confirmado; contratar arte nunca marca pago e entra em
+verificação; valor a pagar nunca zerado/como pago; manual abaixo de
+50% nasce pendente de aprovação; cliente sem valor manual; pedido
+atômico/idempotente; notificações sem duplicar e falha externa sem
+derrubar o pedido. Nenhuma dependência nova, custo zero, Personalizar
+intocado.
+
+Validação da rodada: `npm run check` verde com os mesmos 430 testes
+da base, publicação só no dev preservando bindings/segredos/Cron e o
+`_headers` da borda, e `npm run test:fumaca` verde. Produção
+intocada: entra só quando a Suelen escrever `PUBLICAR`. Link de
+teste: https://cardgraf-sistema-dev.cardgraf-sg.workers.dev
