@@ -2,8 +2,9 @@
 
 Todas as mudanças importantes deste projeto são registradas aqui, em
 português, seguindo o formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
-O passo a passo de uso, instalação e erros reais fica no
-[manual](docs/MANUAL.md); este arquivo é o resumo do que mudou e quando.
+O passo a passo de instalação fica em [INSTALACAO.md](docs/INSTALACAO.md),
+o uso e os erros reais no [manual](docs/MANUAL.md); este arquivo é o
+resumo do que mudou e quando.
 
 Produção (link de teste): https://cardgraf-sistema.cardgraf-sg.workers.dev
 Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgraf-sistema-dev.cardgraf-sg.workers.dev

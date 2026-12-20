@@ -25,16 +25,19 @@ funcionários (administradora, atendente e designer gráfico) e clientes podem f
 | **Ambiente dev**     | https://cardgraf-sistema-dev.cardgraf-sg.workers.dev (branch `dev`; recursos próprios, sem e-mail/WhatsApp e sem dados de clientes) |
 | **Regras de trabalho** | [docs/REGRAS.md](docs/REGRAS.md) — custo zero, até 3 itens por rodada, dev primeiro, produção só com `PUBLICAR` (backup + CI verde + migrations listadas antes) e relatório final obrigatório com CHANGELOG atualizado |
 | **Repositório**     | https://github.com/suelenfeijodemelo/sistema-pedidos-grafica                                                        |
-| **Manual completo** | [docs/MANUAL.md](docs/MANUAL.md) — instalar, rodar, migrations, Postman, deploy, erros comuns                       |
+| **Instalação**      | [docs/INSTALACAO.md](docs/INSTALACAO.md) — instalar, rodar, migrations, Postman, deploy, erros comuns (seções 1–14)  |
+| **Manual/índice**   | [docs/MANUAL.md](docs/MANUAL.md) — índice da documentação e uso/histórico do sistema (seções 15–45)                  |
+| **Guia do atendente** | [docs/GUIA-ATENDENTE.md](docs/GUIA-ATENDENTE.md) — guia curto sem termos técnicos para balcão e WhatsApp            |
 | **Operação/backup** | [docs/OPERACAO.md](docs/OPERACAO.md) — backup semanal privado do D1 de produção, cópia do R2, restauração testada e como rodar/publicar tudo |
 | **Changelog**       | [CHANGELOG.md](CHANGELOG.md) — o que mudou, o que foi testado e o que segue pendente, por data                     |
 | **API no Postman**  | [docs/postman/](docs/postman/) — coleção + ambientes local/produção                                                 |
 | **Guia p/ IA**      | [AGENTS.md](AGENTS.md) — regras de negócio e checklist para assistente de código (Codex etc.)                       |
 | **Screenshots**     | [docs/screenshots/](docs/screenshots/README.md) — prints do sistema (sem dados reais)                               |
 
-> 📘 **Começando agora?** Leia o [Manual de inicialização](docs/MANUAL.md).
-> Este README é a visão de portfólio/arquitetura; o manual é o passo a passo
-> operacional (Windows e Linux Mint, com e sem Docker).
+> 📘 **Começando agora?** Leia [Instalação e primeira execução](docs/INSTALACAO.md).
+> Este README é a visão de portfólio/arquitetura; a instalação é o passo a passo
+> operacional (Windows e Linux Mint, com e sem Docker) e o [manual](docs/MANUAL.md)
+> é o índice de toda a documentação.
 
 ---
 
@@ -826,7 +829,7 @@ integração com **127 testes**, `npm run check` com **424 testes** e
 fumaça verde no dev. Foi só teste e documentação; nenhum código mudou,
 nada foi publicado e produção não foi tocada.
 
-## Rodar local (resumo — detalhes no [manual](docs/MANUAL.md))
+## Rodar local (resumo — detalhes em [INSTALACAO.md](docs/INSTALACAO.md))
 
 Sem Docker (API na Cloudflare local via Wrangler):
 
@@ -859,7 +862,7 @@ inicial é criada junto. Scripts úteis: `dev:local`, `db:postgres:up`,
 
 ## Deploy (Cloudflare gratuita)
 
-Passo a passo completo na seção 9 do [manual](docs/MANUAL.md). Resumo:
+Passo a passo completo na seção 9 de [INSTALACAO.md](docs/INSTALACAO.md). Resumo:
 `wrangler login`, criar D1 `cardgraf-db` e R2 `cardgraf-arquivos`, colar o
 `database_id` em `apps/api/wrangler.toml`, `npm run db:migrate:remote`,
 `wrangler secret put JWT_SECRET`, `npm run deploy`. Correções são um novo
@@ -997,7 +1000,10 @@ cardgraf-sistema-node/
 ├── AGENTS.md               # regras p/ assistente de IA (Codex etc.)
 ├── README.md · docker-compose.yml · .env.example · .dockerignore
 ├── docs/
-│   ├── MANUAL.md           # manual de inicialização completo
+│   ├── INSTALACAO.md       # instalar e rodar (seções 1–14)
+│   ├── MANUAL.md           # índice + uso/histórico (seções 15–45)
+│   ├── GUIA-ATENDENTE.md   # guia curto sem termos técnicos
+│   ├── OPERACAO.md · REGRAS.md · TESTES.md
 │   ├── postman/            # coleção + ambientes local/produção
 │   └── screenshots/        # prints p/ portfólio (sem dados reais)
 ├── scripts/                # nova migration, migração local

@@ -2,7 +2,8 @@
 
 Guia prático da dona do projeto (Suelen) para **aplicar e rodar todo o
 código e funcionar**, fazer backup do banco e dos arquivos e restaurar
-sem depender de ninguém. Complementa o [manual](MANUAL.md) e segue as
+sem depender de ninguém. Complementa a [instalação](INSTALACAO.md) e o
+[manual](MANUAL.md) e segue as
 [regras de trabalho](REGRAS.md): custo zero, branch/ambiente dev e
 **produção somente quando a Suelen escrever `PUBLICAR`**.
 

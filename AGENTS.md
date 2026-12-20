@@ -4,7 +4,8 @@ Este arquivo orienta um assistente de IA de código (Codex, Muse, Cursor
 etc.) a revisar, testar e evoluir o **Sistema de Pedidos CardGraf SG** sem
 quebrar as regras já validadas pela dona do projeto (Suelen). Não há nenhuma
 integração automática: é documentação de processo. Leia também o
-[README.md](README.md), o [manual](docs/MANUAL.md) e, antes de qualquer
+[README.md](README.md), o [manual/índice](docs/MANUAL.md), a
+[instalação](docs/INSTALACAO.md) e, antes de qualquer
 rodada, as [regras de trabalho da Suelen](docs/REGRAS.md) — custo zero,
 máximo de 3 itens por rodada, branch/ambiente dev e produção somente
 quando ela escrever `PUBLICAR`. Se um pedido contradisser
@@ -34,7 +35,8 @@ npm run format         # Prettier
 ```
 
 Rodar local: `npm run db:migrate:local`, `npm run dev:api` (8787) e
-`npm run dev` (5173) — ou `docker compose up --build`. Detalhes no manual.
+`npm run dev` (5173) — ou `docker compose up --build`. Detalhes em
+`docs/INSTALACAO.md`.
 
 ## Arquitetura e onde mexer
 
