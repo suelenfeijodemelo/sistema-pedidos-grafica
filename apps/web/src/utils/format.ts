@@ -1,4 +1,34 @@
+import {
+  FLUXO_COM_CRIACAO_ARTE as FLUXO_COM_CRIACAO_ARTE_CHAVES,
+  FLUXO_SEM_CRIACAO_ARTE as FLUXO_SEM_CRIACAO_ARTE_CHAVES,
+  ROTULOS_STATUS,
+  STATUS_PAGAMENTO,
+  STATUS_PRODUCAO,
+  TAXA_JUROS_CARTAO_MENSAL,
+  VALOR_CRIACAO_ARTE_CENTAVOS,
+  descontoPorQuantidade,
+  ehFeriadoNacional,
+  hojeNaLoja,
+  precoM2AplicadoCentavos,
+  precoUnitarioCentavos,
+  simularParcelas,
+  somarDiasUteis,
+} from '@cardgraf/regras';
 import type { FluxoPedidoInfo, ItemPedido, Pedido, Produto } from '../types';
+
+// Passo 12, Rodada 1: as regras puras abaixo têm fonte única em
+// @cardgraf/regras (a mesma do servidor) e são só re-exportadas aqui
+// para as telas continuarem importando de utils/format. Antes eram
+// cópias espelhadas à mão neste arquivo.
+export {
+  STATUS_PAGAMENTO,
+  STATUS_PRODUCAO,
+  TAXA_JUROS_CARTAO_MENSAL,
+  VALOR_CRIACAO_ARTE_CENTAVOS,
+  descontoPorQuantidade,
+  ehFeriadoNacional,
+  simularParcelas,
+};
 
 /** Constantes e formatações compartilhadas pelas telas. */
 
@@ -23,24 +53,6 @@ export const STATUS_ROTULOS: Record<string, { rotulo: string; cor: string }> = {
   cancelado: { rotulo: 'Cancelado', cor: '#6b7280' },
   atrasado: { rotulo: 'Atrasado', cor: '#dc2626' },
 };
-
-export const STATUS_PRODUCAO = [
-  'orcamento_enviado',
-  'pedido_em_verificacao',
-  'arte_em_criacao',
-  'arte_em_aprovacao',
-  'arte_aprovada',
-  'em_producao',
-  'pronto',
-  'entregue',
-  'cancelado',
-] as const;
-export const STATUS_PAGAMENTO = [
-  'aguardando_pagamento',
-  'pagamento_pendente_aprovacao',
-  'pago_50',
-  'pago',
-] as const;
 
 export const FORMAS_PAGAMENTO = [
   'Pix',
@@ -87,64 +99,17 @@ export function dataBR(iso: string | null): string {
   return `${dia}/${mes}/${ano}`;
 }
 
-/**
- * Feriados nacionais (fixos + Sexta-feira Santa pela Páscoa) —
- * espelho de apps/api/src/domain/datas.ts (Passo 9). Carnaval e
- * Corpus Christi são ponto facultativo e feriados municipais ainda
- * não entram, até a dona confirmar quais dias a gráfica fecha.
- */
-function domingoDePascoa(ano: number): string {
-  const a = ano % 19;
-  const b = Math.floor(ano / 100);
-  const c = ano % 100;
-  const d = Math.floor(b / 4);
-  const e = b % 4;
-  const f = Math.floor((b + 8) / 25);
-  const g = Math.floor((b - f + 1) / 3);
-  const h = (19 * a + b - d - g + 15) % 30;
-  const i = Math.floor(c / 4);
-  const k = c % 4;
-  const l = (32 + 2 * e + 2 * i - h - k) % 7;
-  const m = Math.floor((a + 11 * h + 22 * l) / 451);
-  const mes = Math.floor((h + l - 7 * m + 114) / 31);
-  const dia = ((h + l - 7 * m + 114) % 31) + 1;
-  return `${ano}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
-}
-
-export function ehFeriadoNacional(dataISO: string): boolean {
-  const ano = dataISO.slice(0, 4);
-  const fixos = ['01-01', '04-21', '05-01', '09-07', '10-12', '11-02', '11-15', '11-20', '12-25'];
-  if (fixos.some((mesDia) => dataISO === `${ano}-${mesDia}`)) return true;
-  const [a, m, d] = domingoDePascoa(Number(ano)).split('-').map(Number);
-  const sextaSanta = new Date(Date.UTC(a, m - 1, d - 2)).toISOString().slice(0, 10);
-  return dataISO === sextaSanta;
-}
-
 /** "Hoje" (AAAA-MM-DD) no fuso da loja, America/Recife (Passo 9). */
-export function hojeRecife(agora = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/Recife',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(agora);
-}
+export const hojeRecife = hojeNaLoja;
 
 /**
  * Prazo em dias úteis: sábado, domingo e feriado nacional não contam.
- * Espelho da regra do servidor (domain/datas.ts).
+ * A conta é a do servidor (@cardgraf/regras/datas); aqui só volta
+ * como Date local, do jeito que as telas já usavam.
  */
 export function adicionarDiasUteis(base: Date, diasUteis: number): Date {
-  const [ano, mes, dia] = hojeRecife(base).split('-').map(Number);
-  const data = new Date(ano, mes - 1, dia);
-  let restantes = Math.max(0, Math.floor(diasUteis) || 0);
-  while (restantes > 0) {
-    data.setDate(data.getDate() + 1);
-    const diaSemana = data.getDay();
-    const iso = `${data.getFullYear()}-${String(data.getMonth() + 1).padStart(2, '0')}-${String(data.getDate()).padStart(2, '0')}`;
-    if (diaSemana !== 0 && diaSemana !== 6 && !ehFeriadoNacional(iso)) restantes -= 1;
-  }
-  return data;
+  const [ano, mes, dia] = somarDiasUteis(diasUteis, base).split('-').map(Number);
+  return new Date(ano, mes - 1, dia);
 }
 
 /** Previsão (dd/mm/aaaa) contando o prazo só em dias úteis a partir de hoje. */
@@ -158,31 +123,10 @@ export function rotuloPrazoDiasUteis(dias: number | null | undefined): string {
 }
 
 /** Fluxos visuais exatos do pedido (com e sem criação de arte). */
-export const FLUXO_SEM_CRIACAO_ARTE = [
-  { status: 'aguardando_pagamento', label: 'Aguardando pagamento' },
-  { status: 'pago_50', label: 'Pago 50%' },
-  { status: 'pagamento_confirmado', label: 'Pagamento confirmado' },
-  { status: 'pedido_em_verificacao', label: 'Pedido em verificação' },
-  { status: 'em_producao', label: 'Em produção' },
-  { status: 'pronto', label: 'Pronto' },
-  { status: 'pago', label: 'Pago' },
-  { status: 'pagamento_confirmado_final', label: 'Pagamento confirmado' },
-  { status: 'entregue', label: 'Entregue' },
-] as const;
-export const FLUXO_COM_CRIACAO_ARTE = [
-  { status: 'aguardando_pagamento', label: 'Aguardando pagamento' },
-  { status: 'pago_50', label: 'Pago 50%' },
-  { status: 'pagamento_confirmado', label: 'Pagamento confirmado' },
-  { status: 'pedido_em_verificacao', label: 'Pedido em verificação' },
-  { status: 'arte_em_criacao', label: 'Arte em processo de criação' },
-  { status: 'arte_em_aprovacao', label: 'Arte em aprovação' },
-  { status: 'arte_aprovada', label: 'Arte aprovada' },
-  { status: 'em_producao', label: 'Em produção' },
-  { status: 'pronto', label: 'Pronto' },
-  { status: 'pago', label: 'Pago' },
-  { status: 'pagamento_confirmado_final', label: 'Pagamento confirmado' },
-  { status: 'entregue', label: 'Entregue' },
-] as const;
+const comRotulos = (chaves: readonly string[]) =>
+  chaves.map((status) => ({ status, label: ROTULOS_STATUS[status] ?? status }));
+export const FLUXO_SEM_CRIACAO_ARTE = comRotulos(FLUXO_SEM_CRIACAO_ARTE_CHAVES);
+export const FLUXO_COM_CRIACAO_ARTE = comRotulos(FLUXO_COM_CRIACAO_ARTE_CHAVES);
 
 export interface DadosFluxoPedido {
   status?: string | null;
@@ -435,7 +379,12 @@ export function temPixComValor(entradas: { amountCents: number; method: string }
 }
 
 /**
- * Status com que o pedido nasce ao concluir (espelho do servidor):
+ * Status com que o pedido nasce ao concluir (prévia da tela).
+ * Passo 12, Rodada 1: ficou local porque NÃO é idêntico ao servidor
+ * (@cardgraf/regras/status, statusInicialPedido) — com total zerado a
+ * prévia mostra "Pedido em verificação" e o servidor nasce em
+ * "Pagamento pendente de aprovação". Unificar muda o texto da tela;
+ * aguarda decisão da dona (manual §47).
  * contratar a arte → Pedido em verificação (sempre, independente do
  * valor pago); Pago 50% → Pago 50%; Pago → Pago; valor manual zerado
  * ou parcial abaixo de 50% → Pagamento pendente de aprovação (decisão
@@ -465,25 +414,31 @@ export function statusAoConcluir(op: {
 }
 
 export function precoUnitario(produto: Produto, tamanho: string, cores: number): number {
-  const fatorTamanho = produto.sizes.find((s) => s.label === tamanho)?.factor ?? 1;
-  const fatorCores = produto.colorOptions.find((c) => c.colors === cores)?.factor ?? 1;
-  return Math.round(produto.basePriceCents * fatorTamanho * fatorCores);
+  return precoUnitarioCentavos(produto, tamanho, cores);
 }
 
 /**
- * Banner/adesivo por m² — espelho do servidor (domain/pricing.ts).
- * O recorte soma o adicional do produto POR M² (padrão +R$ 20,00/m²),
- * não por peça. O cálculo oficial é sempre o do servidor; aqui é só a
- * prévia na tela.
+ * Banner/adesivo por m² — mesma regra do servidor
+ * (@cardgraf/regras/pricing). O recorte soma o adicional do produto
+ * POR M² (padrão +R$ 20,00/m²), não por peça. O cálculo oficial é
+ * sempre o do servidor; aqui é só a prévia na tela.
  */
 export const ehPorM2 = (produto: Produto) => produto.pricingMode === 'm2';
 
 /** Preço do m² aplicado (com o adicional do recorte, quando houver). */
 export function precoM2Aplicado(produto: Produto, comRecorte: boolean): number {
-  return produto.pricePerM2Cents + (comRecorte ? produto.cutExtraPerM2Cents : 0);
+  return precoM2AplicadoCentavos(produto.pricePerM2Cents, comRecorte, produto.cutExtraPerM2Cents);
 }
 
-/** Área (m²) e valor de UMA peça: largura × altura × preço do m². */
+/**
+ * Área (m²) e valor de UMA peça: largura × altura × preço do m².
+ * Passo 12, Rodada 1: ficou local porque a prévia aceita medida
+ * zerada/negativa (clampa em 0) e usa a área decimal digitada,
+ * enquanto o servidor (@cardgraf/regras/pricing, calcularPrecoPorM2)
+ * recusa medida inválida e arredonda p/ milímetros — em medida com
+ * mais de 3 casas a prévia pode diferir centavos do valor gravado.
+ * Unificar muda a prévia; aguarda decisão da dona (manual §47).
+ */
 export function calcularItemPorM2(
   produto: Produto,
   larguraMetros: number,
@@ -542,14 +497,6 @@ export function descricaoItemPedido(i: ItemPedido): string {
     `${i.size ? ` (${i.size} · ${i.colors} cor${i.colors > 1 ? 'es' : ''})` : ''}: ` +
     `${reais(i.unitPriceCents)} × ${i.quantity}`
   );
-}
-
-export function descontoPorQuantidade(qtd: number): number {
-  if (qtd >= 1000) return 0.15;
-  if (qtd >= 500) return 0.1;
-  if (qtd >= 300) return 0.07;
-  if (qtd >= 100) return 0.05;
-  return 0;
 }
 
 /** "Fale conosco": link do WhatsApp comercial (o número não é exibido). */
@@ -646,29 +593,11 @@ export function linkWhatsApp(numero: string, texto: string): string {
   return `https://wa.me/${comPais}?text=${encodeURIComponent(texto)}`;
 }
 
-/** Fase 2 — espelho das regras de pagamento do servidor (domain/pagamento.ts). */
-export const TAXA_JUROS_CARTAO_MENSAL = 0.0299; // 2,99% a.m. simulado; 1x sem juros
-export const VALOR_CRIACAO_ARTE_CENTAVOS = 4000;
-
-export function simularParcelas(valorCents: number, parcelas: number) {
-  const n = Math.min(12, Math.max(1, Math.floor(parcelas) || 1));
-  if (valorCents <= 0 || n === 1)
-    return {
-      parcelas: n,
-      valorParcelaCents: Math.max(0, valorCents),
-      totalCents: Math.max(0, valorCents),
-      jurosCents: 0,
-    };
-  const i = TAXA_JUROS_CARTAO_MENSAL;
-  const parcela = Math.round((valorCents * i) / (1 - Math.pow(1 + i, -n)));
-  return {
-    parcelas: n,
-    valorParcelaCents: parcela,
-    totalCents: parcela * n,
-    jurosCents: parcela * n - valorCents,
-  };
-}
-
+/** Fase 2 — pagamento: taxa, arte e simulação vêm de @cardgraf/regras. */
+// Passo 12, Rodada 1: ficou local porque o servidor também aceita
+// "credito" sem acento (@cardgraf/regras/pagamento); na tela as formas
+// são fixas com acento, então hoje dá o mesmo — unificar é decisão da
+// dona (manual §47), junto de montarEntradas abaixo.
 export const ehCartaoCredito = (forma: string) => forma.toLowerCase().includes('crédito');
 
 export interface EntradaResumo {
@@ -680,6 +609,17 @@ export interface EntradaResumo {
   installmentValueCents: number;
 }
 
+/**
+ * Prévia das duas entradas na tela.
+ * Passo 12, Rodada 1: ficou local porque NÃO é idêntica ao servidor
+ * (@cardgraf/regras/pagamento, montarDuasEntradas): aqui
+ * amountDueCents é a soma das entradas digitadas + juros, e no
+ * servidor é sempre total + juros (docs/REGRAS.md, Tabela 2); o
+ * servidor também arredonda o valor manual p/ centavos. No manual
+ * parcial com cartão, o "total com juros" da prévia difere do valor
+ * que o pedido grava. Unificar muda o número da tela; aguarda
+ * decisão da dona (manual §47).
+ */
 export function montarEntradas(op: {
   totalCents: number;
   paidOption: string;
@@ -703,7 +643,7 @@ export function montarEntradas(op: {
   const total = Math.max(0, Math.round(op.totalCents));
   let base1: number;
   let base2: number;
-  // Regras travadas (espelho do servidor): "pago 50%" fixa a 1ª entrada na
+  // Regras travadas (mesma precedência do servidor): "pago 50%" fixa a 1ª entrada na
   // metade e zera a 2ª (o restante é pago na retirada/antes da entrega);
   // "pago" fixa a 1ª em 100% e zera a 2ª; parcela única concentra tudo na
   // 1ª forma. Nesses casos o valor manual é ignorado.
@@ -714,7 +654,7 @@ export function montarEntradas(op: {
     base1 = Math.round(total / 2);
     base2 = 0;
   } else {
-    // Valor manual NÃO auto-completa (espelho do servidor): começa
+    // Valor manual NÃO auto-completa (igual ao servidor): começa
     // 0/0 e só vale o que a pessoa digitar em cada entrada. O que
     // falta pagar é total − 1ª entrada (remainingCents abaixo).
     base1 =
