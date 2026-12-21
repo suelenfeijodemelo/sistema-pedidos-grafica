@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Botao, Campo, classeInput } from '../components/ui';
 import { EditorEnderecos, normalizarEnderecos } from '../components/EditorEnderecos';
+import { InputSenha } from '../components/CampoSenha';
 import { useToasts } from '../components/Toasts';
 import { salvarSessao } from '../services/apiClient';
 import { authService, type DadosMeuPerfil } from '../services/cardgrafService';
@@ -59,7 +60,6 @@ export function MeuPerfil({
   const [whatsapp, setWhatsapp] = useState(usuario.whatsapp ?? '');
   const [documento, setDocumento] = useState(usuario.document ?? '');
   const [nascimento, setNascimento] = useState(usuario.birthDate ?? '');
-  const [estadoCivil, setEstadoCivil] = useState(usuario.maritalStatus ?? '');
   const [tipoPessoa, setTipoPessoa] = useState(usuario.personType ?? '');
   const [enderecos, setEnderecos] = useState<EnderecoUsuario[]>(() => enderecosDoUsuario(usuario));
   const [salvando, setSalvando] = useState(false);
@@ -79,7 +79,6 @@ export function MeuPerfil({
   // Trava após a 1ª vez: usa a flag do servidor; sem flag (conta antiga),
   // valor já preenchido conta como travado.
   const nascimentoTravado = perfil.birthDateLocked ?? !!perfil.birthDate;
-  const estadoCivilTravado = perfil.maritalStatusLocked ?? !!perfil.maritalStatus;
   const tipoPessoaTravado = perfil.personTypeLocked ?? !!perfil.personType;
   // Adicionar o 1º e-mail (uma vez, com código) ou confirmar a troca
   // pedida pela administradora (pendingEmail): nos dois casos o código
@@ -93,7 +92,6 @@ export function MeuPerfil({
     setWhatsapp(u.whatsapp ?? '');
     setDocumento(u.document ?? '');
     setNascimento(u.birthDate ?? '');
-    setEstadoCivil(u.maritalStatus ?? '');
     setTipoPessoa(u.personType ?? '');
     setEnderecos(enderecosDoUsuario(u));
   }
@@ -150,7 +148,6 @@ export function MeuPerfil({
     };
     // Campo travado não vai no pedido (não muda por aqui).
     if (!nascimentoTravado) dados.birthDate = nascimento || null;
-    if (!estadoCivilTravado) dados.maritalStatus = estadoCivil || null;
     if (!tipoPessoaTravado) dados.personType = tipoPessoa || null;
     setSalvando(true);
     try {
@@ -284,7 +281,6 @@ export function MeuPerfil({
       rotulo: 'Data de nascimento',
       valor: perfil.birthDate ? dataBR(perfil.birthDate) : 'não informada',
     },
-    { rotulo: 'Estado civil', valor: perfil.maritalStatus || 'não informado' },
     {
       rotulo: 'Tipo de pessoa',
       valor:
@@ -411,30 +407,6 @@ export function MeuPerfil({
               {ajudaTravado(
                 nascimentoTravado,
                 'Só para maiores de 18 anos. Depois de salvar a primeira vez, a data trava e só a administradora corrige.',
-              )}
-            </p>
-          </div>
-          <div className="min-w-0">
-            <Campo rotulo={estadoCivilTravado ? 'Estado civil (travado)' : 'Estado civil'}>
-              <select
-                className={classeInput}
-                value={estadoCivil}
-                disabled={estadoCivilTravado}
-                aria-describedby="ajuda-estado-civil"
-                onChange={(e) => setEstadoCivil(e.target.value)}
-              >
-                <option value="">Não informado</option>
-                {['Solteiro(a)', 'Casado(a)', 'Divorciado(a)', 'Viúvo(a)', 'União estável'].map(
-                  (op) => (
-                    <option key={op}>{op}</option>
-                  ),
-                )}
-              </select>
-            </Campo>
-            <p id="ajuda-estado-civil" className="cg-descricao mt-1">
-              {ajudaTravado(
-                estadoCivilTravado,
-                'Depois de salvar a primeira vez, trava e só a administradora corrige.',
               )}
             </p>
           </div>
@@ -578,34 +550,13 @@ export function MeuPerfil({
         <h3 className="cg-titulo">Alterar senha</h3>
         <div className="grid gap-3 sm:grid-cols-3">
           <Campo rotulo="Senha atual">
-            <input
-              type="password"
-              className={classeInput}
-              value={senhaAtual}
-              onChange={(e) => setSenhaAtual(e.target.value)}
-              required
-              autoComplete="current-password"
-            />
+            <InputSenha value={senhaAtual} onChange={setSenhaAtual} required autoComplete="current-password" />
           </Campo>
           <Campo rotulo="Nova senha">
-            <input
-              type="password"
-              className={classeInput}
-              value={novaSenha}
-              onChange={(e) => setNovaSenha(e.target.value)}
-              required
-              autoComplete="new-password"
-            />
+            <InputSenha value={novaSenha} onChange={setNovaSenha} required autoComplete="new-password" />
           </Campo>
           <Campo rotulo="Confirmar nova senha">
-            <input
-              type="password"
-              className={classeInput}
-              value={confirmarSenha}
-              onChange={(e) => setConfirmarSenha(e.target.value)}
-              required
-              autoComplete="new-password"
-            />
+            <InputSenha value={confirmarSenha} onChange={setConfirmarSenha} required autoComplete="new-password" />
           </Campo>
         </div>
         <Botao type="submit" className="min-h-11 w-full sm:w-auto" disabled={trocandoSenha}>

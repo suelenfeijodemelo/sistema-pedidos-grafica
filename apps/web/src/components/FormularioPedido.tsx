@@ -900,7 +900,6 @@ export function FormularioPedido({
                           address: '',
                           document: '',
                           birthDate: null,
-                          maritalStatus: null,
                           personType: null,
                           orders: 0,
                           totalCents: 0,

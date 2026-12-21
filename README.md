@@ -424,9 +424,15 @@ o pedido (não dá para se passar por outro cliente).
   `VALIDACAO` genérico — a mensagem diz o campo inválido — e excluir
   cliente/funcionário remove só a conta de acesso, preservando pedidos
   e ficha (desvinculados), sem `ERRO_INTERNO` de chave estrangeira.
-- **Meu perfil com regras de edição**: nascimento (**18+**), estado civil
-  e tipo de pessoa são definidos **uma única vez** pelo usuário e depois
-  travam (só a administradora corrige); **até 2 endereços** editáveis
+- **Favicon CG e cadastro limpo** (manual §54, Fase 1 Rodada 4, só no
+  dev): aba/atalho com símbolo simplificado **CG** (SVG + PNG
+  16/32/180/192/512 + manifest, tema `#111111`); logo completa segue
+  no site/orçamento. Cadastro público mantido com 5 campos e estado
+  civil fora de Meu perfil, Clientes e Perfis — API ignora envio
+  antigo sem gravar nem apagar o histórico, sem migration.
+- **Meu perfil com regras de edição**: nascimento (**18+**) e tipo de
+  pessoa são definidos **uma única vez** pelo usuário e depois travam
+  (só a administradora corrige); **até 2 endereços** editáveis
   sempre, com principal; **adicionar o primeiro e-mail** uma única vez
   com código, e **alterar e-mail só a administradora** (decisão de
   15/12/2026), com código no e-mail novo, aviso ao antigo e troca valendo

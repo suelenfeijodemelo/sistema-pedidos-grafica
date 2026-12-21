@@ -137,6 +137,17 @@ migration. Só no dev; produção só com `PUBLICAR`. Detalhe no manual
 §53. Na Tabela 1, onde dizia produto inativo fora do catálogo, vale:
 ele aparece marcado, mas não entra em pedido novo.
 
+## Fase 1, Rodada 4 — favicon CG e cadastro limpo (21/12/2026)
+
+Aprovada pela Suelen após comparação visual: aba/atalho com símbolo
+simplificado **CG** (opção B), logo completa mantida no site e no
+orçamento. Cadastro público continua com 5 campos (nome, e-mail,
+senha, WhatsApp obrigatório, nascimento 18+). Estado civil saiu de
+Meu perfil, Clientes e Perfis e das respostas da API; envio antigo de
+`maritalStatus` é ignorado sem gravar valor novo nem apagar o
+histórico/coluna. Sem migration. Só no dev; produção só com
+`PUBLICAR`. Detalhe no manual §54.
+
 ## Tabelas de regras do negócio (levantadas em 15/12/2026)
 
 > Como ler: estas tabelas descrevem o que o **código faz hoje** na branch

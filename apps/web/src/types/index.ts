@@ -228,14 +228,12 @@ export interface Perfil {
   document?: string | null;
   address?: string | null;
   birthDate?: string | null;
-  maritalStatus?: string | null;
   personType?: string | null;
   lgpdAcceptedAt?: string | null;
   createdAt?: string | null;
   addresses?: EnderecoUsuario[];
-  /** Nascimento/estado civil/tipo de pessoa travam após o 1º preenchimento. */
+  /** Nascimento/tipo de pessoa travam após o 1º preenchimento. */
   birthDateLocked?: boolean;
-  maritalStatusLocked?: boolean;
   personTypeLocked?: boolean;
   /** Troca de e-mail por conta própria: permitida uma única vez. */
   emailChangeAvailable?: boolean;
@@ -258,13 +256,11 @@ export interface Usuario {
   address?: string | null;
   document?: string | null;
   birthDate?: string | null;
-  maritalStatus?: string | null;
   personType?: string | null;
   lgpdAcceptedAt?: string | null;
   addresses?: EnderecoUsuario[];
-  /** Nascimento/estado civil/tipo de pessoa travam após o 1º preenchimento. */
+  /** Nascimento/tipo de pessoa travam após o 1º preenchimento. */
   birthDateLocked?: boolean;
-  maritalStatusLocked?: boolean;
   personTypeLocked?: boolean;
   /** Troca de e-mail por conta própria: permitida uma única vez. */
   emailChangeAvailable?: boolean;
@@ -284,7 +280,6 @@ export interface ClienteCadastrado {
   address: string;
   document: string;
   birthDate: string | null;
-  maritalStatus: string | null;
   personType: string | null;
   /** Ficha de conta excluída: só histórico, fora da seleção de pedido. */
   arquivado?: boolean;

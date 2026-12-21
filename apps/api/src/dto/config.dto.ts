@@ -354,6 +354,8 @@ export const clienteSchema = z.object({
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .nullable()
     .optional(),
+  // Legado aceito e ignorado: estado civil não é mais coletado
+  // (Fase 1, Rodada 4); valor antigo na ficha fica preservado.
   maritalStatus: z.string().trim().max(40).nullable().optional(),
 });
 export const atualizarClienteSchema = z.object({
@@ -366,6 +368,7 @@ export const atualizarClienteSchema = z.object({
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .nullable()
     .optional(),
+  // Legado aceito e ignorado (ver clienteSchema).
   maritalStatus: z.string().trim().max(40).nullable().optional(),
 });
 export const atualizarPontoRetiradaSchema = z.object({
@@ -375,3 +378,51 @@ export const atualizarPontoRetiradaSchema = z.object({
   active: z.boolean().optional(),
 });
 export type ClienteInput = z.infer<typeof clienteSchema>;
+
+
+/**
+ * DTO de saída da ficha de cliente: campos explícitos, sem estado
+ * civil. A coluna antiga continua no banco (histórico preservado),
+ * mas não é exibida nem coletada desde a Fase 1, Rodada 4.
+ */
+export interface ClienteDto {
+  id: number;
+  userId: number | null;
+  name: string;
+  whatsapp: string;
+  address: string;
+  document: string;
+  birthDate: string | null;
+  personType: string | null;
+  archivedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export function clienteDto(c: {
+  id: number;
+  userId: number | null;
+  name: string;
+  whatsapp: string;
+  address: string;
+  document: string;
+  birthDate: string | null;
+  personType: string | null;
+  archivedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}): ClienteDto {
+  return {
+    id: c.id,
+    userId: c.userId,
+    name: c.name,
+    whatsapp: c.whatsapp,
+    address: c.address,
+    document: c.document,
+    birthDate: c.birthDate,
+    personType: c.personType,
+    archivedAt: c.archivedAt,
+    createdAt: c.createdAt,
+    updatedAt: c.updatedAt,
+  };
+}

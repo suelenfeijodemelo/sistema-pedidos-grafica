@@ -214,7 +214,7 @@ describe('perfil: maioridade, edição única e endereços', () => {
     expect(dois?.[1].principal).toBe(true);
   });
 
-  it('cliente define nascimento 1 vez (18+), depois trava; endereços sempre editáveis', async () => {
+  it('cliente define nascimento 1 vez (18+), depois trava; estado civil legado é ignorado', async () => {
     const repo = new UsuariosMemoria();
     const auth = new AuthService(repo, 'segredo-teste', async () => undefined);
     await expect(
@@ -230,6 +230,8 @@ describe('perfil: maioridade, edição única e endereços', () => {
       ],
     });
     expect(perfil.birthDateLocked).toBe(true);
+    expect(perfil).not.toHaveProperty('maritalStatus');
+    expect(repo.lista[0].maritalStatus).toBeNull();
     expect(perfil.addresses).toHaveLength(2);
     expect(perfil.address).toContain('Rua A');
     await expect(

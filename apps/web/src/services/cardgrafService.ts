@@ -53,7 +53,6 @@ export interface DadosMeuPerfil {
   whatsapp?: string | null;
   document?: string | null;
   birthDate?: string | null;
-  maritalStatus?: string | null;
   personType?: string | null;
   addresses?: EnderecoUsuario[];
   /** Endereço legado (texto único), mantido por compatibilidade. */
@@ -71,7 +70,6 @@ export interface DadosUsuarioAdmin {
   whatsapp?: string | null;
   document?: string | null;
   birthDate?: string | null;
-  maritalStatus?: string | null;
   personType?: string | null;
   addresses?: EnderecoUsuario[];
   address?: string | null;

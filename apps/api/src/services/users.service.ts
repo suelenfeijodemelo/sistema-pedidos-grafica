@@ -125,11 +125,12 @@ export class UsersService {
       whatsapp: normalizarWhatsappBr(dto.whatsapp),
       document: dto.document ?? null,
       birthDate: dto.birthDate ?? null,
-      maritalStatus: dto.maritalStatus ?? null,
+      // Estado civil não é mais coletado (legado ignorado).
+      maritalStatus: null,
       personType: dto.personType ?? tipoPessoaPorDocumento(dto.document ?? ''),
       // Dado definido já no cadastro pela adm conta como a 1ª vez.
       birthDateLockedAt: dto.birthDate ? quando : null,
-      maritalStatusLockedAt: dto.maritalStatus ? quando : null,
+      maritalStatusLockedAt: null,
       personTypeLockedAt: dto.personType ? quando : null,
       lastEditedBy: usuario.name,
       lastEditedAt: quando,
@@ -156,7 +157,7 @@ export class UsersService {
 
   /**
    * Painel da administradora: edita qualquer informação do usuário —
-   * inclusive nascimento/estado civil/tipo (travados para o próprio
+   * inclusive nascimento/tipo (travados para o próprio
    * usuário), endereços e confirmação manual do e-mail. Toda edição
    * grava auditoria (quem + quais campos, sem valores).
    */
@@ -282,10 +283,8 @@ export class UsersService {
       definir('birthDate', dto.birthDate);
       alteracoes.birthDateLockedAt = dto.birthDate ? agora() : null;
     }
-    if (dto.maritalStatus !== undefined && dto.maritalStatus !== existente.maritalStatus) {
-      definir('maritalStatus', dto.maritalStatus);
-      alteracoes.maritalStatusLockedAt = dto.maritalStatus ? agora() : null;
-    }
+    // maritalStatus legado é ignorado: não grava valor novo nem
+    // apaga o histórico guardado no banco.
     if (dto.personType !== undefined && dto.personType !== existente.personType) {
       definir('personType', dto.personType);
       alteracoes.personTypeLockedAt = dto.personType ? agora() : null;

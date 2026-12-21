@@ -145,8 +145,10 @@ export const atualizarMeuPerfilSchema = z.object({
     .max(2, 'Você pode ter no máximo 2 endereços cadastrados.')
     .optional(),
   document: z.string().trim().max(30).nullable().optional(),
-  // Nascimento/estado civil/tipo de pessoa: 1ª definição trava
-  // (CAMPO_TRAVADO depois; nascimento exige 18+).
+  // Nascimento/tipo de pessoa: 1ª definição trava (CAMPO_TRAVADO
+  // depois; nascimento exige 18+). Estado civil saiu da coleta
+  // (Fase 1, Rodada 4): cliente antigo pode enviar maritalStatus,
+  // mas o servidor ignora e nunca grava valor novo.
   birthDate: nascimentoSchema.nullable().optional(),
   maritalStatus: z.string().trim().max(40).nullable().optional(),
   personType: z.enum(['fisica', 'juridica']).nullable().optional(),
@@ -179,13 +181,11 @@ export interface UsuarioDto {
   address: string | null;
   document: string | null;
   birthDate: string | null;
-  maritalStatus: string | null;
   personType: string | null;
   /** Até 2 endereços cadastrados (editáveis sempre). */
   addresses: EnderecoUsuario[];
   /** Campos de definição única já travados para o próprio usuário. */
   birthDateLocked: boolean;
-  maritalStatusLocked: boolean;
   personTypeLocked: boolean;
   /** Troca única de e-mail ainda disponível? */
   emailChangeAvailable: boolean;
@@ -208,11 +208,9 @@ export function usuarioDto(u: {
   address?: string | null;
   document?: string | null;
   birthDate?: string | null;
-  maritalStatus?: string | null;
   personType?: string | null;
   addresses?: EnderecoUsuario[];
   birthDateLockedAt?: string | null;
-  maritalStatusLockedAt?: string | null;
   personTypeLockedAt?: string | null;
   emailChangeUsedAt?: string | null;
   pendingEmail?: string | null;
@@ -234,11 +232,9 @@ export function usuarioDto(u: {
     address: u.address ?? null,
     document: u.document ?? null,
     birthDate: u.birthDate ?? null,
-    maritalStatus: u.maritalStatus ?? null,
     personType: u.personType ?? null,
     addresses: u.addresses ?? [],
     birthDateLocked: Boolean(u.birthDateLockedAt),
-    maritalStatusLocked: Boolean(u.maritalStatusLockedAt),
     personTypeLocked: Boolean(u.personTypeLockedAt),
     emailChangeAvailable: !u.email && !u.emailChangeUsedAt, // cliente só adiciona a 1ª vez
     pendingEmail: u.pendingEmail ?? null,

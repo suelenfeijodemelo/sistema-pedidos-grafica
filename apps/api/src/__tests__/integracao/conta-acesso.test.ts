@@ -448,25 +448,23 @@ describe('meu perfil (GET/PATCH /api/me)', () => {
     expect(nascimento.status).toBe(403);
     expect(nascimento.corpo.codigo).toBe('CAMPO_TRAVADO');
 
-    // Estado civil não vem mais do cadastro: define uma vez no perfil e trava.
-    const defineEstadoCivil = await amb.chamar('PATCH', '/api/me', {
-      token,
-      corpo: { maritalStatus: 'solteira' },
-    });
-    expect(defineEstadoCivil.status).toBe(200);
+    // Estado civil saiu da coleta (Fase 1, Rodada 4): cliente antigo
+    // que ainda envia o campo não quebra o fluxo, mas nada é gravado
+    // nem devolvido na resposta.
     const estadoCivil = await amb.chamar('PATCH', '/api/me', {
       token,
       corpo: { maritalStatus: 'casada' },
     });
-    expect(estadoCivil.status).toBe(403);
-    expect(estadoCivil.corpo.codigo).toBe('CAMPO_TRAVADO');
+    expect(estadoCivil.status).toBe(200);
+    expect(estadoCivil.texto).not.toContain('maritalStatus');
 
-    // Repetir o mesmo valor travado pode (a tela envia o formulário inteiro).
+    // Repetir o nascimento travado pode (a tela envia o formulário inteiro).
     const mesmoValor = await amb.chamar('PATCH', '/api/me', {
       token,
       corpo: { birthDate: NASCIMENTO_ADULTO, maritalStatus: 'solteira' },
     });
     expect(mesmoValor.status).toBe(200);
+    expect(mesmoValor.texto).not.toContain('maritalStatus');
 
     for (const corpo of [
       { whatsapp: '123' },

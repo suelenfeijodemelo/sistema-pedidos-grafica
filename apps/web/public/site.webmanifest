@@ -1,0 +1,25 @@
+{
+  "background_color": "#111111",
+  "description": "Pedidos e orçamentos da gráfica online CardGraf SG.",
+  "display": "standalone",
+  "icons": [
+    {
+      "purpose": "any",
+      "sizes": "192x192",
+      "src": "/icon-192.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
+      "sizes": "512x512",
+      "src": "/icon-512.png",
+      "type": "image/png"
+    }
+  ],
+  "lang": "pt-BR",
+  "name": "CardGraf SG — Pedidos e orçamentos",
+  "scope": "/",
+  "short_name": "CardGraf SG",
+  "start_url": "/",
+  "theme_color": "#111111"
+}

@@ -481,7 +481,8 @@ export class AuthService {
       address: cliente.address ?? '',
       document: cliente.document ?? '',
       birthDate: cliente.birthDate,
-      maritalStatus: cliente.maritalStatus,
+      // Estado civil não é mais coletado nem copiado p/ a ficha.
+      maritalStatus: null,
       personType: cliente.personType,
       createdAt: agora(),
       updatedAt: agora(),
@@ -672,7 +673,7 @@ export class AuthService {
 
   /**
    * Edita o próprio perfil. Regras (domain/perfil.ts):
-   * - nascimento (18+), estado civil e tipo de pessoa: definição única
+   * - nascimento (18+) e tipo de pessoa: definição única
    *   pelo usuário; depois trava (CAMPO_TRAVADO) e só a adm corrige;
    * - endereços: até 2, editáveis sempre; o principal espelha em
    *   users.address (o pedido usa esse texto como padrão);
@@ -690,6 +691,7 @@ export class AuthService {
       addresses?: Partial<EnderecoUsuario>[];
       document?: string | null;
       birthDate?: string | null;
+      /** Legado aceito e ignorado: estado civil saiu da coleta. */
       maritalStatus?: string | null;
       personType?: 'fisica' | 'juridica' | null;
     },
@@ -725,7 +727,7 @@ export class AuthService {
     }
     if (dto.birthDate && !maiorDeIdade(dto.birthDate)) throw new AppError('MENOR_DE_IDADE');
     const travavel = (
-      campo: 'birthDate' | 'maritalStatus' | 'personType',
+      campo: 'birthDate' | 'personType',
       travadoEm: string | null | undefined,
       rotulo: string,
     ) => {
@@ -744,7 +746,8 @@ export class AuthService {
       }
     };
     travavel('birthDate', registro.birthDateLockedAt, 'A data de nascimento');
-    travavel('maritalStatus', registro.maritalStatusLockedAt, 'O estado civil');
+    // maritalStatus de cliente antigo é ignorado de propósito:
+    // não trava, não grava e não apaga o valor histórico.
     travavel('personType', registro.personTypeLockedAt, 'O tipo de pessoa');
 
     let enderecos: EnderecoUsuario[] | undefined;
@@ -795,14 +798,6 @@ export class AuthService {
             ...(dto.birthDate && !registro.birthDateLockedAt ? { birthDateLockedAt: quando } : {}),
           }
         : {}),
-      ...(dto.maritalStatus !== undefined
-        ? {
-            maritalStatus: dto.maritalStatus,
-            ...(dto.maritalStatus && !registro.maritalStatusLockedAt
-              ? { maritalStatusLockedAt: quando }
-              : {}),
-          }
-        : {}),
       personType: tipoPessoa,
       ...(dto.personType && !registro.personTypeLockedAt ? { personTypeLockedAt: quando } : {}),
       lastEditedBy: registro.name,
@@ -820,7 +815,6 @@ export class AuthService {
             : {}),
         ...(dto.document !== undefined ? { document: dto.document ?? '' } : {}),
         ...(dto.birthDate !== undefined ? { birthDate: dto.birthDate } : {}),
-        ...(dto.maritalStatus !== undefined ? { maritalStatus: dto.maritalStatus } : {}),
         personType: tipoPessoa,
         updatedAt: quando,
       });

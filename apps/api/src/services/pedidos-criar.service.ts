@@ -240,7 +240,8 @@ export class CriarPedidoService extends PedidosBase {
           address,
           document,
           birthDate: perfil?.birthDate ?? null,
-          maritalStatus: perfil?.maritalStatus ?? null,
+          // Estado civil não é mais coletado nem copiado.
+          maritalStatus: null,
           personType: tipoPessoaPorDocumento(document),
           createdAt: agora(),
           updatedAt: agora(),

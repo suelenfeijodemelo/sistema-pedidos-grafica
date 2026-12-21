@@ -13,6 +13,19 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ### Adicionado
 
+- **Fase 1, Rodada 4 — favicon CG e cadastro limpo (21/12/2026,
+  branch `dev`, publicado só no dev)**: aba/atalho com símbolo
+  simplificado **CG** aprovado (fundo preto, rosa `#ff2e88`, amarelo
+  `#ffc400`, azul `#00a8e8`, letras brancas) em SVG e PNG
+  16/32/180/192/512, manifest e tema `#111111`, cache de 1 dia sem
+  `immutable`; logo completa continua no site/orçamento. Cadastro
+  público mantido com 5 campos (nome, e-mail, senha, WhatsApp,
+  nascimento 18+) e estado civil retirado de Meu perfil, Clientes e
+  Perfis: API não devolve nem grava estado civil novo, envio antigo é
+  ignorado sem quebrar o fluxo e o histórico/coluna ficam preservados,
+  sem migration. Validação: `npm run check` verde (449 testes;
+  integração 143), publicação só no dev e fumaça verde (24
+  conferências). Detalhe no manual §54.
 - **Fase 1, Rodada 3 — produto indisponível (21/12/2026, branch
   `dev`, publicado só no dev)**: produto desativado não some mais —
   aparece marcado **Indisponível** na vitrine, carrossel, destaques,

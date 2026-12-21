@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640" role="img" aria-label="CardGraf SG">
+  <rect width="640" height="640" rx="48" fill="#111111"/>
+  <path d="M107 485 V155 H530" fill="none" stroke="#ff2e88" stroke-width="32" stroke-linecap="square"/>
+  <path d="M543 170 V490 Q543 505 528 505 H365 L320 545 L275 505 H145" fill="none" stroke="#ffc400" stroke-width="32" stroke-linecap="square" stroke-linejoin="round"/>
+  <path d="M107 470 V525" fill="none" stroke="#00a8e8" stroke-width="32" stroke-linecap="square"/>
+  <text x="320" y="430" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="258" font-weight="800" letter-spacing="-10" fill="#ffffff">CG</text>
+</svg>

@@ -35,7 +35,6 @@ export function AbaClientes({
   const [pedidosCliente, setPedidosCliente] = useState<Pedido[]>([]);
   const [carregandoPedidos, setCarregandoPedidos] = useState(false);
   const [nascimento, setNascimento] = useState('');
-  const [estadoCivil, setEstadoCivil] = useState('');
 
   const recarregar = useCallback(async () => {
     const r = await configService.clientesCadastrados();
@@ -58,7 +57,6 @@ export function AbaClientes({
       const r = await configService.cliente(cliente.id);
       setDetalhe(r.customer);
       setNascimento(r.customer.birthDate ?? '');
-      setEstadoCivil(r.customer.maritalStatus ?? '');
       // Pedidos deste cliente: busca pelo cadastro (customerId) e pelo
       // usuário cliente (clientUserId), juntando sem duplicar — assim
       // aparecem tanto os pedidos feitos pela equipe quanto os que o
@@ -105,7 +103,6 @@ export function AbaClientes({
     try {
       await configService.atualizarCliente(detalhe.id, {
         birthDate: nascimento || null,
-        maritalStatus: estadoCivil || null,
       });
       toasts.sucesso('Dados do cliente atualizados!');
       await recarregar();
@@ -174,9 +171,6 @@ export function AbaClientes({
                 <strong>Data de nascimento:</strong>{' '}
                 {detalhe.birthDate ? dataBR(detalhe.birthDate) : 'não informada'}
               </p>
-              <p>
-                <strong>Estado civil:</strong> {detalhe.maritalStatus || 'não informado'}
-              </p>
               {detalhe.email && (
                 <p>
                   <strong>E-mail:</strong> {detalhe.email}
@@ -233,20 +227,6 @@ export function AbaClientes({
                     value={nascimento}
                     onChange={(e) => setNascimento(e.target.value)}
                   />
-                </Campo>
-                <Campo rotulo="Estado civil">
-                  <select
-                    className={classeInput}
-                    value={estadoCivil}
-                    onChange={(e) => setEstadoCivil(e.target.value)}
-                  >
-                    <option value="">Não informado</option>
-                    {['Solteiro(a)', 'Casado(a)', 'Divorciado(a)', 'Viúvo(a)', 'União estável'].map(
-                      (op) => (
-                        <option key={op}>{op}</option>
-                      ),
-                    )}
-                  </select>
                 </Campo>
               </div>
               {detalhe.arquivado && (
@@ -359,7 +339,6 @@ export function AbaPerfis() {
   const [edWhatsapp, setEdWhatsapp] = useState('');
   const [edDocumento, setEdDocumento] = useState('');
   const [edNascimento, setEdNascimento] = useState('');
-  const [edEstadoCivil, setEdEstadoCivil] = useState('');
   const [edTipoPessoa, setEdTipoPessoa] = useState('');
   const [edEnderecos, setEdEnderecos] = useState<EnderecoUsuario[]>([]);
   const [edSenha, setEdSenha] = useState('');
@@ -430,7 +409,6 @@ export function AbaPerfis() {
     setEdWhatsapp(p.whatsapp ?? '');
     setEdDocumento(p.document ?? '');
     setEdNascimento(p.birthDate ?? '');
-    setEdEstadoCivil(p.maritalStatus ?? '');
     setEdTipoPessoa(p.personType ?? '');
     setEdEnderecos(
       p.addresses && p.addresses.length > 0
@@ -495,7 +473,6 @@ export function AbaPerfis() {
         whatsapp: edWhatsapp || null,
         document: edDocumento || null,
         birthDate: edNascimento || null,
-        maritalStatus: edEstadoCivil || null,
         personType: edTipoPessoa || null,
         addresses: enderecosSalvar,
         address: principal?.endereco || null,
@@ -786,24 +763,6 @@ export function AbaPerfis() {
                         max={new Date().toISOString().slice(0, 10)}
                         onChange={(e) => setEdNascimento(e.target.value)}
                       />
-                    </Campo>
-                    <Campo rotulo="Estado civil">
-                      <select
-                        className={classeInput}
-                        value={edEstadoCivil}
-                        onChange={(e) => setEdEstadoCivil(e.target.value)}
-                      >
-                        <option value="">Não informado</option>
-                        {[
-                          'Solteiro(a)',
-                          'Casado(a)',
-                          'Divorciado(a)',
-                          'Viúvo(a)',
-                          'União estável',
-                        ].map((op) => (
-                          <option key={op}>{op}</option>
-                        ))}
-                      </select>
                     </Campo>
                     <Campo rotulo="Tipo de pessoa">
                       <select

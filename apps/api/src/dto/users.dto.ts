@@ -33,6 +33,8 @@ export const criarUsuarioSchema = z.object({
     .optional(),
   document: z.string().trim().max(30).nullable().optional(),
   birthDate: nascimentoSchema.nullable().optional(),
+  // Legado aceito e ignorado: estado civil não é mais coletado
+  // (Fase 1, Rodada 4); valor antigo no banco fica preservado.
   maritalStatus: z.string().trim().max(40).nullable().optional(),
   personType: z.enum(['fisica', 'juridica']).nullable().optional(),
   addresses: z
@@ -75,6 +77,7 @@ export const atualizarUsuarioSchema = z.object({
     .optional(),
   document: z.string().trim().max(30).nullable().optional(),
   birthDate: nascimentoSchema.nullable().optional(),
+  // Legado aceito e ignorado (ver criarUsuarioSchema).
   maritalStatus: z.string().trim().max(40).nullable().optional(),
   personType: z.enum(['fisica', 'juridica']).nullable().optional(),
   addresses: z
@@ -110,10 +113,8 @@ export interface PerfilDto {
   address: string | null;
   addresses: EnderecoUsuario[];
   birthDate: string | null;
-  maritalStatus: string | null;
   personType: string | null;
   birthDateLocked: boolean;
-  maritalStatusLocked: boolean;
   personTypeLocked: boolean;
   emailChangeAvailable: boolean;
   pendingEmail: string | null;
@@ -137,10 +138,8 @@ export function perfilDto(
     document?: string | null;
     address?: string | null;
     birthDate?: string | null;
-    maritalStatus?: string | null;
     personType?: string | null;
     birthDateLockedAt?: string | null;
-    maritalStatusLockedAt?: string | null;
     personTypeLockedAt?: string | null;
     emailChangeUsedAt?: string | null;
     pendingEmail?: string | null;
@@ -168,10 +167,8 @@ export function perfilDto(
     address: u.address ?? null,
     addresses,
     birthDate: u.birthDate ?? null,
-    maritalStatus: u.maritalStatus ?? null,
     personType: u.personType ?? null,
     birthDateLocked: Boolean(u.birthDateLockedAt),
-    maritalStatusLocked: Boolean(u.maritalStatusLockedAt),
     personTypeLocked: Boolean(u.personTypeLockedAt),
     emailChangeAvailable: !u.emailChangeUsedAt,
     pendingEmail: u.pendingEmail ?? null,

@@ -858,10 +858,12 @@ e aproveita endereço/horário/cor já salvos.
 
 ### 23.2 Meu perfil: primeira vez, maioridade e até 2 endereços
 
-- **Data de nascimento, estado civil e tipo de pessoa**: o cliente define
-  **uma única vez** em Meu perfil; depois o campo trava (erro
+- **Data de nascimento e tipo de pessoa**: o cliente define **uma
+  única vez** em Meu perfil; depois o campo trava (erro
   `CAMPO_TRAVADO`) e só a administradora corrige no painel de perfis.
-  Repetir o mesmo valor (enviar o formulário inteiro) continua permitido.
+  Repetir o mesmo valor (enviar o formulário inteiro) continua
+  permitido. Estado civil saiu da coleta e das telas na Fase 1,
+  Rodada 4 (§54): valor antigo fica guardado, sem ser exibido.
 - **Maioridade**: nascimento informado precisa dar **18 anos ou mais**
   (cadastro, Meu perfil e painel da adm), senão `MENOR_DE_IDADE` com
   pop-up claro. No cadastro público o campo é opcional; se preencher e
@@ -882,8 +884,8 @@ e aproveita endereço/horário/cor já salvos.
   possível em Perfis).
 - **Painel da administradora (Perfis)**: edita qualquer informação de
   cada usuário — nome, usuário, e-mail, confirmação manual do e-mail,
-  perfil/permissão, WhatsApp, documento, nascimento, estado civil, tipo
-  de pessoa, endereços e nova senha. Toda edição grava **auditoria**
+  perfil/permissão, WhatsApp, documento, nascimento, tipo de pessoa,
+  endereços e nova senha (estado civil não é mais coletado, §54). Toda edição grava **auditoria**
   (quem alterou e quais campos, sem valores) e a tela mostra a última
   edição.
 
@@ -2497,5 +2499,45 @@ com 3 casos novos em `fase1-rodada3.test.ts`, catálogo atualizado e
 total do carrinho sem indisponível), publicação só no dev e
 `npm run test:fumaca` verde. Não testado: o toque real no selo/
 carrinho logada no aparelho da dona. Produção intocada até a Suelen
+escrever `PUBLICAR`.
+Link de teste: https://cardgraf-sistema-dev.cardgraf-sg.workers.dev
+
+## 54. Fase 1, Rodada 4 — favicon CG e cadastro limpo (21/12/2026, só no dev)
+
+Quarta rodada do plano de evolução, aprovada pela Suelen após comparar
+a logo completa com o símbolo simplificado em 16/32/48 px:
+
+1. **Favicon CG (opção B).** A aba e o atalho usam só o símbolo
+   simplificado: fundo preto arredondado, moldura/balão rosa
+   `#ff2e88` no topo/esquerda, amarelo `#ffc400` à direita/baixo,
+   detalhe azul `#00a8e8` e letras **CG** brancas grandes. Arquivos em
+   `apps/web/public/`: `favicon.svg`, `favicon-16.png`,
+   `favicon-32.png`, `apple-touch-icon.png` (180), `icon-192.png`,
+   `icon-512.png` e `site.webmanifest` (nome **CardGraf SG**, tema
+   `#111111`, `pt-BR`). O `index.html` referencia todos; cache de
+   1 dia sem `immutable` (trocar o ícone não fica preso no aparelho) e
+   `nosniff`. A logo completa continua no site e no orçamento — o CG
+   é só para aba/atalho, onde a logo inteira ficava ilegível.
+2. **Cadastro público mantido com 5 campos**: nome, e-mail, senha,
+   WhatsApp obrigatório e nascimento 18+, mais o aceite LGPD. Não foi
+   reduzido para nome+WhatsApp; erros continuam nomeando o campo.
+3. **Estado civil fora da coleta e da exibição.** Saiu de Meu perfil,
+   da aba Clientes e da edição de Perfis. As respostas da API
+   (`/api/me`, login, perfis e clientes) não devolvem mais
+   `maritalStatus`. Cliente antigo que ainda envia o campo não quebra
+   o fluxo: o servidor aceita e **ignora** — não grava valor novo, não
+   altera e não apaga o histórico. Coluna e valores antigos ficam no
+   banco, sem migration; conta antiga continua entrando. Ficha nova
+   (cadastro, painel, balcão ou pedido) nasce sem estado civil e não
+   copia o valor antigo do perfil. Tipo de pessoa/CPF-CNPJ permanece
+   onde é funcional para pedido/orçamento.
+
+Validação: `npm run check` verde com 449 testes (integração: 143,
+com 2 casos novos em `fase1-rodada4.test.ts` provando cadastro/perfil/
+painel/ficha sem coletar, histórico preservado e conta antiga
+entrando), publicação só no dev e `npm run test:fumaca` verde com
+24 conferências, incluindo favicon/manifest no ar com tipo, cache de
+1 dia e `nosniff`. Não testado: o ícone na aba/atalho e as telas sem
+estado civil no aparelho da dona. Produção intocada até a Suelen
 escrever `PUBLICAR`.
 Link de teste: https://cardgraf-sistema-dev.cardgraf-sg.workers.dev

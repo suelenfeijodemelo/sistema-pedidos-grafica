@@ -1,8 +1,10 @@
 /**
  * Regras puras do perfil do usuário (cadastro e "Meu perfil"):
  * - maioridade: só cadastra/altera nascimento quem tem 18 anos ou mais;
- * - nascimento, estado civil e tipo de pessoa: o cliente define UMA vez
- *   e depois trava (só a administradora corrige, no painel de perfis);
+ * - nascimento e tipo de pessoa: o cliente define UMA vez e depois
+ *   trava (só a administradora corrige, no painel de perfis);
+ * - estado civil não é mais coletado/exibido (Fase 1, Rodada 4):
+ *   valor antigo fica preservado no banco, sem uso na tela/API;
  * - endereços: até 2 cadastrados, editáveis sempre, um principal;
  * - e-mail: troca única pelo próprio usuário, com reverificação por
  *   código (ver AuthService); depois disso, só a administradora.
@@ -40,7 +42,7 @@ export function maiorDeIdade(nascimentoISO: string, referencia = new Date()): bo
   return idade !== null && idade >= IDADE_MINIMA && idade <= 130;
 }
 
-export type CampoTravavel = 'birthDate' | 'maritalStatus' | 'personType';
+export type CampoTravavel = 'birthDate' | 'personType';
 
 /**
  * O campo travável pode ser definido pelo próprio usuário? Só na

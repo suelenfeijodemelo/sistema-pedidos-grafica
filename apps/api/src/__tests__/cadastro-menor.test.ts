@@ -24,18 +24,20 @@ describe('DTO do cadastro menor', () => {
     birthDate: '1990-05-10',
     lgpdAccepted: true,
   };
-  it('aceita só os 5 campos e ignora usuário/endereço/CPF enviados', () => {
+  it('aceita só os 5 campos e ignora usuário/endereço/CPF/estado civil enviados', () => {
     const r = registrarClienteSchema.safeParse({
       ...base,
       username: 'maria silva',
       address: 'Rua A, 10',
       document: '123.456.789-00',
+      maritalStatus: 'casada',
     });
     expect(r.success).toBe(true);
     if (r.success) {
       expect(r.data).not.toHaveProperty('username');
       expect(r.data).not.toHaveProperty('address');
       expect(r.data).not.toHaveProperty('document');
+      expect(r.data).not.toHaveProperty('maritalStatus');
     }
   });
   it('sem WhatsApp recusa nomeando o campo', () => {

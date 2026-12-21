@@ -333,9 +333,10 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
 23. **Rodapé editável / perfil / pagamento confirmado** (manual §23,
     migration V9): rodapé é JSON na aparência (`Aparencia.rodape`,
     `domain/rodape.ts`, destinos de link fixos, legado sincronizado).
-    Nascimento (18+ `MENOR_DE_IDADE`), estado civil e tipo de pessoa:
-    definição única do usuário, depois `CAMPO_TRAVADO` (adm corrige no
-    painel, com auditoria em `user_audit_log`). Até 2 endereços
+    Nascimento (18+ `MENOR_DE_IDADE`) e tipo de pessoa: definição
+    única do usuário, depois `CAMPO_TRAVADO` (adm corrige no painel,
+    com auditoria em `user_audit_log`). Estado civil saiu da coleta na
+    Rodada 4 da Fase 1 (regra 46). Até 2 endereços
     (`user_addresses`, principal espelha `users.address`). Adicionar o 1º e-mail é uma única vez e com reverificação; alterar e-mail
     já cadastrado é só a adm, com código no novo e aviso ao antigo
     (`/auth/me/email-change` + `/confirm`, `pending_email`); sem
@@ -665,3 +666,14 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     indisponível. Adm vê todos e desativa/reativa em Produtos;
     servidor mantém `PRODUTO_INATIVO` sem gravar nada e pedido
     antigo é preservado (edição de pedido não troca itens).
+
+46. **Fase 1, Rodada 4 — favicon CG e cadastro limpo** (manual §54,
+    21/12/2026, só no dev): aba/atalho usam o símbolo simplificado
+    **CG** aprovado (`apps/web/public/favicon.svg` + PNG
+    16/32/180/192/512 + `site.webmanifest`, tema `#111111`, cache de
+    1 dia sem `immutable`); logo completa continua no site/orçamento.
+    Cadastro público segue com 5 campos. Estado civil não é mais
+    coletado nem exibido (Meu perfil/Clientes/Perfis e DTOs sem
+    `maritalStatus`); envio antigo é aceito e ignorado, sem gravar
+    valor novo nem apagar coluna/histórico — sem migration. Ficha
+    nova nasce sem estado civil e não copia o antigo do perfil.

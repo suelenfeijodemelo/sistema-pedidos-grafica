@@ -9,6 +9,7 @@ import type { NotificationsService } from './notifications.service';
 import {
   APARENCIA_PADRAO,
   type AparenciaDto,
+  clienteDto,
   type ClienteInput,
   type PontoRetiradaDtoInput,
 } from '../dto/config.dto';
@@ -509,7 +510,7 @@ export class ConfigService {
           (a.customerId === null && a.clientName === c.name && a.whatsapp === c.whatsapp),
       );
       return {
-        ...c,
+        ...clienteDto(c),
         // E-mail mora na conta de acesso (a ficha não tem e-mail próprio).
         email: c.userId !== null ? (emailPorUsuario.get(c.userId) ?? null) : null,
         arquivado: Boolean(c.archivedAt),
@@ -582,7 +583,8 @@ export class ConfigService {
       address: dto.address ?? '',
       document: dto.document ?? '',
       birthDate: dto.birthDate ?? null, // extras nascem nulos por padrão
-      maritalStatus: dto.maritalStatus ?? null,
+      // Estado civil não é mais coletado (legado ignorado).
+      maritalStatus: null,
       personType: tipoPessoaPorDocumento(dto.document ?? ''),
       createdAt: agora(),
       updatedAt: agora(),
@@ -593,7 +595,7 @@ export class ConfigService {
       mensagem: `${novo.name} foi cadastrado por ${usuario.name}.`,
       dedupe: `cliente_novo:${novo.id}`,
     });
-    return novo;
+    return clienteDto(novo);
   }
 
   async atualizarCliente(usuario: TokenPayload, id: number, dto: Partial<ClienteInput>) {
@@ -611,11 +613,11 @@ export class ConfigService {
       ...(typeof dto.address === 'string' ? { address: dto.address } : {}),
       ...(typeof dto.document === 'string' ? { document: dto.document } : {}),
       ...(dto.birthDate !== undefined ? { birthDate: dto.birthDate } : {}),
-      ...(dto.maritalStatus !== undefined ? { maritalStatus: dto.maritalStatus } : {}),
+      // maritalStatus legado ignorado: histórico preservado.
       personType: tipoPessoaPorDocumento(documento),
       updatedAt: agora(),
     });
-    return atualizado!;
+    return clienteDto(atualizado!);
   }
 
   /**
@@ -631,6 +633,6 @@ export class ConfigService {
       archivedAt: null,
       updatedAt: agora(),
     });
-    return { ...atualizado!, arquivado: false };
+    return { ...clienteDto(atualizado!), arquivado: false };
   }
 }

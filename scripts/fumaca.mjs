@@ -117,6 +117,35 @@ try {
     );
   }
 
+  // 1a. Favicon CG (Fase 1, Rodada 4): index referencia e a borda
+  // serve SVG/PNG/manifest com tipo certo, nosniff e cache de 1 dia.
+  conferir(
+    'página inicial referencia favicon CG e manifest',
+    inicio.texto.includes('/favicon.svg') &&
+      inicio.texto.includes('/favicon-32.png') &&
+      inicio.texto.includes('/apple-touch-icon.png') &&
+      inicio.texto.includes('/site.webmanifest') &&
+      inicio.texto.includes('name="theme-color"'),
+  );
+  for (const [caminho, tipoEsperado] of [
+    ['/favicon.svg', 'image/svg+xml'],
+    ['/favicon-32.png', 'image/png'],
+    ['/apple-touch-icon.png', 'image/png'],
+    ['/icon-512.png', 'image/png'],
+    ['/site.webmanifest', 'application/manifest+json'],
+  ]) {
+    const r = await buscar(caminho);
+    conferir(
+      `GET ${caminho} com tipo/cache/nosniff certos`,
+      r.status === 200 &&
+        r.tipo.includes(tipoEsperado) &&
+        r.cache.includes('max-age=86400') &&
+        !r.cache.includes('immutable') &&
+        r.nosniff === 'nosniff',
+      `${r.status} ${r.tipo} cache=${r.cache || '(sem)'}`,
+    );
+  }
+
   // 1b. Navegação SPA: rota profunda serve o index (não 404/download).
   const profunda = await buscar('/pedidos/rota-profunda-da-fumaca');
   conferir(
