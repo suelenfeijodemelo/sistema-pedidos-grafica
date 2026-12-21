@@ -18,6 +18,8 @@ import { parseVariations } from '../dto/products.dto';
 import { statusesIniciaisPedido } from '@cardgraf/regras/status';
 import { AVISO_PRAZO_PRODUCAO } from '../domain/rodape';
 import { rotuloStatus } from '../domain/notifications';
+import { normalizarWhatsappBr } from '../domain/whatsapp';
+import { erroClienteDuplicado, mesmoNome, mesmoWhatsapp } from '../domain/duplicidade-cliente';
 import type { PagamentoRegistro, PedidoRegistro } from '../repositories/orders.repository';
 import type { TokenPayload } from '../security/auth';
 import { type CriarPedidoDto, type PedidoDto } from '../dto/orders.dto';
@@ -213,11 +215,15 @@ export class CriarPedidoService extends PedidosBase {
     }
 
     // Cliente logado usa os dados do perfil; equipe pode selecionar cadastrado.
+    // A ficha nova só é criada DEPOIS da trava de contato (abaixo):
+    // pedido recusado por falta de WhatsApp não deixa cliente fantasma.
     let clientName = dto.clientName?.trim() || 'Cliente';
     let whatsapp = dto.whatsapp;
     let address = dto.address;
     let document = dto.document;
     let customerId: number | null = dto.customerId ?? null;
+    let fichaPendente:
+      Parameters<NonNullable<typeof this.extras>['config']['criarCliente']>[0] | null = null;
     if (ehCliente) {
       const perfil = await this.extras?.users.buscarPorId(usuario.sub);
       clientName = perfil?.name ?? usuario.name;
@@ -227,7 +233,7 @@ export class CriarPedidoService extends PedidosBase {
       const cadastrado = await this.extras?.config.buscarClientePorUsuario(usuario.sub);
       customerId = cadastrado?.id ?? null;
       if (!cadastrado && this.extras) {
-        const novo = await this.extras.config.criarCliente({
+        fichaPendente = {
           userId: usuario.sub,
           name: clientName,
           whatsapp,
@@ -238,8 +244,7 @@ export class CriarPedidoService extends PedidosBase {
           personType: tipoPessoaPorDocumento(document),
           createdAt: agora(),
           updatedAt: agora(),
-        });
-        customerId = novo.id;
+        };
       }
     } else if (customerId && this.extras) {
       const cadastrado = await this.extras.config.buscarCliente(customerId);
@@ -253,13 +258,32 @@ export class CriarPedidoService extends PedidosBase {
       document = dto.document || cadastrado.document;
     } else if (this.extras) {
       // Novo cliente da equipe já fica cadastrado para selecionar depois.
+      // Duplicidade (Fase 1, Rodada 2): WhatsApp normalizado igual ao de
+      // ficha ativa não cria outra ficha. Mesma pessoa digitada de novo
+      // (nome e WhatsApp iguais, em qualquer formato) reaproveita a
+      // ficha; nome diferente com o mesmo número pode ser outra pessoa
+      // da família — o servidor recusa e a tela oferece usar o cadastro
+      // existente, sem juntar ninguém automaticamente.
       const existente = (await this.extras.config.listarClientes()).find(
-        (c) => !c.archivedAt && c.name === clientName && c.whatsapp === whatsapp,
+        (c) => !c.archivedAt && mesmoWhatsapp(c.whatsapp, whatsapp),
       );
-      if (existente) {
+      if (existente && mesmoNome(existente.name, clientName)) {
         customerId = existente.id;
+      } else if (existente) {
+        const conta =
+          existente.userId !== null
+            ? await this.extras.users.buscarPorId(existente.userId)
+            : undefined;
+        throw erroClienteDuplicado('whatsapp', {
+          id: existente.id,
+          customerId: existente.id,
+          userId: existente.userId,
+          name: existente.name,
+          whatsapp: existente.whatsapp,
+          email: conta?.email ?? null,
+        });
       } else {
-        const novo = await this.extras.config.criarCliente({
+        fichaPendente = {
           name: clientName,
           whatsapp,
           address,
@@ -269,11 +293,17 @@ export class CriarPedidoService extends PedidosBase {
           personType: tipoPessoaPorDocumento(document),
           createdAt: agora(),
           updatedAt: agora(),
-        });
-        customerId = novo.id;
+        };
       }
     }
 
+    // Contato obrigatório no pedido (Fase 1, Rodada 1): sem
+    // WhatsApp/telefone válido — nem digitado, nem do perfil, nem da
+    // ficha — o servidor recusa e nada é gravado. Conta antiga sem
+    // WhatsApp completa o campo na tela do pedido.
+    if (!normalizarWhatsappBr(whatsapp)) {
+      throw new BusinessRuleError('CONTATO_PEDIDO_OBRIGATORIO');
+    }
     // Entrega ou retirada (ponto cadastrado pela administradora).
     let pickupPointName = '';
     if (dto.deliveryType === 'retirada') {
@@ -282,6 +312,12 @@ export class CriarPedidoService extends PedidosBase {
         : undefined;
       if (!ponto || ponto.active !== 1) throw new BusinessRuleError('PONTO_RETIRADA_INVALIDO');
       pickupPointName = ponto.name;
+    }
+    // Ficha nova só nasce com o pedido válido até aqui: recusa por
+    // contato, duplicidade ou retirada não deixa cliente fantasma.
+    if (fichaPendente && this.extras) {
+      const novo = await this.extras.config.criarCliente(fichaPendente);
+      customerId = novo.id;
     }
 
     // Status inicial pelo fluxo da dona — ver @cardgraf/regras/status. Com

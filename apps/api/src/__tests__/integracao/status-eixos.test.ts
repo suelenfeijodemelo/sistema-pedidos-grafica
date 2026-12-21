@@ -154,6 +154,7 @@ describe('eixos independentes no fluxo do pedido', () => {
       token: atendente.token,
       corpo: {
         clientName: 'Cliente Arte',
+        whatsapp: '(81) 99999-0001',
         items: [{ productId: produto.id, quantity: 1 }],
         paidOption: 'manual',
         entry1AmountCents: 0,
@@ -175,6 +176,7 @@ describe('eixos independentes no fluxo do pedido', () => {
       token: atendente.token,
       corpo: {
         clientName: 'Cliente Sinal',
+        whatsapp: '(81) 99999-0002',
         items: [{ productId: produto.id, quantity: 1 }],
         paidOption: 'pago_50',
         artOption: 'enviar',
@@ -197,6 +199,7 @@ describe('eixos independentes no fluxo do pedido', () => {
       token: atendente.token,
       corpo: {
         clientName: 'Cliente Pago',
+        whatsapp: '(81) 99999-0003',
         items: [{ productId: produto.id, quantity: 1 }],
         paidOption: 'pago',
         artOption: 'enviar',
@@ -222,6 +225,7 @@ describe('eixos independentes no fluxo do pedido', () => {
       token: admin.token,
       corpo: {
         clientName: 'Cliente Resumo',
+        whatsapp: '(81) 99999-0000',
         items: [{ productId: produto.id, quantity: 1 }],
         paidOption: 'pago_50',
         artOption: 'enviar',

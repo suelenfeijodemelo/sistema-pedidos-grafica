@@ -627,3 +627,27 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     Tela/casca nova nasce no arquivo do assunto, sem voltar a inchar o
     `App.tsx`. Passo 12 fechado (manual §47–§50); as 4 prévias
     divergentes do §47 seguem sem unificar até a dona decidir.
+
+43. **Fase 1, Rodada 1 — contato e acesso básico** (manual §51,
+    20/12/2026, só no dev): pedido sem WhatsApp/telefone válido
+    (digitado, do perfil ou da ficha) é recusado no servidor com
+    `CONTATO_PEDIDO_OBRIGATORIO`, sem gravar pedido nem ficha nova;
+    editar não apaga/invalida o contato. DTO do pedido expõe
+    `clientEmail` (conta do cliente, em lote sem N+1; null no balcão)
+    e o detalhe da equipe tem links de WhatsApp/ligação/e-mail.
+    Mostrar/ocultar senha (`components/CampoSenha.tsx`) no
+    login/cadastro/redefinição e em Meu perfil — só no aparelho de
+    quem digita.
+
+44. **Fase 1, Rodada 2 — clientes duplicados** (manual §52,
+    20/12/2026, só no dev): WhatsApp compara normalizado
+    (`domain/duplicidade-cliente.ts`) e e-mail sem caixa; equipe
+    cadastrando/editando ficha ou lançando pedido com WhatsApp de
+    outra ficha ativa recebe `CLIENTE_DUPLICADO` (409) com
+    `detalhes.clienteExistente` e a tela oferece usar o cadastro
+    existente; mesma pessoa (nome+WhatsApp) reaproveita a ficha;
+    nunca mesclar automaticamente. Cadastro público com WhatsApp
+    compartilhado não bloqueia (decisão da dona) — sem índice único
+    de WhatsApp na ficha; e-mail único continua na conta (V7) e
+    duplicidade no painel da adm devolve a referência
+    (`EMAIL_JA_CADASTRADO` com detalhes, público sem detalhes).

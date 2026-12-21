@@ -11,6 +11,52 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ## [Não lançado]
 
+### Adicionado
+
+- **Fase 1, Rodada 2 — impedir clientes duplicados (20/12/2026,
+  branch `dev`, publicado só no dev)**: WhatsApp comparado
+  normalizado (máscara, espaços e +55) e e-mail sem caixa; equipe
+  cadastrando/editando ficha ou lançando pedido com WhatsApp de
+  outra ficha ativa recebe `CLIENTE_DUPLICADO` (409) nomeando o
+  campo e com `detalhes.clienteExistente` p/ usar o cadastro
+  existente (modal no formulário de pedido, sem redigitar); mesma
+  pessoa digitada de novo reaproveita a ficha e nada é mesclado
+  automaticamente. E-mail duplicado no painel da adm devolve quem já
+  tem o e-mail (`EMAIL_JA_CADASTRADO`); cadastro público segue sem
+  detalhes e **não** é bloqueado só por WhatsApp compartilhado —
+  por isso sem índice único de WhatsApp e sem migration (dev
+  conferido: 2 fichas, nenhum repetido). Validação:
+  `npm run check` verde (438 testes; integração 138), publicação só
+  no dev e fumaça verde. Detalhe no manual §52.
+- **Fase 1, Rodada 1 — contato obrigatório, contatos clicáveis e
+  mostrar senha (20/12/2026, branch `dev`, publicado só no dev)**:
+  pedido sem WhatsApp/telefone válido é recusado no servidor
+  (`CONTATO_PEDIDO_OBRIGATORIO`, 422) sem gravar pedido nem ficha;
+  detalhe do pedido da equipe mostra e-mail do cliente (`clientEmail`
+  no DTO, em lote) e links de WhatsApp, ligação e e-mail; campos de
+  senha do login/cadastro/redefinição e de Meu perfil ganharam
+  mostrar/ocultar. Sem migration nem dependência nova. Validação:
+  `npm run check` verde (433 testes; integração 133), publicação só
+  no dev e fumaça verde. Detalhe no manual §51.
+### Publicado
+
+- **Cadastro menor e Passo 12 em produção (20/12/2026, PUBLICAR da
+  dona, sem a Fase 1)**: backup novo
+  `cardgraf-db-producao-2026-12-20-2359.sql` (39.343 bytes) na pasta
+  privada do Drive, sem compartilhamento/link, restauração local e
+  contagens conferidas (2 usuários, 7 clientes, 0 pedidos, 16
+  produtos, 0 pagamentos, 16 migrations); nenhuma migration nova
+  (V1–V16 já aplicadas); CI do PR #3 verde e merge na `main`;
+  Worker publicado da árvore do fechamento do Passo 12 preservando
+  bindings `DB`/`FILES`/`ASSETS`, segredos, Brevo ativo, WhatsApp
+  desligado e Cron de 30 minutos. Conferido no ar: home, rota
+  profunda, JS/CSS com tipo/cache/`nosniff`, `/api/health`, catálogo,
+  canais de código (`email: true`, `whatsapp: false`), rota
+  protegida sem login (401) e cadastro sem WhatsApp recusado (400)
+  nomeando o campo. A Rodada 1 da Fase 1 continua só na branch `dev`,
+  fora desta publicação. Não testado: visual/logado no aparelho da
+  dona e envio real do código de cadastro.
+
 ### Alterado
 
 - **Passo 12, Rodada 4 — App dividido por telas e casca; fechamento do

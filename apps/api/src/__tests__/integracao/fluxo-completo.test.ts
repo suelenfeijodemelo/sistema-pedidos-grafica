@@ -306,6 +306,7 @@ describe('fluxo da equipe no balcão até a exclusão', () => {
       token: atendente.token,
       corpo: {
         clientName: 'Cliente Cancelou',
+        whatsapp: '(81) 97777-0001',
         items: [{ productId: produto.id, quantity: 1 }],
         paidOption: 'pago_50',
       },
@@ -336,6 +337,7 @@ describe('fluxo da equipe no balcão até a exclusão', () => {
       token: atendente.token,
       corpo: {
         clientName: 'Cliente Balcão Decisão',
+        whatsapp: '(81) 97777-0000',
         items: [{ productId: produto.id, quantity: 1 }],
         paidOption: 'manual',
         entry1AmountCents: 0,

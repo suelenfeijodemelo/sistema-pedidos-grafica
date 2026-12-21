@@ -1421,7 +1421,8 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"birthDate\": \"1990-05-10\",\n  \"maritalStatus\": \"Casado(a)\"\n}"
-            }
+            },
+            "description": "Equipe. WhatsApp igual ao de outra ficha ativa (comparado normalizado: máscara/espaços/+55) é recusado com 409 CLIENTE_DUPLICADO e detalhes.clienteExistente p/ usar o cadastro existente (manual §52). Manter o próprio WhatsApp, mesmo em outro formato, é livre."
           }
         },
         {

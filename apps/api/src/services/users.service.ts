@@ -1,4 +1,5 @@
 import { normalizarWhatsappBr } from '../domain/whatsapp';
+import { erroClienteDuplicado, normalizarEmail } from '../domain/duplicidade-cliente';
 import { AppError, badRequest, ConflictError, forbidden, notFound } from '../http/errors';
 import { podeGerenciarPerfis } from '../domain/permissions';
 import {
@@ -90,14 +91,22 @@ export class UsersService {
     this.validarNascimento(dto.birthDate);
     if (await this.users.buscarPorUsername(dto.username))
       throw new ConflictError('USUARIO_JA_EXISTE');
-    if (await this.users.buscarPorEmail(dto.email)) {
-      throw new ConflictError('EMAIL_JA_CADASTRADO');
+    const donoEmail = await this.users.buscarPorEmail(normalizarEmail(dto.email) ?? dto.email);
+    if (donoEmail) {
+      // Só a adm chega aqui: pode ver de quem é o e-mail e usar o
+      // cadastro existente em vez de duplicar a pessoa.
+      throw erroClienteDuplicado('email', {
+        userId: donoEmail.id,
+        name: donoEmail.name,
+        whatsapp: donoEmail.whatsapp ?? undefined,
+        email: donoEmail.email,
+      }, 'EMAIL_JA_CADASTRADO');
     }
     const quando = agora();
     const novo = await this.users.criar({
       name: dto.name,
       username: dto.username,
-      email: dto.email,
+      email: normalizarEmail(dto.email),
       // Decisão: perfil criado pelo administrador = confirmação manual do
       // e-mail (nasce verificado, sem código). Assim atendente/cliente
       // cadastrado pela equipe não fica travado quando o provedor de
@@ -188,7 +197,7 @@ export class UsersService {
       if (dono && dono.id !== id) throw new ConflictError('USUARIO_JA_EXISTE');
       definir('username', dto.username);
     }
-    if (dto.email !== undefined && dto.email !== existente.email) {
+    if (dto.email !== undefined && normalizarEmail(dto.email) !== normalizarEmail(existente.email)) {
       if (!dto.email) {
         // Remover o e-mail (dto.email null): só a adm, vale na hora e
         // limpa qualquer troca pendente. Não há código para enviar.
@@ -201,9 +210,15 @@ export class UsersService {
         alteracoes.pendingEmailLastSentAt = null;
         Object.assign(alteracoes, CODIGOS_LIMPOS);
       } else {
-        const novoEmail = dto.email.trim().toLowerCase();
+        const novoEmail = normalizarEmail(dto.email) ?? dto.email;
         const dono = await this.users.buscarPorEmail(novoEmail);
-        if (dono && dono.id !== id) throw new ConflictError('EMAIL_JA_CADASTRADO');
+        if (dono && dono.id !== id)
+          throw erroClienteDuplicado('email', {
+            userId: dono.id,
+            name: dono.name,
+            whatsapp: dono.whatsapp ?? undefined,
+            email: dono.email,
+          }, 'EMAIL_JA_CADASTRADO');
         // Troca pedida pela adm NÃO vale na hora: o e-mail atual
         // continua valendo, um código vai para o NOVO e-mail e o
         // ANTIGO recebe aviso. A troca só se completa quando a pessoa

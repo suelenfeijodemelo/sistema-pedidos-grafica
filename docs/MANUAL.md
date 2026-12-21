@@ -2375,3 +2375,84 @@ da base, publicação só no dev preservando bindings/segredos/Cron e o
 Produção intocada: segue sem o cadastro menor (§46) e sem o Passo 12
 inteiro até a Suelen escrever `PUBLICAR`. Link de teste:
 https://cardgraf-sistema-dev.cardgraf-sg.workers.dev
+
+## 51. Fase 1, Rodada 1 — contato obrigatório, contatos clicáveis e mostrar senha (20/12/2026, só no dev)
+
+Primeira rodada do plano de evolução aprovado pela Suelen após a
+auditoria de 20/12/2026, com 3 itens:
+
+1. **Contato obrigatório no pedido.** Sem WhatsApp/telefone válido —
+   nem digitado na tela, nem do perfil do cliente, nem da ficha
+   selecionada — o servidor recusa o registro com
+   `CONTATO_PEDIDO_OBRIGATORIO` (422) nomeando o campo, e nada é
+   gravado (nem pedido, nem ficha de cliente nova). Número preenchido
+   inválido é recusado na borda (`VALIDACAO`, campo WhatsApp), e
+   editar o pedido não apaga nem invalida o contato. Na tela, o campo
+   virou "WhatsApp do cliente (obrigatório)", com aviso antes do envio.
+   Conta antiga sem WhatsApp completa o campo na tela do pedido.
+2. **Contatos do cliente no detalhe do pedido (equipe).** O DTO do
+   pedido ganhou `clientEmail` (e-mail da conta do cliente, resolvido
+   em lote sem N+1; `null` em pedido de balcão sem conta). No detalhe,
+   a equipe vê WhatsApp/telefone clicável para ligar (`tel:+55...`),
+   e-mail clicável (`mailto:`) e os botões "WhatsApp do cliente",
+   "Ligar para o cliente" e "E-mail do cliente".
+3. **Mostrar/ocultar senha.** Botão "Mostrar/Ocultar" nos campos de
+   senha digitados pela própria pessoa: login, cadastro, nova senha
+   da redefinição (`TelaLogin.tsx`, componente `CampoSenha.tsx`) e
+   alterar senha em Meu perfil. Só muda o tipo do campo no aparelho;
+   a senha nunca é exibida para outra pessoa nem sai do fluxo normal.
+
+Sem migration, sem dependência nova, custo zero e Personalizar
+funcionando. Validação: `npm run check` verde com 433 testes
+(integração: 133, com 3 casos novos da rodada), publicação só no dev
+e `npm run test:fumaca` verde. Não testado: o toque real nos botões
+de contato/senha no aparelho da dona. Produção intocada até a Suelen
+escrever `PUBLICAR`.
+Link de teste: https://cardgraf-sistema-dev.cardgraf-sg.workers.dev
+
+## 52. Fase 1, Rodada 2 — impedir clientes duplicados (20/12/2026, só no dev)
+
+Segunda rodada do plano de evolução, aprovada pela Suelen:
+
+1. **Comparação normalizada.** WhatsApp vale sem máscara, espaços e
+   código do país: `(81) 99999-1234`, `81999991234` e
+   `+55 81 99999-1234` são o mesmo número (`domain/whatsapp.ts` +
+   `domain/duplicidade-cliente.ts`). E-mail vale sem espaços nas
+   pontas e em minúsculas. A ficha de cliente não tem e-mail próprio —
+   e-mail mora na conta de acesso e continua único no banco (índice da
+   migration V7).
+2. **Equipe não duplica ficha.** Cadastrar cliente (`POST
+   /api/customers`) ou editar o WhatsApp de uma ficha para o número de
+   outra ficha ativa é recusado com `CLIENTE_DUPLICADO` (409),
+   mensagem nomeando o campo e `detalhes.clienteExistente` (id, nome,
+   WhatsApp e e-mail da conta ligada, só dados que a equipe já vê).
+   Editar mantendo o próprio número, mesmo em outro formato, é livre.
+   Ficha arquivada é só histórico (§32) e não barra recadastro.
+3. **Pedido da equipe.** Digitar nome diferente com WhatsApp que já é
+   de outra ficha recusa o pedido com o mesmo erro, sem gravar pedido
+   nem ficha; a tela mostra o cadastro existente e o botão **Usar
+   cadastro existente** seleciona a ficha sem redigitar o pedido.
+   Mesma pessoa digitada de novo (nome e WhatsApp iguais, qualquer
+   formato) reaproveita a ficha automaticamente. Nada é juntado/
+   mesclado automaticamente: pedidos e cadastros de pessoas diferentes
+   nunca se misturam sozinhos.
+4. **E-mail duplicado.** Adm criando/editando perfil com e-mail de
+   outra conta (qualquer caixa) recebe `EMAIL_JA_CADASTRADO` (409) com
+   a referência de quem já tem o e-mail; salvar o próprio e-mail em
+   outra caixa não é troca. No cadastro público a resposta continua
+   sem detalhes, para não vazar existência de conta.
+5. **WhatsApp compartilhado no cadastro público não bloqueia**
+   (decisão da Suelen): mãe e filha com o mesmo número podem ter
+   contas próprias. Por isso **não** foi criado índice único de
+   WhatsApp na ficha — ele quebraria esse cadastro. A trava de
+   duplicidade da equipe é no servidor; conferido no dev em
+   20/12/2026: 2 fichas, nenhum WhatsApp/e-mail repetido. Sem
+   migration, sem dependência nova, custo zero e Personalizar
+   funcionando.
+
+Validação: `npm run check` verde com 438 testes (integração: 138,
+com 5 casos novos em `fase1-rodada2.test.ts`), publicação só no dev
+e `npm run test:fumaca` verde. Não testado: o modal de duplicidade
+no aparelho da dona. Produção intocada até a Suelen escrever
+`PUBLICAR`.
+Link de teste: https://cardgraf-sistema-dev.cardgraf-sg.workers.dev

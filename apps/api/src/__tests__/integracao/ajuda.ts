@@ -232,6 +232,13 @@ export function criarAmbiente(opcoesAmbiente: { semArmazenamento?: boolean } = {
           email,
           password: SENHA_TESTE,
           role: perfil,
+          // Cadastro real de cliente exige WhatsApp (manual §46): o
+          // perfil de teste nasce com contato ÚNICO por pessoa (mesmo
+          // número em nome diferente = duplicidade, Rodada 2), salvo
+          // extras dizerem outro.
+          ...(perfil === 'cliente'
+            ? { whatsapp: `(81) 98888-${String(1000 + contadorPerfil)}` }
+            : {}),
           ...extras,
         },
       });

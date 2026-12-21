@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { whatsappBrValido } from '../domain/whatsapp';
 import { LIMITES_RODAPE, rodapePadrao, type RodapeConfig } from '../domain/rodape';
 import {
   ANIMACOES_VITRINE,
@@ -336,9 +337,16 @@ export const pontoRetiradaSchema = z.object({
 });
 export type PontoRetiradaDtoInput = z.infer<typeof pontoRetiradaSchema>;
 
+// WhatsApp da ficha: opcional, mas quando informado precisa ser válido
+// com DDD — a duplicidade compara o número normalizado (Rodada 2).
+const whatsappClienteSchema = z
+  .string()
+  .trim()
+  .max(30)
+  .refine(whatsappBrValido, 'Informe um WhatsApp válido com DDD, ex.: (81) 99999-9999.');
 export const clienteSchema = z.object({
   name: z.string().trim().min(1, 'Informe o nome do cliente.').max(120),
-  whatsapp: z.string().trim().max(30).optional().default(''),
+  whatsapp: whatsappClienteSchema.optional().default(''),
   address: z.string().trim().max(300).optional().default(''),
   document: z.string().trim().max(30).optional().default(''),
   birthDate: z
@@ -350,7 +358,7 @@ export const clienteSchema = z.object({
 });
 export const atualizarClienteSchema = z.object({
   name: z.string().trim().min(1).max(120).optional(),
-  whatsapp: z.string().trim().max(30).optional(),
+  whatsapp: whatsappClienteSchema.optional(),
   address: z.string().trim().max(300).optional(),
   document: z.string().trim().max(30).optional(),
   birthDate: z

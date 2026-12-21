@@ -566,6 +566,26 @@ passa tudo por props. Com isso o **Passo 12 fecha** (regras com fonte
 manual §47–§50), só no dev; as 4 prévias divergentes do §47 seguem sem
 unificar, aguardando decisão. Detalhe no manual §50.
 
+### Fase 1, Rodada 1 — contato e acesso básico
+
+Contato obrigatório no pedido com trava no servidor
+(`CONTATO_PEDIDO_OBRIGATORIO`), e-mail/telefone clicáveis do cliente
+no detalhe do pedido da equipe (`clientEmail` no DTO) e
+mostrar/ocultar senha no login, cadastro e Meu perfil
+(`components/CampoSenha.tsx`). Detalhe no manual §51.
+
+### Fase 1, Rodada 2 — clientes duplicados
+
+WhatsApp comparado normalizado (máscara/espaços/+55) e e-mail sem
+caixa: equipe cadastrando/editando ficha ou lançando pedido com
+WhatsApp de outra ficha recebe `CLIENTE_DUPLICADO` (409) com a
+referência do cadastro existente, e a tela do pedido oferece **Usar
+cadastro existente** sem redigitar. Mesma pessoa digitada de novo
+reaproveita a ficha; nada é mesclado automaticamente. Cadastro
+público com WhatsApp compartilhado não é bloqueado (decisão da
+dona), por isso não há índice único de WhatsApp. Detalhe no manual
+§52.
+
 ### Frontend por componentes (`apps/web/src`)
 
 ```

@@ -328,10 +328,11 @@ describe('clientes — fichas (/api/customers)', () => {
     const { amb, admin, atendente, designer, cliente } = await ambienteComEquipe();
 
     const fichas: Dados[] = [];
-    for (const perfil of [admin, atendente, designer]) {
+    // WhatsApp distinto por ficha: mesmo número = duplicidade (Rodada 2).
+    for (const [indice, perfil] of [admin, atendente, designer].entries()) {
       const r = await amb.chamar('POST', '/api/customers', {
         token: perfil.token,
-        corpo: { name: `Cliente de ${perfil.user.role}`, whatsapp: '(81) 99999-0000' },
+        corpo: { name: `Cliente de ${perfil.user.role}`, whatsapp: `(81) 99999-000${indice}` },
       });
       expect(r.status).toBe(201);
       fichas.push(dados(r).customer as Dados);

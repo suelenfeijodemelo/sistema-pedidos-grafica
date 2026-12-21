@@ -1,5 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { ClienteCadastrado, Pedido, PontoRetirada, Produto, Usuario } from '../types';
+import type {
+  ClienteCadastrado,
+  ClienteDuplicadoDetalhes,
+  Pedido,
+  PontoRetirada,
+  Produto,
+  Usuario,
+} from '../types';
 import {
   FORMAS_PAGAMENTO,
   VALOR_CRIACAO_ARTE_CENTAVOS,
@@ -113,6 +120,10 @@ export function FormularioPedido({
   const [arteArquivo, setArteArquivo] = useState<File | null>(null);
   const [armazenamentoOk, setArmazenamentoOk] = useState<boolean | null>(null);
   const [popupArte, setPopupArte] = useState(false);
+  // Duplicidade (Fase 1, Rodada 2): servidor recusou criar ficha nova
+  // porque o WhatsApp já é de outro cadastro — modal oferece usar o
+  // cadastro existente sem redigitar o pedido.
+  const [duplicado, setDuplicado] = useState<ClienteDuplicadoDetalhes | null>(null);
   const confirmouSemArquivo = useRef(false);
   // Passo 9: chave de idempotência da tentativa de finalizar. Toque
   // duplo ou retry após queda de rede reenvia a MESMA chave (o
@@ -410,6 +421,17 @@ export function FormularioPedido({
       );
       return;
     }
+    // Contato obrigatório no pedido: o servidor confere de novo
+    // (CONTATO_PEDIDO_OBRIGATORIO), mas avisar aqui evita viagem perdida.
+    if (whatsapp.replace(/\D/g, '').length < 10) {
+      toasts.erro(
+        new Error(
+          'Informe o WhatsApp/telefone do cliente (campo WhatsApp) com DDD para registrar o pedido, ex.: (81) 99999-9999.',
+        ),
+        'WhatsApp do cliente',
+      );
+      return;
+    }
     // Banner/adesivo por m² precisa de largura e altura válidas.
     for (const item of itens) {
       const produto = produtos.find((p) => p.id === item.productId);
@@ -544,6 +566,13 @@ export function FormularioPedido({
       }
       aoSalvar(pedido);
     } catch (err) {
+      if (err instanceof ApiError && err.codigo === 'CLIENTE_DUPLICADO') {
+        const detalhes = err.detalhes as ClienteDuplicadoDetalhes | undefined;
+        if (detalhes?.clienteExistente) {
+          setDuplicado(detalhes);
+          return;
+        }
+      }
       toasts.erro(err, 'Não foi possível salvar o pedido');
     } finally {
       setSalvando(false);
@@ -591,12 +620,15 @@ export function FormularioPedido({
             disabled={ehCliente}
           />
         </Campo>
-        <Campo rotulo="WhatsApp do cliente">
+        <Campo rotulo="WhatsApp do cliente (obrigatório)">
           <input
             className={classeInput}
             value={whatsapp}
             onChange={(e) => setWhatsapp(e.target.value)}
-            placeholder="(81) 90000-0000"
+            placeholder="(81) 99999-9999"
+            required
+            inputMode="tel"
+            autoComplete="tel"
           />
         </Campo>
         <Campo rotulo="CPF/CNPJ (opcional)">
@@ -781,6 +813,78 @@ export function FormularioPedido({
       <p className="text-center cg-descricao break-words">
         Anexos e aprovação ficam dentro do pedido, ao clicar nele na lista.
       </p>
+
+      {duplicado && (
+        <div className={`${classeModalFundo} z-[70] items-center bg-black/60`} role="alertdialog">
+          <div className={`${classeModal('md')} cg-card rounded-3xl p-5 shadow-xl sm:p-6`}>
+            <h3 className="cg-titulo">Cliente já cadastrado</h3>
+            <p className="mt-2 cg-descricao">
+              Este WhatsApp já pertence ao cadastro de{' '}
+              <strong>{duplicado.clienteExistente.name}</strong>
+              {duplicado.clienteExistente.whatsapp
+                ? ` (${duplicado.clienteExistente.whatsapp})`
+                : ''}
+              {duplicado.clienteExistente.email
+                ? ` • ${duplicado.clienteExistente.email}`
+                : ''}
+              . Para não duplicar a pessoa, use o cadastro existente — o pedido continua como
+              está, sem redigitar.
+            </p>
+            <div className="mt-4 space-y-2">
+              <Botao
+                type="button"
+                className="w-full"
+                onClick={() => {
+                  const existente = duplicado.clienteExistente;
+                  const id = existente.customerId ?? existente.id;
+                  if (id != null) {
+                    if (!clientes.some((c) => c.id === id)) {
+                      setClientes((atuais) => [
+                        ...atuais,
+                        {
+                          id,
+                          userId: existente.userId ?? null,
+                          customerId: id,
+                          clientUserId: existente.userId ?? null,
+                          email: existente.email ?? null,
+                          name: existente.name,
+                          whatsapp: existente.whatsapp ?? '',
+                          address: '',
+                          document: '',
+                          birthDate: null,
+                          maritalStatus: null,
+                          personType: null,
+                          orders: 0,
+                          totalCents: 0,
+                          receivableCents: 0,
+                          lastOrderAt: null,
+                        },
+                      ]);
+                    }
+                    setCustomerId(id);
+                    setCliente(existente.name);
+                    if (existente.whatsapp) setWhatsapp(existente.whatsapp);
+                  }
+                  setDuplicado(null);
+                  toasts.sucesso(
+                    `Cadastro de ${existente.name} selecionado. Confira e toque em salvar de novo.`,
+                  );
+                }}
+              >
+                Usar cadastro existente
+              </Botao>
+              <Botao
+                type="button"
+                variante="claro"
+                className="w-full"
+                onClick={() => setDuplicado(null)}
+              >
+                Corrigir o WhatsApp digitado
+              </Botao>
+            </div>
+          </div>
+        </div>
+      )}
 
       {popupArte && (
         <div className={`${classeModalFundo} z-[70] items-center bg-black/60`} role="alertdialog">

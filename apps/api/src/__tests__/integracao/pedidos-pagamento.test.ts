@@ -50,17 +50,21 @@ async function criarProduto(amb: AmbienteTeste, tokenAdmin: string, extras: Dado
   return dados(r).product as Dados;
 }
 
+let contadorPedidoBalcao = 0;
 async function criarPedido(
   amb: AmbienteTeste,
   token: string,
   produtoId: number,
   extras: Dados = {},
 ) {
+  contadorPedidoBalcao += 1;
   const r = await amb.chamar('POST', '/api/orders', {
     token,
     corpo: {
       clientName: 'Cliente Balcão',
-      whatsapp: '(81) 99999-0000',
+      // Número único por pedido de balcão: reusar o mesmo WhatsApp com
+      // nome diferente é duplicidade recusada (Rodada 2).
+      whatsapp: `(81) 97777-${String(1000 + contadorPedidoBalcao)}`,
       items: [{ productId: produtoId, quantity: 1 }],
       paidOption: 'pago_50',
       ...extras,
@@ -434,7 +438,7 @@ describe('registrar pedido e pagamento (POST /api/orders)', () => {
     const produto = await criarProduto(amb, admin.token);
 
     for (const [token, extras] of [
-      [atendente.token, { clientName: 'Balcão' }],
+      [atendente.token, { clientName: 'Balcão', whatsapp: '(81) 99999-0000' }],
       [cliente.token, { artOption: 'enviar' }],
     ] as const) {
       const r = await amb.chamar('POST', '/api/orders', {
@@ -474,6 +478,7 @@ describe('registrar pedido e pagamento (POST /api/orders)', () => {
       token: atendente.token,
       corpo: {
         clientName: 'X',
+        whatsapp: '(81) 99999-0000',
         items: [{ productId: produto.id, quantity: 1 }],
         deliveryType: 'retirada',
         pickupPointId: 999999,

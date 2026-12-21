@@ -120,6 +120,8 @@ export interface Pedido {
   code: string;
   clientName: string;
   whatsapp: string;
+  /** E-mail da conta do cliente (null em pedido de balcão sem conta). */
+  clientEmail?: string | null;
   address: string;
   /** CEP/número/referência da entrega (endereço composto segue em address). */
   cep: string;
@@ -288,6 +290,18 @@ export interface ClienteCadastrado {
   receivableCents: number;
   lastOrderAt: string | null;
   pedidos?: { id: number; code: string; status: string; totalCents: number; createdAt: string }[];
+}
+/** Detalhe do erro CLIENTE_DUPLICADO: cadastro que já existe (equipe). */
+export interface ClienteDuplicadoDetalhes {
+  campo: 'whatsapp' | 'email';
+  clienteExistente: {
+    id?: number;
+    customerId?: number;
+    userId?: number | null;
+    name: string;
+    whatsapp?: string;
+    email?: string | null;
+  };
 }
 export interface PontoRetirada {
   id: number;

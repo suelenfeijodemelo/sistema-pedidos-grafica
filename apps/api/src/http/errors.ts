@@ -138,6 +138,11 @@ export const CODIGOS_ERRO = {
     mensagem:
       'O valor total do pedido precisa ser maior que R$ 0,00 para registrar. Confira os itens, quantidades e preços.',
   },
+  CONTATO_PEDIDO_OBRIGATORIO: {
+    http: 422,
+    mensagem:
+      'Informe o WhatsApp/telefone do cliente (campo WhatsApp) com DDD para registrar o pedido, ex.: (81) 99999-9999.',
+  },
   WHATSAPP_CODIGO_NAO_CONFIGURADO: {
     http: 503,
     mensagem:
@@ -160,6 +165,11 @@ export const CODIGOS_ERRO = {
     mensagem: 'Aceite os Termos de Uso e a Política de Privacidade (LGPD) para continuar.',
   },
   CLIENTE_NAO_ENCONTRADO: { http: 404, mensagem: 'Cliente não encontrado.' },
+  CLIENTE_DUPLICADO: {
+    http: 409,
+    mensagem:
+      'Já existe cliente cadastrado com este WhatsApp ou e-mail. Use o cadastro existente em vez de criar outro.',
+  },
   CLIENTE_ARQUIVADO: {
     http: 422,
     mensagem:

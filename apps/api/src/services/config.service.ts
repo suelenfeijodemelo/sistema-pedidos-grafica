@@ -23,6 +23,7 @@ import {
 import type { Storage } from '../repositories/storage';
 import { normalizarVitrine, vitrinePadrao } from '../domain/vitrine';
 import { normalizarRodape, rodapePadrao } from '../domain/rodape';
+import { erroClienteDuplicado, mesmoWhatsapp } from '../domain/duplicidade-cliente';
 
 const agora = () => new Date().toISOString();
 const CHAVE_APARENCIA = 'aparencia_fase2';
@@ -499,6 +500,7 @@ export class ConfigService {
         (c.userId === null || !idsFuncionarios.has(c.userId)) &&
         (!opcoes.somenteSelecionaveis || !c.archivedAt),
     );
+    const emailPorUsuario = new Map(usuarios.map((u) => [u.id, u.email ?? null]));
     return clientes.map((c) => {
       const dele = agregados.filter(
         (a) =>
@@ -508,6 +510,8 @@ export class ConfigService {
       );
       return {
         ...c,
+        // E-mail mora na conta de acesso (a ficha não tem e-mail próprio).
+        email: c.userId !== null ? (emailPorUsuario.get(c.userId) ?? null) : null,
         arquivado: Boolean(c.archivedAt),
         // Ids para a tela abrir os pedidos do cliente ao clicar nele
         // (GET /api/orders?customerId=... ou ?clientUserId=...).
@@ -542,8 +546,36 @@ export class ConfigService {
     };
   }
 
+  /**
+   * Duplicidade de ficha (Fase 1, Rodada 2): outra ficha ATIVA com o
+   * mesmo WhatsApp normalizado barra a criação/edição e devolve a
+   * referência do cadastro existente p/ a tela oferecer usá-lo.
+   * Ficha arquivada é só histórico (manual §32) e não barra recadastro.
+   * Conta pública com WhatsApp compartilhado não passa por aqui: o
+   * cadastro público cria a ficha direto no repositório e não é
+   * bloqueado só pelo número (decisão da Suelen).
+   */
+  private async garantirWhatsappSemDuplicidade(whatsapp: string, excetoId?: number) {
+    if (!whatsapp.trim()) return;
+    const existente = (await this.config.listarClientes()).find(
+      (c) => c.id !== excetoId && !c.archivedAt && mesmoWhatsapp(c.whatsapp, whatsapp),
+    );
+    if (!existente) return;
+    const conta =
+      existente.userId !== null ? await this.users?.buscarPorId(existente.userId) : undefined;
+    throw erroClienteDuplicado('whatsapp', {
+      id: existente.id,
+      customerId: existente.id,
+      userId: existente.userId,
+      name: existente.name,
+      whatsapp: existente.whatsapp,
+      email: conta?.email ?? null,
+    });
+  }
+
   async criarCliente(usuario: TokenPayload, dto: ClienteInput) {
     if (!ehEquipe(usuario)) throw forbidden();
+    await this.garantirWhatsappSemDuplicidade(dto.whatsapp ?? '');
     const novo = await this.config.criarCliente({
       name: dto.name,
       whatsapp: dto.whatsapp ?? '',
@@ -568,6 +600,10 @@ export class ConfigService {
     if (!ehEquipe(usuario)) throw forbidden();
     const atual = await this.config.buscarCliente(id);
     if (!atual) throw notFound('Cliente');
+    // Editar mantendo o próprio WhatsApp (mesmo em outro formato) é
+    // livre; mudar para o WhatsApp de OUTRA ficha é duplicidade.
+    if (typeof dto.whatsapp === 'string')
+      await this.garantirWhatsappSemDuplicidade(dto.whatsapp, id);
     const documento = dto.document ?? atual.document;
     const atualizado = await this.config.atualizarCliente(id, {
       ...(dto.name ? { name: dto.name } : {}),

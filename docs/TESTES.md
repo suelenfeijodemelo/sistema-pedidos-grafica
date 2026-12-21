@@ -19,6 +19,25 @@ comportamento atual do código.
 > `GET /api/storage/status`, `GET /api/clients`, `GET /api/summary` e as
 > 4 de `payments`). Este documento lista as 73.
 >
+> **Fase 1, Rodada 1 (20/12/2026):** contato obrigatório no pedido,
+> e-mail do cliente no DTO e mostrar/ocultar senha (manual §51), sem
+> rota nova. Novos casos em `integracao/fase1-rodada1.test.ts` (3):
+> sem contato = 422 `CONTATO_PEDIDO_OBRIGATORIO` sem gravar nada,
+> inválido = `VALIDACAO` nomeando o campo, perfil completa o contato
+> e `clientEmail` sai no DTO/lista. `npm run check` verde com
+> **433 testes**; integração com **133 testes** em 12 arquivos.
+>
+> **Fase 1, Rodada 2 (20/12/2026):** impedir clientes duplicados
+> (manual §52), sem rota nova. Novos casos em
+> `integracao/fase1-rodada2.test.ts` (5): mesmo WhatsApp em formatos
+> diferentes não cria segunda ficha (409 `CLIENTE_DUPLICADO` com
+> referência), pedido da equipe recusado sem gravar nada e concluído
+> usando o cadastro existente, edição mantendo o próprio número livre
+> e p/ o de outra recusada, e-mail com caixa diferente recusado
+> (adm com detalhes, público sem) e conta pública com WhatsApp
+> compartilhado liberada. `npm run check` verde com **438 testes**;
+> integração com **138 testes** em 13 arquivos.
+>
 > **Rodada agendada de 19/12/2026:** nenhuma rota nova ou alterada foi
 > encontrada pelo guarda-chuva de cobertura e nenhum erro conhecido novo
 > apareceu. `npm run test:integracao` passou com **127 testes** em 11

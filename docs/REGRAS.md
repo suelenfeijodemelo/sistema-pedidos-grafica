@@ -102,6 +102,29 @@ segue sem cadastro menor e sem Passo 12 até a Suelen escrever
 `PUBLICAR`. As 4 prévias divergentes do manual §47 não foram
 unificadas.
 
+## Fase 1, Rodada 1 — contato e acesso básico (20/12/2026)
+
+Aprovada pela Suelen após a auditoria do plano de evolução: contato
+obrigatório no pedido com trava no servidor
+(`CONTATO_PEDIDO_OBRIGATORIO`; editar não apaga o contato), e-mail e
+telefone clicáveis do cliente no detalhe do pedido da equipe
+(`clientEmail` no DTO) e mostrar/ocultar senha nos campos digitados
+pela própria pessoa. Só no dev; produção só com `PUBLICAR`. Detalhe
+no manual §51.
+
+## Fase 1, Rodada 2 — clientes duplicados (20/12/2026)
+
+Aprovada pela Suelen: WhatsApp comparado normalizado (máscara,
+espaços e +55) e e-mail sem caixa. Equipe não cria/edita ficha nem
+lança pedido criando ficha com WhatsApp de outra ficha ativa
+(`CLIENTE_DUPLICADO`, 409, com referência do cadastro existente p/
+usar sem redigitar); mesma pessoa digitada de novo reaproveita a
+ficha; nunca mesclar cadastros/pedidos automaticamente. Cadastro
+público com WhatsApp compartilhado **não** é bloqueado só pelo
+número (decisão dela) — por isso não há índice único de WhatsApp na
+ficha; e-mail continua único na conta (V7). Só no dev; produção só
+com `PUBLICAR`. Detalhe no manual §52.
+
 ## Tabelas de regras do negócio (levantadas em 15/12/2026)
 
 > Como ler: estas tabelas descrevem o que o **código faz hoje** na branch
