@@ -11,6 +11,25 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ## [Não lançado]
 
+### Publicado
+
+- **Cadastro menor e Passo 12 em produção (20/12/2026, PUBLICAR da
+  dona, sem a Fase 1)**: backup novo
+  `cardgraf-db-producao-2026-12-20-2359.sql` (39.343 bytes) na pasta
+  privada do Drive, sem compartilhamento/link, restauração local e
+  contagens conferidas (2 usuários, 7 clientes, 0 pedidos, 16
+  produtos, 0 pagamentos, 16 migrations); nenhuma migration nova
+  (V1–V16 já aplicadas); CI do PR #3 verde e merge na `main`;
+  Worker publicado da árvore do fechamento do Passo 12 preservando
+  bindings `DB`/`FILES`/`ASSETS`, segredos, Brevo ativo, WhatsApp
+  desligado e Cron de 30 minutos. Conferido no ar: home, rota
+  profunda, JS/CSS com tipo/cache/`nosniff`, `/api/health`, catálogo,
+  canais de código (`email: true`, `whatsapp: false`), rota
+  protegida sem login (401) e cadastro sem WhatsApp recusado (400)
+  nomeando o campo. A Rodada 1 da Fase 1 continua só na branch `dev`,
+  fora desta publicação. Não testado: visual/logado no aparelho da
+  dona e envio real do código de cadastro.
+
 ### Alterado
 
 - **Passo 12, Rodada 4 — App dividido por telas e casca; fechamento do
