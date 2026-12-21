@@ -71,19 +71,20 @@ describe('ehRotaPublica — só leitura da vitrine + entrada', () => {
 });
 
 describe('DTO público do produto', () => {
-  it('mostra foto/nome/preço, sem gabarito nem campos internos', () => {
+  it('mostra foto/nome/preço/disponibilidade, sem gabarito nem campos internos', () => {
     const dto = produtoPublicoDto(produtoRegistro as never);
     expect(dto).toMatchObject({
       id: 1,
       name: 'Sacola kraft',
       basePriceCents: 180,
       photoUrl: '/api/products/1/photo',
+      active: true,
     });
     expect(dto).not.toHaveProperty('hasTemplate');
     expect(dto).not.toHaveProperty('templateName');
     expect(dto).not.toHaveProperty('photoKey');
     expect(dto).not.toHaveProperty('templateKey');
-    expect(dto).not.toHaveProperty('active');
+    expect(dto).not.toHaveProperty('simulated');
     expect(dto).not.toHaveProperty('createdAt');
     expect(JSON.stringify(dto)).not.toContain('gab.cdr');
   });

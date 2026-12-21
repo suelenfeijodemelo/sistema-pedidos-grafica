@@ -6,6 +6,8 @@ import type { Aparencia, Produto, Usuario } from '../types';
 import type { AbaCliente, PreviaCliente } from './app-base';
 import { reais, rotuloPrecoProduto } from '../utils/format';
 import logoCardGraf from '../assets/logo-cardgraf.svg';
+import { produtoDisponivel } from '../utils/carrinho';
+import { SeloIndisponivel } from './ui';
 
 interface Props {
   aparenciaEfetiva: Aparencia | null;
@@ -328,7 +330,7 @@ export function TopoApp({
                         <button
                           type="button"
                           onClick={() => escolherProdutoTopo(produto)}
-                          className="flex min-h-11 w-full min-w-0 items-center gap-2.5 rounded-2xl p-1.5 text-left cg-hover"
+                          className={`flex min-h-11 w-full min-w-0 items-center gap-2.5 rounded-2xl p-1.5 text-left cg-hover ${produtoDisponivel(produto) ? '' : 'opacity-75'}`}
                         >
                           {produto.photoUrl ? (
                             <img
@@ -336,7 +338,7 @@ export function TopoApp({
                               alt=""
                               loading="lazy"
                               decoding="async"
-                              className="h-11 w-11 shrink-0 rounded-xl object-cover"
+                              className={`h-11 w-11 shrink-0 rounded-xl object-cover ${produtoDisponivel(produto) ? '' : 'opacity-50 grayscale'}`}
                             />
                           ) : (
                             <span
@@ -348,7 +350,10 @@ export function TopoApp({
                           )}
                           <span className="min-w-0">
                             <span className="block truncate font-bold">{produto.name}</span>
-                            <span className="cg-texto-primaria block text-sm font-bold">
+                            {!produtoDisponivel(produto) && <SeloIndisponivel />}
+                            <span
+                              className={`cg-texto-primaria block text-sm font-bold ${produtoDisponivel(produto) ? '' : 'opacity-50'}`}
+                            >
                               {rotuloPrecoProduto(produto)}
                             </span>
                           </span>

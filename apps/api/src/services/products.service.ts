@@ -92,14 +92,16 @@ export class ProductsService {
 
   async listar(): Promise<ProdutoDto[]> {
     await this.semearCatalogoSeVazio();
-    const lista = await this.products.listarAtivos();
+    // Todos, ativos e indisponíveis: a tela marca o inativo e a adm
+    // consegue reativar; comprar inativo segue barrado no pedido.
+    const lista = await this.products.listarTodos();
     return lista.map(produtoDto);
   }
 
   /** Vitrine do visitante (sem login): DTO público, sem gabarito/internos. */
   async listarPublico(): Promise<ProdutoPublicoDto[]> {
     await this.semearCatalogoSeVazio();
-    const lista = await this.products.listarAtivos();
+    const lista = await this.products.listarTodos();
     return lista.map(produtoPublicoDto);
   }
 

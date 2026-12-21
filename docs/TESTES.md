@@ -38,6 +38,17 @@ comportamento atual do código.
 > compartilhado liberada. `npm run check` verde com **438 testes**;
 > integração com **138 testes** em 13 arquivos.
 >
+> **Fase 1, Rodada 3 (21/12/2026):** produto indisponível (manual
+> §53), sem rota nova. Novos casos em
+> `integracao/fase1-rodada3.test.ts` (3): pedido novo com inativo
+> recusado p/ cliente e equipe sem gravar pedido/ficha/pagamento,
+> reativar volta a comprar e não-adm não gerencia, desativar depois
+> preserva pedido antigo e edição legítima. Catálogo atualizado:
+> público/logado inclui inativo com `active=false` e sem internos.
+> Total do carrinho sem indisponível em `carrinho-total.test.ts`.
+> `npm run check` verde com **442 testes**; integração com **141
+> testes** em 14 arquivos.
+>
 > **Rodada agendada de 19/12/2026:** nenhuma rota nova ou alterada foi
 > encontrada pelo guarda-chuva de cobertura e nenhum erro conhecido novo
 > apareceu. `npm run test:integracao` passou com **127 testes** em 11
@@ -352,7 +363,7 @@ fluxos ponta a ponta e a varredura sem login das 73 rotas.
 
 | Método | Rota                                              | Perfis permitidos                              | Regra (referência)                                                                                                                                                                                                                                                 | Casos                                                                                                                                                                                  | Status   |
 | ------ | ------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| GET    | `/api/products`                                   | visitante (DTO público); logado (DTO completo) | Vitrine pública somente leitura, sem gabarito/internos; `AGENTS.md` regra 18, manual §17. **Confirmar com a Suelen:** cliente logado recebe o DTO completo (com `hasTemplate`/`templateName`) igual à equipe — é isso mesmo, ou cliente deveria ver o DTO público? | S visitante sem `hasTemplate`/`templateName`/internos; S logado de cada perfil; token inválido ⇒ visitante, não 401; DTO sem `photoKey`/`templateKey`                                  | Rodada 2 |
+| GET    | `/api/products`                                   | visitante (DTO público); logado (DTO completo) | Vitrine pública somente leitura, sem gabarito/internos, com indisponível marcado (`active=false`, Rodada 3); `AGENTS.md` regras 18/45, manual §17/§53. **Confirmar com a Suelen:** cliente logado recebe o DTO completo (com `hasTemplate`/`templateName`) igual à equipe — é isso mesmo, ou cliente deveria ver o DTO público? | S visitante sem `hasTemplate`/`templateName`/internos e com inativo `active=false`; S logado de cada perfil vendo ativo e indisponível; token inválido ⇒ visitante, não 401; DTO sem `photoKey`/`templateKey`                                  | Rodada 2 |
 | POST   | `/api/products`                                   | admin                                          | Só admin cadastra produto; m² exige preço do m²; `AGENTS.md` regras 1/8/14                                                                                                                                                                                         | S cria unidade e m²; 401; 403-atendente/designer/cliente; m² sem preço ⇒ `PRECO_M2_NAO_CONFIGURADO`; 400 inválido                                                                      | Rodada 2 |
 | PATCH  | `/api/products/:id`                               | admin                                          | Só admin edita; editar não zera preço/variações/foto; `AGENTS.md` regra 1                                                                                                                                                                                          | S edita parcial preservando o resto; 401; 403-atendente/designer/cliente; 404; virar m² sem preço ⇒ erro; 400 inválido                                                                 | Rodada 2 |
 | DELETE | `/api/products/:id`                               | admin                                          | Só admin exclui produto; `AGENTS.md` regra 1                                                                                                                                                                                                                       | S exclui e some do catálogo; 401; 403-atendente/designer/cliente; 404                                                                                                                  | Rodada 2 |

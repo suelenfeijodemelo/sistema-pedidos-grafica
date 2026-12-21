@@ -419,7 +419,7 @@
                 "products"
               ]
             },
-            "description": ""
+            "description": "Ativos e indisponíveis (active=false aparece marcado Indisponível na tela, sem compra). Sem login: DTO público sem gabarito/internos, só com a disponibilidade. Manual §53."
           }
         },
         {
@@ -475,7 +475,7 @@
                 "{{productId}}"
               ]
             },
-            "description": "",
+            "description": "Só adm. Também desativa/reativa com {\"active\": false} / {\"active\": true}; indisponível continua no catálogo marcado e pedido novo é recusado (PRODUTO_INATIVO). Manual §53.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"basePriceCents\": 190\n}",

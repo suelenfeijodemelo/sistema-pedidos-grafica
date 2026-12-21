@@ -20,7 +20,7 @@ import {
   textoAPagarSegundaEntrada,
   textoFaltaPagar,
 } from '../utils/format';
-import { calcularTotaisCarrinho } from '../utils/carrinho';
+import { calcularTotaisCarrinho, produtoDisponivel } from '../utils/carrinho';
 import { configService, ordersService } from '../services/cardgrafService';
 import { ApiError } from '../services/apiClient';
 import { Botao, Campo, classeInput, classeModal, classeModalFundo } from './ui';
@@ -140,7 +140,11 @@ export function FormularioPedido({
     // Carrinho restaurado: só os itens dele (produto excluído não vira
     // item padrão fantasma; carrinho vazio mostra a mensagem de vazio).
     if (produtosIniciais?.length) return iniciais.map((p) => linhaPadrao(p));
-    const primeiro = produtos.find((p) => p.id === produtoInicial) ?? produtos[0];
+    const inicial = produtos.find((p) => p.id === produtoInicial);
+    const primeiro =
+      inicial && produtoDisponivel(inicial)
+        ? inicial
+        : (produtos.find((p) => produtoDisponivel(p)) ?? produtos[0]);
     return [linhaPadrao(primeiro)];
   });
   // Cards compactos: itens iniciais recolhidos; recém-adicionado abre
@@ -168,7 +172,7 @@ export function FormularioPedido({
     if (!adicaoCarrinho || adicaoCarrinho.nonce === ultimaAdicao.current) return;
     ultimaAdicao.current = adicaoCarrinho.nonce;
     const produto = produtos.find((p) => p.id === adicaoCarrinho.produtoId);
-    if (produto) {
+    if (produto && produtoDisponivel(produto)) {
       const nova = linhaPadrao(produto);
       setItens((atuais) => [...atuais, nova]);
       setItensExpandidos((atuais) => new Set(atuais).add(nova.uid));
@@ -308,6 +312,15 @@ export function FormularioPedido({
 
   function trocarProduto(indice: number, productId: number) {
     const produto = produtos.find((p) => p.id === productId);
+    if (!produto || !produtoDisponivel(produto)) {
+      toasts.erro(
+        new Error(
+          `"${produto?.name ?? 'Produto'}" está indisponível e não pode entrar no pedido. Escolha outro produto.`,
+        ),
+        'Produto indisponível',
+      );
+      return;
+    }
     setItens((atuais) =>
       atuais.map((item, i) =>
         // Mantém o uid: trocar o produto não recria a linha/card.
@@ -320,13 +333,20 @@ export function FormularioPedido({
     setItens((atuais) => atuais.map((it, i) => (i === indice ? { ...it, ...mudanca } : it)));
   }
 
+  const itensIndisponiveis = itens.flatMap((item) => {
+    const produto = produtos.find((p) => p.id === item.productId);
+    return produto && !produtoDisponivel(produto) ? [produto] : [];
+  });
+
   const calculo = useMemo(() => {
     let maiorPrazo = 0;
     const configurados = itens.flatMap((item) => {
       const produto = produtos.find((p) => p.id === item.productId);
       if (!produto) return [];
       const variacao = produto.variations.find((v) => v.id === item.variationId);
-      maiorPrazo = Math.max(maiorPrazo, variacao?.productionDays ?? produto.productionDays ?? 7);
+      if (produtoDisponivel(produto)) {
+        maiorPrazo = Math.max(maiorPrazo, variacao?.productionDays ?? produto.productionDays ?? 7);
+      }
       return [
         {
           produto,
@@ -342,9 +362,10 @@ export function FormularioPedido({
     });
     // Mesma conta do ícone do carrinho no topo (utils/carrinho):
     // soma dos totais dos itens, nunca dos unitários.
+    const temDisponivel = configurados.some((item) => produtoDisponivel(item.produto));
     const totais = calcularTotaisCarrinho(
       configurados,
-      arteOpcao === 'contratar' ? VALOR_CRIACAO_ARTE_CENTAVOS : 0,
+      arteOpcao === 'contratar' && temDisponivel ? VALOR_CRIACAO_ARTE_CENTAVOS : 0,
     );
     return { ...totais, maiorPrazo };
   }, [itens, produtos, arteOpcao]);
@@ -407,6 +428,15 @@ export function FormularioPedido({
       toasts.erro(
         new Error('Adicione pelo menos um produto ao carrinho para registrar o pedido.'),
         'Carrinho vazio',
+      );
+      return;
+    }
+    if (itensIndisponiveis.length > 0) {
+      toasts.erro(
+        new Error(
+          `Remova do carrinho o item indisponível (${[...new Set(itensIndisponiveis.map((p) => p.name))].join(', ')}) para finalizar. Ele não entra no total.`,
+        ),
+        'Produto indisponível no carrinho',
       );
       return;
     }
@@ -807,8 +837,26 @@ export function FormularioPedido({
         </p>
       </div>
 
-      <Botao type="submit" className="w-full py-3 text-base" disabled={salvando}>
-        {salvando ? 'Salvando...' : 'Salvar pedido e gerar orçamento'}
+      {itensIndisponiveis.length > 0 && (
+        <p
+          className="rounded-2xl border border-red-300 bg-red-50 px-4 py-3 font-semibold break-words text-red-900"
+          role="alert"
+        >
+          Há item indisponível no carrinho (
+          {[...new Set(itensIndisponiveis.map((p) => p.name))].join(', ')}). Ele não entra no
+          total. Remova esse item para finalizar o pedido.
+        </p>
+      )}
+      <Botao
+        type="submit"
+        className="w-full py-3 text-base"
+        disabled={salvando || itensIndisponiveis.length > 0}
+      >
+        {salvando
+          ? 'Salvando...'
+          : itensIndisponiveis.length > 0
+            ? 'Remova o item indisponível para finalizar'
+            : 'Salvar pedido e gerar orçamento'}
       </Botao>
       <p className="text-center cg-descricao break-words">
         Anexos e aprovação ficam dentro do pedido, ao clicar nele na lista.

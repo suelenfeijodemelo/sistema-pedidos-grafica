@@ -96,6 +96,19 @@ describe('Carrinho — valor total do pedido, não soma de unitários', () => {
     expect(totalEstimadoCarrinhoCents([], [produtoUnidade])).toBe(0);
   });
 
+  it('item indisponível fica fora de subtotal, desconto e estimativa', () => {
+    const indisponivel: Produto = { ...produtoUnidade, id: 3, active: false };
+    const totais = calcularTotaisCarrinho([
+      { produto: produtoUnidade, quantidade: 10, tamanho: 'Padrão', cores: 4 },
+      { produto: indisponivel, quantidade: 100, tamanho: 'Padrão', cores: 4 },
+    ]);
+    // Só os 10 disponíveis: R$ 47,00, sem desconto (indisponível não
+    // conta nem para atingir a faixa de 100 peças).
+    expect(totais).toEqual({ subtotal: 4700, desconto: 0, arte: 0, total: 4700 });
+    expect(totalEstimadoCarrinhoCents([3], [indisponivel])).toBe(0);
+    expect(totalEstimadoCarrinhoCents([1, 3], [produtoUnidade, indisponivel])).toBe(44650);
+  });
+
   it('remover selecionados tira só os marcados e mantém os demais', () => {
     const itens = [{ uid: 'a' }, { uid: 'b' }, { uid: 'c' }];
     expect(removerSelecionadosDoCarrinho(itens, new Set(['a', 'c']))).toEqual([{ uid: 'b' }]);

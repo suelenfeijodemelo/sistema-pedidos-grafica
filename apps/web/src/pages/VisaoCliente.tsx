@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FormularioPedido } from '../components/FormularioPedido';
-import { Botao, classeInput, classeModal, classeModalFundo } from '../components/ui';
+import { Botao, SeloIndisponivel, classeInput, classeModal, classeModalFundo } from '../components/ui';
+import { produtoDisponivel } from '../utils/carrinho';
 import { useToasts } from '../components/Toasts';
 import type { Pedido, Produto, StatusPersonalizado, Usuario } from '../types';
 import { rotuloPrazoDiasUteis, rotuloPrecoProduto } from '../utils/format';
@@ -138,6 +139,13 @@ export function VisaoCliente({
   }
 
   function adicionarAoCarrinho(produto: Produto, finalizar = false) {
+    if (!produtoDisponivel(produto)) {
+      toasts.erro(
+        new Error(`"${produto.name}" está indisponível no momento e não pode ser adicionado ao carrinho.`),
+        'Produto indisponível',
+      );
+      return;
+    }
     if (somentePrevia) {
       aoAcaoBloqueadaPrevia?.();
       return;
@@ -337,7 +345,7 @@ export function VisaoCliente({
                                   setBusca(p.name);
                                 }}
                               >
-                                {p.name}
+                                {p.name}{produtoDisponivel(p) ? '' : ' — Indisponível'}
                               </button>
                             </li>
                           ))}
@@ -367,7 +375,7 @@ export function VisaoCliente({
               {filtrados.map((produto) => (
                 <article
                   key={produto.id}
-                  className="cg-card min-w-0 overflow-hidden rounded-3xl shadow transition hover:shadow-lg"
+                  className={`cg-card min-w-0 overflow-hidden rounded-3xl shadow ${produtoDisponivel(produto) ? 'transition hover:shadow-lg' : 'opacity-75'}`}
                 >
                   <button
                     type="button"
@@ -381,10 +389,10 @@ export function VisaoCliente({
                         decoding="async"
                         src={produto.photoUrl}
                         alt={produto.name}
-                        className="imagem-expansivel h-40 w-full object-cover hover:scale-105 lg:h-48"
+                        className={`imagem-expansivel h-40 w-full object-cover lg:h-48 ${produtoDisponivel(produto) ? 'hover:scale-105' : 'opacity-50 grayscale'}`}
                       />
                     ) : (
-                      <div className="imagem-expansivel flex h-40 items-center justify-center cg-painel text-5xl hover:scale-105">
+                      <div className={`imagem-expansivel flex h-40 items-center justify-center cg-painel text-5xl ${produtoDisponivel(produto) ? 'hover:scale-105' : 'opacity-50 grayscale'}`}>
                         📦
                       </div>
                     )}
@@ -392,6 +400,11 @@ export function VisaoCliente({
                   <div className="p-4">
                     <p className="cg-descricao font-bold uppercase">{produto.category}</p>
                     <p className="cg-titulo">{produto.name}</p>
+                    {!produtoDisponivel(produto) && (
+                      <p className="mt-1">
+                        <SeloIndisponivel />
+                      </p>
+                    )}
                     <p className="cg-descricao">{produto.description}</p>
                     {produto.variations.length > 0 && (
                       <div className="mt-2 flex flex-wrap gap-1.5">
@@ -415,15 +428,25 @@ export function VisaoCliente({
                       </div>
                     )}
                     <p className="mt-1">
-                      <strong className="cg-texto-primaria">{rotuloPrecoProduto(produto)}</strong>
+                      <strong
+                        className={`cg-texto-primaria ${produtoDisponivel(produto) ? '' : 'opacity-50'}`}
+                      >
+                        {rotuloPrecoProduto(produto)}
+                      </strong>
                       <span className="cg-descricao">
                         {' '}
                         • prazo {rotuloPrazoDiasUteis(produto.productionDays)}
                       </span>
                     </p>
-                    <Botao className="mt-2 w-full" onClick={() => adicionarAoCarrinho(produto)}>
-                      Adicionar ao carrinho
-                    </Botao>
+                    {produtoDisponivel(produto) ? (
+                      <Botao className="mt-2 w-full" onClick={() => adicionarAoCarrinho(produto)}>
+                        Adicionar ao carrinho
+                      </Botao>
+                    ) : (
+                      <Botao className="mt-2 w-full" disabled>
+                        Indisponível
+                      </Botao>
+                    )}
                   </div>
                 </article>
               ))}
@@ -495,7 +518,7 @@ export function VisaoCliente({
               <img
                 src={imagemExpandida.photoUrl}
                 alt={imagemExpandida.name}
-                className="max-h-[42dvh] w-full shrink-0 object-cover sm:max-h-[52dvh]"
+                className={`max-h-[42dvh] w-full shrink-0 object-cover sm:max-h-[52dvh] ${produtoDisponivel(imagemExpandida) ? '' : 'opacity-50 grayscale'}`}
               />
             ) : (
               <div className="flex h-48 shrink-0 items-center justify-center cg-painel text-7xl sm:h-64">
@@ -504,6 +527,11 @@ export function VisaoCliente({
             )}
             <figcaption className="min-h-0 overflow-y-auto p-4">
               <p className="cg-titulo">{imagemExpandida.name}</p>
+              {!produtoDisponivel(imagemExpandida) && (
+                <p className="mt-1">
+                  <SeloIndisponivel />
+                </p>
+              )}
               <p className="cg-descricao">{imagemExpandida.description}</p>
               {imagemExpandida.variations.map((v) => (
                 <p key={v.id} className="mt-1 text-sm">
@@ -514,28 +542,38 @@ export function VisaoCliente({
                 </p>
               ))}
               <p className="mt-2">
-                <strong className="cg-texto-primaria">{rotuloPrecoProduto(imagemExpandida)}</strong>{' '}
+                <strong
+                  className={`cg-texto-primaria ${produtoDisponivel(imagemExpandida) ? '' : 'opacity-50'}`}
+                >
+                  {rotuloPrecoProduto(imagemExpandida)}
+                </strong>{' '}
                 • prazo de produção {rotuloPrazoDiasUteis(imagemExpandida.productionDays)}
               </p>
-              <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                <Botao
-                  variante="claro"
-                  onClick={() => {
-                    adicionarAoCarrinho(imagemExpandida);
-                    setImagemExpandida(null);
-                  }}
-                >
-                  Adicionar ao carrinho
+              {produtoDisponivel(imagemExpandida) ? (
+                <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                  <Botao
+                    variante="claro"
+                    onClick={() => {
+                      adicionarAoCarrinho(imagemExpandida);
+                      setImagemExpandida(null);
+                    }}
+                  >
+                    Adicionar ao carrinho
+                  </Botao>
+                  <Botao
+                    onClick={() => {
+                      adicionarAoCarrinho(imagemExpandida, true);
+                      setImagemExpandida(null);
+                    }}
+                  >
+                    {visitante ? 'Adicionar e entrar para finalizar' : 'Adicionar e finalizar'}
+                  </Botao>
+                </div>
+              ) : (
+                <Botao className="mt-3 w-full" disabled>
+                  Indisponível
                 </Botao>
-                <Botao
-                  onClick={() => {
-                    adicionarAoCarrinho(imagemExpandida, true);
-                    setImagemExpandida(null);
-                  }}
-                >
-                  {visitante ? 'Adicionar e entrar para finalizar' : 'Adicionar e finalizar'}
-                </Botao>
-              </div>
+              )}
             </figcaption>
           </figure>
         </div>

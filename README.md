@@ -586,6 +586,16 @@ público com WhatsApp compartilhado não é bloqueado (decisão da
 dona), por isso não há índice único de WhatsApp. Detalhe no manual
 §52.
 
+### Fase 1, Rodada 3 — produto indisponível
+
+Produto desativado continua no catálogo/vitrine/carrossel marcado
+**Indisponível** (foto apagada, preço visível apagado, sem botão de
+compra); no carrinho ele fica visível, fora do total e bloqueia a
+finalização até remover. Adm vê todos e desativa/reativa em
+Produtos/Tabela; servidor recusa pedido novo com `PRODUTO_INATIVO`
+sem gravar nada e pedido antigo não muda. Sem migration. Detalhe no
+manual §53.
+
 ### Frontend por componentes (`apps/web/src`)
 
 ```

@@ -10,6 +10,10 @@ import { calcularItemPorM2, descontoPorQuantidade, ehPorM2, precoUnitario } from
  * conferidos pelo servidor ao salvar o pedido).
  */
 const CHAVE_CARRINHO = 'cardgraf_carrinho';
+
+/** Produto comprável agora? Indisponível (active=false) aparece no
+ * catálogo marcado, mas nunca entra no total nem finaliza (Rodada 3). */
+export const produtoDisponivel = (produto: Produto) => produto.active !== false;
 const MAX_ITENS = 50;
 
 export function lerCarrinhoSalvo(): number[] {
@@ -76,6 +80,9 @@ export function calcularTotaisCarrinho(
   let subtotal = 0;
   let quantidadeTotal = 0;
   for (const item of itens) {
+    // Item que ficou indisponível não é cobrado nem conta p/ desconto:
+    // ele fica visível no carrinho até a pessoa remover (Rodada 3).
+    if (!produtoDisponivel(item.produto)) continue;
     const fator = item.fatorVariacao ?? 1;
     const unitario = ehPorM2(item.produto)
       ? Math.round(

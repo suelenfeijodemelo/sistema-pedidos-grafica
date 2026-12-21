@@ -651,3 +651,17 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     de WhatsApp na ficha; e-mail único continua na conta (V7) e
     duplicidade no painel da adm devolve a referência
     (`EMAIL_JA_CADASTRADO` com detalhes, público sem detalhes).
+
+45. **Fase 1, Rodada 3 — produto indisponível** (manual §53,
+    21/12/2026, só no dev): listagem de produtos traz ativos e
+    inativos (`listarTodos`); DTO público expõe só `active`, sem
+    gabarito/internos. Inativo aparece marcado **Indisponível**
+    (vitrine/carrossel/destaques/dropdown/catálogo/editor da
+    vitrine), preço apagado e sem botão/fluxo de compra
+    (`produtoDisponivel`/`SeloIndisponivel`). Item já no carrinho
+    fica visível, fora de subtotal/desconto/prazo/total
+    (`calcularTotaisCarrinho` ignora `active=false`) e bloqueia a
+    finalização até remover; seletor do pedido desabilita o
+    indisponível. Adm vê todos e desativa/reativa em Produtos;
+    servidor mantém `PRODUTO_INATIVO` sem gravar nada e pedido
+    antigo é preservado (edição de pedido não troca itens).

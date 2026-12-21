@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Botao, Campo, classeInput } from '../components/ui';
+import { Botao, Campo, SeloIndisponivel, classeInput } from '../components/ui';
+import { produtoDisponivel } from '../utils/carrinho';
 import { useToasts } from '../components/Toasts';
 import { productsService } from '../services/cardgrafService';
 import type { Produto, Usuario, VariacaoProduto } from '../types';
@@ -470,6 +471,28 @@ export function AbaProdutos({
     }
   }
 
+  async function alterarDisponibilidade(produto: Produto) {
+    const disponivel = produtoDisponivel(produto);
+    if (
+      disponivel &&
+      !confirm(
+        `Desativar ${produto.name}? Ele continuará aparecendo no catálogo como Indisponível, sem botão de compra. Pedidos antigos não mudam.`,
+      )
+    )
+      return;
+    try {
+      await productsService.atualizar(produto.id, { active: !disponivel });
+      toasts.sucesso(
+        disponivel
+          ? `Produto ${produto.name} desativado e marcado como indisponível.`
+          : `Produto ${produto.name} reativado e disponível para compra.`,
+      );
+      recarregar();
+    } catch (err) {
+      toasts.erro(err, disponivel ? 'Erro ao desativar produto' : 'Erro ao reativar produto');
+    }
+  }
+
   async function criarProduto(e: React.FormEvent) {
     e.preventDefault();
     if (novoPricingMode === 'm2' && paraCentavos(novoPrecoM2) <= 0) {
@@ -529,7 +552,10 @@ export function AbaProdutos({
       </p>
 
       {produtos.map((produto) => (
-        <article key={produto.id} className="cg-card min-w-0 rounded-3xl p-4 shadow sm:p-5">
+        <article
+          key={produto.id}
+          className={`cg-card min-w-0 rounded-3xl p-4 shadow sm:p-5 ${produtoDisponivel(produto) ? '' : 'opacity-80'}`}
+        >
           <div className="flex flex-col gap-3 min-[420px]:flex-row">
             {produto.photoUrl ? (
               <img
@@ -537,7 +563,7 @@ export function AbaProdutos({
                 decoding="async"
                 src={produto.photoUrl}
                 alt={produto.name}
-                className="h-20 w-20 shrink-0 rounded-xl object-cover"
+                className={`h-20 w-20 shrink-0 rounded-xl object-cover ${produtoDisponivel(produto) ? '' : 'opacity-50 grayscale'}`}
               />
             ) : (
               <div className="cg-painel flex h-20 w-20 shrink-0 items-center justify-center rounded-xl text-2xl">
@@ -546,6 +572,11 @@ export function AbaProdutos({
             )}
             <div className="min-w-0 flex-1">
               <p className="cg-titulo">{produto.name}</p>
+              {!produtoDisponivel(produto) && (
+                <p className="mt-1">
+                  <SeloIndisponivel />
+                </p>
+              )}
               <p className="cg-descricao">{produto.category}</p>
               <p className="cg-descricao">{produto.description}</p>
               {ehPorM2(produto) ? (
@@ -621,6 +652,13 @@ export function AbaProdutos({
             <div className="mt-3 flex flex-wrap gap-2">
               <Botao onClick={() => setEditandoId(editandoId === produto.id ? null : produto.id)}>
                 Alterar / editar produto
+              </Botao>
+              <Botao
+                variante="claro"
+                className={produtoDisponivel(produto) ? '!text-red-600' : '!text-green-700'}
+                onClick={() => alterarDisponibilidade(produto)}
+              >
+                {produtoDisponivel(produto) ? 'Desativar produto' : 'Reativar produto'}
               </Botao>
               <label className="cursor-pointer rounded-xl cg-card border cg-borda px-4 py-2.5 font-bold">
                 Foto do produto

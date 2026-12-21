@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import type { Produto } from '../types';
 import { rotuloPrecoProduto } from '../utils/format';
+import { produtoDisponivel } from '../utils/carrinho';
+import { SeloIndisponivel } from './ui';
 
 /**
  * Carrossel infinito da tela de boas-vindas: os produtos deslizam de lado
@@ -28,37 +30,60 @@ export function CarrosselProdutos({
   // Velocidade constante e calma: ~4s por produto da metade.
   const duracaoSegundos = Math.max(24, metade.length * 4);
 
-  const cartao = (produto: Produto, chave: string, decorativo: boolean) => (
-    <div key={chave} className="shrink-0 pr-3" aria-hidden={decorativo || undefined}>
-      <button
-        type="button"
-        tabIndex={decorativo ? -1 : undefined}
-        onClick={() => aoEscolher(produto)}
-        aria-label={`Adicionar ${produto.name} ao carrinho`}
-        className="cg-card block w-[clamp(10rem,42vw,15rem)] overflow-hidden rounded-3xl text-left shadow transition hover:shadow-lg sm:w-[clamp(11rem,26vw,15rem)] 2xl:w-64"
-      >
+  const cartao = (produto: Produto, chave: string, decorativo: boolean) => {
+    const disponivel = produtoDisponivel(produto);
+    const conteudo = (
+      <>
         {produto.photoUrl ? (
           <img
             loading="lazy"
             decoding="async"
             src={produto.photoUrl}
             alt=""
-            className="h-28 w-full object-cover sm:h-32 lg:h-36"
+            className={`h-28 w-full object-cover sm:h-32 lg:h-36 ${disponivel ? '' : 'opacity-50 grayscale'}`}
           />
         ) : (
-          <div className="flex h-28 items-center justify-center cg-painel text-4xl sm:h-32 lg:h-36">
+          <div
+            className={`flex h-28 items-center justify-center cg-painel text-4xl sm:h-32 lg:h-36 ${disponivel ? '' : 'opacity-50 grayscale'}`}
+          >
             📦
           </div>
         )}
         <span className="block p-3">
           <span className="cg-descricao block font-bold uppercase">{produto.category}</span>
           <span className="cg-titulo block truncate">{produto.name}</span>
-          <strong className="cg-texto-primaria block">{rotuloPrecoProduto(produto)}</strong>
+          {!disponivel && (
+            <span className="mt-1 block">
+              <SeloIndisponivel />
+            </span>
+          )}
+          <strong className={`cg-texto-primaria block ${disponivel ? '' : 'opacity-50'}`}>
+            {rotuloPrecoProduto(produto)}
+          </strong>
         </span>
-      </button>
-    </div>
-  );
-
+      </>
+    );
+    const classe = `cg-card block w-[clamp(10rem,42vw,15rem)] overflow-hidden rounded-3xl text-left shadow sm:w-[clamp(11rem,26vw,15rem)] 2xl:w-64 ${disponivel ? 'transition hover:shadow-lg' : 'opacity-75'}`;
+    return (
+      <div key={chave} className="shrink-0 pr-3" aria-hidden={decorativo || undefined}>
+        {disponivel ? (
+          <button
+            type="button"
+            tabIndex={decorativo ? -1 : undefined}
+            onClick={() => aoEscolher(produto)}
+            aria-label={`Adicionar ${produto.name} ao carrinho`}
+            className={classe}
+          >
+            {conteudo}
+          </button>
+        ) : (
+          <article aria-label={`${produto.name} indisponível`} className={classe}>
+            {conteudo}
+          </article>
+        )}
+      </div>
+    );
+  };
   return (
     <div>
       {/* Hover/foco/toque pausam via CSS (.cg-carrossel em index.css). */}

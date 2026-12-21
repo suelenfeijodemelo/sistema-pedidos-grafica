@@ -53,7 +53,7 @@ async function criarProduto(amb: AmbienteTeste, tokenAdmin: string, extras: Dado
 const foto = { nome: 'foto.png', tipo: 'image/png', conteudo: 'conteudo-falso-da-foto' };
 
 describe('catálogo público e logado (GET /api/products)', () => {
-  it('visitante vê DTO público sem gabarito/internos; inativo não aparece; token inválido = visitante', async () => {
+  it('visitante vê DTO público sem gabarito/internos; inativo aparece indisponível; token inválido = visitante', async () => {
     const { amb, admin } = await ambienteComEquipe();
     const produto = await criarProduto(amb, admin.token);
     await amb.chamarFormulario('POST', `/api/products/${produto.id}/photo`, {
@@ -77,27 +77,42 @@ describe('catálogo público e logado (GET /api/products)', () => {
       const achado = lista.find((p) => p.id === produto.id);
       expect(achado).toBeTruthy();
       expect(achado?.photoUrl).toBe(`/api/products/${produto.id}/photo`);
-      for (const campo of ['hasTemplate', 'templateName', 'active', 'simulated', 'createdAt']) {
+      for (const campo of ['hasTemplate', 'templateName', 'simulated', 'createdAt']) {
         expect(achado, campo).not.toHaveProperty(campo);
       }
       expect(JSON.stringify(lista)).not.toContain('photoKey');
       expect(JSON.stringify(lista)).not.toContain('templateKey');
-      expect(lista.some((p) => p.id === inativo.id)).toBe(false);
+      expect(achado?.active).toBe(true);
+      const achadoInativo = lista.find((p) => p.id === inativo.id);
+      expect(achadoInativo).toMatchObject({ name: 'Produto inativo teste', active: false });
+      expect(achadoInativo).not.toHaveProperty('hasTemplate');
+      expect(achadoInativo).not.toHaveProperty('templateName');
     }
   });
 
-  it('equipe logada vê DTO completo; cliente lista sem chaves internas', async () => {
+  it('equipe e cliente logados veem ativo e indisponível; sem chaves internas', async () => {
     const { amb, admin, atendente, designer, cliente } = await ambienteComEquipe();
     const produto = await criarProduto(amb, admin.token);
+    const inativo = await criarProduto(amb, admin.token, { name: 'Indisponível logado' });
+    await amb.chamar('PATCH', `/api/products/${inativo.id}`, {
+      token: admin.token,
+      corpo: { active: false },
+    });
     for (const pessoa of [admin, atendente, designer]) {
       const r = await amb.chamar('GET', '/api/products', { token: pessoa.token });
       const achado = (dados(r).products as Dados[]).find((p) => p.id === produto.id);
       expect(achado).toMatchObject({ hasTemplate: false, active: true, basePriceCents: 1000 });
+      expect(
+        (dados(r).products as Dados[]).find((p) => p.id === inativo.id),
+      ).toMatchObject({ active: false });
       expect(JSON.stringify(achado)).not.toContain('photoKey');
       expect(JSON.stringify(achado)).not.toContain('templateKey');
     }
     const doCliente = await amb.chamar('GET', '/api/products', { token: cliente.token });
     expect(doCliente.status).toBe(200);
+    expect(
+      (dados(doCliente).products as Dados[]).find((p) => p.id === inativo.id),
+    ).toMatchObject({ active: false });
     expect(JSON.stringify(dados(doCliente).products)).not.toContain('photoKey');
     expect(JSON.stringify(dados(doCliente).products)).not.toContain('templateKey');
   });
@@ -183,7 +198,7 @@ describe('criar produto (POST /api/products)', () => {
 });
 
 describe('editar e excluir produto (PATCH/DELETE /api/products/:id)', () => {
-  it('edição parcial preserva preço, variações e foto; desativar tira do catálogo', async () => {
+  it('edição parcial preserva preço, variações e foto; desativar marca indisponível e reativar volta', async () => {
     const { amb, admin } = await ambienteComEquipe();
     const produto = await criarProduto(amb, admin.token);
     await amb.chamarFormulario('POST', `/api/products/${produto.id}/photo`, {
@@ -208,7 +223,18 @@ describe('editar e excluir produto (PATCH/DELETE /api/products/:id)', () => {
     });
     expect(dados(desativado).product.active).toBe(false);
     const lista = await amb.chamar('GET', '/api/products');
-    expect((dados(lista).products as Dados[]).some((p) => p.id === produto.id)).toBe(false);
+    expect((dados(lista).products as Dados[]).find((p) => p.id === produto.id)).toMatchObject({
+      active: false,
+    });
+    const listaAdmin = await amb.chamar('GET', '/api/products', { token: admin.token });
+    expect(
+      (dados(listaAdmin).products as Dados[]).find((p) => p.id === produto.id),
+    ).toMatchObject({ active: false });
+    const reativado = await amb.chamar('PATCH', `/api/products/${produto.id}`, {
+      token: admin.token,
+      corpo: { active: true },
+    });
+    expect(dados(reativado).product.active).toBe(true);
   });
 
   it('virar m² sem preço ou zerar preço do m² = 422, sem alterar o produto', async () => {
@@ -522,6 +548,7 @@ describe('status personalizados', () => {
       token: atendente.token,
       corpo: {
         clientName: 'Cliente Balcão',
+        whatsapp: '(81) 99999-0000',
         items: [{ productId: produto.id, quantity: 1 }],
         paidOption: 'pago_50',
       },

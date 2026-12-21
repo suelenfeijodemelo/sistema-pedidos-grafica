@@ -37,6 +37,9 @@ export interface Produto {
   supportsCut: boolean;
   cutExtraPerM2Cents: number;
   photoUrl: string | null;
+  /** Disponibilidade (Fase 1, Rodada 3): false = aparece marcado
+   * "Indisponível", sem botão de compra. Ausente em fixture antiga = ativo. */
+  active?: boolean;
   /** Só no DTO logado; a vitrine pública não expõe gabarito/internos. */
   hasTemplate?: boolean;
   templateName?: string | null;

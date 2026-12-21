@@ -4,7 +4,7 @@ import { schema, type Db } from '../db/client';
 export type ProdutoRegistro = typeof schema.products.$inferSelect;
 
 export interface ProductsRepository {
-  listarAtivos(): Promise<ProdutoRegistro[]>;
+  listarTodos(): Promise<ProdutoRegistro[]>;
   buscarPorId(id: number): Promise<ProdutoRegistro | undefined>;
   buscarPorIds(ids: number[]): Promise<ProdutoRegistro[]>;
   existeAlgum(): Promise<boolean>;
@@ -18,12 +18,11 @@ export interface ProductsRepository {
 
 export class DrizzleProductsRepository implements ProductsRepository {
   constructor(private db: Db) {}
-  listarAtivos() {
-    return this.db
-      .select()
-      .from(schema.products)
-      .where(eq(schema.products.active, 1))
-      .orderBy(asc(schema.products.id));
+  listarTodos() {
+    // Fase 1, Rodada 3: indisponível continua visível no catálogo
+    // (marcado), então a listagem traz ativos e inativos; quem barra
+    // a compra é a tela + a trava PRODUTO_INATIVO na criação do pedido.
+    return this.db.select().from(schema.products).orderBy(asc(schema.products.id));
   }
   async buscarPorId(id: number) {
     const [p] = await this.db

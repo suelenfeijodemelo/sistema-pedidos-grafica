@@ -2456,3 +2456,46 @@ e `npm run test:fumaca` verde. Não testado: o modal de duplicidade
 no aparelho da dona. Produção intocada até a Suelen escrever
 `PUBLICAR`.
 Link de teste: https://cardgraf-sistema-dev.cardgraf-sg.workers.dev
+
+## 53. Fase 1, Rodada 3 — produto indisponível (21/12/2026, só no dev)
+
+Terceira rodada do plano de evolução, aprovada pela Suelen:
+
+1. **Indisponível aparece marcado, não some.** `GET /api/products`
+   devolve ativos e inativos para visitante e logados
+   (`listarTodos`); o DTO público expõe só a disponibilidade
+   (`active`), sem gabarito nem campos internos. Na vitrine, no
+   carrossel, nas seções/destaques, no dropdown de categorias e no
+   catálogo, o produto inativo fica apagado (foto em cinza), com selo
+   **Indisponível**, preço visível porém apagado e **sem botão/fluxo
+   de compra** (o card nem é botão). No editor da vitrine
+   (Personalizar) ele também aparece marcado e pode continuar em
+   destaque, marcado.
+2. **Carrinho.** Item que já estava no carrinho e ficou indisponível
+   continua visível, marcado, **não é apagado sozinho**, não entra
+   no subtotal/desconto/prazo/total (`calcularTotaisCarrinho` ignora
+   `active=false`) e **bloqueia a finalização** até remover, com
+   aviso em português e botão de salvar desabilitado explicando.
+   Equipe também não adiciona: seletor de produto desabilita o
+   indisponível e trocar/adicionar é recusado na tela.
+3. **Administração.** Em Produtos/Tabela a adm vê todos, com selo no
+   inativo e botões **Desativar produto** (com confirmação) e
+   **Reativar produto**. Atendente/designer/cliente/visitante não
+   ganham permissão de gerenciar produto (servidor segue 403/401).
+4. **Servidor e pedidos antigos.** Pedido novo com produto inativo
+   continua recusado com `PRODUTO_INATIVO` (422), sem gravar pedido,
+   ficha nem pagamento, para cliente e equipe. Desativar depois não
+   altera item/valor/histórico de pedido antigo; a edição de pedido
+   não troca itens, então edição legítima (ex.: observação) segue
+   livre e nenhum item novo indisponível entra por ela.
+5. Sem migration (usa `products.active` existente), sem dependência
+   nova, custo zero, preço/arte/prazo/pagamento inalterados e
+   Personalizar funcionando.
+
+Validação: `npm run check` verde com 442 testes (integração: 141,
+com 3 casos novos em `fase1-rodada3.test.ts`, catálogo atualizado e
+total do carrinho sem indisponível), publicação só no dev e
+`npm run test:fumaca` verde. Não testado: o toque real no selo/
+carrinho logada no aparelho da dona. Produção intocada até a Suelen
+escrever `PUBLICAR`.
+Link de teste: https://cardgraf-sistema-dev.cardgraf-sg.workers.dev

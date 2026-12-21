@@ -1,5 +1,6 @@
 import { useState, type Dispatch, type SetStateAction } from 'react';
-import { Botao, Campo, classeInput } from './ui';
+import { Botao, Campo, SeloIndisponivel, classeInput } from './ui';
+import { produtoDisponivel } from '../utils/carrinho';
 import { useToasts } from './Toasts';
 import { configService } from '../services/cardgrafService';
 import type {
@@ -818,7 +819,7 @@ export function EditorVitrine({
                             return (
                               <label
                                 key={produto.id}
-                                className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl px-2 py-1.5"
+                                className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-xl px-2 py-1.5 ${produtoDisponivel(produto) ? '' : 'opacity-75'}`}
                               >
                                 <input
                                   type="checkbox"
@@ -833,6 +834,7 @@ export function EditorVitrine({
                                   <span className="cg-descricao block break-words">
                                     {produto.category}
                                   </span>
+                                  {!produtoDisponivel(produto) && <SeloIndisponivel />}
                                 </span>
                                 {pos !== undefined && (
                                   <span

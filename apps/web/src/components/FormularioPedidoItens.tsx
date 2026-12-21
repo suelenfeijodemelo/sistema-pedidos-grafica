@@ -11,8 +11,8 @@ import {
   rotuloPrazoDiasUteis,
   rotuloPrecoProduto,
 } from '../utils/format';
-import { removerSelecionadosDoCarrinho } from '../utils/carrinho';
-import { Botao, Campo, classeInput } from './ui';
+import { produtoDisponivel, removerSelecionadosDoCarrinho } from '../utils/carrinho';
+import { Botao, Campo, SeloIndisponivel, classeInput } from './ui';
 import type { useToasts } from './Toasts';
 import { linhaPadrao, paraMetros, type LinhaItem } from './formulario-pedido-base';
 
@@ -155,6 +155,7 @@ export function FormularioPedidoItens({
           : 0;
         const totalItem = unitario * item.quantity;
         const foto = variacao?.photoUrl ?? produto?.photoUrl;
+        const disponivel = produto ? produtoDisponivel(produto) : false;
         const expandido = itensExpandidos.has(item.uid);
         const resumoItem = [
           `${item.quantity}×`,
@@ -168,7 +169,10 @@ export function FormularioPedidoItens({
           .filter(Boolean)
           .join(' • ');
         return (
-          <div key={item.uid} className="min-w-0 rounded-2xl border cg-borda p-3">
+          <div
+            key={item.uid}
+            className={`min-w-0 rounded-2xl border cg-borda p-3 ${disponivel ? '' : 'opacity-75'}`}
+          >
             {/* Card compacto (recolhido): foto pequena, nome, total em
                 destaque, 3x sem juros, unitário e resumo. Os seletores
                 só aparecem em Detalhes/Editar. */}
@@ -190,7 +194,7 @@ export function FormularioPedidoItens({
                   decoding="async"
                   src={foto}
                   alt={variacao?.label ?? produto?.name ?? ''}
-                  className="h-14 w-14 shrink-0 rounded-xl object-cover sm:h-16 sm:w-16"
+                  className={`h-14 w-14 shrink-0 rounded-xl object-cover sm:h-16 sm:w-16 ${disponivel ? '' : 'opacity-50 grayscale'}`}
                 />
               ) : (
                 <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl cg-painel text-2xl sm:h-16 sm:w-16">
@@ -199,13 +203,30 @@ export function FormularioPedidoItens({
               )}
               <div className="min-w-0 flex-1">
                 <p className="font-bold break-words">{produto?.name ?? 'Produto'}</p>
-                <p className="text-lg leading-tight font-black break-words">{reais(totalItem)}</p>
-                <p className="text-sm break-words">
-                  Em até 3x de {reais(Math.round(totalItem / 3))} sem juros
+                {!disponivel && (
+                  <p className="mt-1">
+                    <SeloIndisponivel />
+                  </p>
+                )}
+                <p
+                  className={`text-lg leading-tight font-black break-words ${disponivel ? '' : 'opacity-50'}`}
+                >
+                  {reais(totalItem)}
                 </p>
-                <p className="cg-descricao break-words">
-                  Preço unitário: {reais(unitario)} • {resumoItem}
-                </p>
+                {disponivel ? (
+                  <>
+                    <p className="text-sm break-words">
+                      Em até 3x de {reais(Math.round(totalItem / 3))} sem juros
+                    </p>
+                    <p className="cg-descricao break-words">
+                      Preço unitário: {reais(unitario)} • {resumoItem}
+                    </p>
+                  </>
+                ) : (
+                  <p className="font-semibold break-words text-red-700">
+                    Não entra no total. Remova este item para finalizar.
+                  </p>
+                )}
               </div>
             </div>
             <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -240,9 +261,10 @@ export function FormularioPedidoItens({
                     onChange={(e) => trocarProduto(indice, Number(e.target.value))}
                   >
                     {produtos.map((p) => (
-                      <option key={p.id} value={p.id}>
+                      <option key={p.id} value={p.id} disabled={!produtoDisponivel(p)}>
                         {p.name} — {rotuloPrecoProduto(p)} • prazo{' '}
                         {rotuloPrazoDiasUteis(p.productionDays)}
+                        {produtoDisponivel(p) ? '' : ' — Indisponível'}
                       </option>
                     ))}
                   </select>
@@ -258,6 +280,7 @@ export function FormularioPedidoItens({
                       <select
                         className={classeInput}
                         value={item.variationId}
+                        disabled={!disponivel}
                         onChange={(e) => alterarItem(indice, { variationId: e.target.value })}
                       >
                         {produto.variations.map((v) => (
@@ -277,6 +300,7 @@ export function FormularioPedidoItens({
                           inputMode="decimal"
                           placeholder="1,20"
                           value={item.largura}
+                          disabled={!disponivel}
                           onChange={(e) => alterarItem(indice, { largura: e.target.value })}
                         />
                       </Campo>
@@ -286,6 +310,7 @@ export function FormularioPedidoItens({
                           inputMode="decimal"
                           placeholder="0,80"
                           value={item.altura}
+                          disabled={!disponivel}
                           onChange={(e) => alterarItem(indice, { altura: e.target.value })}
                         />
                       </Campo>
@@ -317,7 +342,7 @@ export function FormularioPedidoItens({
                         <select
                           className={classeInput}
                           value={item.size}
-                          disabled={!produto?.sizes.length}
+                          disabled={!disponivel || !produto?.sizes.length}
                           onChange={(e) => alterarItem(indice, { size: e.target.value })}
                         >
                           {produto?.sizes.length ? (
@@ -331,6 +356,7 @@ export function FormularioPedidoItens({
                         <select
                           className={classeInput}
                           value={item.colors}
+                          disabled={!disponivel}
                           onChange={(e) => alterarItem(indice, { colors: Number(e.target.value) })}
                         >
                           {(produto?.colorOptions ?? [{ colors: 1, factor: 1 }]).map((c) => (
@@ -348,6 +374,7 @@ export function FormularioPedidoItens({
                       min={1}
                       className={classeInput}
                       value={item.quantity}
+                      disabled={!disponivel}
                       onChange={(e) =>
                         alterarItem(indice, {
                           quantity: Math.max(1, Number(e.target.value) || 1),
@@ -356,7 +383,13 @@ export function FormularioPedidoItens({
                     />
                   </Campo>
                 </div>
-                <p className="mt-2 text-sm break-words">
+                {!disponivel && (
+                  <p className="mt-2 font-semibold break-words text-red-700">
+                    Produto indisponível: troque por outro produto acima ou remova o item. Ele não
+                    entra no total nem no prazo.
+                  </p>
+                )}
+                <p className={`mt-2 text-sm break-words ${disponivel ? '' : 'opacity-50'}`}>
                   {porM2 && produto && calculoM2 ? (
                     <>
                       Cálculo por m²: {formatarNumero(paraMetros(item.largura) || 0)} m ×{' '}
@@ -398,8 +431,9 @@ export function FormularioPedidoItens({
         <Botao
           type="button"
           variante="claro"
+          disabled={!produtos.some((p) => produtoDisponivel(p))}
           onClick={() => {
-            const nova = linhaPadrao(produtos[0]);
+            const nova = linhaPadrao(produtos.find((p) => produtoDisponivel(p)));
             setItens((atuais) => [...atuais, nova]);
             setItensExpandidos((atuais) => new Set(atuais).add(nova.uid));
           }}

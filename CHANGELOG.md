@@ -13,6 +13,19 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ### Adicionado
 
+- **Fase 1, Rodada 3 — produto indisponível (21/12/2026, branch
+  `dev`, publicado só no dev)**: produto desativado não some mais —
+  aparece marcado **Indisponível** na vitrine, carrossel, destaques,
+  dropdown e catálogo, com preço visível apagado e sem botão/fluxo
+  de compra; DTO público expõe só `active`, sem gabarito/internos.
+  Item já no carrinho que ficou indisponível continua visível, fora
+  do total/desconto/prazo, e bloqueia a finalização até remover.
+  Adm vê todos em Produtos/Tabela e desativa/reativa; não-adm segue
+  sem gerenciar produto. Servidor mantém `PRODUTO_INATIVO` (422) sem
+  gravar pedido/ficha/pagamento e pedido antigo é preservado. Sem
+  migration nem dependência nova. Validação: `npm run check` verde
+  (442 testes; integração 141), publicação só no dev e fumaça
+  verde. Detalhe no manual §53.
 - **Fase 1, Rodada 2 — impedir clientes duplicados (20/12/2026,
   branch `dev`, publicado só no dev)**: WhatsApp comparado
   normalizado (máscara, espaços e +55) e e-mail sem caixa; equipe

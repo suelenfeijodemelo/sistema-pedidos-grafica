@@ -135,12 +135,13 @@ export function produtoDto(p: typeof products.$inferSelect): ProdutoDto {
 /**
  * DTO da vitrine pública (visitante sem login): só o que o catálogo e o
  * carrossel de boas-vindas mostram. Sem gabarito (hasTemplate/templateName),
- * sem campos internos de controle (active/simulated/createdAt) e, como no
+ * sem campos internos de controle (simulated/createdAt); `active`
+ * vai porque a vitrine precisa marcar "Indisponível" (Fase 1, Rodada 3) e, como no
  * DTO completo, nunca photoKey/templateKey.
  */
 export type ProdutoPublicoDto = Omit<
   ProdutoDto,
-  'hasTemplate' | 'templateName' | 'active' | 'simulated' | 'createdAt'
+  'hasTemplate' | 'templateName' | 'simulated' | 'createdAt'
 >;
 
 export function produtoPublicoDto(p: typeof products.$inferSelect): ProdutoPublicoDto {
@@ -160,5 +161,6 @@ export function produtoPublicoDto(p: typeof products.$inferSelect): ProdutoPubli
     supportsCut: completo.supportsCut,
     cutExtraPerM2Cents: completo.cutExtraPerM2Cents,
     photoUrl: completo.photoUrl,
+    active: completo.active,
   };
 }

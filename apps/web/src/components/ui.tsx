@@ -30,6 +30,15 @@ export function Botao(
   );
 }
 
+/** Selo de produto indisponível (Fase 1, Rodada 3). */
+export function SeloIndisponivel() {
+  return (
+    <span className="inline-flex items-center rounded-full bg-red-600 px-2.5 py-1 text-xs font-black tracking-wide text-white uppercase">
+      Indisponível
+    </span>
+  );
+}
+
 export function Campo(props: { rotulo: string; children: React.ReactNode }) {
   return (
     <label className="block min-w-0 text-sm">

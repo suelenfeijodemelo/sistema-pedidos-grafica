@@ -125,6 +125,18 @@ número (decisão dela) — por isso não há índice único de WhatsApp na
 ficha; e-mail continua único na conta (V7). Só no dev; produção só
 com `PUBLICAR`. Detalhe no manual §52.
 
+## Fase 1, Rodada 3 — produto indisponível (21/12/2026)
+
+Aprovada pela Suelen: produto inativo aparece marcado
+**Indisponível** no catálogo/vitrine/carrossel/destaques, preço
+visível apagado e sem botão de compra; item já no carrinho fica
+visível, fora do total e bloqueia a finalização até remover. Adm vê
+todos e desativa/reativa; servidor recusa pedido novo com
+`PRODUTO_INATIVO` sem gravar nada e pedido antigo não muda. Sem
+migration. Só no dev; produção só com `PUBLICAR`. Detalhe no manual
+§53. Na Tabela 1, onde dizia produto inativo fora do catálogo, vale:
+ele aparece marcado, mas não entra em pedido novo.
+
 ## Tabelas de regras do negócio (levantadas em 15/12/2026)
 
 > Como ler: estas tabelas descrevem o que o **código faz hoje** na branch
@@ -149,7 +161,7 @@ com `PUBLICAR`. Detalhe no manual §52.
 | Criação de arte contratada soma **R$ 40,00 fixos por pedido**, depois do desconto (a arte não recebe desconto). Contratar depois, em pedido já criado, soma os mesmos R$ 40,00 uma única vez. | Itens R$ 200,00 + arte R$ 40,00 = total R$ 240,00. Com desconto: subtotal R$ 1.000,00 − R$ 150,00 + R$ 40,00 = R$ 890,00. | `VALOR_CRIACAO_ARTE_CENTAVOS` em `packages/regras/src/pagamento.ts`; soma em `pedidos-arte.service.ts` — `criar` e `contratarArte` |
 | Valor da arte individual por produto, alguns produtos com arte grátis e soma da arte de cada produto: **não definido — confirmar** (decisão conversada em 14/12/2026, ainda não está no código nem nos documentos; hoje vale o fixo de R$ 40,00 por pedido acima). | Pedido com 2 produtos de arte contratada hoje soma R$ 40,00 uma vez, não R$ 80,00. | Não existe no código; ver contradição nº 1 |
 | Pedido com total igual ou menor que R$ 0,00 não registra, em nenhum perfil. | Produto sem preço gerando total R$ 0,00: recusa `PEDIDO_VALOR_INVALIDO`, nenhum pedido criado. | `apps/api/src/services/pedidos-criar.service.ts` — `criar` |
-| Produto inativo não entra em pedido novo, nem chamando a API direto. | Sacola desativada de R$ 1,80 no pedido: recusa `PRODUTO_INATIVO`, sem criar pedido. | `apps/api/src/services/pedidos-criar.service.ts` — `criar` |
+| Produto inativo aparece marcado **Indisponível** no catálogo (sem botão de compra) e não entra em pedido novo, nem chamando a API direto. | Sacola desativada de R$ 1,80 no pedido: recusa `PRODUTO_INATIVO`, sem criar pedido. | `apps/api/src/services/pedidos-criar.service.ts` — `criar` |
 | Tamanho, cores ou variação fora das opções cadastradas são recusados; nunca calculados com fator 1 silencioso. | Kraft só tem 1–4 cores; pedir 5 cores: recusa `OPCAO_PRODUTO_INVALIDA`. | `apps/api/src/services/pedidos-criar.service.ts` — validação de opções em `criar` |
 | Medidas, área, preço do m², recorte e valores ficam em snapshot no item: reajustar a tabela depois não muda pedido já feito. | Banner fechado a R$ 60,00/m² continua R$ 57,60 mesmo se a tabela subir para R$ 70,00/m². | Snapshot gravado em `pedidos-criar.service.ts` — item por m² em `criar` |
 | Preços iniciais do catálogo são editáveis só pela administradora na tabela de produtos. | Banner nasce a R$ 60,00/m² e adesivo a R$ 80,00/m²; a adm pode trocar para R$ 65,00 e R$ 85,00. | `CATALOGO_SIMULADO` em `domain/catalogo.ts`; edição em `apps/api/src/services/products.service.ts` |
