@@ -3,9 +3,11 @@ import {
   aparenciaSchema,
   atualizarClienteSchema,
   clienteSchema,
+  desfazerRestauracaoAparenciaSchema,
   atualizarPontoRetiradaSchema,
   imagemAparenciaSchema,
   pontoRetiradaSchema,
+  restaurarPadraoAparenciaSchema,
 } from '../dto/config.dto';
 import { AppError } from '../http/errors';
 import { destinoImagemValido, type DestinoImagemAparencia } from '../domain/imagem-aparencia';
@@ -32,6 +34,26 @@ export function rotasConfig() {
       ),
     }),
   );
+
+  // Restaurar padrão do Personalizar com cópia de segurança e desfazer
+  // (Fase 1, Rodada 6): status/ações só da administradora, conferido no
+  // service; a cópia nunca é exposta (status devolve só sim/não + data).
+  app.get('/appearance/restore-backup', async (c) =>
+    ok(c, await servicosDe(c).config.statusCopiaRestauracao(c.get('user'))),
+  );
+  app.post('/appearance/restore-default', async (c) =>
+    ok(
+      c,
+      await servicosDe(c).config.restaurarPadraoAparencia(
+        c.get('user'),
+        (await validarCorpo(c, restaurarPadraoAparenciaSchema)).aparenciaAtual,
+      ),
+    ),
+  );
+  app.post('/appearance/restore-backup', async (c) => {
+    await validarCorpo(c, desfazerRestauracaoAparenciaSchema);
+    return ok(c, await servicosDe(c).config.desfazerRestauracaoAparencia(c.get('user')));
+  });
 
   // Imagem do aparelho (logo/banner/vitrine-<slug>) no R2, com reserva
   // em base64 (manual §45): leitura pública da vitrine, escrita/remoção

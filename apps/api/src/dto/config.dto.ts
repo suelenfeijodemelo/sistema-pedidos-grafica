@@ -317,6 +317,24 @@ export const APARENCIA_PADRAO: AparenciaDto = {
 };
 
 /**
+ * Restaurar padrão (Fase 1, Rodada 6): a tela pode enviar a
+ * personalização exatamente como está no formulário — inclusive edições
+ * ainda não salvas — para ela virar a cópia de segurança do desfazer.
+ * Se enviar, precisa vir completa e validada como qualquer aparência;
+ * sem `aparenciaAtual`, o servidor copia a aparência já salva. Os
+ * interruptores de avisos são operacionais e o service preserva os
+ * salvos, sem restaurá-los junto com o visual.
+ */
+export const aparenciaCompletaSchema = aparenciaSchema.required();
+export const restaurarPadraoAparenciaSchema = z
+  .object({ aparenciaAtual: aparenciaCompletaSchema.optional() })
+  .strict();
+export type RestaurarPadraoAparenciaInput = z.infer<typeof restaurarPadraoAparenciaSchema>;
+
+/** Desfazer restauração não recebe dado: usa só a cópia guardada no servidor. */
+export const desfazerRestauracaoAparenciaSchema = z.object({}).strict();
+
+/**
  * Imagem do aparelho já otimizada na tela (data URL). O teto de tamanho
  * aqui só limita o corpo da requisição; tipo/tamanho reais são conferidos
  * em domain/imagem-aparencia.ts (magic bytes + 180 KiB).
@@ -378,7 +396,6 @@ export const atualizarPontoRetiradaSchema = z.object({
   active: z.boolean().optional(),
 });
 export type ClienteInput = z.infer<typeof clienteSchema>;
-
 
 /**
  * DTO de saída da ficha de cliente: campos explícitos, sem estado

@@ -1,4 +1,5 @@
 import type React from 'react';
+import { criarAcoesConfirmacao } from '../utils/confirmacao';
 import type { Pedido, StatusPersonalizado } from '../types';
 import {
   STATUS_ROTULOS,
@@ -61,6 +62,83 @@ export const classeInput = 'cg-input w-full min-w-0 rounded-xl px-3 py-2.5 text-
 export const classeModalFundo = 'cg-modal-fundo';
 export const classeModal = (tamanho: 'sm' | 'md' | 'lg' | 'xl' = 'md') =>
   `cg-modal cg-modal-${tamanho}`;
+
+/**
+ * Confirmação acessível e responsiva (celular à TV): cancelar é o foco
+ * inicial, Escape/clique fora cancelam sem aplicar nada e o Tab fica
+ * preso nos botões do modal. Quem chama só muda estado no confirmar.
+ */
+export function ModalConfirmacao(props: {
+  titulo: string;
+  rotuloConfirmar: string;
+  rotuloCancelar?: string;
+  processando?: boolean;
+  aoCancelar: () => void;
+  aoConfirmar: () => void;
+  children: React.ReactNode;
+}) {
+  const idTitulo = 'modal-confirmacao-titulo';
+  const idDescricao = 'modal-confirmacao-descricao';
+  const acoes = criarAcoesConfirmacao(props);
+  return (
+    <div
+      className={`${classeModalFundo} z-[80] items-center bg-black/60`}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={idTitulo}
+      aria-describedby={idDescricao}
+      onMouseDown={(e) => acoes.cliqueFundo(e.target, e.currentTarget)}
+      onKeyDown={(e) => {
+        if (acoes.tecla(e.key, () => e.preventDefault())) return;
+        if (e.key !== 'Tab') return;
+        const botoes = Array.from(
+          e.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'),
+        );
+        if (botoes.length === 0) return;
+        const primeiro = botoes[0];
+        const ultimo = botoes[botoes.length - 1];
+        if (e.shiftKey && document.activeElement === primeiro) {
+          e.preventDefault();
+          ultimo.focus();
+        } else if (!e.shiftKey && document.activeElement === ultimo) {
+          e.preventDefault();
+          primeiro.focus();
+        }
+      }}
+    >
+      <div
+        className={`${classeModal('md')} cg-modal-coluna cg-card rounded-3xl p-5 shadow-xl sm:p-6`}
+      >
+        <h2 id={idTitulo} className="cg-titulo mb-3 shrink-0">
+          {props.titulo}
+        </h2>
+        <div id={idDescricao} className="min-h-0 flex-1 space-y-3 overflow-y-auto">
+          {props.children}
+        </div>
+        <div className="mt-5 flex shrink-0 flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Botao
+            type="button"
+            variante="claro"
+            className="min-h-11"
+            disabled={props.processando}
+            onClick={acoes.cancelar}
+            autoFocus
+          >
+            {props.rotuloCancelar ?? 'Cancelar'}
+          </Botao>
+          <Botao
+            type="button"
+            className="min-h-11"
+            disabled={props.processando}
+            onClick={acoes.confirmar}
+          >
+            {props.processando ? 'Aguarde...' : props.rotuloConfirmar}
+          </Botao>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function SeloStatus({
   pedido,

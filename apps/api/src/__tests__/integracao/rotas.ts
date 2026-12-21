@@ -116,6 +116,10 @@ export const TODAS_ROTAS_API: RotaApi[] = [
   // Personalizar, pontos de retirada e clientes — config.routes.ts (Rodada 3)
   rodada3('GET', '/api/appearance', true),
   rodada3('PUT', '/api/appearance'),
+  // Restaurar padrão com cópia/desfazer (Fase 1, Rodada 6): só adm.
+  rodada3('GET', '/api/appearance/restore-backup'),
+  rodada3('POST', '/api/appearance/restore-default'),
+  rodada3('POST', '/api/appearance/restore-backup'),
   // Só logo/banner/vitrine são públicas; os demais destinos exigem login.
   rodada3('GET', '/api/appearance/images/:destino', true),
   rodada3('PUT', '/api/appearance/images/:destino'),

@@ -209,7 +209,8 @@ O sistema organiza esse fluxo de ponta a ponta:
   logo/avisos/©. No **Personalizar**, a administradora edita todos os
   textos, links (rótulo/visibilidade), formas de pagamento exibidas,
   avisos e cores do rodapé (`Aparencia.rodape`, JSON com defaults na
-  leitura, prévia “Ver como cliente” e restaurar padrão). Links reais por
+  leitura, prévia “Ver como cliente” e restaurar padrão com confirmação
+  e desfazer local). Links reais por
   perfil, políticas nos termos existentes, balcões com os pontos ativos,
   WhatsApp sem exibir número, responsivo.
 - **Sino SVG branco no canto do topo** e **modais responsivos**: todos os
@@ -348,7 +349,8 @@ O sistema organiza esse fluxo de ponta a ponta:
   pedidos e valores; resumo de vendas e a receber para a equipe.
 - **Personalização (admin) — tema modular**: cor da fonte (título, geral
   e descrição), tamanho de títulos/descrições, cores de cards, banner do
-  topo, menu, rodapé e fundo, com prévia ao vivo e restaurar padrão;
+  topo, menu, rodapé e fundo, com prévia ao vivo e restaurar padrão
+  completo com confirmação, cópia de segurança e desfazer (manual §56);
   avisos, banner com animações pré-definidas, logomarca e pontos de
   retirada. Por baixo, **CSS variables** aplicadas a partir do JSON de
   aparência (`GET/PUT /api/appearance`, defaults na leitura). Layout
@@ -426,6 +428,11 @@ o pedido (não dá para se passar por outro cliente).
   `VALIDACAO` genérico — a mensagem diz o campo inválido — e excluir
   cliente/funcionário remove só a conta de acesso, preservando pedidos
   e ficha (desvinculados), sem `ERRO_INTERNO` de chave estrangeira.
+- **Restaurar padrão do Personalizar** (manual §56, Fase 1 Rodada 6,
+  só no dev): confirmação, cópia de segurança no servidor do que está
+  na tela (inclusive não salvo), padrão visual completo e desfazer
+  exato com imagens; avisos/pontos preservados e rodapé com desfazer
+  local na prévia.
 - **Arte por produto editável** (manual §55, Fase 1 Rodada 5, só no
   dev): valor da criação de arte por produto no painel Produtos/Tabela
   e no cadastro/edição, com arte grátis, padrão R$ 40,00 (migration

@@ -3,12 +3,13 @@ import { BannerTopo } from '../components/BannerTopo';
 import { EditorRodape } from '../components/EditorRodape';
 import { EditorVitrine } from '../components/EditorVitrine';
 import { Rodape } from '../components/Rodape';
-import { Botao, Campo, classeInput } from '../components/ui';
+import { Botao, Campo, ModalConfirmacao, classeInput } from '../components/ui';
 import { useToasts } from '../components/Toasts';
 import { configService, productsService } from '../services/cardgrafService';
-import type { Aparencia, PontoRetirada, Produto } from '../types';
+import type { Aparencia, PontoRetirada, Produto, StatusCopiaRestauracao } from '../types';
 import logoCardGraf from '../assets/logo-cardgraf.svg';
-import { TEMA_PADRAO, normalizarAparencia, variaveisTema } from '../utils/tema';
+import { normalizarAparencia, variaveisTema } from '../utils/tema';
+import { preservarInterruptoresAvisos } from '../utils/restauracao-personalizar';
 import { reais } from '../utils/format';
 import { comprimirImagemDoAparelho } from '../utils/imagem';
 
@@ -22,6 +23,9 @@ import { comprimirImagemDoAparelho } from '../utils/imagem';
  * cadastro de pontos de retirada. O rodapé inteiro (textos, links,
  * formas de pagamento e cores) é editado no EditorRodape, no mesmo
  * formulário local: prévia inerte abaixo + "Ver como cliente".
+ * "Restaurar padrão CardGraf" (Rodada 6) pede confirmação, guarda no
+ * servidor a cópia do que está na tela (inclusive não salvo) e aplica
+ * o padrão visual completo; "Desfazer restauração" volta à cópia.
  */
 export function AbaPersonalizar({
   aparencia,
@@ -70,6 +74,25 @@ export function AbaPersonalizar({
     }
   }, [aparencia]);
   const [enviandoImagem, setEnviandoImagem] = useState<'logo' | 'banner' | null>(null);
+  // Cópia de segurança da restauração (Rodada 6): consultada ao abrir p/
+  // o botão de desfazer continuar visível depois de recarregar a tela.
+  const [copiaRestauracao, setCopiaRestauracao] = useState<StatusCopiaRestauracao>({
+    backupDisponivel: false,
+    backupCriadoEm: null,
+  });
+  const [modalRestauracao, setModalRestauracao] = useState<'restaurar' | 'desfazer' | null>(null);
+  const [processandoRestauracao, setProcessandoRestauracao] = useState(false);
+  useEffect(() => {
+    configService
+      .statusCopiaRestauracao()
+      .then(setCopiaRestauracao)
+      .catch((erro) =>
+        toasts.erro(
+          erro,
+          'Erro ao consultar a cópia de segurança da personalização (o resto continua)',
+        ),
+      );
+  }, []);
   const recarregarPontos = useCallback(async () => {
     const r = await configService.pontosRetirada(true);
     setPontos(r.pickupPoints);
@@ -232,6 +255,61 @@ export function AbaPersonalizar({
     }
   }
 
+  async function restaurarPadrao() {
+    if (!form || processandoRestauracao) return;
+    const formularioAtual = normalizarAparencia({ ...form, corTopo: form.corMenu });
+    setProcessandoRestauracao(true);
+    try {
+      const r = await configService.restaurarPadraoPersonalizar(formularioAtual);
+      const aplicada = normalizarAparencia(r.appearance);
+      // Interruptor de aviso mexido e não salvo continua na tela.
+      setForm(preservarInterruptoresAvisos(aplicada, formularioAtual));
+      aoSalvarAparencia(aplicada);
+      setCopiaRestauracao({
+        backupDisponivel: r.backupDisponivel,
+        backupCriadoEm: r.backupCriadoEm,
+      });
+      setModalRestauracao(null);
+      toasts.sucesso(
+        'Padrão CardGraf restaurado! A cópia anterior ficou guardada em “Desfazer restauração”.',
+      );
+    } catch (erro) {
+      toasts.erro(erro, 'Erro ao restaurar o padrão da personalização');
+    } finally {
+      setProcessandoRestauracao(false);
+    }
+  }
+
+  async function desfazerRestauracao() {
+    if (!form || processandoRestauracao) return;
+    const formularioAtual = form;
+    setProcessandoRestauracao(true);
+    try {
+      const r = await configService.desfazerRestauracaoPersonalizar();
+      const aplicada = normalizarAparencia(r.appearance);
+      setForm(preservarInterruptoresAvisos(aplicada, formularioAtual));
+      aoSalvarAparencia(aplicada);
+      setCopiaRestauracao({
+        backupDisponivel: r.backupDisponivel,
+        backupCriadoEm: r.backupCriadoEm,
+      });
+      setModalRestauracao(null);
+      toasts.sucesso('Restauração desfeita! A personalização anterior voltou.');
+    } catch (erro) {
+      toasts.erro(erro, 'Erro ao desfazer a restauração da personalização');
+    } finally {
+      setProcessandoRestauracao(false);
+    }
+  }
+
+  const dataCopiaRestauracao = copiaRestauracao.backupCriadoEm
+    ? new Intl.DateTimeFormat('pt-BR', {
+        dateStyle: 'short',
+        timeStyle: 'short',
+        timeZone: 'America/Recife',
+      }).format(new Date(copiaRestauracao.backupCriadoEm))
+    : null;
+
   async function criarPonto(e: React.FormEvent) {
     e.preventDefault();
     try {
@@ -292,14 +370,23 @@ export function AbaPersonalizar({
               Ver como cliente
             </Botao>
           )}
+          {copiaRestauracao.backupDisponivel && (
+            <Botao
+              type="button"
+              variante="claro"
+              className="min-h-11"
+              disabled={processandoRestauracao || enviandoImagem !== null}
+              onClick={() => setModalRestauracao('desfazer')}
+            >
+              Desfazer restauração
+            </Botao>
+          )}
           <Botao
             type="button"
             variante="claro"
-            className={aoVerComoCliente ? '' : 'ml-auto'}
-            onClick={() => {
-              setForm({ ...form, ...TEMA_PADRAO });
-              toasts.sucesso('Tema padrão CardGraf restaurado na prévia. Salve para aplicar.');
-            }}
+            className={`min-h-11 ${aoVerComoCliente || copiaRestauracao.backupDisponivel ? '' : 'ml-auto'}`}
+            disabled={processandoRestauracao || enviandoImagem !== null}
+            onClick={() => setModalRestauracao('restaurar')}
           >
             Restaurar padrão CardGraf
           </Botao>
@@ -330,10 +417,10 @@ export function AbaPersonalizar({
         <section className="cg-card rounded-3xl border p-4">
           <h3 className="cg-titulo">Avisos ao cliente (e-mail e WhatsApp)</h3>
           <p className="cg-descricao">
-            Quando um pedido é registrado, o cliente recebe o orçamento em PDF por e-mail e o
-            aviso no WhatsApp; a cada mudança de status, recebe a atualização nos dois canais.
-            Desligar aqui pausa os próximos avisos (o pedido e o sininho interno continuam
-            normais). O WhatsApp só sai de verdade quando o WAHA estiver conectado.
+            Quando um pedido é registrado, o cliente recebe o orçamento em PDF por e-mail e o aviso
+            no WhatsApp; a cada mudança de status, recebe a atualização nos dois canais. Desligar
+            aqui pausa os próximos avisos (o pedido e o sininho interno continuam normais). O
+            WhatsApp só sai de verdade quando o WAHA estiver conectado.
           </p>
           <label className="mt-3 flex items-center gap-2">
             <input
@@ -347,9 +434,7 @@ export function AbaPersonalizar({
             <input
               type="checkbox"
               checked={form.notificacoesWhatsappAtivas}
-              onChange={(e) =>
-                setForm({ ...form, notificacoesWhatsappAtivas: e.target.checked })
-              }
+              onChange={(e) => setForm({ ...form, notificacoesWhatsappAtivas: e.target.checked })}
             />
             Avisar o cliente no WhatsApp
           </label>
@@ -550,6 +635,56 @@ export function AbaPersonalizar({
         <Botao type="submit" className="w-full py-3">
           Salvar personalização
         </Botao>
+        {modalRestauracao === 'restaurar' && (
+          <ModalConfirmacao
+            titulo="Restaurar padrão CardGraf?"
+            rotuloConfirmar="Restaurar padrão"
+            processando={processandoRestauracao}
+            aoCancelar={() => setModalRestauracao(null)}
+            aoConfirmar={() => void restaurarPadrao()}
+          >
+            <p className="cg-descricao">
+              Voltam ao padrão: cores e tamanhos, aviso do topo, título, texto, imagem, animação e
+              tamanho do banner, logomarca, vitrine da página inicial e rodapé completo.
+            </p>
+            <p className="cg-descricao">
+              Antes de aplicar, o sistema guarda uma cópia de segurança da personalização exatamente
+              como está nesta tela, inclusive edição ainda não salva. Depois aparece “Desfazer
+              restauração” para voltar a ela.
+            </p>
+            {copiaRestauracao.backupDisponivel && (
+              <p className="cg-descricao font-semibold">
+                Atenção: já existe uma cópia de segurança
+                {dataCopiaRestauracao ? ` de ${dataCopiaRestauracao}` : ''}. Restaurar de novo
+                substitui essa cópia pela personalização atual da tela.
+              </p>
+            )}
+            <p className="cg-descricao">
+              Não mudam: interruptores de avisos por e-mail/WhatsApp, pontos de retirada, produtos,
+              preços, valores de arte, pedidos, clientes, usuários e pagamentos.
+            </p>
+          </ModalConfirmacao>
+        )}
+        {modalRestauracao === 'desfazer' && (
+          <ModalConfirmacao
+            titulo="Desfazer restauração?"
+            rotuloConfirmar="Desfazer restauração"
+            processando={processandoRestauracao}
+            aoCancelar={() => setModalRestauracao(null)}
+            aoConfirmar={() => void desfazerRestauracao()}
+          >
+            <p className="cg-descricao">
+              A personalização guardada na cópia de segurança
+              {dataCopiaRestauracao ? ` de ${dataCopiaRestauracao}` : ''} volta exatamente como
+              estava, inclusive logomarca, banner, vitrine e rodapé.
+            </p>
+            <p className="cg-descricao">
+              Isso substitui o visual atual, inclusive edição feita depois da restauração. Os
+              interruptores de avisos atuais são preservados e, depois de desfazer, a cópia é
+              apagada.
+            </p>
+          </ModalConfirmacao>
+        )}
       </form>
 
       <section className="cg-card min-w-0 space-y-3 rounded-3xl p-4 shadow sm:p-5 lg:p-6">

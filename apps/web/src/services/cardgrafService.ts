@@ -9,8 +9,10 @@ import type {
   Perfil,
   PontoRetirada,
   Produto,
+  ResultadoRestauracaoPersonalizar,
   Resumo,
   Notificacao,
+  StatusCopiaRestauracao,
   StatusPersonalizado,
   Usuario,
 } from '../types';
@@ -325,6 +327,20 @@ export const configService = {
     api<{ appearance: Aparencia; imageUrl: string }>(`/api/appearance/images/${destino}`, {
       method: 'DELETE',
     }),
+  /** Status da cópia de segurança da restauração (só adm; sem conteúdo). */
+  statusCopiaRestauracao: () => api<StatusCopiaRestauracao>('/api/appearance/restore-backup'),
+  /**
+   * Restaura todo o visual ao padrão. Envia a aparência da tela
+   * (inclusive edição não salva) p/ ela virar a cópia do desfazer.
+   */
+  restaurarPadraoPersonalizar: (aparenciaAtual: Aparencia) =>
+    api<ResultadoRestauracaoPersonalizar>(
+      '/api/appearance/restore-default',
+      json({ aparenciaAtual }),
+    ),
+  /** Desfaz a restauração usando a cópia guardada no servidor. */
+  desfazerRestauracaoPersonalizar: () =>
+    api<ResultadoRestauracaoPersonalizar>('/api/appearance/restore-backup', json({})),
   pontosRetirada: (todos = false) =>
     api<{ pickupPoints: PontoRetirada[] }>(`/api/pickup-points${todos ? '?todos=1' : ''}`),
   criarPontoRetirada: (dados: unknown) => api('/api/pickup-points', json(dados)),

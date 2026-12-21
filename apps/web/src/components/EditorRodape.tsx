@@ -1,7 +1,12 @@
 import { useState, type Dispatch, type SetStateAction } from 'react';
-import { Botao, Campo, classeInput } from './ui';
+import { Botao, Campo, ModalConfirmacao, classeInput } from './ui';
 import { useToasts } from './Toasts';
 import type { Aparencia, RodapeConfig } from '../types';
+import {
+  desfazerRestauracaoRodapeNaPrevia,
+  restaurarRodapeNaPrevia,
+  type RodapePreviaAnterior,
+} from '../utils/restauracao-personalizar';
 import { rodapePadrao } from '../utils/tema';
 
 /**
@@ -12,7 +17,9 @@ import { rodapePadrao } from '../utils/tema';
  * Mexe SÓ no formulário local (`form.rodape`): a prévia inerte do
  * rodapé (logo abaixo, em Personalizar) e o "Ver como cliente" mostram
  * na hora; grava mesmo só no "Salvar personalização" (PUT aparência).
- * O botão de WhatsApp continua sem exibir número — só o rótulo muda.
+ * Restaurar o padrão do rodapé pede confirmação e guarda o retrato da
+ * prévia p/ desfazer local (Rodada 6). O botão de WhatsApp continua
+ * sem exibir número — só o rótulo muda.
  */
 
 const DESTINO_INSTITUCIONAL: Record<string, string> = {
@@ -37,6 +44,8 @@ export function EditorRodape({
 }) {
   const toasts = useToasts();
   const [novaForma, setNovaForma] = useState('');
+  const [modalRodape, setModalRodape] = useState<'restaurar' | 'desfazer' | null>(null);
+  const [rodapeAnterior, setRodapeAnterior] = useState<RodapePreviaAnterior | null>(null);
   const r = form.rodape;
 
   const mudar = (mudanca: Partial<RodapeConfig>) =>
@@ -145,18 +154,43 @@ export function EditorRodape({
     setNovaForma('');
   }
 
+  function confirmarRestaurarRodape() {
+    const resultado = restaurarRodapeNaPrevia(form, rodapePadrao());
+    setRodapeAnterior(resultado.anterior);
+    setForm(resultado.form);
+    setModalRodape(null);
+    toasts.sucesso(
+      'Rodapé padrão restaurado na prévia. Salve a personalização para aplicar de verdade.',
+    );
+  }
+
+  function confirmarDesfazerRodape() {
+    if (!rodapeAnterior) return;
+    setForm(desfazerRestauracaoRodapeNaPrevia(form, rodapeAnterior));
+    setRodapeAnterior(null);
+    setModalRodape(null);
+    toasts.sucesso('Rodapé anterior voltou na prévia. Salve a personalização para aplicar.');
+  }
+
   return (
     <section aria-label="Editor do rodapé" className="min-w-0 space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <h4 className="cg-titulo">Rodapé</h4>
+        {rodapeAnterior && (
+          <Botao
+            type="button"
+            variante="claro"
+            className="ml-auto min-h-11"
+            onClick={() => setModalRodape('desfazer')}
+          >
+            Desfazer restauração do rodapé
+          </Botao>
+        )}
         <Botao
           type="button"
           variante="claro"
-          className="ml-auto min-h-11"
-          onClick={() => {
-            mudar(rodapePadrao());
-            toasts.sucesso('Rodapé padrão restaurado na prévia. Salve para aplicar.');
-          }}
+          className={`${rodapeAnterior ? '' : 'ml-auto'} min-h-11`}
+          onClick={() => setModalRodape('restaurar')}
         >
           Restaurar padrão do rodapé
         </Botao>
@@ -292,6 +326,39 @@ export function EditorRodape({
         {campoCor('Cor dos títulos do rodapé', 'corTitulo')}
         {campoCor('Cor dos links do rodapé', 'corLink')}
       </div>
+      {modalRodape === 'restaurar' && (
+        <ModalConfirmacao
+          titulo="Restaurar padrão do rodapé?"
+          rotuloConfirmar="Restaurar rodapé"
+          aoCancelar={() => setModalRodape(null)}
+          aoConfirmar={confirmarRestaurarRodape}
+        >
+          <p className="cg-descricao">
+            Títulos, links, textos, contato, formas de pagamento, linha final e cores do rodapé
+            voltam ao padrão <strong>somente na prévia</strong>.
+          </p>
+          <p className="cg-descricao">
+            Nada é gravado agora: só vale depois de tocar em “Salvar personalização”. Antes disso,
+            você pode usar “Desfazer restauração do rodapé” para voltar ao que está nesta tela.
+          </p>
+        </ModalConfirmacao>
+      )}
+      {modalRodape === 'desfazer' && (
+        <ModalConfirmacao
+          titulo="Desfazer restauração do rodapé?"
+          rotuloConfirmar="Desfazer restauração"
+          aoCancelar={() => setModalRodape(null)}
+          aoConfirmar={confirmarDesfazerRodape}
+        >
+          <p className="cg-descricao">
+            O rodapé que estava na prévia antes da restauração volta, substituindo o rodapé padrão e
+            qualquer edição feita nele depois.
+          </p>
+          <p className="cg-descricao">
+            Isso também é só na prévia: grave com “Salvar personalização” para aplicar.
+          </p>
+        </ModalConfirmacao>
+      )}
     </section>
   );
 }

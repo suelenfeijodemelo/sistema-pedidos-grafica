@@ -28,6 +28,11 @@ import { erroClienteDuplicado, mesmoWhatsapp } from '../domain/duplicidade-clien
 
 const agora = () => new Date().toISOString();
 const CHAVE_APARENCIA = 'aparencia_fase2';
+// Cópia de segurança da restauração do Personalizar (Fase 1, Rodada 6):
+// mora em `settings`, sem migration e sem exposição pública. Guarda a
+// aparência anterior completa + o retrato dos registros das imagens
+// referenciadas, para o desfazer voltar inclusive logo/banner/vitrine.
+const CHAVE_COPIA_RESTAURACAO = 'aparencia_copia_restauracao';
 // Imagens do aparelho: o arquivo mora no R2 (binding FILES) e em
 // `settings` fica só o ponteiro, em chave própria fora do JSON da
 // aparência (p/ GET /api/appearance continuar leve) — Passo 10,
@@ -70,6 +75,21 @@ const aparenciaPadrao = (): AparenciaDto => ({
   rodape: rodapePadrao(),
 });
 
+interface CopiaRestauracaoAparencia {
+  criadoEm: string;
+  aparencia: AparenciaDto;
+  imagens: Partial<Record<DestinoImagemAparencia, RegistroImagemAparencia>>;
+}
+
+export interface StatusCopiaRestauracaoAparencia {
+  backupDisponivel: boolean;
+  backupCriadoEm: string | null;
+}
+
+export interface ResultadoRestauracaoAparencia extends StatusCopiaRestauracaoAparencia {
+  appearance: AparenciaDto;
+}
+
 export interface ImagemAparenciaGuardada {
   contentType: string;
   bytes: Uint8Array;
@@ -96,40 +116,45 @@ export class ConfigService {
     private storage?: Storage,
   ) {}
 
+  /** Normaliza uma aparência salva/copiada; JSON inválido vira null. */
+  private normalizarAparenciaSalva(salva: unknown): AparenciaDto | null {
+    if (!salva || typeof salva !== 'object' || Array.isArray(salva)) return null;
+    const parcial = salva as Partial<AparenciaDto>;
+    return {
+      ...aparenciaPadrao(),
+      ...parcial,
+      vitrine: normalizarVitrine(parcial.vitrine),
+      // Rodapé antigo/ausente ganha padrão + campos legados
+      // (endereço/horário/texto de entrega/cor) na leitura.
+      rodape: normalizarRodape(parcial.rodape, parcial),
+    };
+  }
+
   async aparencia(): Promise<AparenciaDto> {
     const bruto = await this.config.lerConfig(CHAVE_APARENCIA);
     if (!bruto) return aparenciaPadrao();
     try {
-      const salva = JSON.parse(bruto) as Partial<AparenciaDto>;
-      if (!salva || typeof salva !== 'object' || Array.isArray(salva)) return aparenciaPadrao();
-      // Vitrine antiga/ausente/corrompida ganha padrões e tetos na
-      // leitura; o resto do tema mescla com o padrão como sempre.
-      return {
-        ...aparenciaPadrao(),
-        ...salva,
-        vitrine: normalizarVitrine(salva.vitrine),
-        // Rodapé antigo/ausente ganha padrão + campos legados
-        // (endereço/horário/texto de entrega/cor) na leitura.
-        rodape: normalizarRodape(salva.rodape, salva),
-      };
+      return this.normalizarAparenciaSalva(JSON.parse(bruto)) ?? aparenciaPadrao();
     } catch {
       return aparenciaPadrao();
     }
   }
 
-  async salvarAparencia(usuario: TokenPayload, dto: Partial<AparenciaDto>): Promise<AparenciaDto> {
-    if (usuario.role !== 'admin')
-      throw forbidden('Só o administrador personaliza o dashboard e os banners.');
-    const atual = await this.aparencia();
-    // PUT parcial: vitrine não enviada é preservada; enviada (já
-    // validada completa pelo Zod) é normalizada p/ dedupe/tetos.
-    // Rodapé completo enviado vence; campos legados enviados sozinhos
-    // (tela antiga) entram no rodapé atual sem apagar o resto.
+  private exigirAdminPersonalizar(usuario: TokenPayload, mensagem: string): void {
+    if (usuario.role !== 'admin') throw forbidden(mensagem);
+  }
+
+  /**
+   * Monta a aparência final a partir de uma base. No PUT parcial a base é
+   * a salva; na cópia da tela a base é o padrão, porque o formulário vem
+   * completo e não pode herdar pedaço antigo que a adm já tirou da tela.
+   */
+  private montarAparencia(base: AparenciaDto, dto: Partial<AparenciaDto>): AparenciaDto {
     const rodape = dto.rodape
-      ? normalizarRodape(dto.rodape, atual)
+      ? normalizarRodape(dto.rodape, base)
       : normalizarRodape(
           {
-            ...atual.rodape,
+            ...base.rodape,
             ...(dto.rodapeEndereco !== undefined ? { endereco: dto.rodapeEndereco } : {}),
             ...(dto.rodapeHorario !== undefined ? { horario: dto.rodapeHorario } : {}),
             ...(dto.rodapeTextoEntrega !== undefined
@@ -137,12 +162,12 @@ export class ConfigService {
               : {}),
             ...(dto.corRodape !== undefined ? { corFundo: dto.corRodape } : {}),
           },
-          atual,
+          base,
         );
-    const nova: AparenciaDto = {
-      ...atual,
+    return {
+      ...base,
       ...dto,
-      vitrine: dto.vitrine ? normalizarVitrine(dto.vitrine) : atual.vitrine,
+      vitrine: dto.vitrine ? normalizarVitrine(dto.vitrine) : base.vitrine,
       rodape,
       // Legado sincronizado: telas/leituras antigas continuam certas.
       corRodape: rodape.corFundo,
@@ -150,13 +175,173 @@ export class ConfigService {
       rodapeHorario: rodape.horario,
       rodapeTextoEntrega: rodape.textoEntrega,
     };
+  }
+
+  /** Grava a aparência e faz a faxina segura de imagens (sem derrubar o salvar). */
+  private async gravarAparencia(nova: AparenciaDto): Promise<AparenciaDto> {
     await this.config.gravarConfig(CHAVE_APARENCIA, JSON.stringify(nova));
     // Rodada C: salvar a aparência é o momento seguro p/ migrar o que
     // ainda estiver em base64 e coletar órfã de vitrine fora de uso.
-    // É faxina: se falhar, a aparência já salva continua valendo.
+    // É faxina: se falhar, a aparência já salva continua valendo. A
+    // coleta respeita a cópia de restauração (Rodada 6).
     await this.migrarImagensAparencia().catch(() => undefined);
     await this.coletarOrfaosVitrine(nova).catch(() => undefined);
     return nova;
+  }
+
+  async salvarAparencia(usuario: TokenPayload, dto: Partial<AparenciaDto>): Promise<AparenciaDto> {
+    this.exigirAdminPersonalizar(
+      usuario,
+      'Só o administrador personaliza o dashboard e os banners.',
+    );
+    const atual = await this.aparencia();
+    return this.gravarAparencia(this.montarAparencia(atual, dto));
+  }
+
+  /**
+   * Lê a cópia de segurança da restauração. `corrompida` é separado de
+   * "não existe": com cópia ilegível, a faxina de imagens para (nada é
+   * apagado no escuro) e o desfazer devolve erro claro.
+   */
+  private async lerCopiaRestauracao(): Promise<{
+    copia: CopiaRestauracaoAparencia | null;
+    corrompida: boolean;
+  }> {
+    const bruto = await this.config.lerConfig(CHAVE_COPIA_RESTAURACAO);
+    if (!bruto) return { copia: null, corrompida: false };
+    try {
+      const dados = JSON.parse(bruto) as Partial<CopiaRestauracaoAparencia>;
+      const aparencia = this.normalizarAparenciaSalva(dados?.aparencia);
+      if (
+        !dados ||
+        typeof dados !== 'object' ||
+        typeof dados.criadoEm !== 'string' ||
+        !aparencia ||
+        !dados.imagens ||
+        typeof dados.imagens !== 'object' ||
+        Array.isArray(dados.imagens)
+      ) {
+        return { copia: null, corrompida: true };
+      }
+      const imagens: CopiaRestauracaoAparencia['imagens'] = {};
+      for (const [destino, registro] of Object.entries(dados.imagens)) {
+        if (!destinoImagemValido(destino)) return { copia: null, corrompida: true };
+        if (!registro || typeof registro !== 'object' || Array.isArray(registro)) {
+          return { copia: null, corrompida: true };
+        }
+        imagens[destino] = registro as RegistroImagemAparencia;
+      }
+      return {
+        copia: { criadoEm: dados.criadoEm, aparencia, imagens },
+        corrompida: false,
+      };
+    } catch {
+      return { copia: null, corrompida: true };
+    }
+  }
+
+  /** Status do desfazer p/ a tela mostrar o botão mesmo após recarregar. */
+  async statusCopiaRestauracao(usuario: TokenPayload): Promise<StatusCopiaRestauracaoAparencia> {
+    this.exigirAdminPersonalizar(
+      usuario,
+      'Só a administradora consulta a cópia de segurança da personalização.',
+    );
+    const { copia } = await this.lerCopiaRestauracao();
+    return {
+      backupDisponivel: Boolean(copia),
+      backupCriadoEm: copia?.criadoEm ?? null,
+    };
+  }
+
+  /** Retrato dos registros das imagens referenciadas pela aparência copiada. */
+  private async capturarImagensDaCopia(
+    aparencia: AparenciaDto,
+  ): Promise<CopiaRestauracaoAparencia['imagens']> {
+    const imagens: CopiaRestauracaoAparencia['imagens'] = {};
+    for (const destino of this.destinosEmUso(aparencia)) {
+      if (!destinoImagemValido(destino)) continue;
+      const registro = await this.lerRegistroImagem(destino);
+      if (registro) imagens[destino] = registro;
+    }
+    return imagens;
+  }
+
+  /**
+   * Restaura TODO o visual do Personalizar (tema, aviso, banner, logo,
+   * vitrine e rodapé) para o padrão CardGraf. Antes de aplicar, guarda
+   * a cópia de segurança: a aparência enviada pela tela (inclusive
+   * edição ainda não salva) ou, sem envio, a aparência já salva.
+   * Interruptores de avisos, pontos de retirada e o resto do sistema
+   * não são tocados. Nova restauração substitui a cópia anterior.
+   */
+  async restaurarPadraoAparencia(
+    usuario: TokenPayload,
+    aparenciaAtual?: AparenciaDto,
+  ): Promise<ResultadoRestauracaoAparencia> {
+    this.exigirAdminPersonalizar(
+      usuario,
+      'Só a administradora restaura o padrão da personalização.',
+    );
+    const salva = await this.aparencia();
+    const copiada = aparenciaAtual
+      ? this.montarAparencia(aparenciaPadrao(), aparenciaAtual)
+      : salva;
+    const copia: CopiaRestauracaoAparencia = {
+      criadoEm: agora(),
+      aparencia: {
+        ...copiada,
+        corTopo: copiada.corMenu,
+        // Avisos são operação, não visual: a cópia não restaura nem
+        // desliga/liga canal por cima da escolha salva atual.
+        notificacoesEmailAtivas: salva.notificacoesEmailAtivas,
+        notificacoesWhatsappAtivas: salva.notificacoesWhatsappAtivas,
+      },
+      imagens: await this.capturarImagensDaCopia(copiada),
+    };
+    // Cópia primeiro: se algo falhar depois, o desfazer continua possível.
+    await this.config.gravarConfig(CHAVE_COPIA_RESTAURACAO, JSON.stringify(copia));
+    const padrao: AparenciaDto = {
+      ...aparenciaPadrao(),
+      notificacoesEmailAtivas: salva.notificacoesEmailAtivas,
+      notificacoesWhatsappAtivas: salva.notificacoesWhatsappAtivas,
+    };
+    const appearance = await this.gravarAparencia(padrao);
+    return {
+      appearance,
+      backupDisponivel: true,
+      backupCriadoEm: copia.criadoEm,
+    };
+  }
+
+  /**
+   * Desfaz a restauração: volta exatamente à cópia guardada (inclusive
+   * ponteiros das imagens enviadas do aparelho) e limpa a cópia. Os
+   * interruptores de avisos atuais são preservados, como na restauração.
+   */
+  async desfazerRestauracaoAparencia(
+    usuario: TokenPayload,
+  ): Promise<ResultadoRestauracaoAparencia> {
+    this.exigirAdminPersonalizar(
+      usuario,
+      'Só a administradora desfaz a restauração da personalização.',
+    );
+    const { copia } = await this.lerCopiaRestauracao();
+    if (!copia) throw new AppError('APARENCIA_SEM_COPIA_RESTAURACAO');
+    const atual = await this.aparencia();
+    // Ponteiros primeiro: se a gravação da aparência falhar, a cópia
+    // continua guardada e protegendo as imagens p/ tentar de novo.
+    for (const [destino, registro] of Object.entries(copia.imagens)) {
+      if (!destinoImagemValido(destino) || !registro) continue;
+      await this.config.gravarConfig(chaveImagem(destino), JSON.stringify(registro));
+    }
+    const restaurada: AparenciaDto = {
+      ...copia.aparencia,
+      notificacoesEmailAtivas: atual.notificacoesEmailAtivas,
+      notificacoesWhatsappAtivas: atual.notificacoesWhatsappAtivas,
+    };
+    const appearance = await this.gravarAparencia(restaurada);
+    await this.config.gravarConfig(CHAVE_COPIA_RESTAURACAO, '');
+    return { appearance, backupDisponivel: false, backupCriadoEm: null };
   }
 
   /** Lê e interpreta a linha da imagem em `settings` (null = sem imagem). */
@@ -304,6 +489,15 @@ export class ConfigService {
   private async coletarOrfaosVitrine(aparencia: AparenciaDto): Promise<void> {
     if (typeof this.config.listarConfigs !== 'function') return;
     const emUso = this.destinosEmUso(aparencia);
+    // Rodada 6: imagem referenciada pela cópia de restauração está em
+    // uso p/ o desfazer, mesmo fora da aparência atual. Cópia ilegível
+    // para a faxina: nada é apagado sem saber o que ela protege.
+    const { copia, corrompida } = await this.lerCopiaRestauracao();
+    if (corrompida) return;
+    if (copia) {
+      for (const destino of this.destinosEmUso(copia.aparencia)) emUso.add(destino);
+      for (const destino of Object.keys(copia.imagens)) emUso.add(destino);
+    }
     const linhas = await this.config.listarConfigs(PREFIXO_CHAVE_IMAGEM);
     for (const linha of linhas) {
       const destino = linha.key.slice(PREFIXO_CHAVE_IMAGEM.length);
@@ -320,6 +514,25 @@ export class ConfigService {
       await this.config.gravarConfig(chaveImagem(destino), '');
       await this.apagarObjeto(registro.r2Key);
     }
+  }
+
+  /**
+   * A cópia de restauração protege o arquivo antigo: trocar/remover a
+   * imagem atual não pode apagar o objeto que o desfazer vai mostrar.
+   * Cópia ilegível também protege (falha segura, sem apagar no escuro).
+   */
+  private async imagemProtegidaPelaCopia(
+    destino: DestinoImagemAparencia,
+    r2Key: string | undefined,
+  ): Promise<boolean> {
+    const { copia, corrompida } = await this.lerCopiaRestauracao();
+    if (corrompida) return true;
+    if (!copia) return false;
+    if (this.destinosEmUso(copia.aparencia).has(destino)) return true;
+    if (copia.imagens[destino]) return true;
+    return Boolean(
+      r2Key && Object.values(copia.imagens).some((registro) => registro?.r2Key === r2Key),
+    );
   }
 
   /**
@@ -364,8 +577,15 @@ export class ConfigService {
             },
       ),
     );
-    // Objeto antigo só sai depois do ponteiro novo gravado.
-    if (anterior?.r2Key && anterior.r2Key !== r2Key) await this.apagarObjeto(anterior.r2Key);
+    // Objeto antigo só sai depois do ponteiro novo gravado — e nunca se
+    // a cópia de restauração ainda aponta p/ ele (desfazer, Rodada 6).
+    if (
+      anterior?.r2Key &&
+      anterior.r2Key !== r2Key &&
+      !(await this.imagemProtegidaPelaCopia(destino, anterior.r2Key))
+    ) {
+      await this.apagarObjeto(anterior.r2Key);
+    }
     const imageUrl = `/api/appearance/images/${destino}?v=${imagem.versao}`;
     const campo = campoImagem(destino);
     const appearance = campo
@@ -388,7 +608,11 @@ export class ConfigService {
     if (!destinoImagemValido(destino)) throw new AppError('IMAGEM_NAO_ENCONTRADA');
     const registro = await this.lerRegistroImagem(destino);
     await this.config.gravarConfig(chaveImagem(destino), '');
-    await this.apagarObjeto(registro?.r2Key);
+    // O ponteiro atual sai, mas o arquivo da cópia de restauração fica:
+    // o desfazer regrava o ponteiro guardado e a imagem volta (Rodada 6).
+    if (!(await this.imagemProtegidaPelaCopia(destino, registro?.r2Key))) {
+      await this.apagarObjeto(registro?.r2Key);
+    }
     const atual = await this.aparencia();
     const campo = campoImagem(destino);
     const appearance =

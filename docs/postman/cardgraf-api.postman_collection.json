@@ -2256,6 +2256,98 @@
             }
           },
           "description": "Resposta {appearance, imageUrl: ''}."
+        },
+        {
+          "name": "Status da copia de restauracao do Personalizar (admin)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/appearance/restore-backup",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "appearance",
+                "restore-backup"
+              ]
+            }
+          },
+          "description": "So admin. Devolve apenas backupDisponivel e backupCriadoEm; o conteudo da copia nunca e exposto."
+        },
+        {
+          "name": "Restaurar padrao completo do Personalizar (admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/appearance/restore-default",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "appearance",
+                "restore-default"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          },
+          "description": "So admin. Corpo vazio copia a aparencia salva; a tela envia {aparenciaAtual: <aparencia completa>} para guardar inclusive edicao nao salva. Preserva interruptores de avisos e pontos de retirada."
+        },
+        {
+          "name": "Desfazer restauracao do Personalizar (admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/appearance/restore-backup",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "appearance",
+                "restore-backup"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          },
+          "description": "So admin. Volta exatamente a copia guardada (inclusive imagens), preserva interruptores atuais e limpa a copia. Sem copia: 409 APARENCIA_SEM_COPIA_RESTAURACAO."
         }
       ]
     },

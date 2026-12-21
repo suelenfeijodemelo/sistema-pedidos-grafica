@@ -692,3 +692,17 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     (distingue por `artOption`) e não marca pago. Orçamento/detalhe/
     e-mail/PDF com arte por item + total; antigo sem retrato mantém o
     total. `VALOR_PADRAO_CRIACAO_ARTE_CENTAVOS` é só o padrão.
+
+48. **Fase 1, Rodada 6 — restaurar padrão do Personalizar** (manual §56,
+    21/12/2026, só no dev): confirmação modal listando todo o visual;
+    servidor guarda cópia em `settings`
+    (`aparencia_copia_restauracao`, sem migration/exposição) da tela
+    inclusive não salva + retrato dos registros de imagem, aplica o
+    padrão completo preservando interruptores de avisos/pontos e
+    oferece desfazer exato (status/restaurar/desfazer só adm:
+    `GET/POST /api/appearance/restore-backup`,
+    `POST /api/appearance/restore-default`; sem cópia =
+    `APARENCIA_SEM_COPIA_RESTAURACAO`). Nova restauração substitui a
+    cópia, desfazer limpa; faxina/troca/remoção não apaga imagem da
+    cópia e cópia ilegível para a faxina. Rodapé restaura só na prévia
+    com confirmação e desfazer local. São **76 rotas** no inventário.

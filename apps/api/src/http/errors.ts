@@ -248,6 +248,11 @@ export const CODIGOS_ERRO = {
       'A imagem ficou grande demais mesmo otimizada. Escolha uma imagem menor ou use uma URL pública.',
   },
   IMAGEM_NAO_ENCONTRADA: { http: 404, mensagem: 'Imagem não encontrada.' },
+  APARENCIA_SEM_COPIA_RESTAURACAO: {
+    http: 409,
+    mensagem:
+      'Não há cópia de segurança da personalização para desfazer. Restaure o padrão primeiro ou salve a personalização atual.',
+  },
   ERRO_INTERNO: { http: 500, mensagem: 'Algo deu errado. Tente novamente.' },
 } as const;
 

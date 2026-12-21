@@ -270,6 +270,8 @@ continua o mesmo. Se a mudança tiver migration, rode
   (nascimento/estado civil, nulos por padrão). Física/jurídica vem do
   CPF/CNPJ.
 - **Personalizar (admin):** cores do dashboard, aviso, banner do topo com
+  restauração do padrão visual com confirmação/cópia/desfazer (manual
+  §56),
   animações pré-definidas, logomarca do letreiro e **pontos de retirada**.
 - **LGPD:** quem cria conta (e quem ainda não aceitou) vê o pop-up de Termos
   e Privacidade; o aceite fica registrado com data e versão.

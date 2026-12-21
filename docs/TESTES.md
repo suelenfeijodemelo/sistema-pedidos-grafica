@@ -9,15 +9,16 @@ teste de fumaça do ambiente dev e registrou a decisão da dona sobre o
 status inicial do valor manual (seção 8, item 10). O Passo 8 separou
 produção/pagamento (Rodada 1), criou a tabela de pagamentos com 4 rotas
 novas (Rodada 2) e a tela "Registrar pagamento" sobre essa API
-(Rodada 3, com recusa do informado). **Todas as 73 rotas têm casos completos.** Serve para ninguém esquecer uma rota e para o
+(Rodada 3, com recusa do informado). **Todas as 76 rotas têm casos completos.** Serve para ninguém esquecer uma rota e para o
 resultado esperado de cada teste vir da **regra combinada**, não do
 comportamento atual do código.
 
-> **Contagem conferida no código em 19/12/2026:** são **73 rotas** `/api`.
+> **Contagem conferida no código em 21/12/2026:** são **76 rotas** `/api`.
 > Eram 69 até o Passo 8, Rodada 2, que acrescentou as 4 rotas de
-> pagamentos do pedido. `orders.routes.ts` tem **18** rotas (inclui
-> `GET /api/storage/status`, `GET /api/clients`, `GET /api/summary` e as
-> 4 de `payments`). Este documento lista as 73.
+> pagamentos do pedido; a Fase 1, Rodada 6 acrescentou as 3 rotas de
+> restaurar padrão/cópia/desfazer do Personalizar. `orders.routes.ts`
+> tem **18** rotas (inclui `GET /api/storage/status`, `GET /api/clients`,
+> `GET /api/summary` e as 4 de `payments`). Este documento lista as 76.
 >
 > **Fase 1, Rodada 1 (20/12/2026):** contato obrigatório no pedido,
 > e-mail do cliente no DTO e mostrar/ocultar senha (manual §51), sem
@@ -70,6 +71,22 @@ comportamento atual do código.
 > orçamento/e-mail/PDF (antigo sem retrato mantém o total). Carrinho em
 > `carrinho-total.test.ts`. `npm run check` verde com **455 testes**;
 > integração com **148 testes** em 16 arquivos.
+>
+> **Fase 1, Rodada 6 (21/12/2026):** restaurar tudo do visual do
+> Personalizar com confirmação e desfazer (manual §56), com 3 rotas
+> novas. Novos casos em `integracao/fase1-rodada6.test.ts` (5):
+> restauração completa a partir da tela (inclusive não salvo),
+> interruptores de avisos/pontos preservados, desfazer exato e sem
+> cópia = 409 `APARENCIA_SEM_COPIA_RESTAURACAO`; só adm
+> consulta/restaura/desfaz e inválido não muda nada; nova restauração
+> substitui a cópia; imagens da cópia sobrevivem à faxina de órfãs,
+> troca e remoção até o desfazer; cópia ilegível não é exposta e para
+> a faxina. Cancelar/Escape/clique fora, interruptor não salvo e
+> desfazer local do rodapé em `restauracao-personalizar.test.ts` (4).
+> `npm run check` verde com **464 testes**; integração com **153
+> testes** em 17 arquivos. Publicado só no dev; `npm run test:fumaca`
+> verde com **24 conferências** e as 3 rotas novas respondendo 401 sem
+> login no ar, sem restaurar a personalização real do dev.
 >
 > **Rodada agendada de 19/12/2026:** nenhuma rota nova ou alterada foi
 > encontrada pelo guarda-chuva de cobertura e nenhum erro conhecido novo
@@ -434,6 +451,9 @@ fluxos ponta a ponta e a varredura sem login das 73 rotas.
 | ------ | --------------------------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
 | GET    | `/api/appearance`                 | visitante e todos                                                            | Vitrine/aparência pública somente leitura; só admin personaliza; `AGENTS.md` regras 13/16/22, manual §16/§22                                                                                                                                                                                                                             | S visitante vê aparência com defaults; S logado igual; DTO sem campo interno                                                                                     | Rodada 3 |
 | PUT    | `/api/appearance`                 | admin                                                                        | PUT parcial só admin; Personalizar nunca quebra; `AGENTS.md` regras 13/16/22, `docs/REGRAS.md` regra 2                                                                                                                                                                                                                                   | S admin salva parcial mantendo o resto; 401; 403-atendente/designer/cliente; 400 inválido (tetos de vitrine/banner) sem apagar o que já estava salvo             | Rodada 3 |
+| GET    | `/api/appearance/restore-backup` | admin | Status da cópia de segurança da restauração, sem expor conteúdo; só adm; manual §56 | S adm vê sim/não + data; 401; 403-atendente/designer/cliente | Rodada 6 |
+| POST   | `/api/appearance/restore-default` | admin | Restaura todo o visual ao padrão guardando antes a cópia da tela/salva; avisos/pontos preservados; manual §56 | S adm restaura completo; 401; 403 demais perfis; 400 aparência da tela incompleta/inválida sem mudar nada | Rodada 6 |
+| POST   | `/api/appearance/restore-backup` | admin | Desfaz a restauração pela cópia guardada e limpa a cópia; manual §56 | S adm desfaz exato; sem cópia ⇒ 409 `APARENCIA_SEM_COPIA_RESTAURACAO`; 401; 403 demais perfis | Rodada 6 |
 | GET    | `/api/appearance/images/:destino` | visitante só `logo`, `banner` e `vitrine-*`; logado, qualquer destino válido | Imagem da vitrine pública somente leitura; teto/validação na escrita; `AGENTS.md` regras 19/22, manual §18/§22. **Confirmar com a Suelen:** cliente/atendente/designer logados podem ler imagem de destino não público (ex.: `vitrine-cat-*` fora do padrão público), ou a leitura deveria ser só dos destinos públicos para todo mundo? | S visitante lê logo/banner/vitrine; S logado lê destino válido; destino inválido ⇒ `IMAGEM_NAO_ENCONTRADA`; sem imagem ⇒ 404; `ETag`/`If-None-Match` ⇒ 304       | Rodada 3 |
 | PUT    | `/api/appearance/images/:destino` | admin                                                                        | Só admin troca logo/banner/vitrine; imagem do aparelho com teto de 180 KiB e validação por conteúdo; `AGENTS.md` regras 13/19/22                                                                                                                                                                                                         | S admin envia e URL pública volta; 401; 403-atendente/designer/cliente; destino inválido ⇒ erro; imagem grande/inválida ⇒ códigos `IMAGEM_*`; 400 inválido       | Rodada 3 |
 | DELETE | `/api/appearance/images/:destino` | admin                                                                        | Só admin remove imagem da aparência; `AGENTS.md` regras 13/19                                                                                                                                                                                                                                                                            | S admin remove e leitura passa a 404; 401; 403-atendente/designer/cliente; destino inválido ⇒ erro                                                               | Rodada 3 |

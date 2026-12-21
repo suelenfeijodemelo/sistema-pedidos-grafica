@@ -450,6 +450,17 @@ export interface Aparencia {
   notificacoesWhatsappAtivas: boolean;
 }
 
+/** Cópia de segurança da restauração do Personalizar (só status, sem conteúdo). */
+export interface StatusCopiaRestauracao {
+  backupDisponivel: boolean;
+  backupCriadoEm: string | null;
+}
+
+/** Resposta de restaurar padrão/desfazer: aparência aplicada + status da cópia. */
+export interface ResultadoRestauracaoPersonalizar extends StatusCopiaRestauracao {
+  appearance: Aparencia;
+}
+
 export interface ClienteResumo {
   id?: number;
   customerId?: number | null;

@@ -13,6 +13,17 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ### Adicionado
 
+- **Fase 1, Rodada 6 — restaurar padrão do Personalizar com desfazer
+  (21/12/2026, branch `dev`, publicado só no dev)**: confirmação
+  listando todo o visual que volta ao padrão (tema, aviso, banner,
+  logo, vitrine e rodapé), cópia de segurança no servidor da
+  personalização da tela (inclusive não salva) com imagens protegidas,
+  “Desfazer restauração” persistente até usar/limpar a cópia e nova
+  restauração substituindo a anterior. Interruptores de avisos e
+  pontos de retirada preservados; rodapé restaura só na prévia com
+  confirmação e desfazer local. Sem migration. Validação: 464 testes
+  (integração 153), publicação só no dev e fumaça verde com 24
+  conferências. Detalhe no manual §56.
 - **Fase 1, Rodada 5 — arte por produto editável (21/12/2026, branch
   `dev`, publicado só no dev)**: “Valor da criação de arte” editável
   pela administradora um por um no painel Produtos/Tabela e no

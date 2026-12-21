@@ -174,7 +174,9 @@ com prévia ao vivo antes de salvar: cor da fonte do **título**, do texto
 descrições (11–24); cores dos **cards**, do **banner do topo**, do
 **menu**, do **rodapé** e do **fundo**; além das cores principal e
 secundária, aviso, banner e logomarca. O botão **Restaurar padrão
-CardGraf** volta aos valores originais na prévia (só grava ao salvar).
+CardGraf** pede confirmação, guarda cópia de segurança do que está na
+tela e restaura todo o visual ao padrão, com **Desfazer restauração**
+(manual §56).
 O resumo do pedido é escuro com fontes **brancas** e um único destaque
 (amarelo) — só 2 cores, para não poluir.
 
@@ -850,7 +852,9 @@ continua **sem ser exibido**), Instagram, formas de pagamento exibidas
 (adicionar/remover), textos de entrega e de prazo, nome da marca, avisos
 da linha final, texto de direitos (aceita `{ano}`) e as cores de fundo,
 texto, título e link. A prévia e o **Ver como cliente** mostram antes de
-salvar; **Restaurar padrão do rodapé** volta aos textos originais. Os
+salvar; **Restaurar padrão do rodapé** pede confirmação, volta aos
+textos originais só na prévia e tem desfazer local antes de salvar
+(manual §56). Os
 destinos dos links são fixos (telas reais do sistema) para nunca virar
 link morto. Por baixo, é o JSON `rodape` dentro da aparência
 (`domain/rodape.ts`), sem tabela nova; aparência antiga ganha os padrões
@@ -2582,4 +2586,57 @@ Validação: `npm run check` verde com 455 testes (integração: 148, com
 dev com contagens conferidas antes/depois, publicação só no dev e
 fumaça verde. Não testado: editar a arte no painel/cadastro e contratar
 no aparelho da dona. Produção intocada até a Suelen escrever `PUBLICAR`.
+Link de teste: https://cardgraf-sistema-dev.cardgraf-sg.workers.dev
+
+
+## 56. Fase 1, Rodada 6 — restaurar padrão do Personalizar com desfazer (21/12/2026, só no dev)
+
+Decisão da Suelen: **restaurar tudo do visual com desfazer**. Antes, o
+botão principal só misturava cores/tamanhos na prévia, sem confirmação,
+e o rodapé tinha restauração separada também sem confirmação.
+
+1. **Confirmação clara.** “Restaurar padrão CardGraf” abre modal
+   responsivo/acessível listando o que volta ao padrão: cores e
+   tamanhos, aviso do topo, título/texto/imagem/animação/tamanho do
+   banner, logomarca, vitrine e rodapé completo. Cancelar, Escape ou
+   clique fora não mudam nada.
+2. **Cópia de segurança no servidor.** Ao confirmar, o servidor guarda
+   em `settings` (sem migration, sem exposição pública) a
+   personalização exatamente como está na tela — inclusive edição
+   ainda não salva — e o retrato dos registros das imagens referenciadas
+   (logo/banner/vitrine). Sem envio da tela, copia a aparência salva.
+   Nova restauração substitui a cópia anterior; a confirmação avisa
+   quando já existe uma.
+3. **O que não muda.** Interruptores de avisos por e-mail/WhatsApp
+   salvos são preservados na restauração e no desfazer; interruptor
+   mexido e não salvo continua no formulário. Pontos de retirada,
+   produtos/preços/arte, pedidos, clientes, usuários e pagamentos não
+   são tocados.
+4. **Desfazer.** “Desfazer restauração” aparece enquanto houver cópia,
+   inclusive depois de recarregar a tela (status só da administradora:
+   `GET /api/appearance/restore-backup`, sem conteúdo da cópia). Pede
+   confirmação porque substitui o visual atual e edições posteriores;
+   volta exatamente à cópia, inclusive imagens do aparelho, e limpa a
+   cópia. Sem cópia, erro claro `APARENCIA_SEM_COPIA_RESTAURACAO` (409).
+5. **Imagens protegidas.** Enquanto a cópia existir, a faxina de órfãs
+   da vitrine não coleta imagem referenciada por ela, e trocar/remover
+   logo/banner/vitrine não apaga o arquivo guardado para o desfazer.
+   Cópia ilegível não é exposta, o desfazer devolve o erro claro acima
+   e a faxina para (nada é apagado no escuro).
+6. **Rodapé na prévia.** “Restaurar padrão do rodapé” também pede
+   confirmação, muda só a prévia e oferece “Desfazer restauração do
+   rodapé” local; continua gravando só no “Salvar personalização”.
+7. **Permissão e rotas.** Só a administradora consulta/restaura/desfaz,
+   conferido no servidor: `POST /api/appearance/restore-default` e
+   `POST /api/appearance/restore-backup` (desfazer). Personalizar e
+   “Ver como cliente” continuam funcionando.
+
+Validação: `npm run check` verde com 464 testes (integração: 153, com
+5 casos novos em `fase1-rodada6.test.ts` e 4 da tela em
+`restauracao-personalizar.test.ts`), publicação só no dev preservando
+D1/R2 próprios, segredo, Cron de 30 min, observability e `_headers`,
+fumaça verde com 24 conferências e rotas novas barrando visitante com
+401 no ar. Não testado: restaurar/desfazer e o modal logada no
+aparelho da dona. Produção
+intocada até a Suelen escrever `PUBLICAR`.
 Link de teste: https://cardgraf-sistema-dev.cardgraf-sg.workers.dev

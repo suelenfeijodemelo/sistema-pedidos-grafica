@@ -162,6 +162,17 @@ pago; mudar o painel não altera pedido antigo. Só no dev; produção só
 com `PUBLICAR`. Detalhe no manual §55. A contradição nº 1 abaixo ficou
 resolvida por esta decisão.
 
+## Fase 1, Rodada 6 — restaurar padrão do Personalizar (21/12/2026)
+
+Aprovada pela Suelen: restaurar **tudo do visual** (tema, aviso,
+banner, logo, vitrine e rodapé) com confirmação e desfazer. A cópia de
+segurança mora no servidor (`settings`, sem migration/exposição),
+guarda a personalização da tela inclusive não salva e protege as
+imagens referenciadas; nova restauração substitui a cópia e desfazer
+limpa. Interruptores de avisos e pontos de retirada são preservados.
+Rodapé restaura só na prévia, com confirmação e desfazer local. Só no
+dev; produção só com `PUBLICAR`. Detalhe no manual §56.
+
 ## Tabelas de regras do negócio (levantadas em 15/12/2026)
 
 > Como ler: estas tabelas descrevem o que o **código faz hoje** na branch
@@ -308,7 +319,7 @@ Perfis: **administradora** (`admin`), **atendente**, **designer gráfico**
 | Baixar gabarito do produto | ✅ | ✅ | ❌ | ❌ | Designer baixa o gabarito do cartão; cliente não recebe o arquivo. | `baixarGabarito` em `products.service.ts` |
 | Criar/editar status personalizado | ✅ | ✅ | ❌ | ❌ | Atendente cria status "Aguardando material". | `apps/api/src/services/statuses.service.ts` |
 | Excluir status personalizado | ✅ | ❌ | ❌ | ❌ | Só a adm exclui e os pedidos voltam para Orçamento enviado. | `podeExcluirStatus` em `domain/permissions.ts`; `statuses.service.ts` |
-| Personalizar aparência/vitrine/rodapé e imagens | ✅ | ❌ | ❌ | ❌ só vê o resultado | Só a adm muda cores, banners e textos do rodapé. | `salvarAparencia`/`salvarImagemAparencia` em `apps/api/src/services/config.service.ts` |
+| Personalizar aparência/vitrine/rodapé e imagens | ✅ | ❌ | ❌ | ❌ só vê o resultado | Só a adm muda cores, banners e textos do rodapé, restaura o padrão e desfaz pela cópia de segurança. | `salvarAparencia`/`salvarImagemAparencia`/`restaurarPadraoAparencia`/`desfazerRestauracaoAparencia` em `apps/api/src/services/config.service.ts` |
 | Cadastrar/editar/excluir ponto de retirada | ✅ | ❌ só vê/seleciona ativo | ❌ só vê/seleciona ativo | ❌ só vê ativo | Cliente escolhe retirada no ponto ativo; quem cadastra o ponto é a adm. | `exigirAdminPontos` em `config.service.ts` |
 | Ver/criar/editar fichas de clientes | ✅ | ✅ | ❌ | ❌ | Atendente seleciona cliente cadastrado num pedido de R$ 200,00. | `clientes`/`criarCliente`/`atualizarCliente` em `config.service.ts` |
 | Reativar cliente arquivado (conta excluída) | ✅ | ❌ | ❌ | ❌ | Só a adm desfaz o arquivamento da ficha. | `reativarCliente` em `config.service.ts` |
