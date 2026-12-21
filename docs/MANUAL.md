@@ -1,704 +1,29 @@
-# Manual de inicialização — Sistema de Pedidos CardGraf SG
+# Manual — Sistema de Pedidos CardGraf SG
 
-Guia completo para instalar, rodar, testar e publicar o sistema, com e sem
-Docker. Escrito para quem está aprendendo: cada passo explica o porquê.
-O resumo do que mudou por data, o que foi testado e o que segue pendente
-fica no [CHANGELOG](../CHANGELOG.md).
+Este é o índice da documentação do projeto. O manual único foi dividido
+no Passo 11 (20/12/2026) sem perder conteúdo e **sem renumerar seção**:
+quem cita "manual §X" continua achando a seção pelo número.
 
-> **Produção é Cloudflare gratuita** (Workers + D1 + R2). O Docker deste
-> projeto serve para **desenvolvimento local e portabilidade**: rodar o
-> sistema igualzinho em qualquer computador, sem instalar cada peça na mão.
+## Onde está cada coisa
+
+| Documento | Para quê |
+| --- | --- |
+| [INSTALACAO.md](INSTALACAO.md) | Instalar e rodar (seções 1 a 14): versões, bibliotecas, primeira execução com e sem Docker, variáveis, migrations, testes, Postman, publicar na Cloudflare e no GitHub, Windows e Linux Mint, erros reais e instalação local completa (PostgreSQL/SQLite) |
+| [MANUAL.md](MANUAL.md) (este arquivo) | Uso e histórico do sistema (seções 15 a 47): notificações, tema, carrinho, pagamento, CEP, vitrine, rodapé, perfis, arte, lista de pedidos, avisos ao cliente, backup, testes de integração e os Passos 7 a 12 |
+| [GUIA-ATENDENTE.md](GUIA-ATENDENTE.md) | Guia curto, sem termos técnicos, para quem atende no balcão e no WhatsApp |
+| [OPERACAO.md](OPERACAO.md) | Backup, restauração, cópia dos arquivos e como publicar com segurança |
+| [REGRAS.md](REGRAS.md) | Regras de trabalho da dona e tabelas de regras do negócio (preço, pagamento, status, prazo e permissões) |
+| [TESTES.md](TESTES.md) | Mapa dos testes de integração das rotas da API |
+| [PROPOSTA-CADASTRO-MENOR.md](PROPOSTA-CADASTRO-MENOR.md) | Cadastro menor: proposta, decisão da dona e implementação no dev (manual §46) |
+| [../CHANGELOG.md](../CHANGELOG.md) | O que mudou e quando, o que foi testado e o que segue pendente |
+| [../README.md](../README.md) | Visão de portfólio e arquitetura do projeto |
+| [postman/](postman/) | Coleção para testar a API no Postman |
+
+> **Produção é Cloudflare gratuita** (Workers + D1 + R2) e só muda quando
+> a dona escreve `PUBLICAR`. Trabalho novo entra na branch `dev` e no
+> ambiente dev primeiro (regras em [REGRAS.md](REGRAS.md)).
 
 ---
-
-## 1. O que você precisa instalar (versões)
-
-| Ferramenta       | Versão recomendada                          | Para quê                                         | Onde baixar             |
-| ---------------- | ------------------------------------------- | ------------------------------------------------ | ----------------------- |
-| Node.js          | **20 LTS ou mais novo** (testado com 22/24) | Rodar backend, frontend e ferramentas            | https://nodejs.org      |
-| npm              | vem com o Node (10+)                        | Instalar bibliotecas e rodar scripts             | —                       |
-| Git              | 2.40+                                       | Versionar e publicar no GitHub                   | https://git-scm.com     |
-| Docker + Compose | Docker 24+ / Compose v2                     | Rodar tudo local sem instalar o resto (opcional) | https://www.docker.com  |
-| Wrangler         | instalado pelo projeto (`npx wrangler`)     | Banco local, migrations e deploy na Cloudflare   | vem no `npm install`    |
-| Postman          | qualquer recente (opcional)                 | Testar as rotas da API                           | https://www.postman.com |
-
-Confira as versões:
-
-```bash
-node -v && npm -v && git --version && docker --version
-```
-
-## 2. Bibliotecas usadas e para quê
-
-**Backend** (`apps/api`): **Hono** (framework web leve da API REST),
-**Drizzle ORM** (consultas ao banco em TypeScript, sem SQL na mão),
-**Zod** (validação dos DTOs de entrada), **Wrangler** (ferramenta da
-Cloudflare: banco local, migrations, deploy).
-
-**Frontend** (`apps/web`): **React 19** (telas), **Vite** (servidor de
-desenvolvimento e compilação rápida), **Tailwind CSS 4** (visual).
-
-**Qualidade** (raiz): **TypeScript** (tipos nos dois lados), **Vitest**
-(testes unitários + cobertura), **ESLint** (regras de código),
-**Prettier** (formatação).
-
-Você não instala nada disso na mão: o `npm install` baixa tudo, nas versões
-presas no `package-lock.json`.
-
-## 3. Primeira execução SEM Docker
-
-```bash
-# 1. Entrar na pasta do projeto e instalar as dependências
-npm install
-
-# 2. Criar o arquivo de segredos locais do backend
-cp apps/api/.dev.vars.example apps/api/.dev.vars
-#    Edite apps/api/.dev.vars e troque o JWT_SECRET por um segredo seu.
-#    Para gerar um:  openssl rand -hex 32
-#    (Esse arquivo NUNCA vai para o GitHub — já está no .gitignore.)
-
-# 3. Criar/atualizar o banco local aplicando as migrations versionadas
-npm run db:migrate:local
-
-# 4. Subir o backend (terminal 1) — http://localhost:8787
-npm run dev:api
-
-# 5. Subir o frontend (terminal 2) — http://localhost:5173
-npm run dev
-```
-
-Abra **http://localhost:5173**. No **primeiro acesso**, o sistema pede para
-criar o **perfil administrador** (nome, usuário e senha — guarde bem) e já
-cria a tabela de preços simulada. Depois, na aba **Perfis**, você cria
-atendentes e clientes; o cliente também pode criar a própria conta na tela
-de entrada.
-
-## 4. Primeira execução COM Docker
-
-### Para que serve o Docker aqui?
-
-Docker empacota cada parte do sistema (API e tela) numa "caixa" (contêiner)
-com tudo o que ela precisa para rodar. Serve para:
-
-- **Rodar igual em qualquer computador**, sem instalar Node/Wrangler na mão
-  nem brigar com versão diferente na sua máquina e na de outra pessoa.
-- **Isolar o ambiente**: o banco local e os arquivos ficam num volume do
-  Docker, sem sujar seu computador.
-- **Portabilidade**: se um dia quiser hospedar fora da Cloudflare, a base
-  já está pronta.
-
-Ele **não** substitui a produção: o sistema no ar continua na Cloudflare
-gratuita, que já inclui banco e arquivos sem custo.
-
-### Passo a passo
-
-```bash
-# 1. Criar o arquivo de ambiente a partir do exemplo
-cp .env.example .env
-#    Edite o .env e troque o JWT_SECRET (openssl rand -hex 32).
-
-# 2. Subir API + tela (a primeira vez compila as imagens)
-docker compose up --build
-```
-
-- Tela: **http://localhost:5173**
-- API: **http://localhost:8787/api/health** (deve responder `{"data":{"ok":true,...}}`)
-- As migrations são aplicadas automaticamente quando a API sobe.
-- Banco e arquivos persistem no volume `api-data` entre reinícios.
-
-Comandos do dia a dia:
-
-```bash
-docker compose up --build   # subir (recompila se algo mudou)
-docker compose down         # parar (mantém os dados do volume)
-docker compose down -v      # parar E apagar banco/arquivos locais (recomeçar do zero)
-docker compose logs -f api  # ver os logs da API
-npm run docker:up           # atalho para o primeiro comando
-npm run docker:down         # atalho para parar
-```
-
-## 5. Variáveis de ambiente
-
-| Variável     | Onde fica                                                                                  | Para quê                                                      |
-| ------------ | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
-| `JWT_SECRET` | `apps/api/.dev.vars` (local), `.env` (Docker), `wrangler secret put JWT_SECRET` (produção) | Assinar o token de login. Segredo forte, nunca no código/Git. |
-| `APP_NAME`   | `apps/api/wrangler.toml` (`[vars]`)                                                        | Nome exibido nos orçamentos. Não é segredo.                   |
-
-Modelos prontos: `apps/api/.dev.vars.example` e `.env.example`.
-
-## 6. Migrations de banco (estilo Flyway)
-
-As mudanças de estrutura do banco são arquivos **numerados e imutáveis** em
-`apps/api/migrations/`:
-
-```
-V1__inicial.sql                 # criação das tabelas
-V2__indices_performance.sql     # índices de performance
-V3__fase2_clientes_pagamento_personalizacao.sql
-V4__banner_adesivo_por_m2.sql   # banner/adesivo por m² (seção 9.2)
-```
-
-Como funciona: as migrations são aplicadas **em ordem** e o banco guarda o
-registro do que já foi aplicado (tabela `d1_migrations`, gerenciada pelo
-Wrangler — o mesmo papel da tabela de histórico do Flyway). Rodar o comando
-de novo só aplica o que falta. Vale igual para **local, Docker e D1 em
-produção** (SQLite nos três).
-
-Comandos:
-
-```bash
-npm run db:migrate:local          # aplicar no banco local (sem Docker)
-npm run db:migrate:status         # ver o que falta aplicar (local)
-npm run db:migrate:remote         # aplicar no D1 de produção (Cloudflare)
-npm run db:migrate:status:remote  # status em produção
-npm run db:migration:nova -- adicionar_coluna_x   # criar a próxima (V5__...)
-```
-
-No Docker, as migrations são aplicadas sozinhas ao subir a API.
-
-**Regras:**
-
-1. **Nunca edite uma migration já aplicada** (nem renomeie). Para corrigir
-   algo, crie a próxima migration.
-2. Toda mudança de tabela também atualiza `apps/api/src/db/schema.ts`
-   (o Drizzle precisa conhecer a estrutura nova).
-3. Migration nova entra no Git junto com o código que usa a mudança.
-4. Antes de aplicar em produção, confira com `db:migrate:status:remote`.
-
-**Erro de migration — o que fazer:**
-
-- _"table X already exists"_: o banco local já tinha as tabelas de uma
-  versão anterior dos arquivos. Em desenvolvimento, recomece o banco local:
-  apague `apps/api/.wrangler/state` (ou `docker compose down -v`) e rode
-  `npm run db:migrate:local` de novo. **Nunca** faça isso em produção.
-- _Erro de sintaxe SQL_: corrija o arquivo **se ele ainda não foi aplicado
-  em nenhum ambiente compartilhado**; se já foi, crie uma migration nova
-  corrigindo.
-- _Migration aplicada pela metade_: o SQLite aplica cada arquivo de forma
-  transacional; confira o status e, se preciso, crie uma migration de
-  correção. Não apague registros da tabela `d1_migrations` na mão em
-  produção.
-
-## 7. Testes
-
-```bash
-npm test               # testes unitários (Vitest): cálculo, desconto,
-                       # permissões, aprovação, atrasado, status, DTOs, erros
-npm run test:watch     # modo observação (re-roda ao salvar)
-npm run test:coverage  # relatório de cobertura (terminal + coverage/index.html)
-npm run check          # typecheck + lint + testes + build (antes de entregar)
-```
-
-Os testes ficam em `apps/api/src/__tests__/` e usam **mocks de
-repositório**: testam as regras dos services sem precisar de banco.
-
-## 8. Testar a API com o Postman
-
-Na pasta `docs/postman/`:
-
-- `cardgraf-api.postman_collection.json` — coleção com todas as rotas,
-  exemplos de corpo e autenticação Bearer.
-- `local.postman_environment.json` — ambiente local (`http://localhost:8787`).
-- `producao.postman_environment.json` — ambiente de produção (troque
-  `SUA-CONTA` pelo seu subdomínio `workers.dev`).
-
-Como usar:
-
-1. No Postman: **Import** → selecione os três arquivos.
-2. Escolha o ambiente **CardGraf Local** (canto superior direito).
-3. Rode **Saúde e autenticação → Login** (ou _Criar administrador_ no
-   primeiro acesso): o token é salvo automaticamente na variável `{{token}}`
-   e as outras requisições já vão autenticadas.
-4. Ajuste as variáveis `orderId`, `productId` etc. conforme os IDs reais.
-
-Sem Postman, dá para testar com `curl`:
-
-```bash
-curl http://localhost:8787/api/health
-curl -X POST http://localhost:8787/api/auth/login \
-  -H 'Content-Type: application/json' \
-  -d '{"username":"suelen","password":"sua-senha"}'
-```
-
-Respostas: sucesso vem como `{ "data": ... }`; erro vem como
-`{ "codigo": "ARTE_SEM_LAYOUT", "mensagem": "...", "detalhes": [...] }`,
-com o HTTP correspondente (400 validação, 401 login, 403 permissão,
-404 não encontrado, 409 conflito, 422 regra de negócio, 500 interno).
-
-## 9. Publicar na Cloudflare (produção gratuita)
-
-```bash
-npx wrangler login                          # entrar na sua conta
-npx wrangler d1 create cardgraf-db          # criar o banco (anote o database_id)
-npx wrangler r2 bucket create cardgraf-arquivos
-# Cole o database_id em apps/api/wrangler.toml
-npm run db:migrate:remote                   # criar as tabelas na nuvem
-cd apps/api && npx wrangler secret put JWT_SECRET && cd ../..
-npm run deploy                              # compila a tela e publica
-```
-
-Correção depois: altere o código e rode `npm run deploy` de novo — o link
-continua o mesmo. Se a mudança tiver migration, rode
-`npm run db:migrate:remote` antes do deploy.
-
-## 9.1 Fase 2 — o que mudou e como usar
-
-- **Editar produto:** aba Produtos/Tabela → “Alterar / editar produto” (só
-  admin). Dá para mudar nome, categoria, descrição, preço, tamanhos, cores,
-  prazo de produção e **variações** (cor/tamanho/modelo) com foto, descrição
-  e prazo próprios. Salve antes de enviar a foto de uma variação nova. O
-  cálculo **unitário × quantidade** aparece no cadastro e no pedido.
-- **Duas entradas:** no novo pedido, escolha “ainda não pagou” (1ª entrada
-  zerada), “pago 50%” (metade em cada) ou “pago” (100% na 1ª, restante
-  zerado). Cada entrada tem forma de pagamento própria e valor manual
-  editável. “Parcela única” deixa uma forma só.
-- **Cartão parcelado:** ao escolher cartão de crédito, informe as parcelas;
-  o sistema simula juros de **2,99% ao mês** (1x sem juros) e mostra
-  quantidade/valor das parcelas e o total com juros. Para trocar a taxa,
-  edite `TAXA_JUROS_CARTAO_MENSAL` em `apps/api/src/domain/pagamento.ts` e o
-  espelho em `apps/web/src/utils/format.ts`.
-- **Cliente:** usa os dados do perfil (sem recadastrar), paga **50% de sinal**
-  para finalizar, não tem “a combinar”, escolhe **entrega ou retirada** e
-  **envia a arte ou contrata a criação por R$ 40,00**. Se o envio de arquivos
-  (R2) estiver indisponível, aparece um pop-up com as saídas (contratar a arte
-  ou enviar pelo WhatsApp) e o pedido continua.
-- **Clientes:** no novo pedido a equipe seleciona cliente já cadastrado; na
-  aba Clientes, clicar mostra dados, nº de pedidos e campos extras
-  (nascimento/estado civil, nulos por padrão). Física/jurídica vem do
-  CPF/CNPJ.
-- **Personalizar (admin):** cores do dashboard, aviso, banner do topo com
-  animações pré-definidas, logomarca do letreiro e **pontos de retirada**.
-- **LGPD:** quem cria conta (e quem ainda não aceitou) vê o pop-up de Termos
-  e Privacidade; o aceite fica registrado com data e versão.
-- **Migration da Fase 2:** `V3__fase2_clientes_pagamento_personalizacao.sql`
-  (nunca edite V1/V2). Local: `npm run db:migrate:local`; produção:
-  `npm run db:migrate:remote` antes do deploy. Ela só adiciona colunas/tabelas
-  e preenche clientes/entradas a partir dos dados existentes — não apaga nada.
-
-## 9.2 Banner e adesivo por m² (largura × altura)
-
-Banner e adesivo não são mais vendidos por unidade: o preço é **por metro
-quadrado (m²)** e o sistema calcula pela área da peça.
-
-**Como funciona no pedido** (equipe e cliente):
-
-1. Ao escolher **Banner** ou **Adesivo**, aparecem os campos **Largura (m)**
-   e **Altura (m)** — digite com vírgula, ex.: `1,20` × `0,80`.
-2. A tela mostra na hora: `1,20 m × 0,80 m = 0,96 m² × R$ 60,00/m² =
-R$ 57,60 por peça`, e a quantidade é em **peças**.
-3. No **adesivo**, escolha **sem recorte** ou **com recorte**. O recorte
-   soma um adicional **por m²** (não é valor fixo por peça): o padrão é
-   **+R$ 20,00/m²**. Ex.: adesivo a R$ 80,00/m² sem recorte; com recorte,
-   R$ 100,00/m². Uma peça de 1,00 × 0,50 m (0,50 m²) sai por R$ 40,00 sem
-   recorte e R$ 50,00 com recorte.
-4. O orçamento (tela, WhatsApp, PDF/imagem) mostra medidas, área em m²,
-   preço do m² e o recorte explícito. Medidas e preços ficam guardados no
-   pedido: mudar a tabela depois **não** altera pedidos já feitos.
-
-**Editar os preços** (só administradora): aba **Produtos/Tabela** →
-“Alterar / editar produto” → **Forma de cobrança: Por m²** → **Preço por
-m² (R$/m²)** e, no adesivo, **Adicional do recorte (R$ por m²)** (padrão
-20,00). Também dá para criar produto novo já por m² e transformar um
-produto existente. Produto por m² sem preço do m² não salva (o sistema
-avisa), para não gerar pedido de graça.
-
-**Valores iniciais da migration V4** (confira e ajuste na tabela):
-
-- **Banner:** o preço-base que já estava cadastrado virou o preço por m²
-  (padrão R$ 60,00/m²).
-- **Adesivo:** nasceu a **R$ 80,00/m² sem recorte** e **+R$ 20,00/m² com
-  recorte** (o preço antigo era por unidade pequena e não servia por m²).
-  O produto “Adesivo com recorte” passou a se chamar só **Adesivo**, porque
-  agora o recorte é uma opção no pedido.
-
-**Erros possíveis:** salvar sem largura/altura mostra o aviso de medidas
-obrigatórias (código `MEDIDAS_OBRIGATORIAS`); preço do m² zerado mostra
-`PRECO_M2_NAO_CONFIGURADO`. Na API/Postman, o item vai com
-`widthMeters`, `heightMeters` (metros) e `cutOption`
-(`com_recorte`/`sem_recorte`) — exemplos no grupo “Banner e adesivo por
-m²” da coleção em `docs/postman/`.
-
-**Migration:** `V4__banner_adesivo_por_m2.sql` (e a equivalente em
-`migrations-postgres/`). Ela só adiciona colunas e configura
-banner/adesivo; não apaga nem altera pedidos existentes. Local:
-`npm run db:migrate:local`; produção: `npm run db:migrate:remote` antes do
-deploy. Nunca edite V1–V4 já aplicadas.
-
-## 10. Erros comuns e como resolver
-
-| Sintoma                                     | Causa provável                                    | Solução                                                                                                                                                                           |
-| ------------------------------------------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `EADDRINUSE` / porta ocupada (5173 ou 8787) | Outro processo usando a porta                     | Feche o outro terminal/serviço, ou suba com outra porta: `npx wrangler dev --port 8788` e ajuste o proxy em `apps/web/vite.config.ts`. No Docker, pare com `docker compose down`. |
-| Tela abre, mas tudo dá erro de rede         | Backend parado                                    | Suba `npm run dev:api` (ou confira `docker compose ps` e os logs da API). Teste `http://localhost:8787/api/health`.                                                               |
-| `no such table: users`                      | Banco local sem migrations                        | Rode `npm run db:migrate:local` (no Docker, recrie com `docker compose up --build`).                                                                                              |
-| Login sempre recusado / erro de token       | `JWT_SECRET` faltando ou trocado                  | Confira `apps/api/.dev.vars` (local) ou `.env` (Docker). Se trocou o segredo, faça login de novo. Em produção: `wrangler secret put JWT_SECRET`.                                  |
-| Erro de CORS no navegador                   | Frontend chamando a API de outra origem sem proxy | Em desenvolvimento use o Vite (5173, com proxy `/api`) ou o Docker (nginx faz o proxy). Não chame a 8787 direto da tela.                                                          |
-| Upload recusado                             | Formato/tamanho ou campo errado                   | Gabarito só CDR/PDF; layout aceita JPG/PNG/PDF/CDR e outros. O campo do formulário é `arquivo` (e `kind` nos anexos do pedido).                                                   |
-| `table ... already exists` na migration     | Banco local de versão anterior                    | Ver seção 6 (recomeçar o banco **local**).                                                                                                                                        |
-| Deploy pede login / conta errada            | Wrangler deslogado                                | `npx wrangler login` e confira `npx wrangler whoami`.                                                                                                                             |
-| Docker: `JWT_SECRET` não definido           | `.env` não criado                                 | `cp .env.example .env` e troque o segredo.                                                                                                                                        |
-| Esqueci a senha do admin                    | —                                                 | Crie outro admin direto no banco local ou peça ajuda; em produção, o reset é feito com acesso ao D1 (`wrangler d1 execute`). Não existe "esqueci minha senha" por e-mail.         |
-
-## 11. Publicar no GitHub
-
-```bash
-git init
-git add .
-git commit -m "Sistema de Pedidos CardGraf em Node + TypeScript"
-git branch -M main
-git remote add origin https://github.com/SEU-USUARIO/cardgraf-sistema.git
-git push -u origin main
-```
-
-O `.gitignore` já protege `node_modules`, builds, `.dev.vars`, `.env` e
-`coverage/`. Nunca suba segredo nem dado real de cliente.
-
-## 12. Windows e Linux Mint — instalação e comandos equivalentes
-
-A Suelen usa **Linux Mint**; esta seção deixa o passo a passo dos dois
-sistemas lado a lado. Os comandos do projeto (`npm ...`, `git ...`,
-`npx wrangler ...`) são **os mesmos** nos dois — o que muda é como instalar
-as ferramentas, o terminal e os caminhos.
-
-### 12.1 Instalar as ferramentas
-
-| Ferramenta            | Linux Mint (terminal)                                                                                                                                                               | Windows                                                                                                |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| Node.js 20+ (com npm) | Baixe o instalador LTS em https://nodejs.org **ou** use o NodeSource: `curl -fsSL https://deb.nodesource.com/setup_22.x \| sudo -E bash -` e depois `sudo apt install -y nodejs`    | Baixe o instalador LTS (`.msi`) em https://nodejs.org e avance clicando em Next (marque "Add to PATH") |
-| Git                   | `sudo apt update && sudo apt install -y git`                                                                                                                                        | Instalador em https://git-scm.com (aceite os padrões; ele traz o Git Bash)                             |
-| Docker                | Docker Engine + Compose: siga https://docs.docker.com/engine/install/ubuntu/ (o Mint é baseado no Ubuntu) e depois `sudo usermod -aG docker $USER` (saia e entre de novo na sessão) | Docker Desktop em https://www.docker.com/products/docker-desktop/ (exige WSL2; o instalador orienta)   |
-| Wrangler              | Não instala separado: vem no projeto (`npx wrangler`)                                                                                                                               | Igual: `npx wrangler`                                                                                  |
-| Postman               | Baixe o `.deb`/tarball em https://www.postman.com/downloads/ ou `flatpak install flathub com.getpostman.Postman`                                                                    | Instalador em https://www.postman.com/downloads/                                                       |
-| Editor (VS Code)      | `sudo apt install -y code` (ou baixe o `.deb` em https://code.visualstudio.com)                                                                                                     | Instalador em https://code.visualstudio.com                                                            |
-
-Confira as versões (igual nos dois):
-
-```bash
-node -v && npm -v && git --version && docker --version
-```
-
-### 12.2 Terminal e caminhos — diferenças
-
-- **Linux Mint:** terminal com `Ctrl+Alt+T`. Caminhos com `/`, pasta pessoal
-  em `/home/seu-usuario`, atalho `~`. Exemplo:
-  `cd ~/projetos/cardgraf-sistema-node`.
-- **Windows:** use o **PowerShell** (menu Iniciar → PowerShell) ou o
-  **Git Bash**. Caminhos com `\` e letra de unidade, ex.:
-  `cd C:\Users\SeuNome\projetos\cardgraf-sistema-node`. No PowerShell,
-  `~` também aponta para a pasta pessoal. Evite pastas com espaços/acentos
-  no caminho do projeto (pode quebrar ferramentas).
-- Copiar arquivo: Mint `cp apps/api/.dev.vars.example apps/api/.dev.vars`;
-  Windows PowerShell `Copy-Item apps\api\.dev.vars.example apps\api\.dev.vars`
-  (no Git Bash, o `cp` funciona igual ao Mint).
-- Gerar segredo: Mint `openssl rand -hex 32`; Windows (PowerShell)
-  `-join ((1..32) | ForEach-Object { '{0:x2}' -f (Get-Random -Maximum 256) })`
-  ou use o Git Bash com o mesmo `openssl rand -hex 32`.
-- Variável de ambiente na sessão: Mint `export JWT_SECRET=...`;
-  PowerShell `$env:JWT_SECRET="..."`.
-- Apagar pasta: Mint `rm -rf apps/api/.wrangler/state`; PowerShell
-  `Remove-Item -Recurse -Force apps\api\.wrangler\state`.
-
-### 12.3 Rodar o projeto (igual nos dois, depois de instalar)
-
-```bash
-cd cardgraf-sistema-node        # ajuste o caminho (ver 12.2)
-npm install
-npm run db:migrate:local
-npm run dev:api                 # terminal 1 — http://localhost:8787
-npm run dev                     # terminal 2 — http://localhost:5173
-npm run check                   # typecheck + lint + testes + build
-```
-
-Com Docker (igual nos dois, com o Docker aberto/rodando):
-
-```bash
-docker compose up --build       # tela 5173, API 8787
-docker compose down             # parar mantendo os dados
-```
-
-Publicar (igual nos dois): `npx wrangler login`, `npm run db:migrate:remote`
-e `npm run deploy` (seção 9).
-
-### 12.4 Erros comuns por sistema
-
-**Linux Mint**
-
-- `EACCES: permission denied` ao instalar pacote global do npm: não use
-  `sudo npm install -g`; instale o Node pelo NodeSource (12.1) ou use `npx`.
-- Docker: `permission denied while trying to connect to the Docker daemon`:
-  faltou `sudo usermod -aG docker $USER` e sair/entrar na sessão.
-- Porta ocupada: veja quem usa com `ss -ltnp | grep 5173` e encerre com
-  `kill <PID>` (ou suba em outra porta).
-
-**Windows**
-
-- `'node' não é reconhecido como comando`: feche e reabra o terminal depois
-  de instalar; se persistir, reinstale marcando "Add to PATH".
-- PowerShell bloqueia script (`npm.ps1 não pode ser carregado`): rode
-  `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` uma vez, ou use o
-  Git Bash/`cmd`.
-- Docker Desktop não sobe: ative a virtualização/WSL2 conforme o instalador
-  pede e reinicie; o Docker precisa estar **aberto** antes do
-  `docker compose up`.
-- Caminhos longos/com espaços quebram build: mova o projeto para algo como
-  `C:\projetos\cardgraf-sistema-node`.
-- Quebra de linha CRLF gerando diff estranho no Git: configure
-  `git config --global core.autocrlf true` (no Mint, `input`).
-
-## 13. Erros reais que já aconteceram neste projeto (e como resolver)
-
-Registro dos problemas reais do desenvolvimento/publicação, para não repetir.
-Formato: **sintoma → causa → solução**.
-
-### 13.1 Prévia/Espaço bloqueia WhatsApp: `ERR_BLOCKED_BY_CSP`
-
-- **Sintoma:** na prévia do arquivo/Espaço dentro da conversa, clicar nos
-  botões de WhatsApp (`wa.me/...`) não abre nada; o console mostra
-  `ERR_BLOCKED_BY_CSP` (ou o link externo simplesmente não responde).
-- **Causa:** a prévia roda numa moldura (iframe) com política de segurança
-  (CSP) que bloqueia navegação para sites externos.
-- **Solução:** abrir a página **fora da prévia**: no navegador do celular/PC
-  ou por link publicado (ex.: o sistema em
-  https://cardgraf-sistema.cardgraf-sg.workers.dev). Não é erro do código dos
-  botões — testando no navegador normal, os links funcionam.
-
-### 13.2 Botões de WhatsApp/baixar/compartilhar orçamento "sem funcionar" na prévia
-
-- **Sintoma:** orçamento gerado, mas "Enviar no WhatsApp", "Baixar
-  PDF/imagem" e "Compartilhar" parecem mortos dentro da prévia/Espaço.
-- **Causa:** a mesma moldura da prévia bloqueia links externos, downloads e
-  a API de compartilhamento do navegador.
-- **Solução:** 1) usar **"Copiar texto"** do orçamento e colar onde quiser; 2) usar o **menu de compartilhar** do próprio aparelho quando disponível; 3) **hospedar fora da prévia** (link publicado na Cloudflare) e abrir no
-  navegador do celular — lá WhatsApp, PDF (imprimir), imagem e compartilhar
-  funcionam normalmente. Vale no Windows e no Linux Mint: teste sempre no
-  navegador, não só na prévia.
-
-### 13.3 Pop-up do orçamento tudo preto, confundindo os pedidos
-
-- **Sintoma:** ao salvar, abria um pop-up escuro que parecia erro e confundia
-  qual pedido era qual.
-- **Causa:** o modal do orçamento usava fundo/preto demais sem destacar o
-  código do pedido e o cliente.
-- **Solução:** o orçamento abre em cartão claro com a **logo CardGraf**, o
-  código (`CG-0001`), o cliente, itens com unitário × quantidade e as duas
-  entradas. Se voltar a confundir, confira primeiro o código no topo do
-  orçamento antes de enviar.
-
-### 13.4 Caixas de texto quebrando / layout não responsivo no celular
-
-- **Sintoma:** campos estourando a tela, texto cortado e botões fora do lugar
-  em telas estreitas.
-- **Causa:** grades fixas sem quebra para celular e inputs sem largura
-  máxima.
-- **Solução:** layout em grade que vira uma coluna no celular
-  (`grid-cols-1 sm:grid-cols-2`), inputs com `w-full` e textos com quebra
-  (`truncate`/`min-w-0`). Ao mexer numa tela, teste em largura de celular
-  (DevTools do navegador: `Ctrl+Shift+M` no Chrome/Edge, Windows e Mint).
-
-### 13.5 Botão "adicionar foto" não abre o seletor de arquivos
-
-- **Sintoma:** clicar em "Foto do produto"/"Adicionar" e nada acontecer.
-- **Causa:** o `<input type="file">` escondido dentro de um `<label>` só abre
-  se o clique cair no label; botão dentro de formulário também pode submeter
-  o form em vez de abrir o seletor. Na prévia, o seletor pode ser bloqueado.
-- **Solução:** usar `<label>` clicável envolvendo o input escondido (como
-  está hoje) e `type="button"` nos botões que não salvam. Se não abrir na
-  prévia, abra o link publicado no navegador. E lembre: sem R2 ativado, a
-  foto é recusada com pop-up (13.6) — isso é diferente de o seletor não abrir.
-
-### 13.6 R2 não ativado: erro 10042 e pop-up `ARMAZENAMENTO_INDISPONIVEL`
-
-- **Sintoma:** anexar foto/gabarito/arte responde erro; no painel, criar o
-  bucket R2 falha com **erro 10042** ("Please enable R2 through the Cloudflare
-  Dashboard").
-- **Causa:** o R2 precisa ser **ativado na conta** pelo painel da Cloudflare
-  (pode pedir forma de pagamento mesmo no plano gratuito de 10 GB).
-- **Solução:** 1) painel da Cloudflare → R2 → ativar; 2) criar o bucket
-  `cardgraf-arquivos`; 3) recolocar o binding `[[r2_buckets]]` no deploy e
-  republicar no mesmo link. Enquanto isso, o sistema mostra o pop-up
-  `ARMAZENAMENTO_INDISPONIVEL` explicando, e o restante (login, catálogo,
-  pedidos, cálculo, orçamento, status) funciona. Para a arte do cliente, há
-  saída: contratar a criação por R$ 40 ou enviar pelo WhatsApp.
-
-### 13.7 GitHub App sem permissão para criar repositório (403)
-
-- **Sintoma:** ao tentar criar o repositório pelo assistente/integração:
-  `403 Resource not accessible by integration`.
-- **Causa:** o GitHub App conectado não tem permissão de **criar**
-  repositórios na conta, só de acessar os selecionados.
-- **Solução:** 1) criar o repositório **manualmente** em github.com (New
-  repository, sem README se for enviar o snapshot); 2) nas configurações do
-  GitHub App (Settings → Applications → Configure), **selecionar esse
-  repositório** na lista de acesso; 3) só então enviar os arquivos. Commits
-  separados por tema, mensagens em pt-BR (ver convenção no README/AGENTS.md).
-
-### 13.8 Confirmação recusada para comando local do Wrangler
-
-- **Sintoma:** um comando local (ex.: `wrangler dev`, migration local) não
-  roda porque a confirmação de segurança foi recusada/expirou.
-- **Causa:** comandos que mexem na máquina/conta pedem aprovação no cartão de
-  permissão; sem o toque, nada executa (não é erro do Wrangler).
-- **Solução:** rodar de novo e **aprovar no cartão**; conferir se o comando é
-  o esperado (local × remoto: `--local` não toca produção; `--remote` toca).
-  Aprovação antiga não vale para sempre — cada ação sensível pede a sua.
-
-### 13.9 Docker não testado na máquina do assistente
-
-- **Sintoma:** o `docker compose up` não foi validado de ponta a ponta no
-  ambiente do assistente.
-- **Causa:** aquela máquina não tinha Docker instalado.
-- **Solução:** validar no **Linux Mint da Suelen** (seção 12.1/12.3):
-  `docker compose up --build`, abrir http://localhost:5173 e
-  http://localhost:8787/api/health. Produção continua na Cloudflare; Docker
-  é só desenvolvimento local/portabilidade.
-
-### 13.10 Status e etiqueta confundidos
-
-- **Sintoma:** pedido com etiqueta/cor de um status, mas filtro/resumo
-  contando em outro; ou "atrasado" parecendo status gravado.
-- **Causa:** existem três coisas: status fixo, status personalizado
-  (`custom:<id>`) e o **status efetivo** calculado ("atrasado" quando passa
-  do prazo, sem apagar o status real).
-- **Solução:** a etiqueta mostra o status efetivo; ao excluir um status
-  personalizado (só admin), os pedidos voltam para "Orçamento enviado".
-  Para conferir, abra o pedido: o seletor mostra o status real gravado.
-
-### 13.11 Aprovação de arte sem layout anexado
-
-- **Sintoma:** tentar aprovar a arte/ir para produção e o sistema recusar com
-  `ARTE_SEM_LAYOUT` (ou `ARTE_NAO_APROVADA` ao mudar direto para produção).
-- **Causa:** regra da Suelen: a arte **só aprova com o layout de aprovação
-  anexado** ao pedido, registrando quem aprovou.
-- **Solução:** abrir o pedido na lista → anexar o arquivo em "Layout da arte
-  para aprovação" → "Aprovar arte e enviar para produção". Se o R2 estiver
-  indisponível (13.6), o anexo falha com pop-up: ative o R2 ou combine o
-  envio pelo WhatsApp até ativar — a trava continua valendo de propósito.
-
-## 14. Instalação local completa (PostgreSQL ou SQLite, sem Cloudflare)
-
-Além da produção na Cloudflare (Workers + D1 + R2), o sistema roda **100%
-local**: API Node + tela + banco local + arquivos em pasta. A camada de
-repositórios é a mesma; o que muda é o adaptador de banco em
-`apps/api/src/local/d1-adapters.ts` (interface do D1 sobre SQLite ou
-Postgres). **Produção não muda.**
-
-| Modo             | Banco                                           | Precisa Docker? | Quando usar                                 |
-| ---------------- | ----------------------------------------------- | --------------- | ------------------------------------------- |
-| Local SQLite     | arquivo `apps/api/dados-locais/cardgraf.sqlite` | Não             | Testar/estudar rápido, um computador só     |
-| Local PostgreSQL | Postgres (Docker ou instalado)                  | Recomendado     | Uso local mais "de verdade", vários acessos |
-| Produção         | Cloudflare D1 + R2                              | Não             | Sistema no ar para clientes                 |
-
-### 14.1 Com Docker + PostgreSQL (Windows e Linux Mint)
-
-Pré-requisitos: Docker instalado e **aberto** (seção 12.1), Node 20+ e Git.
-
-```bash
-# Linux Mint
-cp .env.example .env
-# Windows (PowerShell)
-Copy-Item .env.example .env
-# Edite o .env: troque JWT_SECRET e POSTGRES_PASSWORD
-
-docker compose up --build
-```
-
-- Tela: http://localhost:5173 · API: http://localhost:8787/api/health
-- O serviço `db` é o PostgreSQL 16 (volume `pg-data`, healthcheck
-  `pg_isready`); a API só sobe quando o banco está saudável, aplica as
-  migrations de `apps/api/migrations-postgres/` (V1–V4, estilo Flyway) e
-  o seed de status; a **tabela de preços** é semeada ao criar o administrador
-  no primeiro acesso. Arquivos (fotos/artes) ficam no volume `api-arquivos`.
-- Parar mantendo dados: `docker compose down`. Apagar tudo (banco+arquivos):
-  `docker compose down -v` — **sem volta**, faça backup antes (14.4).
-- Só o banco (para rodar a API fora do Docker):
-  `npm run db:postgres:up` e depois `npm run dev:local` com `DATABASE_URL`
-  descomentada no `.env`.
-
-### 14.2 Sem Docker — SQLite local (mais simples)
-
-```bash
-npm install
-cp .env.example .env        # Windows: Copy-Item .env.example .env
-# No .env: troque JWT_SECRET e deixe DATABASE_URL comentada/vazia
-npm run build               # compila a tela (apps/web/dist)
-npm run dev:local           # API + tela em http://localhost:8787
-```
-
-Ou, para desenvolver com recarga da tela: `npm run dev:local` num terminal
-(API 8787) e `npm run dev` em outro (tela 5173 com proxy). As migrations de
-`apps/api/migrations/` são aplicadas sozinhas na subida; para aplicar/seed
-sem subir o servidor: `npm run db:migrate:sqlite` (ou `db:seed:local`).
-Arquivos ficam em `apps/api/arquivos-locais/` (ou `LOCAL_FILES_DIR`).
-
-### 14.3 Sem Docker — PostgreSQL instalado na máquina
-
-1. Instale o PostgreSQL: Linux Mint `sudo apt install -y postgresql`;
-   Windows pelo instalador em https://www.postgresql.org/download/windows/
-   (anote a senha do usuário `postgres`).
-2. Crie banco e usuário:
-   ```bash
-   # Linux Mint
-   sudo -u postgres psql -c "CREATE USER cardgraf WITH PASSWORD 'sua-senha';"
-   sudo -u postgres psql -c "CREATE DATABASE cardgraf OWNER cardgraf;"
-   ```
-   No Windows, use o **pgAdmin** ou o `psql` do menu Iniciar com os mesmos
-   comandos SQL.
-3. No `.env`, descomente e ajuste:
-   `DATABASE_URL=postgres://cardgraf:sua-senha@localhost:5432/cardgraf`
-4. `npm run db:migrate:postgres` (migrations + seed de status) e
-   `npm run dev:local`.
-
-### 14.4 Trocar de banco, backup e restauração
-
-- **Trocar de banco:** é só a variável `DATABASE_URL` no `.env` — com ela,
-  Postgres; sem ela, SQLite. Os dados **não** migram sozinhos entre bancos:
-  cada banco começa com suas migrations/seed e o primeiro acesso cria o
-  administrador de novo.
-- **Backup PostgreSQL (Docker):**
-  `docker compose exec db pg_dump -U cardgraf cardgraf > backup-cardgraf.sql`
-  (Windows PowerShell: mesmo comando; se o arquivo sair com codificação
-  estranha, use `docker compose exec -T db pg_dump -U cardgraf cardgraf | Out-File -Encoding utf8 backup-cardgraf.sql`).
-  Restaurar: `docker compose exec -T db psql -U cardgraf cardgraf < backup-cardgraf.sql`
-  (Mint/Git Bash; no PowerShell, `Get-Content backup-cardgraf.sql | docker compose exec -T db psql -U cardgraf cardgraf`).
-- **Backup SQLite:** pare a API e copie o arquivo
-  `apps/api/dados-locais/cardgraf.sqlite` (e a pasta `arquivos-locais/`).
-  Restaurar = colocar os arquivos de volta no mesmo lugar.
-- **Arquivos:** nos dois modos, faça backup também da pasta/volume de
-  arquivos (`arquivos-locais/` ou volume `api-arquivos`).
-
-### 14.5 Erros comuns do modo local
-
-- **`porta 5432 ocupada` / `bind: address already in use`:** já há um
-  Postgres rodando na máquina. Pare o serviço local ou mude a porta no
-  `docker-compose.yml` (`"5433:5432"`) e ajuste a `DATABASE_URL` para 5433.
-- **`password authentication failed for user "cardgraf"`:** senha do `.env`
-  (`POSTGRES_PASSWORD`/`DATABASE_URL`) diferente da que criou o volume.
-  Trocar a senha no `.env` **não** troca a do banco já criado: ou volte à
-  senha antiga, ou apague o volume (`docker compose down -v`, perde os
-  dados) e suba de novo.
-- **`connect ECONNREFUSED 127.0.0.1:5432` (conexão recusada):** o Postgres
-  não está de pé. Com Docker: `npm run db:postgres:up` e confira
-  `docker compose ps` (db precisa estar `healthy`). Sem Docker: inicie o
-  serviço do PostgreSQL (Mint: `sudo systemctl start postgresql`; Windows:
-  Serviços → postgresql → Iniciar).
-- **Volume "sumiu" com os dados:** `docker compose down -v` apaga volumes.
-  Para só parar, use `docker compose down` ou `docker compose stop`.
-- **`JWT_SECRET` não definido:** copie o `.env.example` para `.env` e troque
-  o segredo (seção 5). Sem ele a API local nem sobe, de propósito.
-- **Tela abre mas API não responde:** confira http://localhost:8787/api/health
-  e o terminal da API; em dev com Vite (5173), a API local precisa estar de
-  pé na 8787.
-
-### 14.6 O que foi testado (honestidade)
-
-- **SQLite local: testado de verdade** neste ambiente (subiu API+tela,
-  aplicou V1–V3, criou admin, seed de 16 produtos, cliente e pedido).
-- **PostgreSQL: não testado de verdade neste ambiente** (sem Docker aqui).
-  A camada tem testes unitários da tradução de SQL
-  (`apps/api/src/__tests__/local-adapters.test.ts`) e migrations equivalentes
-  versionadas, mas a primeira subida com Postgres deve ser validada na
-  máquina da Suelen (Mint): `docker compose up --build` e conferir
-  `/api/health`, primeiro acesso e um pedido de teste.
 
 ## 15. Notificações internas e muita gente ao mesmo tempo (10–100 usuários)
 
@@ -891,7 +216,7 @@ Carrinho vazio não salva (pop-up explica).
   **uma** forma visível.
 - Para a equipe editar valores na mão, volte a opção para "ainda não
   pagou": aí as duas entradas manuais voltam. O servidor impõe a mesma
-  regra (`domain/pagamento.ts`) — valor manual divergente com opção
+  regra (`packages/regras/src/pagamento.ts`) — valor manual divergente com opção
   travada é ignorado, não é só a tela.
 
 ### 16.5 CEP puxando o endereço
@@ -2366,6 +1691,29 @@ há teste com D1/R2 reais da Cloudflare, consulta de CEP real
 Nenhuma dependência nova foi instalada (custo zero) e produção não foi
 tocada: é só teste e documentação, na branch `dev`.
 
+**Rodada agendada de 19/12/2026:** a conferência das rotas do dia
+confirmou **73 rotas**, sem rota nova ou alterada e sem erro conhecido
+novo. Rodaram de verdade: `npm run test:integracao` (**127 testes** em
+11 arquivos), `npm run check` (typecheck, lint, **424 testes** e build)
+e `npm run test:fumaca` no link dev, só leitura, com canais de
+e-mail/WhatsApp desligados e rota protegida barrando visitante. Não
+foram testados nesta rodada: leitura visual/logada no aparelho, D1/R2
+reais além da fumaça pública do dev, consulta real de CEP e envio real
+de e-mail/WhatsApp. Nenhum código mudou, nada foi publicado e produção
+não foi tocada.
+
+**Rodada agendada de 17/12/2026:** a conferência das rotas do dia
+confirmou **73 rotas** (as 69 acima mais as 4 de pagamentos do Passo 8),
+sem rota nova ou alterada e sem erro conhecido novo. Rodaram de verdade:
+`npm run test:integracao` (**127 testes** em 11 arquivos),
+`npm run check` (typecheck, lint, **424 testes** e build) e
+`npm run test:fumaca` no link dev, só leitura, com canais de
+e-mail/WhatsApp desligados e rota protegida barrando visitante. Não
+foram testados nesta rodada: leitura visual/logada no aparelho, D1/R2
+reais além da fumaça pública do dev, consulta real de CEP e envio real
+de e-mail/WhatsApp. Nenhum código mudou, nada foi publicado e produção
+não foi tocada.
+
 
 ## 40. Passo 7 — correções pequenas (15/12/2026)
 
@@ -2803,3 +2151,227 @@ das métricas do D1.
 
 Produção não foi tocada nesta rodada e continua sem os Passos 8–10
 até a Suelen escrever `PUBLICAR`.
+
+**Atualização (20/12/2026):** com autorização da Suelen, a publicação
+dos Passos 8–10 foi concluída em produção, retomando de onde tinha
+parado. Backup novo do D1 de produção foi guardado na pasta privada
+do Drive (sem compartilhamento/link) e restaurado localmente para
+conferência; as migrations V13–V16 já estavam aplicadas e não foram
+reaplicadas; o Worker foi publicado preservando bindings e segredos,
+com Brevo ativo, WhatsApp desligado e Cron de 30 min ligado. A
+conferência no ar cobriu home, rota profunda, JS/CSS com
+Content-Type/cache/`nosniff`, `/api/health`, catálogo público, canais
+de código e rota protegida sem login. Detalhe em `docs/OPERACAO.md`
+§8 e no CHANGELOG. Continua pendente o teste visual/logado da Suelen
+no aparelho dela; o Passo 11 não começou nesta rodada.
+
+
+## 46. Cadastro menor do cliente (20/12/2026, só no dev)
+
+Decisão da Suelen após ver as 3 recomendações da
+[PROPOSTA-CADASTRO-MENOR.md](PROPOSTA-CADASTRO-MENOR.md). O cadastro
+público de cliente ficou com **5 campos**: nome, e-mail, senha,
+**WhatsApp obrigatório** e data de nascimento, mais o aceite dos
+termos.
+
+- **Usuário gerado do e-mail**: a cliente não escolhe usuário. O
+  servidor gera da parte antes do @, sem espaços/símbolos/acentos
+  (`domain/usuario.ts`), com número no fim se já existir
+  (`maria`, `maria2`...). A entrada é com **e-mail e senha**; o usuário
+  pode ser trocado depois em **Meu perfil** (sem espaços, sem repetir
+  o de outra pessoa). Conta antiga continua entrando como hoje,
+  inclusive usuário antigo com espaço, e pode manter esse usuário ao
+  salvar o perfil. Equipe/administradora continuam com usuário
+  escolhido pela dona.
+- **WhatsApp obrigatório**: tela e servidor recusam cadastro sem
+  WhatsApp válido com DDD, nomeando o campo. Texto na tela: é por ele
+  que a equipe avisa sobre o pedido.
+- **Endereço e CPF/CNPJ fora do cadastro**: são pedidos no pedido ou
+  em Meu perfil, quando fizerem falta. Nenhum dado já cadastrado se
+  perde; conta nova nasce sem endereço/documento.
+- Continuam valendo: e-mail único confirmado por código, só 18+,
+  só a administradora altera e-mail e Personalizar funcionando.
+- Testes: `cadastro-menor.test.ts` (geração do usuário e DTO) e
+  integração em `conta-acesso.test.ts` (sem WhatsApp = 400 nomeando o
+  campo, mesmo prefixo gera usuário com número, login com e-mail,
+  troca de usuário em Meu perfil, conta antiga com espaço entrando).
+- Produção intocada nesta rodada: o cadastro menor entra em produção
+  só quando a Suelen escrever `PUBLICAR`. Link de teste:
+  https://cardgraf-sistema-dev.cardgraf-sg.workers.dev
+
+---
+
+## 47. Passo 12, Rodada 1 — regras puras com fonte única (20/12/2026, só no dev)
+
+Organização do código aprovada pela Suelen, **sem mudar resultado nem
+comportamento**: o que era regra pura espelhada entre o servidor
+(`apps/api/src/domain`) e a tela (`apps/web/src/utils/format.ts`) passou
+a morar num pacote do próprio projeto, **`packages/regras`**
+(`@cardgraf/regras`, workspace do npm, custo zero e nenhuma dependência
+nova). Tela e servidor importam da mesma fonte; mudar a regra é mudar
+num lugar só. O cálculo oficial continua sendo o do servidor, em
+centavos — a tela usa as mesmas funções só para a prévia mostrar o
+mesmo número.
+
+**O que passou a ter fonte única:**
+
+- `datas.ts` — fuso America/Recife, feriados nacionais (fixos + Sexta
+  Santa pela Páscoa) e dias úteis (`somarDiasUteis`, `hojeNaLoja`,
+  `ehFeriadoNacional`). A tela mantém os nomes que já usava
+  (`hojeRecife`, `adicionarDiasUteis`, `previsaoDiasUteis`) chamando o
+  pacote.
+- `pagamento.ts` — juros do cartão de 2,99% a.m. e simulação de
+  parcelas, valor da criação de arte (R$ 40,00), duas entradas
+  (`montarDuasEntradas`), resumo de pagamentos, sinal mínimo de 50% do
+  cliente, prazo do produto/variação e tipo de pessoa.
+- `pricing.ts` — preço unitário (base × tamanho × cores), banner/
+  adesivo por m² com recorte por m², desconto por quantidade (veio de
+  `domain/catalogo.ts`) e total do pedido.
+- `status.ts` — status fixos, eixos produção × pagamento, fluxos de
+  9/12 etapas com rótulos, status inicial, status efetivo (atrasado),
+  estado do prazo e conversão dos pedidos antigos (V13).
+
+**O que ficou na tela, de propósito (aguardando decisão da dona):**
+quatro prévias de `apps/web/src/utils/format.ts` **não eram idênticas**
+ao servidor, então unificar mudaria o número/texto que a tela mostra —
+não foi forçado nesta rodada:
+
+1. `montarEntradas` (prévia das duas entradas): aqui o "total com
+   juros" (`amountDueCents`) é a soma das entradas digitadas + juros;
+   no servidor é **sempre total + juros** (REGRAS.md, Tabela 2). No
+   valor manual parcial com cartão, a prévia mostra menos que o valor
+   que o pedido grava. O servidor também arredonda o manual p/
+   centavos.
+2. `statusAoConcluir` (prévia "Status ao concluir"): com total zerado
+   a prévia mostra "Pedido em verificação" e o servidor nasce em
+   "Pagamento pendente de aprovação".
+3. `calcularItemPorM2` (prévia do item por m²): aceita medida
+   zerada/negativa (mostra 0) e usa a área decimal digitada; o servidor
+   recusa medida inválida e arredonda p/ milímetros — em medida com
+   mais de 3 casas a prévia pode diferir centavos do valor gravado.
+4. `ehCartaoCredito` da tela só reconhece "crédito" com acento; o
+   servidor também aceita "credito". Nas formas fixas da tela dá o
+   mesmo hoje.
+
+Também continuam fora do pacote (não são espelho tela × servidor, ou
+mexeriam no Personalizar): tema/vitrine/rodapé (`utils/tema.ts` ×
+`domain/vitrine.ts`/`rodape.ts`), carrinho, permissões/perfil e as
+demais regras só do servidor em `apps/api/src/domain`.
+
+**Como roda em cada lugar:** o pacote é TypeScript direto, sem etapa de
+compilação própria — o Vite compila p/ a tela, o wrangler/esbuild p/ o
+Worker (dev e, no futuro `PUBLICAR`, produção) e o tsx p/ o servidor
+local/Docker (os `Dockerfile` copiam `packages/`). `npm run typecheck`
+confere os três workspaces e o lint cobre `packages/regras/src`.
+
+Produção intocada nesta rodada: o pacote entra em produção só quando a
+Suelen escrever `PUBLICAR`. Link de teste:
+https://cardgraf-sistema-dev.cardgraf-sg.workers.dev
+
+## 48. Passo 12, Rodada 2 — pedidos divididos por assunto (20/12/2026, só no dev)
+
+Organização do código, **sem mudar comportamento nem tela**: o arquivo
+único `apps/api/src/services/orders.service.ts` (1.802 linhas) foi
+dividido por assunto, com os corpos dos métodos movidos na íntegra:
+
+| Arquivo | Linhas | O que guarda |
+| --- | ---: | --- |
+| `orders.service.ts` | 139 | Fachada `OrdersService`: mesmo construtor e mesmos métodos que rotas e testes já usavam; só delega |
+| `pedidos-criar.service.ts` | 504 | Criar pedido: cálculo no servidor, entradas, arte contratada, idempotência, gravação atômica e avisos |
+| `pedidos-status.service.ts` | 642 | Listar/obter, atualizar eixos produção × pagamento (travas de arte/sinal), excluir individual e em lote, clientes e resumo |
+| `pedidos-arte.service.ts` | 283 | Aprovar arte só com layout, contratar criação sem marcar pago e arquivos do pedido |
+| `pedidos-pagamento.service.ts` | 204 | Histórico, registrar (cliente pendente, equipe confirmado), confirmar e estornar pagamentos |
+| `pedidos-base.ts` | 225 | Dependências e ajudantes compartilhados: montar DTO sem N+1, buscar com permissão, resumo/sincronização de pagamentos e trava de pedido encerrado |
+
+Todas as regras vivas continuam onde estavam, só mudaram de arquivo:
+arte só aprova com layout; produção exige arte aprovada + mínimo de
+50% confirmado; contratar arte nunca marca pago e entra em
+verificação; valor a pagar nunca zerado/como pago; manual abaixo de
+50% nasce pendente de aprovação; cliente sem valor manual; pedido
+atômico/idempotente; notificações sem duplicar e falha externa sem
+derrubar o pedido. Nenhuma dependência nova, custo zero, Personalizar
+intocado.
+
+Validação da rodada: `npm run check` verde com os mesmos 430 testes
+da base, publicação só no dev preservando bindings/segredos/Cron e o
+`_headers` da borda, e `npm run test:fumaca` verde. Produção
+intocada: entra só quando a Suelen escrever `PUBLICAR`. Link de
+teste: https://cardgraf-sistema-dev.cardgraf-sg.workers.dev
+
+## 49. Passo 12, Rodada 3 — formulário de pedido dividido por blocos (20/12/2026, só no dev)
+
+Organização do código, **sem mudar tela nem comportamento**: o arquivo
+único `apps/web/src/components/FormularioPedido.tsx` (1.583 linhas) foi
+dividido por blocos, com o JSX movido na íntegra (textos, ordem,
+classes, validações e prévias idênticos). Estado, cálculo, busca de
+CEP, validações e envio continuam no `FormularioPedido.tsx`, que passa
+tudo aos blocos por props:
+
+| Arquivo | Linhas | O que guarda |
+| --- | ---: | --- |
+| `FormularioPedido.tsx` | 834 | Estado do formulário, cálculo/prévia, CEP, envio (idempotência), cabeçalho do cliente, fluxo, observações, resumo e pop-up de arte |
+| `FormularioPedidoItens.tsx` | 417 | Carrinho item a item: cards compactos, seleção/remoção, produto/variação, banner/adesivo por m² e quantidade |
+| `FormularioPedidoPagamento.tsx` | 283 | Sinal/valor manual, parcela única, caixas total/1ª/2ª entrada e seletor de forma/parcelas |
+| `FormularioPedidoEntrega.tsx` | 170 | Entrega (CEP/número/referência/endereço) ou retirada em ponto |
+| `FormularioPedidoArte.tsx` | 97 | Enviar arquivo ou contratar criação de arte |
+| `formulario-pedido-base.ts` | 60 | Tipo da linha do carrinho e ajudantes puros (linha padrão, metros, centavos, máscara de CEP) |
+
+Todas as regras vivas continuam iguais: carrinho sem perder itens e
+total somando o total dos itens; Pago 50%/Pago travados; valor a pagar
+nunca zerado nem como pago; cliente sem valor manual; aviso de
+impressão após o mínimo de 50%; prazo só após arte aprovada e
+pagamento confirmado; CEP com busca e reserva; banner/adesivo por m²;
+um único botão de contato sem exibir número; modais `.cg-modal*`;
+Personalizar intocado; sem rolagem horizontal. As 4 prévias
+divergentes do §47 (`montarEntradas`, `statusAoConcluir`,
+`calcularItemPorM2`, `ehCartaoCredito`) **não** foram unificadas —
+continuam aguardando decisão da dona. Nenhuma dependência nova, custo
+zero.
+
+Validação da rodada: `npm run check` verde com os mesmos 430 testes
+da base, publicação só no dev preservando bindings/segredos/Cron e o
+`_headers` da borda, e `npm run test:fumaca` verde. Produção
+intocada: entra só quando a Suelen escrever `PUBLICAR`. Link de
+teste: https://cardgraf-sistema-dev.cardgraf-sg.workers.dev
+
+## 50. Passo 12, Rodada 4 — App dividido por telas e casca; fechamento do Passo 12 (20/12/2026, só no dev)
+
+Organização do código, **sem mudar tela nem comportamento**: o arquivo
+único `apps/web/src/App.tsx` (1.085 linhas) foi dividido por telas/rotas
+e componentes de casca, com o JSX movido na íntegra (textos, ordem,
+classes, navegação, perfis, menu hambúrguer, sininho, carrinho no topo,
+logo clicável, vitrine, Personalizar, "Ver como cliente", um único
+botão de contato sem exibir número, modais `.cg-modal*` e
+responsividade idênticos). Estado, navegação e regras de perfil
+continuam no `App.tsx`, que passa tudo por props:
+
+| Arquivo | Linhas | O que guarda |
+| --- | ---: | --- |
+| `App.tsx` | 567 | Estado (usuário, abas, carrinho, prévia, busca/categoria), navegação por perfil, itens do menu, ações do rodapé, tema e composição da casca |
+| `components/TopoApp.tsx` | 415 | Faixa do topo, logomarca clicável, busca, entrar/perfil, carrinho no topo, sininho, menu hambúrguer, linha de categorias com dropdown e barra da prévia |
+| `components/TelasApp.tsx` | 303 | Telas/rotas por perfil (prévia visitante/cliente, visitante, cliente e abas da equipe, incl. Personalizar) com o mesmo code splitting (`React.lazy`) de antes |
+| `components/ModaisApp.tsx` | 70 | Modais da casca: orçamento, aviso da prévia e aceite LGPD (`.cg-modal*`) |
+| `components/CascaLogin.tsx` | 55 | Tela de entrar do visitante: faixa, login/cadastro e rodapé com o único botão de contato |
+| `components/app-base.ts` | 21 | Tipos compartilhados da casca (`AbaCliente`, `PreviaCliente`) |
+
+**Fechamento do Passo 12 (organização sem mudar comportamento), nas
+4 rodadas, todas só no dev:** Rodada 1 (§47) — regras puras com fonte
+única em `packages/regras`; Rodada 2 (§48) — `orders.service.ts`
+dividido por assunto atrás da fachada; Rodada 3 (§49) —
+`FormularioPedido.tsx` dividido por blocos; Rodada 4 (esta seção) —
+`App.tsx` dividido por telas e casca. Nenhuma dependência nova, custo
+zero, Personalizar funcionando e os mesmos 430 testes verdes em todas
+as rodadas.
+
+As 4 prévias divergentes do §47 (`montarEntradas`, `statusAoConcluir`,
+`calcularItemPorM2`, `ehCartaoCredito`) **não** foram unificadas em
+nenhuma rodada — continuam aguardando decisão da dona, porque unificar
+mudaria o número/texto que a tela mostra.
+
+Validação da rodada: `npm run check` verde com os mesmos 430 testes
+da base, publicação só no dev preservando bindings/segredos/Cron e o
+`_headers` da borda (Content-Type/cache/`nosniff` conferidos com
+`curl -I` em `/`, num JS e num CSS), e `npm run test:fumaca` verde.
+Produção intocada: segue sem o cadastro menor (§46) e sem o Passo 12
+inteiro até a Suelen escrever `PUBLICAR`. Link de teste:
+https://cardgraf-sistema-dev.cardgraf-sg.workers.dev

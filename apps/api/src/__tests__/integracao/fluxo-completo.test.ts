@@ -64,7 +64,6 @@ describe('fluxo completo sem criação de arte (cliente envia a arte)', () => {
     const cadastro = await amb.chamar('POST', '/api/auth/register-client', {
       corpo: {
         name: 'Cliente Fluxo',
-        username,
         email,
         password: SENHA_TESTE,
         whatsapp: '(81) 99999-0000',
@@ -82,7 +81,7 @@ describe('fluxo completo sem criação de arte (cliente envia a arte)', () => {
     expect(verificacao.status).toBe(200);
     const tokenCliente = verificacao.corpo.data?.token as string;
     expect(tokenCliente).toBeTruthy();
-    expect((await amb.login(username)).status).toBe(200);
+    expect((await amb.login(email)).status).toBe(200);
 
     // Cliente informa 50%: fica pendente até a equipe confirmar
     // (Rodada 2) — não conta como pago e falta o total inteiro.

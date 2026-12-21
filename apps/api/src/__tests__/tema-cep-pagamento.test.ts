@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { APARENCIA_PADRAO, aparenciaSchema } from '../dto/config.dto';
 import { atualizarPedidoSchema, criarPedidoSchema } from '../dto/orders.dto';
 import { formatarCep, mapearBrasilApi, mapearViaCep, normalizarCep } from '../domain/cep';
-import { montarDuasEntradas } from '../domain/pagamento';
+import { montarDuasEntradas } from '@cardgraf/regras/pagamento';
 import { tratarErro } from '../http/responses';
 import type { AppEnv } from '../middleware/auth';
 import type { ConfigRepository } from '../repositories/config.repository';

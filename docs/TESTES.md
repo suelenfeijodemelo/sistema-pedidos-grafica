@@ -13,11 +13,30 @@ novas (Rodada 2) e a tela "Registrar pagamento" sobre essa API
 resultado esperado de cada teste vir da **regra combinada**, não do
 comportamento atual do código.
 
-> **Contagem conferida no código em 15/12/2026:** são **73 rotas** `/api`.
+> **Contagem conferida no código em 19/12/2026:** são **73 rotas** `/api`.
 > Eram 69 até o Passo 8, Rodada 2, que acrescentou as 4 rotas de
 > pagamentos do pedido. `orders.routes.ts` tem **18** rotas (inclui
 > `GET /api/storage/status`, `GET /api/clients`, `GET /api/summary` e as
 > 4 de `payments`). Este documento lista as 73.
+>
+> **Rodada agendada de 19/12/2026:** nenhuma rota nova ou alterada foi
+> encontrada pelo guarda-chuva de cobertura e nenhum erro conhecido novo
+> apareceu. `npm run test:integracao` passou com **127 testes** em 11
+> arquivos; `npm run check` passou com typecheck, lint, **424 testes** e
+> build; `npm run test:fumaca` passou no ambiente dev, só leitura. Não
+> houve mudança de código nem publicação nesta rodada, e produção não foi
+> tocada. Continuam fora desta prova a leitura visual/logada no aparelho,
+> D1/R2 reais além da fumaça pública do dev, consulta real de CEP e envio
+> real de e-mail/WhatsApp.
+>
+> **Rodada agendada de 17/12/2026:** nenhuma rota nova ou alterada foi
+> encontrada pelo guarda-chuva de cobertura e nenhum erro conhecido novo
+> apareceu. `npm run test:integracao` passou com **127 testes** em 11
+> arquivos; `npm run check` passou com typecheck, lint, **424 testes** e
+> build; `npm run test:fumaca` passou no ambiente dev, só leitura. Não
+> houve mudança de código nem publicação nesta rodada, e produção não foi
+> tocada. Continuam fora desta prova a leitura visual/logada no aparelho,
+> D1/R2 reais além da fumaça pública do dev e consulta real de CEP.
 
 ## 1. O que é um teste de integração aqui
 
@@ -289,7 +308,7 @@ fluxos ponta a ponta e a varredura sem login das 73 rotas.
 | POST   | `/api/setup`                        | visitante, só se ainda não há admin               | Cria o 1º admin; LGPD; manual §21                                                                                                                                                                                                                                                         | S 201 cria admin e devolve sessão/código conforme provedor; 2ª chamada ⇒ 409 `ADMIN_JA_CRIADO`; 400 inválido; LGPD recusada ⇒ `LGPD_NAO_ACEITA`; usuário repetido ⇒ 409                                                                       | Rodada 1 |
 | GET    | `/api/auth/canais-codigo`           | visitante e todos                                 | Só booleanos de canal ativo; `AGENTS.md` regra 28, manual §28                                                                                                                                                                                                                             | S sem provedor (tudo falso, sem fingir) e com provedor falso de teste; DTO sem segredo                                                                                                                                                        | Rodada 1 |
 | POST   | `/api/auth/login`                   | visitante e todos                                 | Login por usuário ou e-mail; e-mail não verificado barra; legado sem e-mail entra; manual §21                                                                                                                                                                                             | S por usuário e por e-mail; senha errada/usuário inexistente ⇒ erro sem dizer qual dos dois; não verificado ⇒ `EMAIL_NAO_VERIFICADO`; 400 inválido; rate limit por IP+usuário; Rodada D em `login-tentativas.test.ts` (atraso/`LOGIN_AGUARDE`/hash)                                                                 | Rodada 1 |
-| POST   | `/api/auth/register-client`         | visitante e todos                                 | Cadastro público: LGPD, nascimento obrigatório 18+, e-mail único, código de verificação; `AGENTS.md` regras 12/23/30, manual §21/§30                                                                                                                                                      | S 201 nasce cliente pendente de verificação; menor de idade ⇒ `MENOR_DE_IDADE`; sem nascimento ⇒ 400; sem LGPD ⇒ `LGPD_NAO_ACEITA`; usuário/e-mail repetidos ⇒ 409; usuário com espaço ⇒ 400; sem provedor ⇒ `emailDeliveryConfigured: false` | Rodada 1 |
+| POST   | `/api/auth/register-client`         | visitante e todos                                 | Cadastro público: LGPD, nascimento obrigatório 18+, e-mail único, código de verificação; `AGENTS.md` regras 12/23/30, manual §21/§30                                                                                                                                                      | S 201 nasce cliente pendente de verificação; menor de idade ⇒ `MENOR_DE_IDADE`; sem nascimento ⇒ 400; sem LGPD ⇒ `LGPD_NAO_ACEITA`; e-mail repetido ⇒ 409; mesmo prefixo gera usuário com número; sem WhatsApp ⇒ 400 nomeando o campo; sem provedor ⇒ `emailDeliveryConfigured: false` | Rodada 1 |
 | POST   | `/api/auth/verify-email`            | visitante e todos                                 | Código de 6 dígitos, validade, 5 tentativas; manual §21/§28                                                                                                                                                                                                                               | S confirma e devolve sessão; código errado ⇒ `EMAIL_CODIGO_INVALIDO`; expirado ⇒ `EMAIL_CODIGO_EXPIRADO`; tentativas esgotadas barram; 400 inválido; e-mail inexistente não vaza existência                                                   | Rodada 1 |
 | POST   | `/api/auth/resend-verification`     | visitante e todos                                 | Reenvio com cooldown de 60s, sem vazar se o e-mail existe; manual §21                                                                                                                                                                                                                     | S reenvia (provedor falso); cooldown respeitado; e-mail inexistente/já verificado responde igual, sem vazar; canal inativo não finge envio; 400 inválido                                                                                      | Rodada 1 |
 | POST   | `/api/auth/forgot-password`         | visitante e todos                                 | Recuperação por código, sem vazar existência; manual §21/§28                                                                                                                                                                                                                              | S pede código; e-mail inexistente responde igual; cooldown; canal inativo não finge; 400 inválido                                                                                                                                             | Rodada 1 |

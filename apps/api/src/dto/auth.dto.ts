@@ -70,13 +70,26 @@ export const enderecoUsuarioSchema = z.object({
 export const canalCodigoSchema = z.enum(['email', 'whatsapp']);
 export type CanalCodigo = z.infer<typeof canalCodigoSchema>;
 export const registrarClienteSchema = z.object({
-  ...credenciais,
+  // Cadastro menor (decisão da Suelen, 20/12/2026): só nome, e-mail,
+  // senha, WhatsApp e nascimento. O usuário é gerado no servidor a
+  // partir do e-mail; endereço e CPF/CNPJ são pedidos no pedido/perfil.
+  name: credenciais.name,
+  password: credenciais.password,
   // Cadastro público exige e-mail: a conta só entra depois de confirmar
   // o código de 6 dígitos enviado para ele.
   email: emailSchema,
-  whatsapp: z.string().trim().max(30).refine(whatsappBrValido, 'Informe um WhatsApp válido com DDD, ex.: (81) 99999-9999.').optional(),
-  address: z.string().trim().max(300).optional(),
-  document: z.string().trim().max(30).optional(),
+  // WhatsApp obrigatório: é por ele que a equipe avisa sobre o pedido.
+  whatsapp: z
+    .string({
+      error:
+        'Informe o WhatsApp: ele é obrigatório no cadastro, porque é por ele que avisamos sobre o seu pedido.',
+    })
+    .trim()
+    .max(30)
+    .refine(
+      whatsappBrValido,
+      'Informe um WhatsApp válido com DDD, ex.: (81) 99999-9999. Ele é obrigatório: é por ele que avisamos sobre o seu pedido.',
+    ),
   // Nascimento OBRIGATÓRIO no cadastro (manual §30) e precisa ser 18+
   // (regra no service, com código MENOR_DE_IDADE); já nasce travado.
   birthDate: z
@@ -85,8 +98,6 @@ export const registrarClienteSchema = z.object({
       /^\d{4}-\d{2}-\d{2}$/,
       'Informe a data de nascimento válida: ela é obrigatória no cadastro.',
     ),
-  maritalStatus: z.string().trim().max(40).nullable().optional(),
-  personType: z.enum(['fisica', 'juridica']).nullable().optional(),
   lgpdAccepted: z.boolean().optional(),
   // Canal escolhido p/ receber o código (e-mail ou WhatsApp/WAHA).
   canalCodigo: canalCodigoSchema.optional(),
@@ -112,6 +123,16 @@ export const trocarSenhaSchema = z.object({
 export const aceitarLgpdSchema = z.object({ version: z.string().max(30).optional() });
 export const atualizarMeuPerfilSchema = z.object({
   name: z.string().trim().min(1).max(120).optional(),
+  // Usuário editável em Meu perfil (gerado no cadastro menor). Sem
+  // espaços para usuário NOVO — a trava fica no service, porque conta
+  // antiga com espaço pode manter o dela ao salvar o perfil.
+  username: z
+    .string()
+    .trim()
+    .min(1, 'Informe o usuário.')
+    .max(60)
+    .transform((v) => v.toLowerCase())
+    .optional(),
   // E-mail NÃO troca por aqui para cliente/atendente: a troca única com
   // reverificação é POST /auth/me/email-change. Admin enviando o
   // próprio e-mail aqui = confirmação manual (compatibilidade).

@@ -1,4 +1,8 @@
-/** Status fixos do pedido (os personalizados ficam em custom_statuses). */
+/**
+ * status.ts — status, eixos, fluxo e prazo do pedido: fonte única da
+ * tela e do servidor (Passo 12, Rodada 1).
+ * Status fixos do pedido (os personalizados ficam em custom_statuses).
+ */
 import { hojeNaLoja } from './datas';
 export const STATUS_FIXOS = [
   'orcamento_enviado',

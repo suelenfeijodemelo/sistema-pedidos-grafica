@@ -105,7 +105,6 @@ describe('AuthService — escolha do canal de código', () => {
     const { auth, textos } = montar(true);
     const resposta = await auth.registrarCliente({
       name: 'Maria Silva',
-      username: 'maria',
       email: 'maria@exemplo.com',
       password: 'senha123',
       whatsapp: '(81) 99999-8888',
@@ -126,7 +125,6 @@ describe('AuthService — escolha do canal de código', () => {
     const { auth, textos } = montar(false);
     const resposta = await auth.registrarCliente({
       name: 'Joana',
-      username: 'joana',
       email: 'joana@exemplo.com',
       password: 'senha123',
       whatsapp: '(81) 98888-7777',

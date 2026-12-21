@@ -1,0 +1,20 @@
+{
+  "description": "Regras puras compartilhadas entre a tela (apps/web) e o servidor (apps/api): datas/dias úteis, pagamento/juros, preço/m² e status/fluxo. Fonte única — Passo 12, Rodada 1 (20/12/2026). Sem dependência nenhuma; o código é TypeScript direto, compilado pelo Vite (tela), pelo wrangler/esbuild (Worker) e pelo tsx (local).",
+  "devDependencies": {
+    "typescript": "^5.6.3"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./datas": "./src/datas.ts",
+    "./pagamento": "./src/pagamento.ts",
+    "./pricing": "./src/pricing.ts",
+    "./status": "./src/status.ts"
+  },
+  "name": "@cardgraf/regras",
+  "private": true,
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "type": "module",
+  "version": "1.0.0"
+}

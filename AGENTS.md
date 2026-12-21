@@ -4,7 +4,8 @@ Este arquivo orienta um assistente de IA de código (Codex, Muse, Cursor
 etc.) a revisar, testar e evoluir o **Sistema de Pedidos CardGraf SG** sem
 quebrar as regras já validadas pela dona do projeto (Suelen). Não há nenhuma
 integração automática: é documentação de processo. Leia também o
-[README.md](README.md), o [manual](docs/MANUAL.md) e, antes de qualquer
+[README.md](README.md), o [manual/índice](docs/MANUAL.md), a
+[instalação](docs/INSTALACAO.md) e, antes de qualquer
 rodada, as [regras de trabalho da Suelen](docs/REGRAS.md) — custo zero,
 máximo de 3 itens por rodada, branch/ambiente dev e produção somente
 quando ela escrever `PUBLICAR`. Se um pedido contradisser
@@ -34,7 +35,8 @@ npm run format         # Prettier
 ```
 
 Rodar local: `npm run db:migrate:local`, `npm run dev:api` (8787) e
-`npm run dev` (5173) — ou `docker compose up --build`. Detalhes no manual.
+`npm run dev` (5173) — ou `docker compose up --build`. Detalhes em
+`docs/INSTALACAO.md`.
 
 ## Arquitetura e onde mexer
 
@@ -44,7 +46,9 @@ Backend (`apps/api/src`), em camadas — respeite a direção das dependências:
 routes/        controllers finos: validam DTO, chamam service, devolvem envelope
 services/      regras de negócio (permissões, cálculo, aprovação, status)
 repositories/  acesso a dados (Drizzle/D1) e arquivos (R2) — interfaces + impl.
-domain/        regras puras testáveis (pricing, permissions, status, catálogo)
+domain/        regras puras do servidor (permissions, catálogo, vitrine…)
+packages/regras/ regras puras compartilhadas tela × servidor (@cardgraf/regras:
+               datas, pagamento, pricing, status — Passo 12, Rodada 1)
 dto/           DTOs de entrada (Zod) e saída (mapeadores sem campos internos)
 http/          exceções, catálogo de códigos de erro, envelope, paginação
 middleware/    autenticação JWT
@@ -111,8 +115,9 @@ Abas pesadas são carregadas com `React.lazy` (code splitting).
 10. Fase 2 — pagamento em **duas entradas** (1ª = sinal: não pago zerada,
     50% metade, pago 100%/restante zerado), forma própria e valor manual em
     cada uma; parcela única = uma forma só. Cartão parcelado: juros simulado
-    de **2,99% a.m.** (1x sem juros), constante em `domain/pagamento.ts` e
-    espelhada no frontend — mudar nos dois lugares.
+    de **2,99% a.m.** (1x sem juros), constante única em
+    `packages/regras/src/pagamento.ts` (Passo 12, Rodada 1: tela e
+    servidor importam da mesma fonte, sem espelho).
 11. Cliente só finaliza pagando **50% na 1ª entrada**, sem "a combinar",
     enviando a arte **ou** contratando criação por **R$ 40,00** (somado ao
     total). Com R2 indisponível, pop-up claro + saída (contratar/WhatsApp);
@@ -131,8 +136,9 @@ Abas pesadas são carregadas com `React.lazy` (code splitting).
     com/sem recorte: o adicional é **por m²** (padrão **+R$ 20,00/m²**,
     `cutExtraPerM2Cents` editável), nunca valor fixo por peça. Medidas,
     área e preços ficam em snapshot no item; sem medidas ⇒
-    `MEDIDAS_OBRIGATORIAS`. Cálculo em `domain/pricing.ts`
-    (`calcularPrecoPorM2`) espelhado em `apps/web/src/utils/format.ts`.
+    `MEDIDAS_OBRIGATORIAS`. Cálculo em `packages/regras/src/pricing.ts`
+    (`calcularPrecoPorM2`), fonte única da tela e do servidor; a prévia
+    `calcularItemPorM2` da tela ficou local (manual §47).
 
 15. **Notificações** (migration V5): geração no servidor, uma linha por
     destinatário, visibilidade por perfil em `domain/notifications.ts`
@@ -155,7 +161,8 @@ Abas pesadas são carregadas com `React.lazy` (code splitting).
     continua escolhendo sem perder o formulário. `pago_50` trava a 1ª
     entrada em 50% e zera a 2ª (`remainingCents` = restante p/ retirada
     ou antes da entrega); `pago`/parcela única trava 100% e zera a 2ª —
-    regra no servidor e espelhada em `utils/format.ts`. CEP via
+    regra em `packages/regras` (a prévia `montarEntradas` da tela
+    difere no `amountDueCents` do manual — manual §47). CEP via
     `GET /api/cep/:cep` (ViaCEP no servidor, erros `CEP_*`), campos
     `cep/addressNumber/addressReference` no pedido (migration V6).
 18. **Concorrência**: listagem sempre paginada (teto 100) e filtrada no
@@ -294,7 +301,7 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
 ## Rodada fluxo/e-mail/perfil (não quebrar)
 
 - **Fluxo do pedido e prazo após a arte**: dois fluxos oficiais em
-  `domain/status.ts` (sem/com criação de arte, com `arte_aprovada`);
+  `packages/regras/src/status.ts` (sem/com criação de arte, com `arte_aprovada`);
   linha do tempo visual no registro/detalhe/orçamento. `dueDate` nasce
   `null` e **só conta após `arte_aprovada`** (layout anexado, quem/quando,
   dias úteis a partir da aprovação); antes disso DTO expõe `dueDate=null`,
@@ -487,7 +494,7 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     com ponto existente/ativo ⇒ 422 `PONTO_RETIRADA_INVALIDO` sem
     alterar o pedido; entrega limpa ponto/nome); aprovar arte ou
     contratar criação de arte em pedido entregue/cancelado ⇒ 422
-    `PEDIDO_ENCERRADO` (`pedidoEncerrado` em `domain/status.ts`), sem
+    `PEDIDO_ENCERRADO` (`pedidoEncerrado` em `packages/regras/src/status.ts`), sem
     voltar etapa, sem cobrar e sem notificar — nunca remover essa
     trava nem tratar entregue/cancelado como etapa reabrível por ação
     de arte. Erro conhecido nº 10 também foi **corrigido** na Rodada 4
@@ -502,7 +509,7 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
 35. **Status de produção × pagamento** (manual §41, migration V13, Passo 8
     Rodada 1): `productionStatus` e `paymentStatus` são eixos
     independentes (`STATUS_PRODUCAO`/`STATUS_PAGAMENTO`/`eixosDoPedido`
-    em `domain/status.ts`); a coluna antiga `status` é só projeção de
+    em `packages/regras/src/status.ts`); a coluna antiga `status` é só projeção de
     compatibilidade e status personalizado é rótulo da produção. Editar
     um eixo nunca apaga o outro; PATCH aceita os dois eixos e o legado
     traduzido; linha do tempo de 9/12 etapas sai de `etapaFluxoEixos`.
@@ -539,7 +546,7 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     dev) reenvia só pendentes da fila — aviso enviado nunca reenvia;
     no dev os canais seguem desligados. Datas/virada do dia/prazo em
     dias úteis seguem **America/Recife** e pulam feriado nacional
-    (`domain/datas.ts`, espelho em `apps/web/src/utils/format.ts`);
+    (`packages/regras/src/datas.ts`, fonte única da tela e do servidor);
     Carnaval/Corpus Christi (ponto facultativo) e feriados
     municipais/estaduais aguardam confirmação da Suelen.
 
@@ -570,3 +577,53 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     depois de medir. As 4 propostas do manual §45 foram aplicadas uma
     por rodada com OK da Suelen (Rodadas A–D, só no dev); produção só
     no PUBLICAR, com backup e migrations V13–V16 listadas.
+
+38. **Cadastro menor do cliente** (manual §46, 20/12/2026, só no dev):
+    cadastro público com 5 campos (nome, e-mail, senha, WhatsApp
+    **obrigatório** e nascimento 18+); usuário gerado no servidor da
+    parte do e-mail antes do @ (`domain/usuario.ts`), com número se
+    já existir, editável em Meu perfil sem espaços e sem repetir;
+    endereço/CPF só no pedido/perfil; conta antiga com espaço entra e
+    mantém o usuário ao salvar. Equipe/adm seguem com usuário
+    escolhido pela dona.
+
+39. **Regras puras com fonte única** (manual §47, Passo 12 Rodada 1,
+    20/12/2026, só no dev): `packages/regras` (`@cardgraf/regras`,
+    workspace sem dependência) guarda datas/dias úteis, pagamento/
+    juros, pricing/m²/desconto e status/fluxo/prazo — tela e servidor
+    importam da mesma fonte, sem espelho em `utils/format.ts` (que só
+    re-exporta). Regra pura nova compartilhada nasce no pacote, não
+    copiada nos dois lados. Ficaram na tela, aguardando decisão da
+    dona por **não** serem idênticas ao servidor: `montarEntradas`
+    (`amountDueCents` do manual parcial), `statusAoConcluir` (total
+    zerado), `calcularItemPorM2` (medida zerada/decimal × milímetros)
+    e `ehCartaoCredito` (só com acento) — não unificar sem OK dela,
+    porque muda o número/texto da prévia. Docker/local precisam da
+    pasta `packages/` (Dockerfiles já copiam).
+40. **Pedidos divididos por assunto** (manual §48, Passo 12 Rodada 2,
+    20/12/2026, só no dev): `orders.service.ts` é só a fachada
+    `OrdersService` (mesma API pública); as operações moram em
+    `pedidos-criar/status/arte/pagamento.service.ts` sobre a base
+    compartilhada `pedidos-base.ts` (dependências, montar DTO,
+    sincronização de pagamentos, trava de pedido encerrado). Regra nova
+    de pedido nasce no arquivo do assunto, não na fachada.
+41. **Formulário de pedido dividido por blocos** (manual §49, Passo 12
+    Rodada 3, 20/12/2026, só no dev): `FormularioPedido.tsx` (834
+    linhas) guarda estado, cálculo/prévia, CEP, validações e envio; a
+    apresentação mora em `FormularioPedidoItens/Entrega/Arte/
+    Pagamento.tsx` sobre `formulario-pedido-base.ts`, recebendo tudo
+    por props, com JSX/textos/classes idênticos aos de antes. Bloco
+    novo de tela do pedido nasce no arquivo do assunto, sem voltar a
+    inchar o formulário; as 4 prévias divergentes do §47 seguem sem
+    unificar até a dona decidir.
+42. **App dividido por telas e casca** (manual §50, Passo 12 Rodada 4,
+    20/12/2026, só no dev): `App.tsx` (567 linhas) guarda estado e
+    navegação; a apresentação mora em `components/TopoApp.tsx` (415,
+    topo/logo/busca/carrinho/sininho/hambúrguer/categorias/prévia),
+    `components/TelasApp.tsx` (303, telas por perfil com o mesmo
+    `React.lazy`), `components/ModaisApp.tsx` (70) e
+    `components/CascaLogin.tsx` (55), sobre `components/app-base.ts`
+    (21), recebendo tudo por props, com JSX/textos/classes idênticos.
+    Tela/casca nova nasce no arquivo do assunto, sem voltar a inchar o
+    `App.tsx`. Passo 12 fechado (manual §47–§50); as 4 prévias
+    divergentes do §47 seguem sem unificar até a dona decidir.

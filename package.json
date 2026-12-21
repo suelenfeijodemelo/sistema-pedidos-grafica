@@ -12,12 +12,12 @@
     "deploy": "npm run build --workspace=@cardgraf/web && npm run deploy --workspace=@cardgraf/api",
     "dev": "npm run dev --workspace=@cardgraf/web",
     "dev:api": "npm run dev --workspace=@cardgraf/api",
-    "typecheck": "npm run typecheck --workspace=@cardgraf/api && npm run typecheck --workspace=@cardgraf/web",
+    "typecheck": "npm run typecheck --workspace=@cardgraf/regras && npm run typecheck --workspace=@cardgraf/api && npm run typecheck --workspace=@cardgraf/web",
     "test": "vitest run",
     "test:watch": "vitest",
-    "lint": "eslint apps/api/src apps/web/src",
-    "format": "prettier --write \"apps/**/*.{ts,tsx,css,html}\" \"*.{md,json,js}\" \"docs/**/*.md\"",
-    "format:check": "prettier --check \"apps/**/*.{ts,tsx,css,html}\" \"*.{md,json,js}\" \"docs/**/*.md\"",
+    "lint": "eslint apps/api/src apps/web/src packages/regras/src",
+    "format": "prettier --write \"apps/**/*.{ts,tsx,css,html}\" \"packages/**/*.{ts,json}\" \"*.{md,json,js}\" \"docs/**/*.md\"",
+    "format:check": "prettier --check \"apps/**/*.{ts,tsx,css,html}\" \"packages/**/*.{ts,json}\" \"*.{md,json,js}\" \"docs/**/*.md\"",
     "check": "npm run typecheck && npm run lint && npm run test && npm run build",
     "docker:up": "docker compose up --build",
     "docker:down": "docker compose down",
@@ -40,7 +40,8 @@
   "version": "1.0.0",
   "workspaces": [
     "apps/api",
-    "apps/web"
+    "apps/web",
+    "packages/regras"
   ],
   "devDependencies": {
     "@eslint/js": "^10.0.1",

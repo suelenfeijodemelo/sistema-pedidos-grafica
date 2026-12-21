@@ -5,8 +5,9 @@ import {
   ForbiddenError,
   UnauthorizedError,
 } from '../http/errors';
-import { tipoPessoaPorDocumento } from '../domain/pagamento';
+import { tipoPessoaPorDocumento } from '@cardgraf/regras/pagamento';
 import { normalizarWhatsappBr } from '../domain/whatsapp';
+import { baseUsuarioDoEmail } from '../domain/usuario';
 import {
   enderecoDto,
   enderecoPrincipalTexto,
@@ -438,28 +439,35 @@ export class AuthService {
         { campo: 'birthDate', mensagem: 'Informe a data de nascimento.' },
       ]);
     if (!maiorDeIdade(dto.birthDate)) throw new AppError('MENOR_DE_IDADE');
-    if (await this.users.buscarPorUsername(dto.username)) {
-      throw new ConflictError('USUARIO_JA_EXISTE');
-    }
     await this.garantirEmailUnico(dto.email);
+    // Cadastro menor: o usuário nasce do e-mail (parte antes do @),
+    // com número no fim se já existir — nunca colide. Editável depois
+    // em Meu perfil; a entrada do dia a dia é com e-mail e senha.
+    const base = baseUsuarioDoEmail(dto.email);
+    let username = base;
+    for (let n = 2; await this.users.buscarPorUsername(username); n += 1) {
+      username = `${base}${n}`;
+    }
     const cliente = await this.users.criar({
       name: dto.name,
-      username: dto.username,
+      username,
       email: dto.email,
       emailVerifiedAt: null,
       passwordHash: await hashSenha(dto.password),
       role: 'cliente',
       canDelete: 0,
       whatsapp: normalizarWhatsappBr(dto.whatsapp),
-      address: dto.address ?? null,
-      document: dto.document ?? null,
+      // Endereço e CPF/CNPJ não são pedidos no cadastro: entram no
+      // pedido ou em Meu perfil, quando fizerem falta.
+      address: null,
+      document: null,
       birthDate: dto.birthDate ?? null,
-      maritalStatus: dto.maritalStatus ?? null,
-      personType: dto.personType ?? tipoPessoaPorDocumento(dto.document ?? ''),
+      maritalStatus: null,
+      personType: null,
       // Definido já no cadastro = a "primeira vez" (trava p/ o cliente).
       birthDateLockedAt: dto.birthDate ? agora() : null,
-      maritalStatusLockedAt: dto.maritalStatus ? agora() : null,
-      personTypeLockedAt: dto.personType ? agora() : null,
+      maritalStatusLockedAt: null,
+      personTypeLockedAt: null,
       lgpdAcceptedAt: agora(),
       lgpdVersion: VERSAO_LGPD,
       createdAt: agora(),
@@ -478,21 +486,6 @@ export class AuthService {
       createdAt: agora(),
       updatedAt: agora(),
     });
-    if (cliente.address) {
-      const quando = agora();
-      await this.users.substituirEnderecos(cliente.id, [
-        {
-          label: 'Principal',
-          address: cliente.address,
-          cep: '',
-          number: '',
-          reference: '',
-          isPrimary: 1,
-          createdAt: quando,
-          updatedAt: quando,
-        },
-      ]);
-    }
     await this.notifications?.notificarEquipe(
       { sub: cliente.id, name: cliente.name },
       {
@@ -690,6 +683,7 @@ export class AuthService {
     usuario: TokenPayload,
     dto: {
       name?: string;
+      username?: string;
       email?: string;
       whatsapp?: string | null;
       address?: string | null;
@@ -713,6 +707,21 @@ export class AuthService {
         'Só a administradora pode alterar e-mail, com código de confirmação no e-mail novo. Se você ainda não tem e-mail cadastrado, adicione uma única vez com código em Meu perfil.',
         'EMAIL_SOMENTE_ADMIN',
       );
+    }
+    // Usuário editável em Meu perfil (gerado no cadastro menor).
+    // Trocar por outro com espaço é recusado nomeando o campo; manter
+    // o usuário antigo com espaço continua liberado.
+    let novoUsername: string | undefined;
+    if (dto.username !== undefined && dto.username !== registro.username) {
+      if (/\s/.test(dto.username)) {
+        throw badRequest(
+          'O usuário não pode ter espaços. Use letras, números, ponto ou underline, sem espaços (ex.: maria.silva).',
+          [{ campo: 'username', mensagem: 'O usuário não pode ter espaços.' }],
+        );
+      }
+      const dono = await this.users.buscarPorUsername(dto.username);
+      if (dono && dono.id !== registro.id) throw new ConflictError('USUARIO_JA_EXISTE');
+      novoUsername = dto.username;
     }
     if (dto.birthDate && !maiorDeIdade(dto.birthDate)) throw new AppError('MENOR_DE_IDADE');
     const travavel = (
@@ -772,6 +781,7 @@ export class AuthService {
     const quando = agora();
     await this.users.atualizar(usuario.sub, {
       ...(dto.name ? { name: dto.name } : {}),
+      ...(novoUsername ? { username: novoUsername } : {}),
       ...(dto.whatsapp !== undefined ? { whatsapp: normalizarWhatsappBr(dto.whatsapp) } : {}),
       ...(enderecoPrincipal !== undefined
         ? { address: enderecoPrincipal }

@@ -5,7 +5,7 @@ import {
   type PedidoParaNotificacao,
   type TipoNotificacao,
 } from '../domain/notifications';
-import { hojeISO } from '../domain/status';
+import { hojeISO } from '@cardgraf/regras/status';
 import { AppError, notFound } from '../http/errors';
 import { metaPaginacao } from '../http/pagination';
 import { notificacaoDto, type ListarNotificacoesQuery } from '../dto/notifications.dto';

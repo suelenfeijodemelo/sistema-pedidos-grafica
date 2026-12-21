@@ -2,13 +2,152 @@
 
 Todas as mudanças importantes deste projeto são registradas aqui, em
 português, seguindo o formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
-O passo a passo de uso, instalação e erros reais fica no
-[manual](docs/MANUAL.md); este arquivo é o resumo do que mudou e quando.
+O passo a passo de instalação fica em [INSTALACAO.md](docs/INSTALACAO.md),
+o uso e os erros reais no [manual](docs/MANUAL.md); este arquivo é o
+resumo do que mudou e quando.
 
 Produção (link de teste): https://cardgraf-sistema.cardgraf-sg.workers.dev
 Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgraf-sistema-dev.cardgraf-sg.workers.dev
 
 ## [Não lançado]
+
+### Alterado
+
+- **Passo 12, Rodada 4 — App dividido por telas e casca; fechamento do
+  Passo 12 (20/12/2026, branch `dev`, publicado só no dev)**:
+  organização do código sem mudar tela nem comportamento. O `App.tsx`
+  de 1.085 linhas ficou com 567 (estado e navegação) e a apresentação
+  foi para `TopoApp.tsx` (415), `TelasApp.tsx` (303, mesmo code
+  splitting), `ModaisApp.tsx` (70) e `CascaLogin.tsx` (55), sobre
+  `app-base.ts` (21) — JSX movido na íntegra, regras vivas preservadas
+  e nenhuma dependência nova. Fecha o Passo 12 (Rodadas 1–4, manual
+  §47–§50); as 4 prévias divergentes do §47 seguem sem unificar,
+  aguardando decisão da dona. Validação: `npm run check` verde (430
+  testes, igual à base), publicação só no dev preservando
+  bindings/segredos/Cron/`_headers`, `curl -I` em `/`/JS/CSS e
+  `npm run test:fumaca` verde. Produção intocada: segue sem cadastro
+  menor e sem Passo 12 até `PUBLICAR`. Detalhe no manual §50.
+
+- **Passo 12, Rodada 3 — formulário de pedido dividido por blocos
+  (20/12/2026, branch `dev`, publicado só no dev)**: organização do
+  código sem mudar tela nem comportamento. O `FormularioPedido.tsx` de
+  1.583 linhas ficou com 834 (estado, cálculo, CEP, validações e
+  envio) e a apresentação foi para `FormularioPedidoItens.tsx` (417),
+  `FormularioPedidoPagamento.tsx` (283), `FormularioPedidoEntrega.tsx`
+  (170) e `FormularioPedidoArte.tsx` (97), sobre
+  `formulario-pedido-base.ts` (60) — JSX movido na íntegra, regras
+  vivas preservadas, nenhuma dependência nova e as 4 prévias
+  divergentes do manual §47 sem unificar, aguardando decisão da dona.
+  Validação: `npm run check` verde (430 testes, igual à base),
+  publicação só no dev preservando bindings/segredos/Cron/`_headers` e
+  `npm run test:fumaca` verde. Produção intocada. Detalhe no manual
+  §49.
+
+- **Passo 12, Rodada 2 — pedidos divididos por assunto (20/12/2026,
+  branch `dev`, publicado só no dev)**: organização do código sem mudar
+  comportamento. O `orders.service.ts` de 1.802 linhas virou fachada
+  (139 linhas, mesma API pública) delegando para
+  `pedidos-criar.service.ts` (504), `pedidos-status.service.ts` (642),
+  `pedidos-arte.service.ts` (283) e `pedidos-pagamento.service.ts`
+  (204), sobre a base compartilhada `pedidos-base.ts` (225) — corpos
+  movidos na íntegra, regras vivas preservadas, nenhuma dependência
+  nova. Validação: `npm run check` verde (430 testes, igual à base),
+  publicação só no dev preservando bindings/segredos/Cron/`_headers` e
+  `npm run test:fumaca` verde. Produção intocada. Detalhe no manual
+  §48.
+
+- **Passo 12, Rodada 1 — regras puras com fonte única (20/12/2026,
+  branch `dev`, publicado só no dev)**: organização do código sem mudar
+  resultado nem comportamento. Novo pacote do próprio projeto
+  `packages/regras` (`@cardgraf/regras`, workspace do npm, custo zero,
+  sem dependência nova) com datas/dias úteis, pagamento/juros do
+  cartão, preço/m²/desconto e status/fluxo/prazo — tela e servidor
+  importam da mesma fonte, sem os espelhos que viviam em
+  `apps/web/src/utils/format.ts`. Quatro prévias da tela ficaram locais
+  porque **não** eram idênticas ao servidor (`montarEntradas`,
+  `statusAoConcluir`, `calcularItemPorM2`, `ehCartaoCredito` — detalhe
+  no manual §47, aguardando decisão da dona). Validação: `npm run
+  check` verde (430 testes, igual à base), dry-run do Worker dev com
+  bindings dev, publicação só no dev preservando D1/R2/segredo/Cron e
+  `npm run test:fumaca` verde. Produção intocada.
+
+### Adicionado
+
+- **Cadastro menor do cliente (20/12/2026, branch `dev`)**: Suelen
+  confirmou as 3 recomendações da proposta e mandou implementar.
+  Cadastro público com 5 campos (nome, e-mail, senha, WhatsApp
+  obrigatório e nascimento 18+); usuário gerado do e-mail sem
+  colidir e editável em Meu perfil; endereço e CPF/CNPJ fora do
+  cadastro, pedidos no pedido/perfil; conta antiga continua entrando
+  (inclusive usuário com espaço). Produção intocada. Detalhe no
+  manual §46.
+
+### Documentação
+
+- **Passo 11 — documentação e cadastro (20/12/2026, branch `dev`)**:
+  só documentação, nenhum código alterado e produção intocada.
+  (1) O manual único foi dividido sem renumerar seção: seções 1–14
+  foram para `docs/INSTALACAO.md` e `docs/MANUAL.md` virou o índice da
+  documentação mantendo as seções 15–45, para referências "manual §X"
+  continuarem válidas. (2) Novo `docs/GUIA-ATENDENTE.md`, guia curto
+  sem termos técnicos para balcão e WhatsApp, fiel às regras vivas
+  (só imprime após mínimo de 50%, prazo após arte aprovada e pagamento
+  confirmado, valor a pagar nunca zerado/como pago, arte só aprova com
+  layout); README sem e-mail pessoal e com o estado atual honesto
+  (migrations V1–V16, R2 e e-mail ativos, WhatsApp pendente,
+  recuperação de senha e testes de integração existentes).
+  (3) `docs/PROPOSTA-CADASTRO-MENOR.md`: proposta de reduzir o
+  cadastro de cliente de 8 campos visíveis para 5 (nome, e-mail,
+  senha, WhatsApp e nascimento), tirando endereço/CPF do cadastro e
+  gerando o usuário a partir do e-mail — só proposta, aguardando a
+  decisão da Suelen, sem alterar código nem cadastro.
+
+
+### Publicado
+
+- **Passos 8–10 em produção (20/12/2026)**: concluída a publicação
+  autorizada pela Suelen, retomando de onde tinha parado em
+  17–18/12/2026. Antes: `npm run check` verde (typecheck, lint,
+  **424 testes** e build) e backup novo do D1 de produção
+  (`cardgraf-db-producao-2026-12-20-1442.sql`, 40.287 bytes) na pasta
+  privada "CardGraf SG — Backups privados" do Google Drive, sem
+  compartilhamento/link, com restauração local conferida
+  (2 usuários, 7 clientes, 0 pedidos, 16 produtos, 0 pagamentos,
+  16 migrations). As migrations **V13–V16 já estavam aplicadas** em
+  produção e não foram reaplicadas. Worker publicado preservando
+  bindings `DB`/`FILES`/`ASSETS` e os segredos existentes, Brevo
+  ativo, WhatsApp desligado e **Cron de 30 min ligado**. Conferido
+  no ar: home, rota profunda, JS/CSS com Content-Type, cache e
+  `nosniff` corretos, `/api/health`, catálogo público com 16
+  produtos, canais de código (e-mail ligado, WhatsApp desligado),
+  rota protegida sem login respondendo 401 e contagens preservadas.
+  Os temporários de publicação foram apagados depois da conferência.
+  Não testado: leitura visual/logada da Suelen no aparelho, envio
+  real de e-mail e disparo do Cron no horário. O Passo 11 não
+  começou nesta rodada. Manual §45 e `docs/OPERACAO.md` §8.
+
+### Testado
+
+- **Rodada agendada de testes de integração (19/12/2026, branch `dev`)**:
+  conferência das rotas do dia confirmou as mesmas **73 rotas**, sem rota
+  nova ou alterada e sem erro conhecido novo. `npm run test:integracao`
+  passou com **127 testes** em 11 arquivos; `npm run check` passou com
+  typecheck, lint, **424 testes** e build; `npm run test:fumaca` passou
+  no ambiente dev, só leitura, com e-mail/WhatsApp desligados. Não foram
+  testados leitura visual/logada no aparelho, D1/R2 reais além da fumaça
+  pública do dev, consulta real de CEP nem envio real de
+  e-mail/WhatsApp. Nenhum código mudou, nada foi publicado e produção
+  não foi tocada. Manual §39 e `docs/TESTES.md`.
+- **Rodada agendada de testes de integração (17/12/2026, branch `dev`)**:
+  conferência das rotas do dia confirmou as mesmas **73 rotas**, sem rota
+  nova ou alterada e sem erro conhecido novo. `npm run test:integracao`
+  passou com **127 testes** em 11 arquivos; `npm run check` passou com
+  typecheck, lint, **424 testes** e build; `npm run test:fumaca` passou
+  no ambiente dev, só leitura, com e-mail/WhatsApp desligados. Não foram
+  testados leitura visual/logada no aparelho, D1/R2 reais além da fumaça
+  pública do dev, consulta real de CEP nem envio real de
+  e-mail/WhatsApp. Nenhum código mudou, nada foi publicado e produção
+  não foi tocada. Manual §39 e `docs/TESTES.md`.
 
 ### Alterado
 

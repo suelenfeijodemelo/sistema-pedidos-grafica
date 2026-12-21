@@ -7,7 +7,7 @@ import {
   maiorDeIdade,
   normalizarEnderecos,
 } from '../domain/perfil';
-import { tipoPessoaPorDocumento } from '../domain/pagamento';
+import { tipoPessoaPorDocumento } from '@cardgraf/regras/pagamento';
 import type { UsersRepository, UsuarioRegistro } from '../repositories/users.repository';
 import { gerarCodigo6Digitos, hashCodigo, hashSenha, type TokenPayload } from '../security/auth';
 import { EmailService } from './email.service';

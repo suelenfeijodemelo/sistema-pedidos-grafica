@@ -9,6 +9,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/package.json
 COPY apps/web/package.json apps/web/package.json
+COPY packages/regras/package.json packages/regras/package.json
 RUN npm ci --ignore-scripts
 
 # --- Etapa 2: runtime ---
@@ -19,6 +20,7 @@ RUN apk add --no-cache wget
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json ./
 COPY apps/api ./apps/api
+COPY packages ./packages
 COPY scripts ./scripts
 RUN mkdir -p apps/web/dist apps/api/arquivos-locais apps/api/dados-locais \
  && chown -R node:node /app

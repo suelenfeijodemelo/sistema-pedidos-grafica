@@ -9,7 +9,13 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reporter: ['text', 'html'],
-      include: ['apps/api/src/domain/**', 'apps/api/src/services/**', 'apps/api/src/dto/**', 'apps/api/src/http/**'],
+      include: [
+        'apps/api/src/domain/**',
+        'apps/api/src/services/**',
+        'apps/api/src/dto/**',
+        'apps/api/src/http/**',
+        'packages/regras/src/**',
+      ],
     },
   },
 });

@@ -12,6 +12,12 @@ export default tseslint.config(
     languageOptions: { globals: globals.browser },
   },
   {
+    // Regras puras compartilhadas: rodam no navegador e no Worker,
+    // sem usar global de nenhum dos dois lados.
+    files: ['packages/regras/src/**/*.ts'],
+    languageOptions: { globals: globals.es2022 },
+  },
+  {
     files: ['apps/api/src/**/*.ts'],
     languageOptions: { globals: globals.worker },
   },

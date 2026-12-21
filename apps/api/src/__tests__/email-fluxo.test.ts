@@ -8,8 +8,8 @@ import {
   FLUXO_SEM_CRIACAO_ARTE,
   etapaFluxo,
   etapasFluxo,
-} from '../domain/status';
-import { dataPrevistaEntrega } from '../domain/pagamento';
+} from '@cardgraf/regras/status';
+import { dataPrevistaEntrega } from '@cardgraf/regras/pagamento';
 import { notificacaoDto } from '../dto/notifications.dto';
 import { atualizarPedidoSchema, listarPedidosQuerySchema, pedidoDto } from '../dto/orders.dto';
 import { tratarErro } from '../http/responses';
@@ -174,8 +174,8 @@ function montarAuth(opcoes: { configurado?: boolean; provedorFalha?: boolean } =
 
 const cadastroCliente = {
   name: 'Maria Cliente',
-  username: 'maria',
   email: 'maria@exemplo.com',
+  whatsapp: '(81) 99999-0000',
   password: 'senha123',
   birthDate: '1990-05-10',
   lgpdAccepted: true,
@@ -317,7 +317,7 @@ describe('cadastro público com verificação de e-mail', () => {
     const { auth } = montarAuth({ configurado: true });
     await auth.registrarCliente(cadastroCliente);
     await expect(
-      auth.registrarCliente({ ...cadastroCliente, username: 'outra' }),
+      auth.registrarCliente({ ...cadastroCliente, name: 'Outra' }),
     ).rejects.toMatchObject({ codigo: 'EMAIL_JA_CADASTRADO' });
   });
 });

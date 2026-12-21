@@ -18,7 +18,8 @@
  *
  * Sem biblioteca e sem serviço pago: Intl com timeZone resolve o
  * fuso e a Páscoa sai pelo algoritmo de computus (Meeus/Jones/Butcher).
- * O frontend espelha a mesma regra em apps/web/src/utils/format.ts.
+ * Fonte única (Passo 12, Rodada 1): tela e servidor importam daqui
+ * (@cardgraf/regras/datas); antes a tela espelhava esta regra.
  */
 
 export const FUSO_LOJA = 'America/Recife';

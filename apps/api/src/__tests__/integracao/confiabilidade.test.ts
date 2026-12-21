@@ -319,8 +319,8 @@ describe('Passo 9.2 — e-mail/WhatsApp fora da resposta e reenvio pelo Cron', (
 
 describe('Passo 9.3 — datas em America/Recife e feriados nacionais', () => {
   it('prazo pula fim de semana e feriado nacional (Natal, Sexta Santa, 20/11)', async () => {
-    const { dataPrevistaEntrega } = await import('../../domain/pagamento');
-    const { ehFeriadoNacional, domingoDePascoa } = await import('../../domain/datas');
+    const { dataPrevistaEntrega } = await import('@cardgraf/regras/pagamento');
+    const { ehFeriadoNacional, domingoDePascoa } = await import('@cardgraf/regras/datas');
     // Quinta 24/12/2026 + 1 dia útil: 25/12 feriado, 26–27 fim de
     // semana => segunda 28/12.
     expect(dataPrevistaEntrega(1, new Date('2026-12-24T15:00:00Z'))).toBe('2026-12-28');
@@ -337,8 +337,8 @@ describe('Passo 9.3 — datas em America/Recife e feriados nacionais', () => {
   });
 
   it('virada do dia segue Recife: 21h30 na loja ainda é o mesmo dia', async () => {
-    const { hojeISO, statusEfetivo } = await import('../../domain/status');
-    const { dataPrevistaEntrega } = await import('../../domain/pagamento');
+    const { hojeISO, statusEfetivo } = await import('@cardgraf/regras/status');
+    const { dataPrevistaEntrega } = await import('@cardgraf/regras/pagamento');
     // 18/12/2026 00:30 UTC = 17/12 21:30 em Recife (quinta).
     const instante = new Date('2026-12-18T00:30:00Z');
     expect(hojeISO(instante)).toBe('2026-12-17');

@@ -7,8 +7,10 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/package.json
 COPY apps/web/package.json apps/web/package.json
+COPY packages/regras/package.json packages/regras/package.json
 RUN npm ci --ignore-scripts
 COPY apps/web ./apps/web
+COPY packages ./packages
 RUN npm run build --workspace=@cardgraf/web
 
 FROM nginx:1.27-alpine AS runtime

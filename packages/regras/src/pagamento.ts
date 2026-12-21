@@ -3,6 +3,7 @@
  * (Passo 8, Rodada 2), duas entradas legadas, cartão parcelado, sinal
  * de 50% do cliente, criação de arte, prazo do produto e tipo de pessoa.
  * Tudo em centavos; testável sem banco (ver __tests__/fase2.test.ts).
+ * Fonte única da tela e do servidor (Passo 12, Rodada 1).
  */
 import { somarDiasUteis } from './datas';
 
@@ -11,7 +12,8 @@ import { somarDiasUteis } from './datas';
  * É uma taxa realista de parcelamento no Brasil (maquininhas/bancos costumam
  * ficar entre ~1,99% e ~3,99% a.m. no parcelado lojista/cliente). 1x = sem juros.
  * Se a Suelen fechar outra taxa com a maquininha, troque só esta constante
- * (o frontend espelha o mesmo valor em apps/web/src/utils/format.ts).
+ * (fonte única em @cardgraf/regras — Passo 12, Rodada 1; a tela
+ * importa esta mesma constante, sem espelho).
  */
 export const TAXA_JUROS_CARTAO_MENSAL = 0.0299;
 export const MAX_PARCELAS_CARTAO = 12;
@@ -263,7 +265,7 @@ export function prazoProducaoDias(
 /**
  * Data prevista somando dias ÚTEIS no fuso da loja (America/Recife),
  * pulando sábado, domingo e feriado nacional (Passo 9 — ver
- * domain/datas.ts). dias = 0 devolve o dia da base em Recife.
+ * ./datas.ts). dias = 0 devolve o dia da base em Recife.
  * Ex.: sexta + 1 = segunda; quarta 24/12 + 1 = segunda 28/12
  * (25/12 é feriado e 26–27 são fim de semana).
  */

@@ -170,8 +170,8 @@ describe('excluir cliente/funcionário com referências (bug ERRO_INTERNO)', () 
 describe('nascimento obrigatório no cadastro', () => {
   const base = {
     name: 'Maria',
-    username: 'maria',
     email: 'maria@exemplo.com',
+    whatsapp: '(81) 99999-0000',
     password: 'senha123',
   };
   it('sem data de nascimento, o DTO recusa dizendo que é obrigatória', () => {
@@ -190,17 +190,15 @@ describe('nascimento obrigatório no cadastro', () => {
 });
 
 describe('usuário sem espaços', () => {
-  it('cadastro público e perfil criado pela adm recusam espaço', () => {
+  it('perfil criado pela adm recusa espaço (cadastro público nem pede usuário)', () => {
     const cadastro = registrarClienteSchema.safeParse({
       name: 'Maria',
-      username: 'maria silva',
       email: 'maria@exemplo.com',
+      whatsapp: '(81) 99999-0000',
       password: 'senha123',
       birthDate: '1990-05-10',
     });
-    expect(cadastro.success).toBe(false);
-    if (!cadastro.success)
-      expect(cadastro.error.issues[0].message).toContain('não pode ter espaços');
+    expect(cadastro.success).toBe(true);
     const perfil = criarUsuarioSchema.safeParse({
       name: 'Ana',
       username: 'ana atendente',

@@ -25,16 +25,19 @@ funcionários (administradora, atendente e designer gráfico) e clientes podem f
 | **Ambiente dev**     | https://cardgraf-sistema-dev.cardgraf-sg.workers.dev (branch `dev`; recursos próprios, sem e-mail/WhatsApp e sem dados de clientes) |
 | **Regras de trabalho** | [docs/REGRAS.md](docs/REGRAS.md) — custo zero, até 3 itens por rodada, dev primeiro, produção só com `PUBLICAR` (backup + CI verde + migrations listadas antes) e relatório final obrigatório com CHANGELOG atualizado |
 | **Repositório**     | https://github.com/suelenfeijodemelo/sistema-pedidos-grafica                                                        |
-| **Manual completo** | [docs/MANUAL.md](docs/MANUAL.md) — instalar, rodar, migrations, Postman, deploy, erros comuns                       |
+| **Instalação**      | [docs/INSTALACAO.md](docs/INSTALACAO.md) — instalar, rodar, migrations, Postman, deploy, erros comuns (seções 1–14)  |
+| **Manual/índice**   | [docs/MANUAL.md](docs/MANUAL.md) — índice da documentação e uso/histórico do sistema (seções 15–45)                  |
+| **Guia do atendente** | [docs/GUIA-ATENDENTE.md](docs/GUIA-ATENDENTE.md) — guia curto sem termos técnicos para balcão e WhatsApp            |
 | **Operação/backup** | [docs/OPERACAO.md](docs/OPERACAO.md) — backup semanal privado do D1 de produção, cópia do R2, restauração testada e como rodar/publicar tudo |
 | **Changelog**       | [CHANGELOG.md](CHANGELOG.md) — o que mudou, o que foi testado e o que segue pendente, por data                     |
 | **API no Postman**  | [docs/postman/](docs/postman/) — coleção + ambientes local/produção                                                 |
 | **Guia p/ IA**      | [AGENTS.md](AGENTS.md) — regras de negócio e checklist para assistente de código (Codex etc.)                       |
 | **Screenshots**     | [docs/screenshots/](docs/screenshots/README.md) — prints do sistema (sem dados reais)                               |
 
-> 📘 **Começando agora?** Leia o [Manual de inicialização](docs/MANUAL.md).
-> Este README é a visão de portfólio/arquitetura; o manual é o passo a passo
-> operacional (Windows e Linux Mint, com e sem Docker).
+> 📘 **Começando agora?** Leia [Instalação e primeira execução](docs/INSTALACAO.md).
+> Este README é a visão de portfólio/arquitetura; a instalação é o passo a passo
+> operacional (Windows e Linux Mint, com e sem Docker) e o [manual](docs/MANUAL.md)
+> é o índice de toda a documentação.
 
 ---
 
@@ -102,7 +105,9 @@ olhar no código:
   extensão em `http/static-assets.ts` como segunda camada): já
   houve incidente de assets como `application/octet-stream`
   fazendo o navegador baixar o site em vez de abrir (manual §20).
-  Rodada B aplicada só no dev; produção entra no `PUBLICAR`.
+  Rodada B publicada em produção em 20/12/2026, junto dos Passos
+  8–10 (backup antes, migrations V13–V16 já aplicadas, Cron de
+  30 min ligado; detalhe em `docs/OPERACAO.md` §8).
 
 ---
 
@@ -167,7 +172,7 @@ O sistema organiza esse fluxo de ponta a ponta:
   sem juros) e resumo de parcelas. Aviso claro em pedido/resumo/orçamento:
   **só imprime após pagamento de no mínimo 50% do total**; em Pix, instrução
   de enviar o comprovante pelo WhatsApp ou anexar a imagem. A regra é
-  imposta no servidor (`domain/pagamento.ts`), não só na tela.
+  imposta no servidor (`packages/regras/src/pagamento.ts`), não só na tela.
 - **CEP automático resiliente**: campo de CEP no pedido (busca ao completar,
   botão "Buscar CEP", ao sair do campo/colar) consulta `GET /api/cep/:cep`
   — ViaCEP no servidor com **fallback BrasilAPI**, timeout, rate limit e
@@ -411,10 +416,11 @@ o pedido (não dá para se passar por outro cliente).
   (hash no banco, 30 min, 5 tentativas, reenvio com cooldown de 60s).
   Login por usuário **ou e-mail**. Contas anteriores sem e-mail seguem
   entrando (transição sem trancar ninguém).
-- **Cadastro com nascimento obrigatório e usuário sem espaços**
-  (manual §30): data de nascimento é obrigatória e **18+**; nome de
-  usuário novo não aceita espaços (conta antiga com espaço continua
-  entrando e editável). Editar perfil sem e-mail não cai mais em
+- **Cadastro menor do cliente** (manual §46, só no dev): 5 campos —
+  nome, e-mail, senha, **WhatsApp obrigatório** e nascimento **18+**.
+  O usuário é gerado do e-mail (sem colidir) e editável em Meu
+  perfil; endereço e CPF/CNPJ só no pedido/perfil. Conta antiga com
+  espaço no usuário continua entrando e editável. Editar perfil sem e-mail não cai mais em
   `VALIDACAO` genérico — a mensagem diz o campo inválido — e excluir
   cliente/funcionário remove só a conta de acesso, preservando pedidos
   e ficha (desvinculados), sem `ERRO_INTERNO` de chave estrangeira.
@@ -487,7 +493,8 @@ numa pasta — produção não muda (ver “Rodar local” e a seção 14 do man
 routes/        controllers finos: validam o DTO, chamam o service, devolvem o envelope
 services/      regras de negócio (permissões, cálculo, aprovação, status, pagamento)
 repositories/  acesso a dados (Drizzle) e arquivos (R2) — interfaces + implementação
-domain/        regras puras e testáveis (pricing/m², pagamento, permissões, status, catálogo)
+domain/        regras puras do servidor (permissões, catálogo, vitrine, rodapé…)
+               — preço/m², pagamento, datas e status moram em packages/regras
 dto/           entrada validada com Zod; saída mapeada sem campos internos
 http/          exceções, catálogo de códigos de erro, envelope, paginação
 middleware/    autenticação JWT
@@ -500,6 +507,64 @@ local/         instalação local: adaptadores SQLite/Postgres + servidor Node
 A direção das dependências é respeitada: rota não acessa banco, service não
 conhece HTTP, domínio não conhece framework. É isso que permite testar as
 regras com mocks de repositório, sem subir servidor nem banco.
+
+### Regras compartilhadas (`packages/regras`, Passo 12, Rodada 1)
+
+`@cardgraf/regras` é um pacote do próprio projeto (workspace do npm, custo
+zero, sem dependência) com as regras puras que a tela e o servidor precisam
+calcular igual: `datas.ts` (fuso America/Recife, feriados, dias úteis),
+`pagamento.ts` (juros do cartão, duas entradas, sinal de 50%, arte de
+R$ 40,00), `pricing.ts` (unitário, m²/recorte, desconto por quantidade) e
+`status.ts` (status, eixos produção × pagamento, fluxo de 9/12 etapas,
+prazo). Antes cada regra vivia espelhada em `apps/api/src/domain` e
+`apps/web/src/utils/format.ts`; agora os dois lados importam da mesma
+fonte e mudar a regra é mudar num lugar só. O cálculo oficial continua
+sendo o do servidor (dinheiro em centavos); a tela usa as mesmas funções
+só para a prévia. Quatro prévias da tela **não** foram unificadas porque
+não eram idênticas ao servidor — estão listadas no manual §47 aguardando
+decisão.
+
+### Pedidos divididos por assunto (Passo 12, Rodada 2)
+
+O service de pedidos, que tinha 1.802 linhas num arquivo só, foi
+dividido por assunto sem mudar comportamento:
+`services/pedidos-criar.service.ts` (criar),
+`pedidos-status.service.ts` (listar/atualizar/excluir/clientes/resumo),
+`pedidos-arte.service.ts` (aprovar/contratar arte e arquivos) e
+`pedidos-pagamento.service.ts` (registrar/confirmar/estornar), sobre a
+base compartilhada `pedidos-base.ts` (dependências, DTO sem N+1,
+sincronização de pagamentos). `services/orders.service.ts` virou a
+fachada `OrdersService` com a mesma API pública de sempre — rotas e
+testes não mudaram. Detalhe no manual §48.
+
+### Formulário de pedido dividido por blocos (Passo 12, Rodada 3)
+
+O `components/FormularioPedido.tsx`, que tinha 1.583 linhas num arquivo
+só, foi dividido por blocos sem mudar tela nem comportamento:
+`FormularioPedidoItens.tsx` (carrinho/m²), `FormularioPedidoEntrega.tsx`
+(entrega/CEP ou retirada), `FormularioPedidoArte.tsx` (enviar ou
+contratar arte) e `FormularioPedidoPagamento.tsx` (entradas/formas),
+sobre a base `formulario-pedido-base.ts` (tipo da linha e ajudantes
+puros). Estado, cálculo, validações e envio continuam no
+`FormularioPedido.tsx` (834 linhas), que passa tudo aos blocos por
+props. As 4 prévias divergentes do manual §47 não foram unificadas.
+Detalhe no manual §49.
+
+### App dividido por telas e casca (Passo 12, Rodada 4)
+
+O `apps/web/src/App.tsx`, que tinha 1.085 linhas num arquivo só, foi
+dividido por telas/rotas e componentes de casca sem mudar tela nem
+comportamento: `components/TopoApp.tsx` (415 — faixa, logo clicável,
+busca, carrinho no topo, sininho, hambúrguer, categorias e barra da
+prévia), `components/TelasApp.tsx` (303 — telas por perfil e abas da
+equipe, com o mesmo code splitting), `components/ModaisApp.tsx` (70 —
+orçamento, aviso da prévia e LGPD), `components/CascaLogin.tsx` (55 —
+tela de entrar do visitante) e `components/app-base.ts` (21 — tipos da
+casca). Estado e navegação continuam no `App.tsx` (567 linhas), que
+passa tudo por props. Com isso o **Passo 12 fecha** (regras com fonte
+única, pedidos por assunto, formulário por blocos e App por telas —
+manual §47–§50), só no dev; as 4 prévias divergentes do §47 seguem sem
+unificar, aguardando decisão. Detalhe no manual §50.
 
 ### Frontend por componentes (`apps/web/src`)
 
@@ -692,8 +757,8 @@ npm run db:migrate:remote         # aplicar no D1 de produção
   produto.
 - **Desconto por quantidade** sobre o subtotal (faixas a partir de 100
   unidades), **criação de arte de R$ 40,00** somada ao total e **juros de
-  cartão de 2,99% a.m.** simulado por entrada (constante única no domínio,
-  espelhada no frontend).
+  cartão de 2,99% a.m.** simulado por entrada (constante única em
+  `packages/regras`, importada pela tela e pelo servidor — Passo 12).
 - **Aprovação de arte travada + prazo**: só vira `arte_aprovada` com
   layout anexado e aprovação registrada (quem/quando); é nesse momento
   que o **prazo em dias úteis começa a contar** e a data prevista nasce.
@@ -812,7 +877,19 @@ consulta de CEP é substituída por resposta falsa); a validação visual
 continua manual no link publicado, com a fumaça conferindo que ele
 responde.
 
-## Rodar local (resumo — detalhes no [manual](docs/MANUAL.md))
+Na rodada agendada de testes de **19/12/2026**, o guarda-chuva confirmou
+as mesmas **73 rotas**, sem rota nova e sem erro conhecido novo:
+integração com **127 testes**, `npm run check` com **424 testes** e
+fumaça verde no dev. Foi só teste e documentação; nenhum código mudou,
+nada foi publicado e produção não foi tocada.
+
+Na rodada agendada de testes de **17/12/2026**, o guarda-chuva confirmou
+as mesmas **73 rotas**, sem rota nova e sem erro conhecido novo:
+integração com **127 testes**, `npm run check` com **424 testes** e
+fumaça verde no dev. Foi só teste e documentação; nenhum código mudou,
+nada foi publicado e produção não foi tocada.
+
+## Rodar local (resumo — detalhes em [INSTALACAO.md](docs/INSTALACAO.md))
 
 Sem Docker (API na Cloudflare local via Wrangler):
 
@@ -845,21 +922,21 @@ inicial é criada junto. Scripts úteis: `dev:local`, `db:postgres:up`,
 
 ## Deploy (Cloudflare gratuita)
 
-Passo a passo completo na seção 9 do [manual](docs/MANUAL.md). Resumo:
+Passo a passo completo na seção 9 de [INSTALACAO.md](docs/INSTALACAO.md). Resumo:
 `wrangler login`, criar D1 `cardgraf-db` e R2 `cardgraf-arquivos`, colar o
 `database_id` em `apps/api/wrangler.toml`, `npm run db:migrate:remote`,
 `wrangler secret put JWT_SECRET`, `npm run deploy`. Correções são um novo
 `npm run deploy` no mesmo link.
 
 > **Publicado:** https://cardgraf-sistema.cardgraf-sg.workers.dev
-> (Worker `cardgraf-sistema`, D1 `cardgraf-db` com migrations V1–V6,
-> `JWT_SECRET` como secret). **R2 ativado** (dez/2026): bucket
+> (Worker `cardgraf-sistema`, D1 `cardgraf-db` com migrations V1–V16,
+> segredos fora do código). **R2 ativado** (dez/2026): bucket
 > `cardgraf-arquivos` ligado como binding `FILES` — foto/gabarito do
 > produto e layout/produção/comprovante do pedido salvam de verdade
-> (manual §28.3). **Pendentes da dona:** conta/chave do Brevo para o
-> código por e-mail e servidor WAHA conectado para o código por
-> WhatsApp (manual §21.5 e §28.4) — até lá, nenhum envio é fingido e a
-> confirmação manual em Perfis é a reserva.
+> (manual §28.3). **E-mail ativo** via Brevo (código de verificação,
+> recuperação de senha e avisos de pedido/status com orçamento em PDF).
+> **Pendente:** servidor WAHA conectado para os avisos por WhatsApp
+> (manual §28.4) — até lá, nenhum envio é fingido.
 >
 > Limites do plano gratuito: 100 mil requisições/dia no backend, D1 com
 > 5 GB e R2 com 10 GB/mês — folga grande para o volume atual, com uso
@@ -876,7 +953,7 @@ Passo a passo completo na seção 9 do [manual](docs/MANUAL.md). Resumo:
 | **Vitrine no JSON da aparência** (`Aparencia.vitrine`) | Tabelas próprias p/ banners/seções/selos | A vitrine é configuração da loja, lida sempre junto do tema e editada só pela admin: defaults/normalização na leitura (`VITRINE_PADRAO`), tetos validados na borda e nenhuma migration nova. Custo: não dá para consultar “quais seções têm o produto X” em SQL — não é necessário hoje. Banner/seção vazios caem no legado/padrão, então aparência antiga continua funcionando. |
 | **Centavos / milímetros inteiros**                     | `float`/`decimal`                        | Elimina erro de arredondamento em dinheiro e área; exige converter na borda (DTO/tela).                                                                                                                                                                                                                                                                                          |
 | **Snapshot de preço no item**                          | Recalcular a partir do produto           | Orçamento antigo não muda com reajuste de tabela; ocupa mais colunas e duplica dado de propósito.                                                                                                                                                                                                                                                                                |
-| **Cálculo espelhado no frontend**                      | Só o servidor calcula                    | Prévia instantânea na tela; o servidor continua sendo a fonte oficial e recalcula tudo ao salvar. Constantes espelhadas (juros, recorte) precisam mudar nos dois lugares — documentado.                                                                                                                                                                                          |
+| **Cálculo compartilhado tela × servidor** | Só o servidor calcula | Prévia instantânea na tela com as **mesmas funções** do servidor (`packages/regras`, Passo 12); o servidor continua sendo a fonte oficial e recalcula tudo ao salvar. Constante de regra muda num lugar só. |
 | **JWT próprio + PBKDF2 (Web Crypto)**                  | Biblioteca de auth / provedor externo    | Sem dependência nem custo e funciona no Worker; a contrapartida é não ter recuperação de senha por e-mail nem refresh token (limitação conhecida).                                                                                                                                                                                                                               |
 | **Status “atrasado” calculado**                        | Job gravando o status                    | Sempre correto na leitura, sem tarefa agendada; filtro por status efetivo resolvido no SQL com índices. A notificação de atraso é gerada na leitura da central, com chave anti-duplicação.                                                                                                                                                                                       |
 | **Notificações por polling (~60s equipe / ~120s cliente)** | WebSocket / Durable Objects | Polling com jitter, pausa real com aba escondida, sem retry no poll e atrasados pelo Cron cabe no gratuito e é simples de depurar; perde-se o "instantâneo" (até ~1–2 min no sininho, até ~30 min no aviso de atraso). |
@@ -885,18 +962,20 @@ Passo a passo completo na seção 9 do [manual](docs/MANUAL.md). Resumo:
 
 ## Limitações conhecidas
 
-- **Anexos dependem da ativação do R2** na conta Cloudflare (pode pedir
-  forma de pagamento mesmo no plano gratuito). O sistema degrada com
-  pop-up claro e alternativa pelo WhatsApp, mas foto/gabarito/arte só
-  salvam depois da ativação.
+- **Anexos dependem do R2** na conta Cloudflare (ativado em dez/2026).
+  Sem o bucket, o sistema degrada com pop-up claro e alternativa pelo
+  WhatsApp, mas foto/gabarito/arte não salvam.
 - **Pagamento é registro, não cobrança**: não há integração com gateway
   (Pix/cartão são formas anotadas no pedido, com juros apenas simulado).
-- **Sem recuperação de senha por e-mail** e sem refresh token; reset é
-  feito com acesso ao banco.
+- **Sem refresh token**: a sessão é um JWT com versão conferida no
+  banco; trocar a senha revoga as outras sessões. Recuperação de senha
+  por código de e-mail existe (manual §21).
 - **Frete não é calculado** (entrega é combinada; retirada usa pontos
   cadastrados).
-- **Testes são unitários** (domínio/services com mock); falta suíte
-  end-to-end e teste de integração com D1/R2.
+- **Testes**: unitários de domínio/services e integração das 73 rotas
+  da API com SQLite real (sem mocks de repositório, `docs/TESTES.md`);
+  falta suíte end-to-end no navegador e teste com D1/R2 reais além da
+  fumaça pública do ambiente dev.
 - Docker/PostgreSQL local foi validado por testes da camada de tradução e
   pelo modo SQLite; a primeira subida completa com Postgres deve ser
   conferida na máquina de uso (manual, seção 14.6).
@@ -983,7 +1062,10 @@ cardgraf-sistema-node/
 ├── AGENTS.md               # regras p/ assistente de IA (Codex etc.)
 ├── README.md · docker-compose.yml · .env.example · .dockerignore
 ├── docs/
-│   ├── MANUAL.md           # manual de inicialização completo
+│   ├── INSTALACAO.md       # instalar e rodar (seções 1–14)
+│   ├── MANUAL.md           # índice + uso/histórico (seções 15–45)
+│   ├── GUIA-ATENDENTE.md   # guia curto sem termos técnicos
+│   ├── OPERACAO.md · REGRAS.md · TESTES.md
 │   ├── postman/            # coleção + ambientes local/produção
 │   └── screenshots/        # prints p/ portfólio (sem dados reais)
 ├── scripts/                # nova migration, migração local

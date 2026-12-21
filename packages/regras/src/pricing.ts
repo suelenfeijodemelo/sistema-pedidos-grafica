@@ -1,9 +1,33 @@
-import type { ColorOption, SizeOption } from './catalogo';
-export { descontoPorQuantidade } from './catalogo';
+/** Opção de tamanho p/ preço: só o rótulo e o fator importam aqui. */
+export interface OpcaoTamanhoPreco {
+  label: string;
+  factor: number;
+}
+/** Opção de cores p/ preço: só a quantidade de cores e o fator. */
+export interface OpcaoCoresPreco {
+  colors: number;
+  factor: number;
+}
+
+/**
+ * Desconto por quantidade (sobre o subtotal do pedido).
+ * Edite aqui se quiser outras faixas — ou, no futuro, mova para a tela de
+ * configurações. (Veio de domain/catalogo.ts no Passo 12, Rodada 1.)
+ */
+export function descontoPorQuantidade(quantidadeTotal: number): number {
+  if (quantidadeTotal >= 1000) return 0.15;
+  if (quantidadeTotal >= 500) return 0.1;
+  if (quantidadeTotal >= 300) return 0.07;
+  if (quantidadeTotal >= 100) return 0.05;
+  return 0;
+}
 
 /**
  * Produtos por metro quadrado (banner, adesivo): o preço é por m² e a peça
  * é calculada pela área (largura × altura, em metros).
+ *
+ * pricing.ts — preço puro (unidade, m², desconto), fonte única da
+ * tela e do servidor (Passo 12, Rodada 1).
  *
  * Decisão documentada (pedido da Suelen): a diferença do adesivo com
  * recorte é de R$ 20,00 **por m²** (não por peça) — ou seja, com recorte o
@@ -11,6 +35,17 @@ export { descontoPorQuantidade } from './catalogo';
  * produto (`cutExtraPerM2Cents`); este é só o padrão inicial.
  */
 export const RECORTE_EXTRA_PADRAO_CENTAVOS = 2000; // R$ 20,00 por m²
+
+/** Preço do m² aplicado: base + adicional do recorte (quando houver). */
+export function precoM2AplicadoCentavos(
+  precoM2Centavos: number,
+  comRecorte?: boolean,
+  recorteExtraM2Centavos?: number,
+): number {
+  return (
+    precoM2Centavos + (comRecorte ? (recorteExtraM2Centavos ?? RECORTE_EXTRA_PADRAO_CENTAVOS) : 0)
+  );
+}
 
 /** Área em m² a partir das medidas em metros (largura × altura). */
 export function areaM2(larguraMetros: number, alturaMetros: number): number {
@@ -57,16 +92,18 @@ export function calcularPrecoPorM2(op: {
   const larguraMm = Math.round(larguraMetros * 1000);
   const alturaMm = Math.round(alturaMetros * 1000);
   const area = (larguraMm * alturaMm) / 1_000_000;
-  const precoM2AplicadoCentavos =
-    op.precoM2Centavos +
-    (op.comRecorte ? (op.recorteExtraM2Centavos ?? RECORTE_EXTRA_PADRAO_CENTAVOS) : 0);
+  const precoM2Aplicado = precoM2AplicadoCentavos(
+    op.precoM2Centavos,
+    op.comRecorte,
+    op.recorteExtraM2Centavos,
+  );
   return {
     larguraMm,
     alturaMm,
     areaM2: area,
     areaM2X10000: Math.round(area * 10_000),
-    precoM2AplicadoCentavos,
-    unitPriceCents: Math.round(area * precoM2AplicadoCentavos),
+    precoM2AplicadoCentavos: precoM2Aplicado,
+    unitPriceCents: Math.round(area * precoM2Aplicado),
   };
 }
 
@@ -82,7 +119,7 @@ export function formatarMetros(metros: number): string {
 
 /** Preço unitário em centavos: base × fator do tamanho × fator das cores. */
 export function precoUnitarioCentavos(
-  produto: { basePriceCents: number; sizes: SizeOption[]; colorOptions: ColorOption[] },
+  produto: { basePriceCents: number; sizes: OpcaoTamanhoPreco[]; colorOptions: OpcaoCoresPreco[] },
   tamanho: string,
   cores: number,
 ): number {
@@ -151,7 +188,7 @@ export function valorAReceberCentavos(pedido: {
   }
   if (typeof pedido.entry1AmountCents === 'number') {
     // "Pago 50%" novo: 2ª zerada e o restante é a outra metade
-    // (total − 1ª entrada, sem juros) — ver domain/pagamento.ts.
+    // (total − 1ª entrada, sem juros) — ver ./pagamento.ts.
     return Math.max(0, pedido.totalCents - pedido.entry1AmountCents);
   }
   return Math.max(0, pedido.totalCents - valorPagoCentavos(pedido));

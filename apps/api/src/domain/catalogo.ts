@@ -231,15 +231,6 @@ export const CATALOGO_SIMULADO: SeedProduct[] = [
   },
 ];
 
-/**
- * Desconto por quantidade (sobre o subtotal do pedido).
- * Edite aqui se quiser outras faixas — ou, no futuro, mova para a tela de
- * configurações.
- */
-export function descontoPorQuantidade(quantidadeTotal: number): number {
-  if (quantidadeTotal >= 1000) return 0.15;
-  if (quantidadeTotal >= 500) return 0.1;
-  if (quantidadeTotal >= 300) return 0.07;
-  if (quantidadeTotal >= 100) return 0.05;
-  return 0;
-}
+// Desconto por quantidade mora em @cardgraf/regras (Passo 12, Rodada 1):
+// a mesma faixa vale na prévia da tela e no cálculo do servidor.
+export { descontoPorQuantidade } from '@cardgraf/regras/pricing';

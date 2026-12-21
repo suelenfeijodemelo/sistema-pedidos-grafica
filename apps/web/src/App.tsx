@@ -1,21 +1,16 @@
-import { Suspense, lazy, useEffect, useState } from 'react';
-import { FormularioPedido } from './components/FormularioPedido';
-import { GerenciarStatus } from './components/GerenciarStatus';
-import { MenuNavegacao, type ItemNavegacao } from './components/MenuNavegacao';
-import { ModalOrcamento } from './components/ModalOrcamento';
-import { classeModal, classeModalFundo } from './components/ui';
+import { useEffect, useState } from 'react';
+import { CascaLogin } from './components/CascaLogin';
+import { ModaisApp } from './components/ModaisApp';
+import { TelasApp } from './components/TelasApp';
+import { TopoApp } from './components/TopoApp';
+import type { ItemNavegacao } from './components/MenuNavegacao';
 import { useProdutosEStatus } from './hooks/useProdutosEStatus';
-import { TelaLogin } from './pages/TelaLogin';
 import { lerSessao, sair } from './services/apiClient';
 import type { Aparencia, Pedido, Usuario } from './types';
-import { BannerTopo } from './components/BannerTopo';
-import { SinoNotificacoes } from './components/Notificacoes';
-import { ModalLgpd } from './components/Lgpd';
 import { configService, authService } from './services/cardgrafService';
 import { salvarSessao, lerSessao as lerSessaoAtual } from './services/apiClient';
 import { Rodape, type AcoesRodape } from './components/Rodape';
-import { FaixaTopo } from './components/Vitrine';
-import { reais, rotuloPrecoProduto } from './utils/format';
+import type { AbaCliente, PreviaCliente } from './components/app-base';
 import {
   lerCarrinhoSalvo,
   limparCarrinhoSalvo,
@@ -23,52 +18,14 @@ import {
   totalEstimadoCarrinhoCents,
 } from './utils/carrinho';
 import { aplicarTema, normalizarAparencia, variaveisTema } from './utils/tema';
-import logoCardGraf from './assets/logo-cardgraf.svg';
-
-// Code splitting: cada aba pesada só é baixada quando a usuária abre a aba,
-// o que deixa a abertura inicial do sistema mais rápida no celular.
-const ListaPedidos = lazy(() =>
-  import('./pages/Pedidos').then((m) => ({ default: m.ListaPedidos })),
-);
-const AbaProdutos = lazy(() =>
-  import('./pages/Produtos').then((m) => ({ default: m.AbaProdutos })),
-);
-const AbaClientes = lazy(() =>
-  import('./pages/ClientesResumoPerfis').then((m) => ({ default: m.AbaClientes })),
-);
-const AbaResumo = lazy(() =>
-  import('./pages/ClientesResumoPerfis').then((m) => ({ default: m.AbaResumo })),
-);
-const AbaPerfis = lazy(() =>
-  import('./pages/ClientesResumoPerfis').then((m) => ({ default: m.AbaPerfis })),
-);
-const AbaPersonalizar = lazy(() =>
-  import('./pages/Personalizar').then((m) => ({ default: m.AbaPersonalizar })),
-);
-const BoasVindas = lazy(() =>
-  import('./pages/BoasVindas').then((m) => ({ default: m.BoasVindas })),
-);
-const MeuPerfil = lazy(() => import('./pages/MeuPerfil').then((m) => ({ default: m.MeuPerfil })));
-
-type AbaCliente = 'catalogo' | 'pedir' | 'meus' | 'perfil';
 
 /**
- * Pré-visualização "ver como cliente" da administradora: mesma tela que
- * visitante/cliente vê (tema, banner, boas-vindas, catálogo), sem sair
- * da conta adm e sem nenhuma ação de cliente acontecer de verdade.
- */
-interface PreviaCliente {
-  aparencia: Aparencia;
-  /** true quando veio do formulário de Personalizar ainda não salvo. */
-  naoSalva: boolean;
-  modo: 'visitante' | 'cliente';
-  /** Aba adm para onde o botão "Voltar à visão adm" retorna. */
-  voltarAba: string;
-}
-
-/**
- * Componente principal: decide a tela conforme o perfil logado.
- * As telas em si ficam em pages/ e components/ (ver AGENTS.md).
+ * Componente principal: guarda o estado e a navegação e decide a tela
+ * conforme o perfil logado. A casca (topo/categorias/prévia) fica em
+ * components/TopoApp, as telas/rotas por perfil em components/TelasApp,
+ * os modais da casca em components/ModaisApp e a tela de entrar do
+ * visitante em components/CascaLogin (Passo 12, Rodada 4 — sem mudar
+ * tela nem comportamento). As telas em si ficam em pages/ (ver AGENTS.md).
  */
 export default function App() {
   const [usuario, setUsuario] = useState<Usuario | null>(() => lerSessao()?.user ?? null);
@@ -184,26 +141,15 @@ export default function App() {
       },
     };
     return (
-      <div className="cg-container flex min-h-screen flex-col" style={variaveisTema(aparencia)}>
-        <div className="-mx-[clamp(0.75rem,2.5vw,2.5rem)]">
-          <FaixaTopo aparencia={aparencia} />
-        </div>
-        <div className="flex flex-1 flex-col justify-center">
-          <TelaLogin
-            aoEntrar={(u) => {
-              setUsuario(u);
-              setTelaVisitante('boas-vindas');
-              if (u.role !== 'cliente') setAba('inicio');
-              // Carrinho do visitante restaurado: cliente cai no finalizar.
-              if (u.role === 'cliente' && carrinhoSalvo.length > 0) setAbaCliente('pedir');
-            }}
-            aoVoltar={() => setTelaVisitante('boas-vindas')}
-            itensCarrinho={carrinhoSalvo.length}
-            logoUrl={aparencia?.logoUrl}
-          />
-        </div>
-        <Rodape aparencia={aparencia} acoes={acoesRodapeLogin} />
-      </div>
+      <CascaLogin
+        aparencia={aparencia}
+        acoesRodapeLogin={acoesRodapeLogin}
+        carrinhoSalvo={carrinhoSalvo}
+        setUsuario={setUsuario}
+        setTelaVisitante={setTelaVisitante}
+        setAba={setAba}
+        setAbaCliente={setAbaCliente}
+      />
     );
   }
 
@@ -371,6 +317,21 @@ export default function App() {
     setTelaVisitante('boas-vindas');
   };
 
+  /** Aceite LGPD do modal da casca: registra e atualiza a sessão. */
+  const aoAceitarLgpd = async () => {
+    if (!usuario) return;
+    setAceitandoLgpd(true);
+    try {
+      const r = (await authService.aceitarLgpd()) as { lgpdAcceptedAt: string };
+      const atualizado = { ...usuario, lgpdAcceptedAt: r.lgpdAcceptedAt };
+      setUsuario(atualizado);
+      const sessao = lerSessaoAtual();
+      if (sessao) salvarSessao(sessao.token, atualizado);
+    } finally {
+      setAceitandoLgpd(false);
+    }
+  };
+
   // Um único conjunto de itens de navegação por perfil: no celular eles
   // ficam atrás do hambúrguer; em telas maiores, visíveis em linha.
   const itensNavegacao: ItemNavegacao[] = previa
@@ -457,15 +418,6 @@ export default function App() {
             { chave: 'sair', rotulo: 'Sair', aoEscolher: sairDaConta },
           ];
 
-  // Cliente fictício da prévia: nunca carrega pedidos/dados internos.
-  const clientePrevia: Usuario = {
-    id: 0,
-    name: 'Cliente (pré-visualização)',
-    role: 'cliente',
-    canDelete: false,
-    lgpdAcceptedAt: 'previa',
-  };
-
   // Links do rodapé por perfil (nenhum link morto):
   // - prévia: início navega na prévia; o resto cai no pop-up de prévia
   //   (nunca cria pedido nem mostra dado real);
@@ -527,559 +479,89 @@ export default function App() {
       className="cg-container flex min-h-screen flex-col"
       style={variaveisTema(aparenciaEfetiva)}
     >
-      <div className="-mx-[clamp(0.75rem,2.5vw,2.5rem)]">
-        <FaixaTopo aparencia={aparenciaEfetiva} />
-      </div>
-      <header className="cg-menu relative sticky top-0 z-40 -mx-[clamp(0.75rem,2.5vw,2.5rem)] px-[clamp(0.75rem,2.5vw,2.5rem)] py-2.5 shadow sm:rounded-b-3xl">
-        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-          {/* Logomarca clicável: volta à página inicial do perfil. */}
-          <button
-            type="button"
-            onClick={irParaInicio}
-            aria-label="CardGraf SG — ir para a página inicial"
-            className="shrink-0 rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-          >
-            <img
-              src={aparenciaEfetiva?.logoUrl || logoCardGraf}
-              alt="Logomarca CardGraf SG"
-              className="h-11 w-11 rounded-2xl object-cover sm:h-14 sm:w-14"
-            />
-          </button>
-          <div className="hidden min-w-0 shrink-0 min-[480px]:block">
-            <p className="truncate text-base font-black sm:text-lg lg:text-xl">
-              CARD <span className="cg-texto-primaria">GRAF</span>{' '}
-              <span style={{ color: 'var(--cg-secundaria)' }}>SG</span>
-            </p>
-            <p className="hidden text-xs opacity-70 lg:block">
-              {previa
-                ? 'Pré-visualização como cliente'
-                : usuario
-                  ? 'Pedidos e orçamentos'
-                  : 'Gráfica Online • Recife/PE'}
-            </p>
-          </div>
-
-          {/* Busca do catálogo: controla a busca da VisaoCliente. */}
-          <form
-            role="search"
-            className="order-10 min-w-0 basis-full sm:order-none sm:flex-1 sm:basis-auto"
-            onSubmit={(e) => {
-              e.preventDefault();
-              irParaCatalogoTopo();
-            }}
-          >
-            <label className="sr-only" htmlFor="busca-topo">
-              O que você procura?
-            </label>
-            <div className="relative">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                className="pointer-events-none absolute top-1/2 left-3.5 h-5 w-5 -translate-y-1/2 text-gray-500"
-                aria-hidden="true"
-              >
-                <circle cx="11" cy="11" r="7" />
-                <path d="m20 20-3.5-3.5" />
-              </svg>
-              <input
-                id="busca-topo"
-                type="search"
-                value={buscaCatalogo}
-                onChange={(e) => aoMudarBuscaTopo(e.target.value)}
-                placeholder="O que você procura?"
-                className="cg-busca-topo min-h-11 w-full rounded-full pr-4 pl-11 font-semibold"
-              />
-            </div>
-          </form>
-
-          {/* Entrar/cadastre-se do visitante (único, sem duplicar no
-              banner/menu) ou nome/perfil clicável de quem está logado. */}
-          {!usuario || previa?.modo === 'visitante' ? (
-            <button
-              type="button"
-              onClick={() => (previa ? bloquearAcaoPrevia() : pedirLogin())}
-              className="min-h-11 shrink-0 rounded-full bg-white px-3.5 py-2 text-sm font-bold whitespace-nowrap text-black shadow focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:px-4"
-            >
-              Entrar<span className="hidden md:inline"> / cadastre-se</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={aoClicarPerfilTopo}
-              aria-label={`Meu perfil: ${previa ? 'Cliente (pré-visualização)' : usuario.name}`}
-              className="min-h-11 max-w-[7.5rem] shrink-0 rounded-full bg-white/10 px-3.5 py-1.5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:max-w-[12rem]"
-            >
-              <span className="block truncate text-sm leading-tight font-bold">
-                {previa ? 'Cliente' : usuario.name}
-              </span>
-              <span className="block text-[0.68rem] leading-tight opacity-75">
-                {previa
-                  ? 'Pré-visualização'
-                  : usuario.role === 'admin'
-                    ? 'Administrador'
-                    : usuario.role === 'atendente'
-                      ? 'Atendente'
-                      : usuario.role === 'designer'
-                        ? 'Designer gráfico'
-                        : 'Cliente'}{' '}
-                • meu perfil
-              </span>
-            </button>
-          )}
-
-          {/* Carrinho: itens e valor total do pedido, em todos os perfis. */}
-          <button
-            type="button"
-            onClick={aoClicarCarrinhoTopo}
-            aria-label={
-              quantidadeCarrinhoTopo > 0
-                ? `Carrinho com ${quantidadeCarrinhoTopo} ${quantidadeCarrinhoTopo === 1 ? 'item' : 'itens'}${totalCarrinhoTopo > 0 ? `, total estimado de ${reais(totalCarrinhoTopo)}` : ''}`
-                : usuario
-                  ? 'Abrir carrinho de compras'
-                  : 'Carrinho vazio — ver catálogo'
-            }
-            className="relative flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-white/10 px-3 py-2 font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="h-6 w-6"
-              aria-hidden="true"
-            >
-              <path d="M3 4h2l2.4 12.2a1.5 1.5 0 0 0 1.5 1.2h8.9a1.5 1.5 0 0 0 1.5-1.2L21 8H6" />
-              <circle cx="10" cy="21" r="1.2" />
-              <circle cx="18" cy="21" r="1.2" />
-            </svg>
-            {quantidadeCarrinhoTopo > 0 && (
-              <span className="cg-primaria absolute -top-1 -right-1 grid h-5 min-w-5 place-items-center rounded-full px-1 text-[0.68rem] font-black">
-                {quantidadeCarrinhoTopo}
-              </span>
-            )}
-            {totalCarrinhoTopo > 0 && (
-              <span className="hidden text-sm whitespace-nowrap md:inline">
-                {quantidadeCarrinhoTopo} {quantidadeCarrinhoTopo === 1 ? 'item' : 'itens'} •{' '}
-                {reais(totalCarrinhoTopo)}
-              </span>
-            )}
-          </button>
-
-          {/* Sem botão de contato no topo: o único CTA de WhatsApp da
-              tela fica no rodapé (components/Rodape), sem duplicar. */}
-          {/* Sino no canto direito do topo (só logado; fora da prévia,
-              pois as notificações da adm são dados internos). */}
-          {usuario && !previa && (
-            <SinoNotificacoes
-              ehEquipe={equipe}
-              aoAbrirPedidos={() => {
-                if (equipe) setAba('pedidos');
-                else setAbaCliente('meus');
-              }}
-              aoAbrirPedido={(pedidoId) => abrirPedidoPorId(pedidoId)}
-            />
-          )}
-          <MenuNavegacao itens={itensNavegacao} />
-
-          {/* Linha de categorias sob a barra: clique filtra o catálogo;
-              hover (desktop) ou seta (celular) abre os produtos dela.
-              Sem "Fale conosco" aqui p/ não duplicar o do rodapé. */}
-          <div
-            className="order-20 min-w-0 basis-full"
-            onMouseLeave={() => setCategoriaDropdown(null)}
-          >
-            <nav aria-label="Categorias do catálogo" className="cg-linha-categorias">
-              <button
-                type="button"
-                aria-pressed={!categoriaCatalogo}
-                onClick={() => escolherCategoriaTopo('')}
-                className={`min-h-10 shrink-0 rounded-full px-3.5 py-1.5 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
-                  !categoriaCatalogo ? 'cg-primaria' : 'bg-white/10 text-white'
-                }`}
-              >
-                Todas as categorias
-              </button>
-              {categoriasTopo.map((categoria) => (
-                <span
-                  key={categoria}
-                  className="flex shrink-0 items-center"
-                  onMouseEnter={() => abrirDropdownHover(categoria)}
-                >
-                  <button
-                    type="button"
-                    aria-pressed={categoriaCatalogo === categoria}
-                    onClick={() => escolherCategoriaTopo(categoria)}
-                    className={`min-h-10 rounded-l-full py-1.5 pr-1 pl-3.5 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
-                      categoriaCatalogo === categoria ? 'cg-primaria' : 'bg-white/10 text-white'
-                    }`}
-                  >
-                    {categoria}
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Ver produtos de ${categoria}`}
-                    aria-expanded={categoriaDropdown === categoria}
-                    onClick={() =>
-                      setCategoriaDropdown(categoriaDropdown === categoria ? null : categoria)
-                    }
-                    className={`grid min-h-10 w-8 place-items-center rounded-r-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
-                      categoriaCatalogo === categoria ? 'cg-primaria' : 'bg-white/10 text-white'
-                    }`}
-                  >
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.6"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      className={`h-4 w-4 transition-transform ${categoriaDropdown === categoria ? 'rotate-180' : ''}`}
-                      aria-hidden="true"
-                    >
-                      <path d="m6 9 6 6 6-6" />
-                    </svg>
-                  </button>
-                </span>
-              ))}
-            </nav>
-            {categoriaDropdown && (
-              <div className="cg-dropdown-categoria mt-1.5 rounded-3xl p-3 shadow-xl">
-                <div className="mb-2 flex flex-wrap items-center gap-2">
-                  <strong className="min-w-0 flex-1 truncate">{categoriaDropdown}</strong>
-                  <button
-                    type="button"
-                    onClick={() => escolherCategoriaTopo(categoriaDropdown)}
-                    className="cg-texto-primaria min-h-10 shrink-0 rounded-full px-3 py-1.5 text-sm font-bold underline underline-offset-2"
-                  >
-                    Ver todos da categoria
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Fechar produtos da categoria"
-                    onClick={() => setCategoriaDropdown(null)}
-                    className="grid h-10 w-10 shrink-0 place-items-center rounded-full cg-painel font-black"
-                  >
-                    ✕
-                  </button>
-                </div>
-                <ul className="grid max-h-[55dvh] grid-cols-1 gap-1.5 overflow-y-auto min-[480px]:grid-cols-2 lg:grid-cols-3">
-                  {produtos
-                    .filter((prod) => prod.category === categoriaDropdown)
-                    .slice(0, 9)
-                    .map((produto) => (
-                      <li key={produto.id} className="min-w-0">
-                        <button
-                          type="button"
-                          onClick={() => escolherProdutoTopo(produto)}
-                          className="flex min-h-11 w-full min-w-0 items-center gap-2.5 rounded-2xl p-1.5 text-left cg-hover"
-                        >
-                          {produto.photoUrl ? (
-                            <img
-                              src={produto.photoUrl}
-                              alt=""
-                              loading="lazy"
-                              decoding="async"
-                              className="h-11 w-11 shrink-0 rounded-xl object-cover"
-                            />
-                          ) : (
-                            <span
-                              className="grid h-11 w-11 shrink-0 place-items-center rounded-xl cg-painel"
-                              aria-hidden="true"
-                            >
-                              📦
-                            </span>
-                          )}
-                          <span className="min-w-0">
-                            <span className="block truncate font-bold">{produto.name}</span>
-                            <span className="cg-texto-primaria block text-sm font-bold">
-                              {rotuloPrecoProduto(produto)}
-                            </span>
-                          </span>
-                        </button>
-                      </li>
-                    ))}
-                </ul>
-              </div>
-            )}
-          </div>
-
-          {previa && (
-            <div
-              role="status"
-              className="order-40 flex basis-full flex-wrap items-center gap-2 rounded-2xl px-3 py-2 text-sm font-bold text-black"
-              style={{ background: 'var(--cg-secundaria)' }}
-            >
-              <span className="min-w-0 flex-1">
-                Pré-visualização: você está vendo como o cliente vê
-                {previa.naoSalva ? ' (com alterações ainda não salvas)' : ''}. Sua conta adm
-                continua logada e nada aqui cria pedido de verdade.
-              </span>
-              <span
-                className="flex shrink-0 flex-wrap gap-1"
-                role="group"
-                aria-label="Modo da prévia"
-              >
-                {(
-                  [
-                    { modo: 'visitante', rotulo: 'Visitante' },
-                    { modo: 'cliente', rotulo: 'Cliente logado' },
-                  ] as const
-                ).map((opcao) => (
-                  <button
-                    key={opcao.modo}
-                    type="button"
-                    aria-pressed={previa.modo === opcao.modo}
-                    onClick={() => {
-                      setPrevia({ ...previa, modo: opcao.modo });
-                      setAbaPreviaCliente('catalogo');
-                      window.scrollTo({ top: 0 });
-                    }}
-                    className={`min-h-11 rounded-full px-3 py-1.5 font-bold ${
-                      previa.modo === opcao.modo ? 'bg-black text-white' : 'bg-black/10'
-                    }`}
-                  >
-                    {opcao.rotulo}
-                  </button>
-                ))}
-              </span>
-              <button
-                type="button"
-                onClick={sairPrevia}
-                className="min-h-11 shrink-0 rounded-full bg-black px-4 py-1.5 font-bold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black"
-              >
-                Voltar à visão adm
-              </button>
-            </div>
-          )}
-        </div>
-      </header>
-
-      <main className="min-w-0 flex-1 space-y-3 pt-4 pb-8">
-        {/* Banner do topo só onde o hero das boas-vindas não aparece
-            (senão duplicaria a apresentação na mesma tela). */}
-        {mostrarBannerTopo && <BannerTopo aparencia={aparenciaEfetiva} />}
-        <Suspense fallback={<p className="cg-descricao">Carregando...</p>}>
-          {previa?.modo === 'visitante' && (
-            <BoasVindas
-              produtos={produtos}
-              aparencia={previa.aparencia}
-              buscaControlada={buscaCatalogo}
-              aoMudarBuscaControlada={setBuscaCatalogo}
-              categoriaControlada={categoriaCatalogo}
-              aoMudarCategoriaControlada={setCategoriaCatalogo}
-              carrinhoInicial={[]}
-              aoPedirLogin={bloquearAcaoPrevia}
-              somentePrevia
-              aoAcaoBloqueadaPrevia={bloquearAcaoPrevia}
-            />
-          )}
-          {previa?.modo === 'cliente' && (
-            <BoasVindas
-              usuario={clientePrevia}
-              produtos={produtos}
-              aparencia={previa.aparencia}
-              buscaControlada={buscaCatalogo}
-              aoMudarBuscaControlada={setBuscaCatalogo}
-              categoriaControlada={categoriaCatalogo}
-              aoMudarCategoriaControlada={setCategoriaCatalogo}
-              personalizados={[]}
-              carrinhoInicial={[]}
-              somentePrevia
-              aoAcaoBloqueadaPrevia={bloquearAcaoPrevia}
-              abaControlada={abaPreviaCliente}
-              aoMudarAbaControlada={setAbaPreviaCliente}
-            />
-          )}
-
-          {!previa && !usuario && (
-            <BoasVindas
-              produtos={produtos}
-              aparencia={aparencia}
-              buscaControlada={buscaCatalogo}
-              aoMudarBuscaControlada={setBuscaCatalogo}
-              categoriaControlada={categoriaCatalogo}
-              aoMudarCategoriaControlada={setCategoriaCatalogo}
-              carrinhoInicial={carrinhoSalvo}
-              aoMudarCarrinho={aoMudarCarrinho}
-              aoPedirLogin={pedirLogin}
-            />
-          )}
-
-          {!previa && usuario && !equipe && (
-            <BoasVindas
-              usuario={usuario}
-              produtos={produtos}
-              aparencia={aparencia}
-              buscaControlada={buscaCatalogo}
-              aoMudarBuscaControlada={setBuscaCatalogo}
-              categoriaControlada={categoriaCatalogo}
-              aoMudarCategoriaControlada={setCategoriaCatalogo}
-              personalizados={personalizados}
-              abrirOrcamento={setOrcamento}
-              carrinhoInicial={carrinhoSalvo}
-              aoMudarCarrinho={aoMudarCarrinho}
-              aoEntrarSistema={() => setAbaCliente('meus')}
-              abaControlada={abaCliente}
-              aoMudarAbaControlada={setAbaCliente}
-              aoMudarQuantidadeCarrinho={setQuantidadeCarrinhoCliente}
-              aoMudarTotalCarrinho={setTotalCarrinhoConfigurado}
-              abrirPedidoId={abrirPedido?.id ?? null}
-              abrirPedidoNonce={abrirPedido?.nonce ?? 0}
-              aoAtualizarUsuario={aoAtualizarUsuario}
-            />
-          )}
-
-          {/* Página de início da equipe: apresentação + catálogo com
-              carrinho multi-itens, finalizando como equipe. Sem
-              aoMudarCarrinho: nada grava no carrinho do cliente
-              (localStorage); ao salvar, abre o orçamento. */}
-          {!previa && usuario && equipe && aba === 'inicio' && (
-            <BoasVindas
-              usuario={usuario}
-              produtos={produtos}
-              aparencia={aparencia}
-              buscaControlada={buscaCatalogo}
-              aoMudarBuscaControlada={setBuscaCatalogo}
-              categoriaControlada={categoriaCatalogo}
-              aoMudarCategoriaControlada={setCategoriaCatalogo}
-              personalizados={personalizados}
-              abrirOrcamento={(pedido) => {
-                setOrcamento(pedido);
-                setVersaoLista((v) => v + 1);
-              }}
-              carrinhoInicial={[]}
-              aoMudarCarrinho={setIdsCarrinhoEquipe}
-              aoMudarQuantidadeCarrinho={setQuantidadeCarrinhoCliente}
-              aoMudarTotalCarrinho={setTotalCarrinhoConfigurado}
-              abrirCarrinhoNonce={abrirCarrinhoNonce}
-              aoEntrarSistema={() => setAba('pedidos')}
-            />
-          )}
-
-          {!previa && equipe && aba === 'pedidos' && (
-            <div className="space-y-3">
-              {origemPedido === 'clientes' && (
-                <button
-                  type="button"
-                  className="cg-card min-h-11 rounded-full border cg-borda px-4 py-2 font-bold"
-                  onClick={() => {
-                    setOrigemPedido(null);
-                    setAba('clientes');
-                    window.scrollTo({ top: 0 });
-                  }}
-                >
-                  ← Voltar aos clientes
-                </button>
-              )}
-              <GerenciarStatus
-                usuario={usuario}
-                personalizados={personalizados}
-                recarregar={recarregar}
-              />
-              <ListaPedidos
-                key={versaoLista}
-                usuario={usuario}
-                personalizados={personalizados}
-                abrirOrcamento={setOrcamento}
-                abrirPedidoId={abrirPedido?.id ?? null}
-                abrirPedidoNonce={abrirPedido?.nonce ?? 0}
-              />
-            </div>
-          )}
-
-          {!previa && usuario && equipe && aba === 'novo' && (
-            <FormularioPedido
-              produtos={produtos}
-              usuario={usuario}
-              aoSalvar={(pedido) => {
-                setOrcamento(pedido);
-                setVersaoLista((v) => v + 1);
-                setAba('pedidos');
-              }}
-            />
-          )}
-
-          {!previa && equipe && (aba === 'clientes' || clientesVisitada) && (
-            <div className={aba === 'clientes' ? '' : 'hidden'}>
-              <AbaClientes
-                aoAbrirPedido={(id) => abrirPedidoPorId(id, 'clientes')}
-                ehAdmin={usuario?.role === 'admin'}
-              />
-            </div>
-          )}
-          {!previa && usuario && equipe && aba === 'perfil' && (
-            <MeuPerfil usuario={usuario} aoAtualizarUsuario={aoAtualizarUsuario} />
-          )}
-          {!previa && equipe && aba === 'produtos' && (
-            <AbaProdutos usuario={usuario} produtos={produtos} recarregar={recarregar} />
-          )}
-          {!previa && equipe && aba === 'resumo' && <AbaResumo personalizados={personalizados} />}
-          {!previa && usuario?.role === 'admin' && aba === 'perfis' && <AbaPerfis />}
-          {!previa && usuario?.role === 'admin' && aba === 'personalizar' && (
-            <AbaPersonalizar
-              aparencia={aparencia}
-              aoSalvarAparencia={(a) => setAparencia(normalizarAparencia(a))}
-              aoVerComoCliente={(a) => entrarPrevia(a, true)}
-            />
-          )}
-        </Suspense>
-      </main>
-
+      <TopoApp
+        aparenciaEfetiva={aparenciaEfetiva}
+        previa={previa}
+        usuario={usuario}
+        equipe={equipe}
+        produtos={produtos}
+        categoriasTopo={categoriasTopo}
+        buscaCatalogo={buscaCatalogo}
+        categoriaCatalogo={categoriaCatalogo}
+        categoriaDropdown={categoriaDropdown}
+        quantidadeCarrinhoTopo={quantidadeCarrinhoTopo}
+        totalCarrinhoTopo={totalCarrinhoTopo}
+        itensNavegacao={itensNavegacao}
+        irParaInicio={irParaInicio}
+        irParaCatalogoTopo={irParaCatalogoTopo}
+        aoMudarBuscaTopo={aoMudarBuscaTopo}
+        escolherCategoriaTopo={escolherCategoriaTopo}
+        escolherProdutoTopo={escolherProdutoTopo}
+        abrirDropdownHover={abrirDropdownHover}
+        bloquearAcaoPrevia={bloquearAcaoPrevia}
+        pedirLogin={pedirLogin}
+        aoClicarPerfilTopo={aoClicarPerfilTopo}
+        aoClicarCarrinhoTopo={aoClicarCarrinhoTopo}
+        abrirPedidoPorId={abrirPedidoPorId}
+        sairPrevia={sairPrevia}
+        setAba={setAba}
+        setAbaCliente={setAbaCliente}
+        setAbaPreviaCliente={setAbaPreviaCliente}
+        setCategoriaDropdown={setCategoriaDropdown}
+        setPrevia={setPrevia}
+      />
+      <TelasApp
+        mostrarBannerTopo={mostrarBannerTopo}
+        aparenciaEfetiva={aparenciaEfetiva}
+        aparencia={aparencia}
+        previa={previa}
+        usuario={usuario}
+        equipe={equipe}
+        produtos={produtos}
+        personalizados={personalizados}
+        aba={aba}
+        abaCliente={abaCliente}
+        abaPreviaCliente={abaPreviaCliente}
+        buscaCatalogo={buscaCatalogo}
+        categoriaCatalogo={categoriaCatalogo}
+        carrinhoSalvo={carrinhoSalvo}
+        abrirCarrinhoNonce={abrirCarrinhoNonce}
+        abrirPedido={abrirPedido}
+        origemPedido={origemPedido}
+        clientesVisitada={clientesVisitada}
+        versaoLista={versaoLista}
+        recarregar={recarregar}
+        aoMudarCarrinho={aoMudarCarrinho}
+        pedirLogin={pedirLogin}
+        bloquearAcaoPrevia={bloquearAcaoPrevia}
+        abrirPedidoPorId={abrirPedidoPorId}
+        aoAtualizarUsuario={aoAtualizarUsuario}
+        entrarPrevia={entrarPrevia}
+        setOrcamento={setOrcamento}
+        setAba={setAba}
+        setAbaCliente={setAbaCliente}
+        setAbaPreviaCliente={setAbaPreviaCliente}
+        setBuscaCatalogo={setBuscaCatalogo}
+        setCategoriaCatalogo={setCategoriaCatalogo}
+        setQuantidadeCarrinhoCliente={setQuantidadeCarrinhoCliente}
+        setIdsCarrinhoEquipe={setIdsCarrinhoEquipe}
+        setTotalCarrinhoConfigurado={setTotalCarrinhoConfigurado}
+        setVersaoLista={setVersaoLista}
+        setOrigemPedido={setOrigemPedido}
+        setAparencia={setAparencia}
+      />
       <Rodape aparencia={aparenciaEfetiva} acoes={acoesRodape} />
 
-      {orcamento && <ModalOrcamento pedido={orcamento} fechar={() => setOrcamento(null)} />}
-
-      {/* Pop-up da prévia: ação de cliente não acontece de verdade aqui. */}
-      {avisoPrevia && (
-        <div
-          className={`${classeModalFundo} z-[70] items-center bg-black/60`}
-          role="alertdialog"
-          aria-modal="true"
-          aria-label="Pré-visualização como cliente"
-        >
-          <div
-            className={`${classeModal('sm')} cg-card rounded-3xl p-5 text-center shadow-xl sm:p-6`}
-          >
-            <h2 className="cg-titulo">Isto é só uma pré-visualização</h2>
-            <p className="cg-descricao mt-1">
-              Você está vendo o site como o cliente vê, mas continua na sua conta de administradora.
-              Carrinho, pedido e dados do cliente não são criados nem mostrados aqui. Para trabalhar
-              de verdade, toque em “Voltar à visão adm”.
-            </p>
-            <button
-              type="button"
-              autoFocus
-              className="cg-primaria mt-4 min-h-11 w-full rounded-xl px-4 py-3 font-bold"
-              onClick={() => setAvisoPrevia(false)}
-            >
-              Entendi, continuar vendo
-            </button>
-          </div>
-        </div>
-      )}
-
-      {!previa && usuario && !usuario.lgpdAcceptedAt && (
-        <ModalLgpd
-          aceitando={aceitandoLgpd}
-          aoAceitar={async () => {
-            setAceitandoLgpd(true);
-            try {
-              const r = (await authService.aceitarLgpd()) as { lgpdAcceptedAt: string };
-              const atualizado = { ...usuario, lgpdAcceptedAt: r.lgpdAcceptedAt };
-              setUsuario(atualizado);
-              const sessao = lerSessaoAtual();
-              if (sessao) salvarSessao(sessao.token, atualizado);
-            } finally {
-              setAceitandoLgpd(false);
-            }
-          }}
-        />
-      )}
+      <ModaisApp
+        orcamento={orcamento}
+        avisoPrevia={avisoPrevia}
+        previa={previa}
+        usuario={usuario}
+        aceitandoLgpd={aceitandoLgpd}
+        aoAceitarLgpd={aoAceitarLgpd}
+        setOrcamento={setOrcamento}
+        setAvisoPrevia={setAvisoPrevia}
+      />
     </div>
   );
 }
