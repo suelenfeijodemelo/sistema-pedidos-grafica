@@ -79,6 +79,8 @@ export interface OrdersRepository {
   ): Promise<PedidoRegistro | undefined>;
   excluir(id: number): Promise<void>;
   inserirItens(itens: (typeof schema.orderItems.$inferInsert)[]): Promise<void>;
+  /** Retrato da arte por item ao contratar depois (Rodada 5). Opcional p/ fakes antigos. */
+  atualizarArteItens?(itens: { id: number; artFeeCents: number }[]): Promise<void>;
   /** Itens de vários pedidos numa consulta só (evita N+1 na listagem). */
   itensDosPedidos(orderIds: number[]): Promise<ItemRegistro[]>;
   arquivosDosPedidos(orderIds: number[]): Promise<ArquivoRegistro[]>;
@@ -460,6 +462,14 @@ export class DrizzleOrdersRepository implements OrdersRepository {
     const ITENS_POR_LOTE = 4;
     for (let i = 0; i < itens.length; i += ITENS_POR_LOTE) {
       await this.db.insert(schema.orderItems).values(itens.slice(i, i + ITENS_POR_LOTE));
+    }
+  }
+  async atualizarArteItens(itens: { id: number; artFeeCents: number }[]) {
+    for (const item of itens) {
+      await this.db
+        .update(schema.orderItems)
+        .set({ artFeeCents: item.artFeeCents })
+        .where(eq(schema.orderItems.id, item.id));
     }
   }
   itensDosPedidos(orderIds: number[]) {

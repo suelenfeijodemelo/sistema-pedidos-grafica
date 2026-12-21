@@ -91,6 +91,9 @@ export const products = sqliteTable(
     // Adesivo com/sem recorte: adicional por m² (padrão R$ 20,00/m²).
     supportsCut: integer('supports_cut').notNull().default(0),
     cutExtraPerM2Cents: integer('cut_extra_per_m2_cents').notNull().default(2000),
+    // Criação de arte deste produto (V17): editável no painel/cadastro
+    // pela administradora; existentes nascem em R$ 40,00 e 0 = grátis.
+    artFeeCents: integer('art_fee_cents').notNull().default(4000),
     createdAt: text('created_at').notNull(),
   },
   (t) => [
@@ -253,6 +256,10 @@ export const orderItems = sqliteTable(
     cutExtraPerM2Cents: integer('cut_extra_per_m2_cents'),
     // '' | 'com_recorte' | 'sem_recorte'
     cutOption: text('cut_option').notNull().default(''),
+    // Retrato da arte cobrada nesta linha do carrinho (V17): uma vez por
+    // item, sem multiplicar pela quantidade. Pedido antigo = 0 e o
+    // total antigo continua em orders.art_fee_cents.
+    artFeeCents: integer('art_fee_cents').notNull().default(0),
   },
   (t) => [index('idx_order_items_order').on(t.orderId)],
 );

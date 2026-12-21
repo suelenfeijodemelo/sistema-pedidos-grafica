@@ -153,6 +153,7 @@ describe('DTOs de produto/pedido por m²', () => {
       pricingMode: 'm2',
       pricePerM2Cents: 8000,
       supportsCut: 1,
+      artFeeCents: 4000,
       cutExtraPerM2Cents: 2000,
       createdAt: '2026-12-13',
     });
@@ -216,6 +217,7 @@ describe('OrdersService — pedido com banner/adesivo por m²', () => {
       pricingMode: 'm2',
       pricePerM2Cents: 6000,
       supportsCut: 0,
+      artFeeCents: 4000,
       cutExtraPerM2Cents: 2000,
       createdAt: 'x',
       ...extra,
@@ -308,6 +310,7 @@ describe('OrdersService — pedido com banner/adesivo por m²', () => {
     await service.criar(
       atendente,
       criarPedidoSchema.parse({
+        whatsapp: '81999990000',
         clientName: 'Maria',
         items: [
           {
@@ -332,7 +335,11 @@ describe('OrdersService — pedido com banner/adesivo por m²', () => {
     await expect(
       service.criar(
         atendente,
-        criarPedidoSchema.parse({ clientName: 'Maria', items: [{ productId: 1, quantity: 1 }] }),
+        criarPedidoSchema.parse({
+          whatsapp: '81999990000',
+          clientName: 'Maria',
+          items: [{ productId: 1, quantity: 1 }],
+        }),
       ),
     ).rejects.toMatchObject({ codigo: 'MEDIDAS_OBRIGATORIAS' });
   });
@@ -343,6 +350,7 @@ describe('OrdersService — pedido com banner/adesivo por m²', () => {
       semRecorte.service.criar(
         atendente,
         criarPedidoSchema.parse({
+          whatsapp: '81999990000',
           clientName: 'Maria',
           items: [
             {
@@ -362,6 +370,7 @@ describe('OrdersService — pedido com banner/adesivo por m²', () => {
       semPreco.service.criar(
         atendente,
         criarPedidoSchema.parse({
+          whatsapp: '81999990000',
           clientName: 'Maria',
           items: [{ productId: 1, quantity: 1, widthMeters: 1, heightMeters: 1 }],
         }),

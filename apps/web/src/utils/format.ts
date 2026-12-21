@@ -5,7 +5,7 @@ import {
   STATUS_PAGAMENTO,
   STATUS_PRODUCAO,
   TAXA_JUROS_CARTAO_MENSAL,
-  VALOR_CRIACAO_ARTE_CENTAVOS,
+  VALOR_PADRAO_CRIACAO_ARTE_CENTAVOS,
   descontoPorQuantidade,
   ehFeriadoNacional,
   hojeNaLoja,
@@ -24,7 +24,7 @@ export {
   STATUS_PAGAMENTO,
   STATUS_PRODUCAO,
   TAXA_JUROS_CARTAO_MENSAL,
-  VALOR_CRIACAO_ARTE_CENTAVOS,
+  VALOR_PADRAO_CRIACAO_ARTE_CENTAVOS,
   descontoPorQuantidade,
   ehFeriadoNacional,
   simularParcelas,
@@ -499,6 +499,27 @@ export function descricaoItemPedido(i: ItemPedido): string {
   );
 }
 
+/** Arte por item (retrato) + total; pedido antigo sem retrato mantém o total. */
+export function linhasCriacaoArte(pedido: Pedido): string[] {
+  if (pedido.artOption !== 'contratar' && pedido.artFeeCents <= 0) return [];
+  const somaItens = pedido.items.reduce((soma, i) => soma + (i.artFeeCents ?? 0), 0);
+  if (somaItens === 0 && pedido.artFeeCents > 0)
+    return [`Criação de arte: ${reais(pedido.artFeeCents)}`];
+  const linhas = pedido.items.map(
+    (i) =>
+      `Criação de arte — ${i.productName}: ${(i.artFeeCents ?? 0) > 0 ? reais(i.artFeeCents ?? 0) : 'grátis'}`,
+  );
+  linhas.push(
+    `Criação de arte (total): ${pedido.artFeeCents > 0 ? reais(pedido.artFeeCents) : 'grátis'}`,
+  );
+  return linhas;
+}
+
+/** Rótulo curto da arte de um produto (catálogo/carrinho). */
+export function rotuloArteProduto(artFeeCents: number): string {
+  return artFeeCents > 0 ? `criação de arte ${reais(artFeeCents)}` : 'arte grátis';
+}
+
 /** "Fale conosco": link do WhatsApp comercial (o número não é exibido). */
 export const LINK_FALE_CONOSCO = 'https://wa.me/5581996587414';
 
@@ -515,7 +536,7 @@ export function textoOrcamento(pedido: Pedido): string {
   ];
   if (pedido.discountCents > 0)
     linhas.push(`Desconto por quantidade: -${reais(pedido.discountCents)}`);
-  if (pedido.artFeeCents > 0) linhas.push(`Criação de arte: ${reais(pedido.artFeeCents)}`);
+  linhas.push(...linhasCriacaoArte(pedido));
   linhas.push(`*TOTAL: ${reais(pedido.totalCents)}*`);
   const e1 = {
     amountCents: pedido.entry1AmountCents,

@@ -4,6 +4,7 @@ import {
   AVISO_COMPROVANTE_PIX,
   dataBR,
   descricaoItemPedido,
+  linhasCriacaoArte,
   linkWhatsApp,
   reais,
   textoPrazoEntrega,
@@ -136,11 +137,13 @@ export function ModalOrcamento({ pedido, fechar }: { pedido: Pedido; fechar: () 
               <span>-{reais(pedido.discountCents)}</span>
             </div>
           )}
+          {linhasCriacaoArte(pedido).map((linha, indice) => (
+            <p key={`${indice}-${linha}`}>{linha}</p>
+          ))}
           <div className="mt-2 flex flex-wrap justify-between gap-x-3 text-xl">
             <span className="font-black">TOTAL</span>
             <strong>{reais(pedido.totalCents)}</strong>
           </div>
-          {pedido.artFeeCents > 0 && <p>Criação de arte: {reais(pedido.artFeeCents)}</p>}
           <p className="mt-1">
             {textoEntrada('1ª entrada (sinal)', {
               amountCents: pedido.entry1AmountCents,
@@ -193,8 +196,8 @@ export function ModalOrcamento({ pedido, fechar }: { pedido: Pedido; fechar: () 
           ]) && <p className="break-words">{AVISO_COMPROVANTE_PIX}</p>}
           {pedido.artOption === 'contratar' && (
             <p className="break-words">
-              Criação de arte contratada: envio para aprovação em até 4 dias úteis (sábado e
-              domingo não contam)
+              Criação de arte contratada: envio para aprovação em até 4 dias úteis (sábado e domingo
+              não contam)
               {pedido.artApprovalDueDate ? ` — previsão: ${dataBR(pedido.artApprovalDueDate)}` : ''}
               . O designer entra em contato no WhatsApp em até 1 dia útil para receber os dados da
               arte

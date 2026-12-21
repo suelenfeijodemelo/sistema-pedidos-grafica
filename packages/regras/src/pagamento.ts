@@ -17,8 +17,18 @@ import { somarDiasUteis } from './datas';
  */
 export const TAXA_JUROS_CARTAO_MENSAL = 0.0299;
 export const MAX_PARCELAS_CARTAO = 12;
-/** Criação de arte contratada pelo cliente: R$ 40,00. */
-export const VALOR_CRIACAO_ARTE_CENTAVOS = 4000;
+/**
+ * Valor PADRÃO da criação de arte de um produto: R$ 40,00. Desde a
+ * Rodada 5 o valor real mora em cada produto (editável no painel pela
+ * administradora; 0 = arte grátis) e é cobrado uma vez por linha do
+ * carrinho — esta constante é só o padrão de produto novo/existente.
+ */
+export const VALOR_PADRAO_CRIACAO_ARTE_CENTAVOS = 4000;
+
+/** Soma a arte de cada linha do carrinho (nunca por unidade). */
+export function somarArteItensCentavos(valoresPorItem: number[]): number {
+  return valoresPorItem.reduce((soma, valor) => soma + Math.max(0, Math.round(valor || 0)), 0);
+}
 export const WHATSAPP_FALE_CONOSCO = '5581996587414';
 
 /**

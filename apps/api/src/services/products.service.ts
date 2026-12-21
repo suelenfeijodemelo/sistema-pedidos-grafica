@@ -2,6 +2,7 @@ import { forbidden, notFound, ValidationError } from '../http/errors';
 import { CATALOGO_SIMULADO, type ProductVariation } from '../domain/catalogo';
 import { podeGerenciarProdutos } from '../domain/permissions';
 import { RECORTE_EXTRA_PADRAO_CENTAVOS } from '@cardgraf/regras/pricing';
+import { VALOR_PADRAO_CRIACAO_ARTE_CENTAVOS } from '@cardgraf/regras/pagamento';
 import type { ProductsRepository } from '../repositories/products.repository';
 import type { Storage } from '../repositories/storage';
 import type { TokenPayload } from '../security/auth';
@@ -62,6 +63,7 @@ export class ProductsService {
         pricePerM2Cents: item.pricePerM2Cents ?? 0,
         supportsCut: item.supportsCut ? 1 : 0,
         cutExtraPerM2Cents: item.cutExtraPerM2Cents ?? RECORTE_EXTRA_PADRAO_CENTAVOS,
+        artFeeCents: VALOR_PADRAO_CRIACAO_ARTE_CENTAVOS,
         simulated: 0,
         createdAt: agora(),
       });
@@ -127,6 +129,8 @@ export class ProductsService {
       pricePerM2Cents: dto.pricePerM2Cents ?? 0,
       supportsCut: dto.supportsCut ? 1 : 0,
       cutExtraPerM2Cents: dto.cutExtraPerM2Cents ?? RECORTE_EXTRA_PADRAO_CENTAVOS,
+      // Arte do produto: padrão R$ 40,00; a adm pode trocar/zerar (grátis).
+      artFeeCents: dto.artFeeCents ?? VALOR_PADRAO_CRIACAO_ARTE_CENTAVOS,
       simulated: 0,
       createdAt: agora(),
     });
@@ -159,6 +163,7 @@ export class ProductsService {
     if (typeof dto.supportsCut === 'boolean') alteracoes.supportsCut = dto.supportsCut ? 1 : 0;
     if (typeof dto.cutExtraPerM2Cents === 'number')
       alteracoes.cutExtraPerM2Cents = dto.cutExtraPerM2Cents;
+    if (typeof dto.artFeeCents === 'number') alteracoes.artFeeCents = dto.artFeeCents;
     if (dto.pricingMode || typeof dto.pricePerM2Cents === 'number') {
       // Produto por m² sem preço do m² geraria pedido de graça: barra aqui.
       const atual = await this.products.buscarPorId(id);

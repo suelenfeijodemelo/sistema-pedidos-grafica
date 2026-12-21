@@ -2541,3 +2541,45 @@ entrando), publicação só no dev e `npm run test:fumaca` verde com
 estado civil no aparelho da dona. Produção intocada até a Suelen
 escrever `PUBLICAR`.
 Link de teste: https://cardgraf-sistema-dev.cardgraf-sg.workers.dev
+
+
+## 55. Fase 1, Rodada 5 — arte por produto editável (21/12/2026, só no dev)
+
+Decisão da Suelen: os valores da arte por produto são editados por ela
+no painel ou ao cadastrar o produto, e a arte é cobrada **em cada item
+do carrinho**. Migration **V17** (D1 e Postgres): `products.art_fee_cents`
+com padrão 4000 — produto existente e novo nascem em **R$ 40,00**, para
+nenhum preço mudar sozinho — e `order_items.art_fee_cents` com padrão 0,
+o retrato da arte de cada linha do pedido.
+
+1. **Painel Produtos/Tabela e cadastro/edição.** Cada produto tem
+   “Valor da criação de arte (R$)” editável um por um no card (botão
+   “Salvar arte”, com retorno) e o mesmo campo + “Arte grátis” (zero) no
+   editor completo e no formulário de novo produto (começa em 40,00).
+   Só a administradora edita; o servidor recusa os demais perfis e valor
+   negativo com erro nomeando o campo. Dinheiro em centavos no servidor.
+2. **Catálogo/carrinho/formulário.** O preço do produto aparece separado
+   de “criação de arte R$ X” ou “arte grátis” (vitrine, carrossel,
+   catálogo e detalhe do produto). Ao contratar, a prévia soma a arte de
+   **cada linha** disponível do carrinho, com o detalhe por item:
+   quantidade de unidades não multiplica, o mesmo produto em duas
+   linhas cobra duas vezes e item indisponível não cobra arte (segue
+   fora do total e bloqueando a finalização, Rodada 3).
+3. **Pedido.** Contratar na criação grava o retrato por item e o total em
+   `orders.art_fee_cents`; enviar arte própria cobra zero. Arte grátis
+   cobra zero, mas o fluxo de verificação/criação continua. Contratar
+   depois soma os valores **atuais** de cada item, grava os retratos,
+   não duplica se já contratada — inclusive grátis, distinguida por
+   `artOption`, não pelo valor — e não marca nada como pago (regras dos
+   Passos 7/8 preservadas). Mudar o painel depois não altera pedido
+   antigo.
+4. **Orçamento/detalhe/e-mail/PDF** mostram a arte por item e o total
+   (grátis aparece como grátis); pedido antigo sem retrato continua
+   mostrando o total antigo, sem mudar valor.
+
+Validação: `npm run check` verde com 455 testes (integração: 148, com
+5 casos novos em `fase1-rodada5.test.ts`), migration V17 aplicada só no
+dev com contagens conferidas antes/depois, publicação só no dev e
+fumaça verde. Não testado: editar a arte no painel/cadastro e contratar
+no aparelho da dona. Produção intocada até a Suelen escrever `PUBLICAR`.
+Link de teste: https://cardgraf-sistema-dev.cardgraf-sg.workers.dev

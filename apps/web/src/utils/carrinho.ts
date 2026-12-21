@@ -75,10 +75,11 @@ export interface ItemCarrinhoConfigurado {
  */
 export function calcularTotaisCarrinho(
   itens: ItemCarrinhoConfigurado[],
-  arteCents = 0,
+  contratarArte = false,
 ): { subtotal: number; desconto: number; arte: number; total: number } {
   let subtotal = 0;
   let quantidadeTotal = 0;
+  let arte = 0;
   for (const item of itens) {
     // Item que ficou indisponível não é cobrado nem conta p/ desconto:
     // ele fica visível no carrinho até a pessoa remover (Rodada 3).
@@ -96,9 +97,12 @@ export function calcularTotaisCarrinho(
       : Math.round(precoUnitario(item.produto, item.tamanho ?? '', item.cores ?? 1) * fator);
     subtotal += unitario * item.quantidade;
     quantidadeTotal += item.quantidade;
+    // Arte por linha do carrinho (Rodada 5): uma vez por item, sem
+    // multiplicar a quantidade; indisponível já saiu do laço acima.
+    if (contratarArte) arte += Math.max(0, item.produto.artFeeCents ?? 4000);
   }
   const desconto = Math.round(subtotal * descontoPorQuantidade(quantidadeTotal));
-  return { subtotal, desconto, arte: arteCents, total: subtotal - desconto + arteCents };
+  return { subtotal, desconto, arte, total: subtotal - desconto + arte };
 }
 
 /**

@@ -13,6 +13,20 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ### Adicionado
 
+- **Fase 1, Rodada 5 — arte por produto editável (21/12/2026, branch
+  `dev`, publicado só no dev)**: “Valor da criação de arte” editável
+  pela administradora um por um no painel Produtos/Tabela e no
+  cadastro/edição do produto, com “Arte grátis” (zero); produto
+  existente/novo nasce em R$ 40,00 (migration V17 no D1 e no Postgres,
+  aplicada só no dev). Cobrança por linha/item do carrinho — quantidade
+  não multiplica, mesmo produto em duas linhas cobra duas vezes,
+  indisponível não cobra — com retrato por item
+  (`order_items.art_fee_cents`) e total no pedido; contratar depois usa
+  valores atuais, não duplica (inclusive grátis) e não marca pago;
+  catálogo mostra a arte separada do preço e
+  orçamento/detalhe/e-mail/PDF mostram por item + total. Validação:
+  `npm run check` verde (455 testes; integração 148), publicação só no
+  dev e fumaça verde. Detalhe no manual §55.
 - **Fase 1, Rodada 4 — favicon CG e cadastro limpo (21/12/2026,
   branch `dev`, publicado só no dev)**: aba/atalho com símbolo
   simplificado **CG** aprovado (fundo preto, rosa `#ff2e88`, amarelo

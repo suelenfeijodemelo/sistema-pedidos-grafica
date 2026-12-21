@@ -1,7 +1,8 @@
 import { BusinessRuleError, forbidden, notFound } from '../http/errors';
 import { ehEquipe, podeAprovarArte } from '../domain/permissions';
 import {
-  VALOR_CRIACAO_ARTE_CENTAVOS,
+  VALOR_PADRAO_CRIACAO_ARTE_CENTAVOS,
+  somarArteItensCentavos,
   dataPrevistaEntrega,
   montarDuasEntradas,
   resumirPagamentos,
@@ -184,17 +185,40 @@ export class ArtePedidoService extends PedidosBase {
     await this.orders.excluirArquivo(fileId);
   }
 
-  /** Contratar criação de arte (R$ 40) num pedido já criado, uma única vez. */
+  /**
+   * Contratar criação de arte num pedido já criado, uma única vez.
+   * Valor de cada produto (painel da adm; 0 = grátis), uma vez por item
+   * do pedido. Já contratada — inclusive grátis, total 0 — não cobra de
+   * novo: quem distingue é artOption, não o valor.
+   */
   async contratarArte(usuario: TokenPayload, id: number): Promise<PedidoDto> {
     const pedido = await this.buscarAcessivel(usuario, id);
     this.exigirPedidoAberto(pedido, 'contratar criação de arte');
-    if (pedido.artFeeCents > 0) return this.montarUm(pedido);
-    const totalCents = pedido.totalCents + VALOR_CRIACAO_ARTE_CENTAVOS;
+    if (pedido.artOption === 'contratar' || pedido.artFeeCents > 0) return this.montarUm(pedido);
+    const itens = await this.orders.itensDosPedidos([id]);
+    const idsProdutos = [...new Set(itens.map((i) => i.productId).filter((v) => v != null))];
+    const produtos = idsProdutos.length ? await this.products.buscarPorIds(idsProdutos) : [];
+    const artePorProduto = new Map(
+      produtos.map((produto) => [
+        produto.id,
+        produto.artFeeCents ?? VALOR_PADRAO_CRIACAO_ARTE_CENTAVOS,
+      ]),
+    );
+    const retratos = itens.map((item) => ({
+      id: item.id,
+      // Produto excluído depois: sem valor atual, vale o padrão antigo.
+      artFeeCents:
+        item.productId != null
+          ? (artePorProduto.get(item.productId) ?? VALOR_PADRAO_CRIACAO_ARTE_CENTAVOS)
+          : VALOR_PADRAO_CRIACAO_ARTE_CENTAVOS,
+    }));
+    const artFeeCents = somarArteItensCentavos(retratos.map((item) => item.artFeeCents));
+    const totalCents = pedido.totalCents + artFeeCents;
     // Passo 7: contratar a arte NÃO é pagamento. A 1ª entrada (o que já
     // foi pago) fica exatamente como estava — nunca recalculada a partir
     // de 'pago'/'pago_50' sobre o total novo, o que marcava a arte como
-    // paga sem pagamento. Os R$ 40,00 entram inteiros no falta pagar:
-    // inteiros no falta pagar (total novo − pagamentos confirmados),
+    // paga sem pagamento. A arte entra inteira no falta pagar
+    // (total novo − pagamentos confirmados),
     // sem somar em nenhuma entrada/pagamento. Por isso a opção
     // travada deixa de valer e o pedido volta ao modo manual ('').
     const entradas = montarDuasEntradas({
@@ -236,7 +260,7 @@ export class ArtePedidoService extends PedidosBase {
       customStatusId: pedido.approvedAt ? pedido.customStatusId : null,
       artOption: 'contratar',
       paidOption: '',
-      artFeeCents: VALOR_CRIACAO_ARTE_CENTAVOS,
+      artFeeCents,
       entry1AmountCents: entradas.entry1.amountCents,
       entry1Method: entradas.entry1.method,
       entry1InterestCents: entradas.entry1.interestCents,
@@ -259,6 +283,7 @@ export class ArtePedidoService extends PedidosBase {
       dueDate: resumoArte.confirmedCents * 2 >= totalCents ? pedido.dueDate : null,
       updatedAt: agora(),
     });
+    await this.orders.atualizarArteItens?.(retratos);
     const criadoEmBruto = new Date(pedido.createdAt);
     const criadoEm = Number.isNaN(criadoEmBruto.getTime()) ? new Date() : criadoEmBruto;
     if (novoStatus === 'pedido_em_verificacao') {

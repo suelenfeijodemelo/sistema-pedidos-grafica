@@ -31,6 +31,8 @@ export interface ItemOrcamentoExterno {
   pricePerM2Cents: number | null;
   cutExtraPerM2Cents: number | null;
   cutOption: string;
+  /** Retrato da arte desta linha (0 em pedido antigo/sem contratação). */
+  artFeeCents?: number;
 }
 
 /** Retrato mínimo do pedido usado nas mensagens (sem campos internos). */
@@ -108,6 +110,22 @@ export function descricaoItemExterno(i: ItemOrcamentoExterno): string {
   );
 }
 
+/** Arte por item (retrato) + total; pedido antigo sem retrato mantém o total. */
+export function linhasCriacaoArteExterna(pedido: PedidoExterno): string[] {
+  if (pedido.artOption !== 'contratar' && pedido.artFeeCents <= 0) return [];
+  const somaItens = pedido.items.reduce((soma, i) => soma + (i.artFeeCents ?? 0), 0);
+  if (somaItens === 0 && pedido.artFeeCents > 0)
+    return [`Criação de arte: ${reais(pedido.artFeeCents)}`];
+  const linhas = pedido.items.map(
+    (i) =>
+      `Criação de arte — ${i.productName}: ${(i.artFeeCents ?? 0) > 0 ? reais(i.artFeeCents ?? 0) : 'grátis'}`,
+  );
+  linhas.push(
+    `Criação de arte (total): ${pedido.artFeeCents > 0 ? reais(pedido.artFeeCents) : 'grátis'}`,
+  );
+  return linhas;
+}
+
 /** Linha "falta pagar" — nunca consta como já pago o que falta. */
 export function textoFaltaPagarExterno(pedido: PedidoExterno): string {
   if (pedido.remainingCents <= 0) return 'Pagamento: nada falta pagar.';
@@ -131,7 +149,16 @@ export function proximoPassoPedido(pedido: PedidoExterno): string {
   const producao = pedido.productionStatus;
   if (
     producao &&
-    ['arte_em_criacao', 'arte_em_aprovacao', 'arte_aprovada', 'em_producao', 'pronto', 'entregue', 'cancelado', 'pedido_em_verificacao'].includes(producao)
+    [
+      'arte_em_criacao',
+      'arte_em_aprovacao',
+      'arte_aprovada',
+      'em_producao',
+      'pronto',
+      'entregue',
+      'cancelado',
+      'pedido_em_verificacao',
+    ].includes(producao)
   )
     return proximoPassoStatus(producao);
   return proximoPassoStatus(pedido.status);
@@ -174,7 +201,7 @@ function linhasResumo(pedido: PedidoExterno): string[] {
   ];
   if (pedido.discountCents > 0)
     linhas.push(`Desconto por quantidade: -${reais(pedido.discountCents)}`);
-  if (pedido.artFeeCents > 0) linhas.push(`Criação de arte: ${reais(pedido.artFeeCents)}`);
+  linhas.push(...linhasCriacaoArteExterna(pedido));
   linhas.push(`TOTAL: ${reais(pedido.totalCents)}`);
   linhas.push(
     `1ª entrada (sinal): ${reais(pedido.entry1AmountCents)}${pedido.entry1Method ? ` — ${pedido.entry1Method}` : ''}`,
@@ -226,11 +253,7 @@ export interface MensagemExterna {
 }
 
 const escaparHtml = (valor: string) =>
-  valor
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+  valor.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 const htmlDeLinhas = (linhas: string[]) =>
   linhas.map((l) => (l === '' ? '<br>' : `<p style="margin:4px 0">${escaparHtml(l)}</p>`)).join('');
@@ -353,8 +376,7 @@ export function gerarPdfOrcamento(pedido: PedidoExterno): Uint8Array {
   objetos[2] =
     `<< /Type /Pages /Kids [${idsPaginas.map((id) => `${id} 0 R`).join(' ')}] ` +
     `/Count ${paginas.length} >>`;
-  objetos[3] =
-    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
+  objetos[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
   paginas.forEach((linhasPagina, indice) => {
     const idPagina = idsPaginas[indice];
     const idConteudo = idPagina + 1;
@@ -385,8 +407,7 @@ export function gerarPdfOrcamento(pedido: PedidoExterno): Uint8Array {
     pdf += `${String(deslocamentos[id]).padStart(10, '0')} 00000 n \n`;
   }
   pdf +=
-    `trailer\n<< /Size ${totalObjetos + 1} /Root 1 0 R >>\n` +
-    `startxref\n${inicioXref}\n%%EOF\n`;
+    `trailer\n<< /Size ${totalObjetos + 1} /Root 1 0 R >>\n` + `startxref\n${inicioXref}\n%%EOF\n`;
   return bytesLatin1(pdf);
 }
 

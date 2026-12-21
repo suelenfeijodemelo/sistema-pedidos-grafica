@@ -25,6 +25,7 @@ const produtoUnidade: Produto = {
   pricePerM2Cents: 0,
   supportsCut: false,
   cutExtraPerM2Cents: 0,
+  artFeeCents: 2500,
   photoUrl: null,
 };
 
@@ -37,6 +38,7 @@ const adesivoM2: Produto = {
   pricePerM2Cents: 8000, // R$ 80,00/m²
   supportsCut: true,
   cutExtraPerM2Cents: 2000, // +R$ 20,00/m² com recorte
+  artFeeCents: 0, // arte grátis neste produto
 };
 
 describe('Carrinho — valor total do pedido, não soma de unitários', () => {
@@ -80,10 +82,11 @@ describe('Carrinho — valor total do pedido, não soma de unitários', () => {
           comRecorte: false,
         },
       ],
-      4000, // criação de arte R$ 40,00
+      true, // contratar arte: R$ 25,00 do cartão + grátis do adesivo
     );
-    // R$ 47,00 + 3 × (2 m² × R$ 80,00) + R$ 40,00 = R$ 567,00.
-    expect(totais.total).toBe(56700);
+    // R$ 47,00 + 3 × (2 m² × R$ 80,00) + R$ 25,00 = R$ 552,00.
+    expect(totais.arte).toBe(2500);
+    expect(totais.total).toBe(55200);
   });
 
   it('estimativa pelos ids usa a configuração padrão (100 peças; 1 m² com recorte)', () => {
@@ -107,6 +110,27 @@ describe('Carrinho — valor total do pedido, não soma de unitários', () => {
     expect(totais).toEqual({ subtotal: 4700, desconto: 0, arte: 0, total: 4700 });
     expect(totalEstimadoCarrinhoCents([3], [indisponivel])).toBe(0);
     expect(totalEstimadoCarrinhoCents([1, 3], [produtoUnidade, indisponivel])).toBe(44650);
+  });
+
+  it('arte por linha: quantidade não multiplica, mesmo produto 2x cobra 2x, indisponível fora', () => {
+    const indisponivel: Produto = { ...produtoUnidade, id: 3, active: false, artFeeCents: 9000 };
+    const totais = calcularTotaisCarrinho(
+      [
+        { produto: produtoUnidade, quantidade: 500, tamanho: 'Padrão', cores: 4 },
+        { produto: produtoUnidade, quantidade: 1, tamanho: 'Padrão', cores: 4 },
+        { produto: indisponivel, quantidade: 10, tamanho: 'Padrão', cores: 4 },
+      ],
+      true,
+    );
+    // Duas linhas do mesmo produto: 2 × R$ 25,00; 500 peças não multiplicam.
+    expect(totais.arte).toBe(5000);
+    // Enviar arte própria: zero.
+    expect(
+      calcularTotaisCarrinho(
+        [{ produto: produtoUnidade, quantidade: 10, tamanho: 'Padrão', cores: 4 }],
+        false,
+      ).arte,
+    ).toBe(0);
   });
 
   it('remover selecionados tira só os marcados e mantém os demais', () => {

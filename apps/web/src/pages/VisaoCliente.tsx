@@ -1,10 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FormularioPedido } from '../components/FormularioPedido';
-import { Botao, SeloIndisponivel, classeInput, classeModal, classeModalFundo } from '../components/ui';
+import {
+  Botao,
+  SeloIndisponivel,
+  classeInput,
+  classeModal,
+  classeModalFundo,
+} from '../components/ui';
 import { produtoDisponivel } from '../utils/carrinho';
 import { useToasts } from '../components/Toasts';
 import type { Pedido, Produto, StatusPersonalizado, Usuario } from '../types';
-import { rotuloPrazoDiasUteis, rotuloPrecoProduto } from '../utils/format';
+import { rotuloArteProduto, rotuloPrazoDiasUteis, rotuloPrecoProduto } from '../utils/format';
 import { ListaPedidos } from './Pedidos';
 import { MeuPerfil } from './MeuPerfil';
 
@@ -141,7 +147,9 @@ export function VisaoCliente({
   function adicionarAoCarrinho(produto: Produto, finalizar = false) {
     if (!produtoDisponivel(produto)) {
       toasts.erro(
-        new Error(`"${produto.name}" está indisponível no momento e não pode ser adicionado ao carrinho.`),
+        new Error(
+          `"${produto.name}" está indisponível no momento e não pode ser adicionado ao carrinho.`,
+        ),
         'Produto indisponível',
       );
       return;
@@ -345,7 +353,8 @@ export function VisaoCliente({
                                   setBusca(p.name);
                                 }}
                               >
-                                {p.name}{produtoDisponivel(p) ? '' : ' — Indisponível'}
+                                {p.name}
+                                {produtoDisponivel(p) ? '' : ' — Indisponível'}
                               </button>
                             </li>
                           ))}
@@ -392,7 +401,9 @@ export function VisaoCliente({
                         className={`imagem-expansivel h-40 w-full object-cover lg:h-48 ${produtoDisponivel(produto) ? 'hover:scale-105' : 'opacity-50 grayscale'}`}
                       />
                     ) : (
-                      <div className={`imagem-expansivel flex h-40 items-center justify-center cg-painel text-5xl ${produtoDisponivel(produto) ? 'hover:scale-105' : 'opacity-50 grayscale'}`}>
+                      <div
+                        className={`imagem-expansivel flex h-40 items-center justify-center cg-painel text-5xl ${produtoDisponivel(produto) ? 'hover:scale-105' : 'opacity-50 grayscale'}`}
+                      >
                         📦
                       </div>
                     )}
@@ -436,6 +447,9 @@ export function VisaoCliente({
                       <span className="cg-descricao">
                         {' '}
                         • prazo {rotuloPrazoDiasUteis(produto.productionDays)}
+                      </span>
+                      <span className="cg-descricao block">
+                        {rotuloArteProduto(produto.artFeeCents ?? 4000)}
                       </span>
                     </p>
                     {produtoDisponivel(produto) ? (
@@ -548,6 +562,9 @@ export function VisaoCliente({
                   {rotuloPrecoProduto(imagemExpandida)}
                 </strong>{' '}
                 • prazo de produção {rotuloPrazoDiasUteis(imagemExpandida.productionDays)}
+                <span className="cg-descricao block">
+                  {rotuloArteProduto(imagemExpandida.artFeeCents ?? 4000)}
+                </span>
               </p>
               {produtoDisponivel(imagemExpandida) ? (
                 <div className="mt-3 grid gap-2 sm:grid-cols-2">

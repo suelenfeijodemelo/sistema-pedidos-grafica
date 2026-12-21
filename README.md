@@ -225,8 +225,10 @@ O sistema organiza esse fluxo de ponta a ponta:
   itens configurados — quantidade, m², desconto e arte), nunca a soma
   dos preços unitários; e **clicar no carrinho abre o carrinho de
   compras** também para administradora/atendente (não o catálogo).
-- **Arte**: cliente envia o arquivo **ou** contrata a criação por
-  **R$ 40,00** (somado ao total). Ao contratar, some para o cliente a opção
+- **Arte**: cliente envia o arquivo **ou** contrata a criação pelo
+  **valor de cada produto** (editável pela administradora no painel/
+  cadastro, padrão R$ 40,00, podendo ser grátis; cobrado uma vez por
+  item do carrinho e somado ao total). Ao contratar, some para o cliente a opção
   de enviar arquivo e o pedido entra em **Pedido em verificação**
   (independente do valor pago): envio
   para aprovação em até **4 dias úteis** e designer contatando no WhatsApp
@@ -424,6 +426,10 @@ o pedido (não dá para se passar por outro cliente).
   `VALIDACAO` genérico — a mensagem diz o campo inválido — e excluir
   cliente/funcionário remove só a conta de acesso, preservando pedidos
   e ficha (desvinculados), sem `ERRO_INTERNO` de chave estrangeira.
+- **Arte por produto editável** (manual §55, Fase 1 Rodada 5, só no
+  dev): valor da criação de arte por produto no painel Produtos/Tabela
+  e no cadastro/edição, com arte grátis, padrão R$ 40,00 (migration
+  V17), cobrança por item do carrinho e retrato por item no pedido.
 - **Favicon CG e cadastro limpo** (manual §54, Fase 1 Rodada 4, só no
   dev): aba/atalho com símbolo simplificado **CG** (SVG + PNG
   16/32/180/192/512 + manifest, tema `#111111`); logo completa segue
@@ -520,7 +526,7 @@ regras com mocks de repositório, sem subir servidor nem banco.
 zero, sem dependência) com as regras puras que a tela e o servidor precisam
 calcular igual: `datas.ts` (fuso America/Recife, feriados, dias úteis),
 `pagamento.ts` (juros do cartão, duas entradas, sinal de 50%, arte de
-R$ 40,00), `pricing.ts` (unitário, m²/recorte, desconto por quantidade) e
+padrão R$ 40,00), `pricing.ts` (unitário, m²/recorte, desconto por quantidade) e
 `status.ts` (status, eixos produção × pagamento, fluxo de 9/12 etapas,
 prazo). Antes cada regra vivia espelhada em `apps/api/src/domain` e
 `apps/web/src/utils/format.ts`; agora os dois lados importam da mesma
@@ -792,7 +798,7 @@ npm run db:migrate:remote         # aplicar no D1 de produção
   no código, na migration V4, no manual e na tela — e é configurável por
   produto.
 - **Desconto por quantidade** sobre o subtotal (faixas a partir de 100
-  unidades), **criação de arte de R$ 40,00** somada ao total e **juros de
+  unidades), **criação de arte por produto** somada ao total e **juros de
   cartão de 2,99% a.m.** simulado por entrada (constante única em
   `packages/regras`, importada pela tela e pelo servidor — Passo 12).
 - **Aprovação de arte travada + prazo**: só vira `arte_aprovada` com
@@ -879,7 +885,7 @@ npm run format         # Prettier
 
 Os testes ficam em `apps/api/src/__tests__/` e cobrem as regras que não
 podem quebrar: cálculo/desconto, **área/preço por m²/recorte**, sinal de
-50% e arte de R$ 40, duas entradas e juros, permissões de exclusão,
+50% e arte por produto, duas entradas e juros, permissões de exclusão,
 aprovação de arte, atrasado, status, **visibilidade/geração de
 notificações por perfil, rate limit**, DTOs/erros e a tradução de SQL do
 modo local — os unitários usam mocks de repositório para testar services

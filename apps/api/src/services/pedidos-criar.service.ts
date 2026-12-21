@@ -7,7 +7,7 @@ import {
   precoUnitarioCentavos,
 } from '@cardgraf/regras/pricing';
 import {
-  VALOR_CRIACAO_ARTE_CENTAVOS,
+  somarArteItensCentavos,
   clientePagouSinalMinimo,
   dataPrevistaEntrega,
   montarDuasEntradas,
@@ -142,6 +142,8 @@ export class CriarPedidoService extends PedidosBase {
           pricePerM2Cents: produto.pricePerM2Cents,
           cutExtraPerM2Cents: comRecorte ? produto.cutExtraPerM2Cents : 0,
           cutOption: produto.supportsCut ? (comRecorte ? 'com_recorte' : 'sem_recorte') : '',
+          // Retrato da arte desta linha (uma vez, sem multiplicar peças).
+          artFeeCents: dto.artOption === 'contratar' ? produto.artFeeCents : 0,
         };
       }
 
@@ -164,13 +166,19 @@ export class CriarPedidoService extends PedidosBase {
         pricePerM2Cents: null,
         cutExtraPerM2Cents: null,
         cutOption: '',
+        artFeeCents: dto.artOption === 'contratar' ? produto.artFeeCents : 0,
       };
     });
     const calculado = calcularPedido(itens, descontoPorQuantidade);
 
-    // Arte do cliente: envia o arquivo OU contrata a criação por R$ 40,00.
+    // Arte do cliente: envia o arquivo OU contrata a criação. O valor é
+    // o de cada produto (painel da adm; 0 = grátis), cobrado uma vez por
+    // linha do carrinho — quantidade de unidades não multiplica.
     if (ehCliente && !dto.artOption) throw new BusinessRuleError('ARTE_OPCAO_OBRIGATORIA');
-    const artFeeCents = dto.artOption === 'contratar' ? VALOR_CRIACAO_ARTE_CENTAVOS : 0;
+    const artFeeCents =
+      dto.artOption === 'contratar'
+        ? somarArteItensCentavos(itens.map((item) => item.artFeeCents))
+        : 0;
     const totalCents = calculado.totalCents + artFeeCents;
     // Regra: pedido com valor igual ou menor que zero NÃO registra
     // (produto sem preço, desconto que zera etc.) — vale p/ todos os

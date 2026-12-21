@@ -158,7 +158,7 @@ export const CODIGOS_ERRO = {
   },
   ARTE_OPCAO_OBRIGATORIA: {
     http: 422,
-    mensagem: 'Envie o arquivo da arte ou contrate a criação de arte por R$ 40,00.',
+    mensagem: 'Envie o arquivo da arte ou contrate a criação de arte.',
   },
   LGPD_NAO_ACEITA: {
     http: 422,

@@ -9,7 +9,6 @@ import type {
 } from '../types';
 import {
   FORMAS_PAGAMENTO,
-  VALOR_CRIACAO_ARTE_CENTAVOS,
   ehPorM2,
   montarEntradas,
   reais,
@@ -42,7 +41,7 @@ import { FormularioPedidoPagamento } from './FormularioPedidoPagamento';
  * Formulário de novo pedido (equipe e cliente).
  * Fase 2: cliente cadastrado selecionável; cliente logado usa os dados do
  * perfil; duas entradas com forma própria e valor manual; cartão parcelado
- * com juros; entrega ou retirada; arte enviada ou contratada (R$ 40);
+ * com juros; entrega ou retirada; arte enviada ou contratada (valor de cada produto);
  * prazo vem do produto/variação (cliente não escolhe).
  * Carrinho: cada clique em "Adicionar ao carrinho" no catálogo acrescenta
  * UM item aqui (prop adicaoCarrinho), sem desmontar o formulário — voltar
@@ -362,12 +361,17 @@ export function FormularioPedido({
     });
     // Mesma conta do ícone do carrinho no topo (utils/carrinho):
     // soma dos totais dos itens, nunca dos unitários.
-    const temDisponivel = configurados.some((item) => produtoDisponivel(item.produto));
-    const totais = calcularTotaisCarrinho(
-      configurados,
-      arteOpcao === 'contratar' && temDisponivel ? VALOR_CRIACAO_ARTE_CENTAVOS : 0,
-    );
-    return { ...totais, maiorPrazo };
+    const totais = calcularTotaisCarrinho(configurados, arteOpcao === 'contratar');
+    // Prévia da contratação (mesmo antes de escolher): arte de cada
+    // linha disponível, uma vez por item — indisponível fora.
+    const arteItens = configurados
+      .filter((item) => produtoDisponivel(item.produto))
+      .map((item) => ({
+        nome: item.produto.name,
+        artFeeCents: Math.max(0, item.produto.artFeeCents ?? 4000),
+      }));
+    const arteSeContratar = arteItens.reduce((soma, item) => soma + item.artFeeCents, 0);
+    return { ...totais, maiorPrazo, arteItens, arteSeContratar };
   }, [itens, produtos, arteOpcao]);
 
   // Total configurado sobe p/ o topo: o carrinho mostra o valor total
@@ -584,7 +588,7 @@ export function FormularioPedido({
             toasts.erro(
               new ApiError(
                 err.codigo,
-                'Seu pedido foi criado, mas o envio de arquivos ainda não está ativado. Envie a arte pelo nosso WhatsApp (botão “Fale por WhatsApp” no rodapé) ou contrate a criação de arte por R$ 40,00 dentro do pedido em "Meus pedidos".',
+                'Seu pedido foi criado, mas o envio de arquivos ainda não está ativado. Envie a arte pelo nosso WhatsApp (botão “Fale por WhatsApp” no rodapé) ou contrate a criação de arte dentro do pedido em "Meus pedidos".',
                 err.status,
               ),
               'Pedido criado — arte não enviada',
@@ -718,6 +722,8 @@ export function FormularioPedido({
         setArteOpcao={setArteOpcao}
         armazenamentoOk={armazenamentoOk}
         setArteArquivo={setArteArquivo}
+        arteItens={calculo.arteItens}
+        arteTotalCents={calculo.arteSeContratar}
       />
 
       {/* Fluxo que o pedido vai seguir, conforme a arte escolhida,
@@ -777,10 +783,10 @@ export function FormularioPedido({
             <span>-{reais(calculo.desconto)}</span>
           </div>
         )}
-        {calculo.arte > 0 && (
+        {arteOpcao === 'contratar' && (
           <div className="flex flex-wrap justify-between gap-x-4">
-            <span>Criação de arte</span>
-            <span>{reais(calculo.arte)}</span>
+            <span>Criação de arte (total)</span>
+            <span>{calculo.arte > 0 ? reais(calculo.arte) : 'grátis'}</span>
           </div>
         )}
         <div className="mt-1 flex flex-wrap justify-between gap-x-4 text-xl font-black">
@@ -843,8 +849,8 @@ export function FormularioPedido({
           role="alert"
         >
           Há item indisponível no carrinho (
-          {[...new Set(itensIndisponiveis.map((p) => p.name))].join(', ')}). Ele não entra no
-          total. Remova esse item para finalizar o pedido.
+          {[...new Set(itensIndisponiveis.map((p) => p.name))].join(', ')}). Ele não entra no total.
+          Remova esse item para finalizar o pedido.
         </p>
       )}
       <Botao
@@ -872,11 +878,9 @@ export function FormularioPedido({
               {duplicado.clienteExistente.whatsapp
                 ? ` (${duplicado.clienteExistente.whatsapp})`
                 : ''}
-              {duplicado.clienteExistente.email
-                ? ` • ${duplicado.clienteExistente.email}`
-                : ''}
-              . Para não duplicar a pessoa, use o cadastro existente — o pedido continua como
-              está, sem redigitar.
+              {duplicado.clienteExistente.email ? ` • ${duplicado.clienteExistente.email}` : ''}.
+              Para não duplicar a pessoa, use o cadastro existente — o pedido continua como está,
+              sem redigitar.
             </p>
             <div className="mt-4 space-y-2">
               <Botao
@@ -950,7 +954,8 @@ export function FormularioPedido({
                   setPopupArte(false);
                 }}
               >
-                Contratar criação de arte por {reais(VALOR_CRIACAO_ARTE_CENTAVOS)}
+                Contratar criação de arte —{' '}
+                {calculo.arteSeContratar > 0 ? reais(calculo.arteSeContratar) : 'grátis'}
               </Botao>
               <Botao
                 type="button"

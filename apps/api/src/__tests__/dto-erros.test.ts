@@ -53,6 +53,7 @@ describe('DTOs e validações (Zod)', () => {
       pricingMode: 'unidade',
       pricePerM2Cents: 0,
       supportsCut: 0,
+      artFeeCents: 4000,
       cutExtraPerM2Cents: 2000,
       createdAt: '2026-12-13',
     });

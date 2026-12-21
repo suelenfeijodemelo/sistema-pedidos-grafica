@@ -36,6 +36,8 @@ export interface Produto {
   /** Adesivo: oferece com/sem recorte (adicional por m²). */
   supportsCut: boolean;
   cutExtraPerM2Cents: number;
+  /** Criação de arte deste produto (centavos; 0 = grátis). */
+  artFeeCents: number;
   photoUrl: string | null;
   /** Disponibilidade (Fase 1, Rodada 3): false = aparece marcado
    * "Indisponível", sem botão de compra. Ausente em fixture antiga = ativo. */
@@ -70,6 +72,8 @@ export interface ItemPedido {
   pricePerM2Cents: number | null;
   cutExtraPerM2Cents: number | null;
   cutOption: string; // '' | 'com_recorte' | 'sem_recorte'
+  /** Retrato da arte desta linha (0 = grátis/sem contratação/antigo). */
+  artFeeCents: number;
   widthMeters: number | null;
   heightMeters: number | null;
   areaM2: number | null;

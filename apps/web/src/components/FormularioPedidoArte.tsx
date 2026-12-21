@@ -1,5 +1,5 @@
 import type { Dispatch, SetStateAction } from 'react';
-import { VALOR_CRIACAO_ARTE_CENTAVOS, reais } from '../utils/format';
+import { reais, rotuloArteProduto } from '../utils/format';
 
 /**
  * Bloco "Arte do pedido" do formulário de pedido (Passo 12, Rodada 3):
@@ -13,13 +13,29 @@ export function FormularioPedidoArte({
   setArteOpcao,
   armazenamentoOk,
   setArteArquivo,
+  arteItens,
+  arteTotalCents,
 }: {
   ehCliente: boolean;
   arteOpcao: 'enviar' | 'contratar';
   setArteOpcao: Dispatch<SetStateAction<'enviar' | 'contratar'>>;
   armazenamentoOk: boolean | null;
   setArteArquivo: Dispatch<SetStateAction<File | null>>;
+  /** Arte de cada linha disponível do carrinho (uma vez por item). */
+  arteItens: { nome: string; artFeeCents: number }[];
+  arteTotalCents: number;
 }) {
+  const rotuloTotal = arteTotalCents > 0 ? reais(arteTotalCents) : 'grátis';
+  const detalheItens =
+    arteItens.length > 0 ? (
+      <span className="mt-1 block cg-descricao break-words">
+        {arteItens.map((item, indice) => (
+          <span key={`${indice}-${item.nome}`} className="block">
+            {item.nome}: {rotuloArteProduto(item.artFeeCents)}
+          </span>
+        ))}
+      </span>
+    ) : null;
   return (
     <fieldset className="min-w-0 space-y-2 rounded-2xl border cg-borda p-3">
       <legend className="px-1 font-bold">Arte do pedido</legend>
@@ -27,9 +43,8 @@ export function FormularioPedidoArte({
         /* Cliente contratou a criação: some a opção de enviar arquivo;
            fica só o bloco contratado + informativo + alterar escolha. */
         <div className="min-w-0 rounded-xl border cg-borda-primaria cg-painel p-3">
-          <p className="font-bold break-words">
-            Contratar criação de arte — {reais(VALOR_CRIACAO_ARTE_CENTAVOS)}
-          </p>
+          <p className="font-bold break-words">Contratar criação de arte — {rotuloTotal}</p>
+          {detalheItens}
           <p className="mt-1 cg-descricao break-words">
             Status ao concluir: <strong>Pedido em verificação</strong> (independente do valor pago).
             Nossa equipe cria a arte e envia para a sua aprovação em até{' '}
@@ -81,12 +96,13 @@ export function FormularioPedidoArte({
               onChange={() => setArteOpcao('contratar')}
             />
             <span className="min-w-0 flex-1 break-words">
-              <strong>Contratar criação de arte — {reais(VALOR_CRIACAO_ARTE_CENTAVOS)}</strong>
+              <strong>Contratar criação de arte — {rotuloTotal}</strong>
+              {detalheItens}
               <span className="block cg-descricao break-words">
-                Nossa equipe cria a arte e soma {reais(VALOR_CRIACAO_ARTE_CENTAVOS)} ao total do
-                pedido. Status ao concluir: Pedido em verificação (independente do valor pago), com
-                envio para aprovação em até 4 dias úteis (sábado, domingo e feriado não contam) e
-                contato do designer no WhatsApp em até 1 dia útil para receber os dados da arte.
+                Nossa equipe cria a arte de cada item e soma {rotuloTotal} ao total do pedido.
+                Status ao concluir: Pedido em verificação (independente do valor pago), com envio
+                para aprovação em até 4 dias úteis (sábado, domingo e feriado não contam) e contato
+                do designer no WhatsApp em até 1 dia útil para receber os dados da arte.
               </span>
             </span>
           </label>

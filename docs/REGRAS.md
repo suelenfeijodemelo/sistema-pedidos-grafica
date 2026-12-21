@@ -148,6 +148,20 @@ Meu perfil, Clientes e Perfis e das respostas da API; envio antigo de
 histórico/coluna. Sem migration. Só no dev; produção só com
 `PUBLICAR`. Detalhe no manual §54.
 
+## Fase 1, Rodada 5 — arte por produto editável (21/12/2026)
+
+Aprovada pela Suelen: valor da criação de arte por produto, editado por
+ela no painel Produtos/Tabela (um por um) ou no cadastro/edição do
+produto, com “Arte grátis” = zero; produto existente/novo nasce em
+R$ 40,00 (migration V17, só no dev). Cobrança **por linha/item do
+carrinho**: quantidade não multiplica, mesmo produto em duas linhas
+cobra duas vezes, indisponível não cobra. Retrato por item em
+`order_items.art_fee_cents` e total em `orders.art_fee_cents`; contratar
+depois usa valores atuais, não duplica (inclusive grátis) e não marca
+pago; mudar o painel não altera pedido antigo. Só no dev; produção só
+com `PUBLICAR`. Detalhe no manual §55. A contradição nº 1 abaixo ficou
+resolvida por esta decisão.
+
 ## Tabelas de regras do negócio (levantadas em 15/12/2026)
 
 > Como ler: estas tabelas descrevem o que o **código faz hoje** na branch
@@ -169,8 +183,7 @@ histórico/coluna. Sem migration. Só no dev; produção só com
 | Banner/adesivo por m²: peça = largura × altura (m) × preço do m². Sem medidas ou sem preço do m², o pedido é recusado. | Banner 1,20 × 0,80 m = 0,96 m² × R$ 60,00/m² = R$ 57,60 por peça. | `packages/regras/src/pricing.ts` — `calcularPrecoPorM2`; recusas `MEDIDAS_OBRIGATORIAS`/`PRECO_M2_NAO_CONFIGURADO` em `pedidos-criar.service.ts` |
 | Adesivo com recorte soma adicional **por m²** (padrão +R$ 20,00/m², editável no produto), nunca valor fixo por peça. Recorte em produto que não oferece é recusado. | Adesivo 1,00 × 0,50 m = 0,50 m²: sem recorte a R$ 80,00/m² = R$ 40,00; com recorte a R$ 100,00/m² = R$ 50,00. | `RECORTE_EXTRA_PADRAO_CENTAVOS` e `calcularPrecoPorM2` em `packages/regras/src/pricing.ts`; `RECORTE_NAO_DISPONIVEL` em `pedidos-criar.service.ts` |
 | Desconto por quantidade sobre o subtotal, pela quantidade total de peças do pedido: 100+ = 5%, 300+ = 7%, 500+ = 10%, 1000+ = 15%; abaixo de 100, sem desconto. | Subtotal R$ 1.000,00: 99 peças paga R$ 1.000,00; 100 peças paga R$ 950,00; 300 paga R$ 930,00; 500 paga R$ 900,00; 1000 paga R$ 850,00. | `descontoPorQuantidade` em `packages/regras/src/pricing.ts`; aplicado em `calcularPedido` |
-| Criação de arte contratada soma **R$ 40,00 fixos por pedido**, depois do desconto (a arte não recebe desconto). Contratar depois, em pedido já criado, soma os mesmos R$ 40,00 uma única vez. | Itens R$ 200,00 + arte R$ 40,00 = total R$ 240,00. Com desconto: subtotal R$ 1.000,00 − R$ 150,00 + R$ 40,00 = R$ 890,00. | `VALOR_CRIACAO_ARTE_CENTAVOS` em `packages/regras/src/pagamento.ts`; soma em `pedidos-arte.service.ts` — `criar` e `contratarArte` |
-| Valor da arte individual por produto, alguns produtos com arte grátis e soma da arte de cada produto: **não definido — confirmar** (decisão conversada em 14/12/2026, ainda não está no código nem nos documentos; hoje vale o fixo de R$ 40,00 por pedido acima). | Pedido com 2 produtos de arte contratada hoje soma R$ 40,00 uma vez, não R$ 80,00. | Não existe no código; ver contradição nº 1 |
+| Criação de arte contratada soma o **valor de cada produto** (editável pela adm; padrão R$ 40,00, zero = grátis), **uma vez por linha/item do carrinho**, depois do desconto (a arte não recebe desconto). Quantidade não multiplica; mesmo produto em duas linhas cobra duas vezes. Contratar depois soma os valores atuais de cada item, uma única vez. | Cartão (arte R$ 25,00) + tag (arte grátis) + cartão de novo = arte R$ 50,00. | `products.art_fee_cents`/`order_items.art_fee_cents` (V17); `somarArteItensCentavos` em `packages/regras/src/pagamento.ts`; `pedidos-criar.service.ts` e `pedidos-arte.service.ts` |
 | Pedido com total igual ou menor que R$ 0,00 não registra, em nenhum perfil. | Produto sem preço gerando total R$ 0,00: recusa `PEDIDO_VALOR_INVALIDO`, nenhum pedido criado. | `apps/api/src/services/pedidos-criar.service.ts` — `criar` |
 | Produto inativo aparece marcado **Indisponível** no catálogo (sem botão de compra) e não entra em pedido novo, nem chamando a API direto. | Sacola desativada de R$ 1,80 no pedido: recusa `PRODUTO_INATIVO`, sem criar pedido. | `apps/api/src/services/pedidos-criar.service.ts` — `criar` |
 | Tamanho, cores ou variação fora das opções cadastradas são recusados; nunca calculados com fator 1 silencioso. | Kraft só tem 1–4 cores; pedir 5 cores: recusa `OPCAO_PRODUTO_INVALIDA`. | `apps/api/src/services/pedidos-criar.service.ts` — validação de opções em `criar` |
@@ -196,7 +209,7 @@ histórico/coluna. Sem migration. Só no dev; produção só com
 | Cartão de crédito parcelado tem juros simulado de 2,99% ao mês (tabela Price), de 1x a 12x; 1x sem juros. Outras formas não têm juros. | R$ 1.000,00 no cartão: 1x de R$ 1.000,00; 3x de R$ 353,46 (total R$ 1.060,38, juros de R$ 60,38); 12x de R$ 100,40 (total R$ 1.204,80). | `TAXA_JUROS_CARTAO_MENSAL`, `MAX_PARCELAS_CARTAO` e `simularParcelas` em `packages/regras/src/pagamento.ts` (fonte única: a tela importa do mesmo pacote, Passo 12 Rodada 1) |
 | Total a pagar do pedido (`amountDueCents`) é sempre total + juros, em qualquer modo; falta pagar é sem juros. | Total R$ 1.000,00 em 3x no cartão: total a pagar R$ 1.060,38; se a 1ª entrada base foi R$ 500,00, falta pagar R$ 500,00 sem juros. | `montarDuasEntradas` em `packages/regras/src/pagamento.ts` |
 | Aviso de impressão: o pedido só vai para impressão após pagamento de no mínimo 50% do total; em Pix, enviar comprovante pelo WhatsApp ou anexar no pedido. | Total R$ 200,00 com R$ 60,00 pagos: ainda não imprime; com R$ 100,00 pagos, libera o mínimo. | Textos em `apps/web/src/components/FormularioPedido.tsx`; trava de produção em `pedidos-status.service.ts` — `atualizar` |
-| Contratar criação de arte em pedido já criado **não marca valor como pago**: a 1ª entrada paga fica igual e os R$ 40,00 entram inteiros no falta pagar (2ª entrada planejada, se houver; senão no restante). A opção travada Pago 50%/Pago deixa de valer. | Pedido de R$ 100,00 pago 50% (1ª entrada R$ 50,00, falta R$ 50,00): ao contratar a arte, total vira R$ 140,00, 1ª entrada continua R$ 50,00 e falta pagar R$ 90,00. Pedido já pago de R$ 100,00: falta pagar passa a ser R$ 40,00. | `contratarArte` em `apps/api/src/services/pedidos-arte.service.ts` |
+| Contratar criação de arte em pedido já criado **não marca valor como pago**: a 1ª entrada paga fica igual e a arte entra inteira no falta pagar (2ª entrada planejada, se houver; senão no restante). A opção travada Pago 50%/Pago deixa de valer. | Pedido de R$ 100,00 pago 50% (1ª entrada R$ 50,00, falta R$ 50,00): ao contratar a arte, total vira R$ 140,00, 1ª entrada continua R$ 50,00 e falta pagar R$ 90,00. Pedido já pago de R$ 100,00: falta pagar passa a ser R$ 40,00. | `contratarArte` em `apps/api/src/services/pedidos-arte.service.ts` |
 | Confirmação do pagamento é ato da equipe: opção Pago 50%/Pago escolhida pelo cliente não confirma sozinha. Equipe registrando já confirma; cliente registrando/informando, a equipe confirma depois. Sinal confirmado exige 50% confirmado e confirmação final exige o total confirmado; estorno que derruba a soma limpa carimbos e prazo. | Cliente informa R$ 100,00 de R$ 200,00: pendente de aprovação, pago R$ 0,00. Equipe confirma: Pago 50%, pago R$ 100,00. Se estornar os R$ 100,00: volta a dever R$ 200,00, com o estorno no histórico. | `confirmarPagamento`/`estornarPagamento`/`sincronizarPagamentoDoPedido` em `pedidos-base.ts`; `pagamentoConfirmado` em `packages/regras/src/status.ts` |
 
 #### Migração dos pedidos atuais para `payments` (V14)
@@ -316,14 +329,11 @@ Levantadas em 15/12/2026 comparando código, `README.md` e
 divergentes e a pergunta. A correção (de documento ou de código) só entra
 em rodada própria, com o OK da Suelen.
 
-1. **Valor da arte: fixo por pedido × individual por produto.**
-   Código, README e manual dizem criação de arte **R$ 40,00 fixos por
-   pedido** (`VALOR_CRIACAO_ARTE_CENTAVOS`). Na conversa de 14/12/2026 a
-   Suelen definiu que cada produto tem valor de arte individual, alguns
-   com arte grátis, e que pedido com vários produtos soma a arte de cada
-   um — isso ainda não está no código nem nos documentos.
-   **Pergunta:** confirma que a regra nova substitui o fixo de R$ 40,00?
-   Quais produtos têm arte grátis e qual o valor de cada um?
+1. ~~**Valor da arte: fixo por pedido × individual por produto.**~~
+   **Resolvida em 21/12/2026 (Rodada 5, manual §55):** arte por produto
+   editável no painel/cadastro, padrão R$ 40,00, grátis = zero, cobrada
+   uma vez por item do carrinho. Os valores de cada produto são definidos
+   pela própria Suelen no painel.
 2. **Manual §9.1 descreve o Pago 50% antigo.** O manual §9.1 diz "pago
    50% (metade em cada)" e "ainda não pagou" com 1ª entrada zerada. O
    código, o README e o manual §16.4/§19.7 dizem: Pago 50% trava a 1ª na

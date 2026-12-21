@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   FILTROS_CLIENTE,
   TAXA_JUROS_CARTAO_MENSAL,
-  VALOR_CRIACAO_ARTE_CENTAVOS,
+  VALOR_PADRAO_CRIACAO_ARTE_CENTAVOS,
   clientePagouSinalMinimo,
   dataPrevistaEntrega,
   montarDuasEntradas,
@@ -148,7 +148,7 @@ describe('Fase 2 — cliente paga 50% + arte R$ 40', () => {
     expect(clientePagouSinalMinimo(10000, 5000)).toBe(true);
     expect(clientePagouSinalMinimo(10000, 4999)).toBe(false);
     expect(clientePagouSinalMinimo(10001, 5001)).toBe(true);
-    expect(VALOR_CRIACAO_ARTE_CENTAVOS).toBe(4000);
+    expect(VALOR_PADRAO_CRIACAO_ARTE_CENTAVOS).toBe(4000);
   });
 
   function montarOrders() {
@@ -259,7 +259,11 @@ describe('Fase 2 — cliente paga 50% + arte R$ 40', () => {
 
   it('cliente sem opção de arte é recusado; contratar soma R$ 40 e nasce em pedido em verificação', async () => {
     const { service, criado } = montarOrders();
-    const base = { items: [{ productId: 1, quantity: 100 }], paidOption: 'pago_50' as const };
+    const base = {
+      whatsapp: '81999990000',
+      items: [{ productId: 1, quantity: 100 }],
+      paidOption: 'pago_50' as const,
+    };
     await expect(
       service.criar(cliente, criarPedidoSchema.parse({ ...base })),
     ).rejects.toMatchObject({ codigo: 'ARTE_OPCAO_OBRIGATORIA' });
@@ -301,6 +305,7 @@ describe('Fase 2 — cliente paga 50% + arte R$ 40', () => {
       service.criar(
         cliente,
         criarPedidoSchema.parse({
+          whatsapp: '81999990000',
           items: [{ productId: 1, quantity: 100 }],
           artOption: 'enviar',
           entry1AmountCents: 1000,
@@ -313,6 +318,7 @@ describe('Fase 2 — cliente paga 50% + arte R$ 40', () => {
       service.criar(
         cliente,
         criarPedidoSchema.parse({
+          whatsapp: '81999990000',
           items: [{ productId: 1, quantity: 100 }],
           artOption: 'enviar',
           paidOption: 'manual',
@@ -329,6 +335,7 @@ describe('Fase 2 — cliente paga 50% + arte R$ 40', () => {
       service.criar(
         cliente,
         criarPedidoSchema.parse({
+          whatsapp: '81999990000',
           items: [{ productId: 1, quantity: 10 }],
           artOption: 'enviar',
           entry1Method: 'A combinar',
@@ -339,6 +346,7 @@ describe('Fase 2 — cliente paga 50% + arte R$ 40', () => {
     const dto = await service.criar(
       cliente,
       criarPedidoSchema.parse({
+        whatsapp: '81999990000',
         items: [{ productId: 1, quantity: 10, variationId: 'azul' }],
         artOption: 'enviar',
         paidOption: 'pago_50',
@@ -366,6 +374,7 @@ describe('Fase 2 — cliente paga 50% + arte R$ 40', () => {
     const dto = await service.criar(
       cliente,
       criarPedidoSchema.parse({
+        whatsapp: '81999990000',
         artOption: 'enviar',
         paidOption: 'pago_50',
         entry1Method: 'Pix',
@@ -394,6 +403,7 @@ describe('Fase 2 — cliente paga 50% + arte R$ 40', () => {
     await service.criar(
       cliente,
       criarPedidoSchema.parse({
+        whatsapp: '81999990000',
         items: [{ productId: 1, quantity: 10 }],
         artOption: 'contratar',
         paidOption: 'pago_50',
@@ -413,7 +423,11 @@ describe('Fase 2 — cliente paga 50% + arte R$ 40', () => {
     const admin: TokenPayload = { sub: 1, name: 'Suelen', role: 'admin', canDelete: true, exp: 0 };
     const dto = await service.criar(
       admin,
-      criarPedidoSchema.parse({ clientName: 'Maria', items: [{ productId: 1, quantity: 10 }] }),
+      criarPedidoSchema.parse({
+        whatsapp: '81999990000',
+        clientName: 'Maria',
+        items: [{ productId: 1, quantity: 10 }],
+      }),
     );
     expect(dto.status).toBe('pagamento_pendente_aprovacao');
     expect(dto.entry1AmountCents).toBe(0);
@@ -428,6 +442,7 @@ describe('Fase 2 — cliente paga 50% + arte R$ 40', () => {
     const criadoDto = await service.criar(
       cliente,
       criarPedidoSchema.parse({
+        whatsapp: '81999990000',
         items: [{ productId: 1, quantity: 10 }],
         artOption: 'enviar',
         paidOption: 'pago_50',
@@ -454,6 +469,7 @@ describe('Fase 2 — cliente paga 50% + arte R$ 40', () => {
     const criadoDto = await service.criar(
       cliente,
       criarPedidoSchema.parse({
+        whatsapp: '81999990000',
         items: [{ productId: 1, quantity: 10 }],
         artOption: 'enviar',
         paidOption: 'pago',

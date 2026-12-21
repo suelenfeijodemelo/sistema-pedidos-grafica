@@ -22,6 +22,7 @@ const ROTULOS_CAMPO: Record<string, string> = {
   address: 'Endereço',
   code: 'Código',
   canalCodigo: 'Canal do código',
+  artFeeCents: 'Valor da criação de arte',
   version: 'Versão',
 };
 

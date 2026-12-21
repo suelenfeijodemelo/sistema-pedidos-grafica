@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Aparencia, BannerVitrine, Produto, SecaoVitrine, SeloVitrine } from '../types';
-import { rotuloPrecoProduto } from '../utils/format';
+import { rotuloArteProduto, rotuloPrecoProduto } from '../utils/format';
 import { normalizarAparencia } from '../utils/tema';
 import logoCardGraf from '../assets/logo-cardgraf.svg';
 import { produtoDisponivel } from '../utils/carrinho';
@@ -658,6 +658,7 @@ function CartaoProdutoVitrine({
         <strong className={`cg-texto-primaria block ${disponivel ? '' : 'opacity-50'}`}>
           {rotuloPrecoProduto(produto)}
         </strong>
+        <span className="cg-descricao block">{rotuloArteProduto(produto.artFeeCents ?? 4000)}</span>
       </span>
     </>
   );

@@ -16,8 +16,9 @@ export function TextoTermos() {
         <strong>Pedidos e pagamento:</strong> o pedido nasce em “Arte em aprovação”. Clientes
         finalizam pagando 50% do total na primeira entrada (sinal); o restante é pago conforme
         combinado na segunda entrada. Pagamentos no cartão de crédito parcelado têm juros simulados
-        de 2,99% ao mês, exibidos antes da confirmação. A criação de arte, quando contratada, custa
-        R$ 40,00 e é somada ao total.
+        de 2,99% ao mês, exibidos antes da confirmação. A criação de arte, quando contratada, tem o
+        valor de cada produto (mostrado no catálogo, podendo ser grátis), cobrado uma vez por item
+        do carrinho e somado ao total.
       </p>
       <p>
         <strong>Arte:</strong> você pode enviar o arquivo da sua arte ou contratar a criação. A

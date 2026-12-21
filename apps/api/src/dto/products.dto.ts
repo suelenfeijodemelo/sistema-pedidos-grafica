@@ -30,6 +30,16 @@ const camposM2 = {
   supportsCut: z.boolean().optional(),
   cutExtraPerM2Cents: z.number().int().min(0).optional(),
 };
+// Criação de arte do produto (Rodada 5): centavos, nunca negativo;
+// 0 = arte grátis. Ausente no cadastro = padrão R$ 40,00 no serviço.
+const campoArte = {
+  artFeeCents: z
+    .number({ message: 'Informe o valor da criação de arte.' })
+    .int('Informe o valor da criação de arte em centavos inteiros.')
+    .min(0, 'O valor da criação de arte não pode ser negativo.')
+    .max(100_000_000, 'O valor da criação de arte está alto demais.')
+    .optional(),
+};
 
 export const criarProdutoSchema = z.object({
   name: z.string().trim().min(1, 'Informe o nome do produto.'),
@@ -41,6 +51,7 @@ export const criarProdutoSchema = z.object({
   productionDays: z.number().int().min(0).max(365).optional(),
   variations: z.array(variationSchema).max(50).optional(),
   ...camposM2,
+  ...campoArte,
 });
 // Sem .default() aqui: editar um campo não pode zerar os outros.
 export const atualizarProdutoSchema = z.object({
@@ -53,6 +64,7 @@ export const atualizarProdutoSchema = z.object({
   productionDays: z.number().int().min(0).max(365).optional(),
   variations: z.array(variationSchema).max(50).optional(),
   ...camposM2,
+  ...campoArte,
   active: z.boolean().optional(),
 });
 export type CriarProdutoDto = z.infer<typeof criarProdutoSchema>;
@@ -84,6 +96,8 @@ export interface ProdutoDto {
   /** Adesivo: oferece com/sem recorte (+ adicional por m²). */
   supportsCut: boolean;
   cutExtraPerM2Cents: number;
+  /** Criação de arte deste produto (centavos; 0 = grátis). */
+  artFeeCents: number;
   photoUrl: string | null;
   hasTemplate: boolean;
   templateName: string | null;
@@ -123,6 +137,7 @@ export function produtoDto(p: typeof products.$inferSelect): ProdutoDto {
     pricePerM2Cents: p.pricePerM2Cents ?? 0,
     supportsCut: p.supportsCut === 1,
     cutExtraPerM2Cents: p.cutExtraPerM2Cents ?? 2000,
+    artFeeCents: p.artFeeCents ?? 4000,
     photoUrl: p.photoKey ? `/api/products/${p.id}/photo` : null,
     hasTemplate: Boolean(p.templateKey),
     templateName: p.templateName,
@@ -160,6 +175,7 @@ export function produtoPublicoDto(p: typeof products.$inferSelect): ProdutoPubli
     pricePerM2Cents: completo.pricePerM2Cents,
     supportsCut: completo.supportsCut,
     cutExtraPerM2Cents: completo.cutExtraPerM2Cents,
+    artFeeCents: completo.artFeeCents,
     photoUrl: completo.photoUrl,
     active: completo.active,
   };

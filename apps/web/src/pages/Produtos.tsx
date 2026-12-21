@@ -10,6 +10,7 @@ import {
   precoM2Aplicado,
   precoUnitario,
   reais,
+  rotuloArteProduto,
   rotuloPrazoDiasUteis,
 } from '../utils/format';
 
@@ -22,6 +23,91 @@ import {
 const paraCentavos = (texto: string) =>
   Math.round((parseFloat(texto.replace(/\./g, '').replace(',', '.')) || 0) * 100);
 const paraTexto = (centavos: number) => (centavos / 100).toFixed(2).replace('.', ',');
+
+/** Centavos da arte ou null se inválido (negativo/vazio) — erro nomeia o campo. */
+function arteCentavos(texto: string, gratis: boolean): number | null {
+  if (gratis) return 0;
+  if (!texto.trim()) return null;
+  const centavos = paraCentavos(texto);
+  return centavos >= 0 ? centavos : null;
+}
+const erroArte = () =>
+  new Error(
+    'Informe o valor da criação de arte (ex.: 40,00) ou marque “Arte grátis”. O valor não pode ser negativo.',
+  );
+
+/** Campo “Valor da criação de arte” + “Arte grátis” (painel e cadastro). */
+function CampoArteProduto({
+  valor,
+  setValor,
+  gratis,
+  setGratis,
+}: {
+  valor: string;
+  setValor: (v: string) => void;
+  gratis: boolean;
+  setGratis: (v: boolean) => void;
+}) {
+  return (
+    <div className="min-w-0">
+      <Campo rotulo="Valor da criação de arte (R$)">
+        <input
+          className={classeInput}
+          inputMode="decimal"
+          placeholder="40,00"
+          value={gratis ? '0,00' : valor}
+          disabled={gratis}
+          onChange={(e) => setValor(e.target.value)}
+          aria-label="Valor da criação de arte"
+        />
+      </Campo>
+      <label className="mt-1 flex items-center gap-2 text-sm font-medium">
+        <input type="checkbox" checked={gratis} onChange={(e) => setGratis(e.target.checked)} />
+        Arte grátis
+      </label>
+      <p className="cg-descricao">
+        Cobrada uma vez por item do carrinho, separada do preço do produto.
+      </p>
+    </div>
+  );
+}
+
+/** Edição rápida da arte no card do painel: salvar um por um, com retorno. */
+function ArteProdutoRapida({ produto, recarregar }: { produto: Produto; recarregar: () => void }) {
+  const toasts = useToasts();
+  const [valor, setValor] = useState(paraTexto(produto.artFeeCents ?? 4000));
+  const [gratis, setGratis] = useState((produto.artFeeCents ?? 4000) === 0);
+  const [salvando, setSalvando] = useState(false);
+  async function salvar() {
+    const centavos = arteCentavos(valor, gratis);
+    if (centavos == null) {
+      toasts.erro(erroArte(), 'Valor da criação de arte');
+      return;
+    }
+    setSalvando(true);
+    try {
+      await productsService.atualizar(produto.id, { artFeeCents: centavos });
+      toasts.sucesso(
+        centavos === 0
+          ? `Arte de ${produto.name} agora é grátis.`
+          : `Valor da criação de arte de ${produto.name} salvo: ${reais(centavos)}.`,
+      );
+      recarregar();
+    } catch (err) {
+      toasts.erro(err, 'Erro ao salvar o valor da criação de arte');
+    } finally {
+      setSalvando(false);
+    }
+  }
+  return (
+    <div className="mt-3 flex flex-wrap items-end gap-2 rounded-2xl cg-painel p-3">
+      <CampoArteProduto valor={valor} setValor={setValor} gratis={gratis} setGratis={setGratis} />
+      <Botao type="button" disabled={salvando} onClick={salvar}>
+        {salvando ? 'Salvando...' : 'Salvar arte'}
+      </Botao>
+    </div>
+  );
+}
 
 function EditorProduto({
   produto,
@@ -44,6 +130,8 @@ function EditorProduto({
   const [precoM2, setPrecoM2] = useState(paraTexto(produto.pricePerM2Cents));
   const [supportsCut, setSupportsCut] = useState(produto.supportsCut);
   const [recorteExtra, setRecorteExtra] = useState(paraTexto(produto.cutExtraPerM2Cents));
+  const [arteValor, setArteValor] = useState(paraTexto(produto.artFeeCents ?? 4000));
+  const [arteGratis, setArteGratis] = useState((produto.artFeeCents ?? 4000) === 0);
   const [tamanhos, setTamanhos] = useState(
     produto.sizes.map((s) => ({ ...s, description: s.description ?? '' })),
   );
@@ -73,6 +161,11 @@ function EditorProduto({
       );
       return;
     }
+    const arte = arteCentavos(arteValor, arteGratis);
+    if (arte == null) {
+      toasts.erro(erroArte(), 'Valor da criação de arte');
+      return;
+    }
     setSalvando(true);
     try {
       await productsService.atualizar(produto.id, {
@@ -85,6 +178,7 @@ function EditorProduto({
         pricePerM2Cents: paraCentavos(precoM2),
         supportsCut,
         cutExtraPerM2Cents: paraCentavos(recorteExtra),
+        artFeeCents: arte,
         sizes: tamanhos,
         colorOptions: cores,
         variations: variacoes.map((v) => ({
@@ -205,6 +299,12 @@ function EditorProduto({
             onChange={(e) => setPrazo(Number(e.target.value))}
           />
         </Campo>
+        <CampoArteProduto
+          valor={arteValor}
+          setValor={setArteValor}
+          gratis={arteGratis}
+          setGratis={setArteGratis}
+        />
         <Campo
           rotulo={pricingMode === 'm2' ? 'Simular cálculo: peças' : 'Simular cálculo: quantidade'}
         >
@@ -456,6 +556,8 @@ export function AbaProdutos({
   const [novoPrecoM2, setNovoPrecoM2] = useState('');
   const [novoSupportsCut, setNovoSupportsCut] = useState(false);
   const [novoRecorteExtra, setNovoRecorteExtra] = useState('20,00');
+  const [novaArteValor, setNovaArteValor] = useState('40,00');
+  const [novaArteGratis, setNovaArteGratis] = useState(false);
   const toasts = useToasts();
 
   async function enviarArquivo(produto: Produto, tipo: 'photo' | 'template', arquivo: File | null) {
@@ -502,6 +604,11 @@ export function AbaProdutos({
       );
       return;
     }
+    const arte = arteCentavos(novaArteValor, novaArteGratis);
+    if (arte == null) {
+      toasts.erro(erroArte(), 'Valor da criação de arte');
+      return;
+    }
     try {
       const porM2 = novoPricingMode === 'm2';
       await productsService.criar({
@@ -514,6 +621,7 @@ export function AbaProdutos({
         pricePerM2Cents: paraCentavos(novoPrecoM2),
         supportsCut: novoSupportsCut,
         cutExtraPerM2Cents: paraCentavos(novoRecorteExtra),
+        artFeeCents: arte,
         sizes: porM2
           ? []
           : [
@@ -534,6 +642,8 @@ export function AbaProdutos({
       });
       setNovoNome('');
       setNovoPreco('');
+      setNovaArteValor('40,00');
+      setNovaArteGratis(false);
       setNovaDescricao('');
       toasts.sucesso('Produto criado! Use "Alterar / editar" para variações e foto.');
       recarregar();
@@ -623,6 +733,12 @@ export function AbaProdutos({
                   </p>
                 </>
               )}
+              <p className="mt-1 text-sm">
+                Criação de arte:{' '}
+                <strong>
+                  {rotuloArteProduto(produto.artFeeCents ?? 4000).replace('criação de arte ', '')}
+                </strong>
+              </p>
               {produto.variations.length > 0 && (
                 <div className="mt-2 flex flex-wrap gap-2">
                   {produto.variations.map((v) => (
@@ -707,6 +823,7 @@ export function AbaProdutos({
               </Botao>
             </div>
           )}
+          {admin && <ArteProdutoRapida produto={produto} recarregar={recarregar} />}
           {admin && editandoId === produto.id && (
             <EditorProduto
               produto={produto}
@@ -808,6 +925,12 @@ export function AbaProdutos({
                 onChange={(e) => setNovoPrazo(Number(e.target.value))}
               />
             </Campo>
+            <CampoArteProduto
+              valor={novaArteValor}
+              setValor={setNovaArteValor}
+              gratis={novaArteGratis}
+              setGratis={setNovaArteGratis}
+            />
             <Campo rotulo="Simular quantidade">
               <input
                 type="number"

@@ -119,8 +119,8 @@ Abas pesadas são carregadas com `React.lazy` (code splitting).
     `packages/regras/src/pagamento.ts` (Passo 12, Rodada 1: tela e
     servidor importam da mesma fonte, sem espelho).
 11. Cliente só finaliza pagando **50% na 1ª entrada**, sem "a combinar",
-    enviando a arte **ou** contratando criação por **R$ 40,00** (somado ao
-    total). Com R2 indisponível, pop-up claro + saída (contratar/WhatsApp);
+    enviando a arte **ou** contratando criação pelo valor de cada
+    produto (regra 47; somado ao total). Com R2 indisponível, pop-up claro + saída (contratar/WhatsApp);
     nunca travar o cliente. Cliente usa dados do perfil logado e **não**
     escolhe prazo: prazo vem do produto/variação.
 12. Variações têm foto/descrição/prazo próprios; produto tem prazo de
@@ -677,3 +677,18 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     `maritalStatus`); envio antigo é aceito e ignorado, sem gravar
     valor novo nem apagar coluna/histórico — sem migration. Ficha
     nova nasce sem estado civil e não copia o antigo do perfil.
+
+47. **Fase 1, Rodada 5 — arte por produto editável** (manual §55,
+    21/12/2026, só no dev, migration V17): `products.art_fee_cents`
+    padrão 4000 (existente/novo em R$ 40,00, 0 = grátis), editável só
+    pela administradora no painel Produtos/Tabela (um por um) e no
+    cadastro/edição; negativo recusado nomeando o campo. Cobrança uma
+    vez por linha/item do carrinho (`somarArteItensCentavos`):
+    quantidade não multiplica, mesmo produto em duas linhas cobra
+    duas vezes, indisponível fora. Retrato em
+    `order_items.art_fee_cents`, total em `orders.art_fee_cents`;
+    enviar arte = 0; grátis = 0 com fluxo de verificação; contratar
+    depois usa valores atuais, não duplica nem grátis já contratada
+    (distingue por `artOption`) e não marca pago. Orçamento/detalhe/
+    e-mail/PDF com arte por item + total; antigo sem retrato mantém o
+    total. `VALOR_PADRAO_CRIACAO_ARTE_CENTAVOS` é só o padrão.

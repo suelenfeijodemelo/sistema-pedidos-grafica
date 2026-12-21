@@ -3,7 +3,7 @@ import { Botao, CaixaEntrega, Campo, SeloStatus, classeInput } from '../componen
 import { FluxoPedido } from '../components/FluxoPedido';
 import { PagamentosPedido } from '../components/PagamentosPedido';
 import { useToasts } from '../components/Toasts';
-import { ordersService } from '../services/cardgrafService';
+import { ordersService, productsService } from '../services/cardgrafService';
 import type { Pedido, StatusPersonalizado, Usuario } from '../types';
 import {
   AVISO_COMPROVANTE_PIX,
@@ -13,6 +13,7 @@ import {
   dataBR,
   descricaoItemPedido,
   faltaPagarCents,
+  linhasCriacaoArte,
   linkWhatsApp,
   pagamentoJaConfirmado,
   reais,
@@ -30,6 +31,13 @@ const ROTULOS_ARQUIVO: Record<string, string> = {
   producao: 'Arquivo para produção',
   comprovante: 'Comprovante de pagamento',
 };
+
+/** Link de ligação com código do país (número salvo pode vir sem o 55). */
+function linkLigacao(whatsapp: string): string {
+  const digitos = whatsapp.replace(/\D/g, '');
+  const completo = digitos.length <= 11 ? `55${digitos}` : digitos;
+  return `tel:+${completo}`;
+}
 
 function DetalhePedido({
   pedido,
@@ -49,6 +57,38 @@ function DetalhePedido({
   const [aviso, setAviso] = useState('');
   const temLayout = pedido.files.some((f) => f.kind === 'layout_aprovacao');
   const toasts = useToasts();
+  // Valor atual da arte p/ contratar depois: soma por item do pedido
+  // (produto excluído vale o padrão antigo, igual ao servidor).
+  const [arteContratarCents, setArteContratarCents] = useState<number | null>(null);
+  useEffect(() => {
+    if (equipe || pedido.artOption === 'contratar') return;
+    let vivo = true;
+    productsService
+      .listar()
+      .then((r) => {
+        if (!vivo) return;
+        const porId = new Map(
+          r.products.map((produto) => [produto.id, produto.artFeeCents ?? 4000]),
+        );
+        setArteContratarCents(
+          pedido.items.reduce(
+            (soma, item) =>
+              soma + (item.productId != null ? (porId.get(item.productId) ?? 4000) : 4000),
+            0,
+          ),
+        );
+      })
+      .catch(() => undefined);
+    return () => {
+      vivo = false;
+    };
+  }, [equipe, pedido.artOption, pedido.items]);
+  const rotuloContratarArte =
+    arteContratarCents == null
+      ? 'valor da arte de cada produto'
+      : arteContratarCents > 0
+        ? reais(arteContratarCents)
+        : 'grátis';
 
   async function mudarStatus(status: string) {
     setErro('');
@@ -108,7 +148,9 @@ function DetalhePedido({
     }
   }
 
-  const valorProducao = pedido.customStatusId ? `custom:${pedido.customStatusId}` : pedido.productionStatus;
+  const valorProducao = pedido.customStatusId
+    ? `custom:${pedido.customStatusId}`
+    : pedido.productionStatus;
 
   return (
     <div className="mt-3 space-y-3 border-t cg-borda pt-3">
@@ -117,13 +159,37 @@ function DetalhePedido({
         {[
           { rotulo: 'Pedido', valor: pedido.code },
           { rotulo: 'Cliente', valor: pedido.clientName },
-          { rotulo: 'WhatsApp', valor: pedido.whatsapp || 'não informado' },
+          {
+            rotulo: 'WhatsApp/telefone',
+            valor:
+              equipe && pedido.whatsapp ? (
+                <a className="underline" href={linkLigacao(pedido.whatsapp)}>
+                  {pedido.whatsapp}
+                </a>
+              ) : (
+                pedido.whatsapp || 'não informado'
+              ),
+          },
+          ...(equipe
+            ? [
+                {
+                  rotulo: 'E-mail do cliente',
+                  valor: pedido.clientEmail ? (
+                    <a className="underline break-all" href={`mailto:${pedido.clientEmail}`}>
+                      {pedido.clientEmail}
+                    </a>
+                  ) : (
+                    'não informado'
+                  ),
+                },
+              ]
+            : []),
           { rotulo: 'Criado em', valor: dataBR(pedido.createdAt) },
           {
             rotulo: 'Arte',
             valor:
               pedido.artOption === 'contratar'
-                ? 'criação contratada (R$ 40,00)'
+                ? `criação contratada (${pedido.artFeeCents > 0 ? reais(pedido.artFeeCents) : 'grátis'})`
                 : pedido.artOption === 'enviar'
                   ? 'arquivo enviado pelo cliente'
                   : 'a definir',
@@ -169,9 +235,18 @@ function DetalhePedido({
             <strong>{reais(i.totalCents)}</strong>
           </div>
         ))}
+        {linhasCriacaoArte(pedido).map((linha, indice) => (
+          <p key={`${indice}-${linha}`} className="text-sm">
+            {linha}
+          </p>
+        ))}
         <p className="mt-1 text-sm">
           Total {reais(pedido.totalCents)}
-          {pedido.artFeeCents > 0 ? ` (inclui criação de arte ${reais(pedido.artFeeCents)})` : ''}
+          {pedido.artOption === 'contratar'
+            ? ` (inclui criação de arte ${pedido.artFeeCents > 0 ? reais(pedido.artFeeCents) : 'grátis'})`
+            : pedido.artFeeCents > 0
+              ? ` (inclui criação de arte ${reais(pedido.artFeeCents)})`
+              : ''}
           {pedido.interestCents > 0
             ? ` • com juros do cartão: ${reais(pedido.amountDueCents)}`
             : ''}
@@ -246,7 +321,7 @@ function DetalhePedido({
         <p className="text-sm">
           Arte:{' '}
           {pedido.artOption === 'contratar'
-            ? 'criação contratada (R$ 40,00)'
+            ? `criação contratada (${pedido.artFeeCents > 0 ? reais(pedido.artFeeCents) : 'grátis'})`
             : pedido.artOption === 'enviar'
               ? 'arquivo enviado pelo cliente'
               : 'a definir'}
@@ -447,8 +522,8 @@ function DetalhePedido({
         <div className="space-y-2 rounded-2xl border-2 border-orange-300 bg-orange-50 p-3">
           <p className="font-bold text-orange-900">Arte em aprovação</p>
           <p className="text-sm text-orange-900">
-            Envie o arquivo da sua arte ou contrate a criação por R$ 40,00. Se o envio não estiver
-            disponível, mande pelo nosso WhatsApp (botão “Fale por WhatsApp” no rodapé).
+            Envie o arquivo da sua arte ou contrate a criação ({rotuloContratarArte}). Se o envio
+            não estiver disponível, mande pelo nosso WhatsApp (botão “Fale por WhatsApp” no rodapé).
           </p>
           <div className="flex flex-wrap gap-2">
             <label className="cursor-pointer rounded-xl cg-primaria px-4 py-2.5 font-bold text-white">
@@ -460,20 +535,22 @@ function DetalhePedido({
                 onChange={(e) => anexar('layout_aprovacao', e.target.files?.[0] ?? null)}
               />
             </label>
-            {pedido.artFeeCents === 0 && (
+            {pedido.artOption !== 'contratar' && (
               <Botao
                 variante="preto"
                 onClick={async () => {
                   try {
                     await ordersService.contratarArte(pedido.id);
-                    setAviso('Criação de arte contratada por R$ 40,00 e somada ao pedido.');
+                    setAviso(
+                      `Criação de arte contratada (${rotuloContratarArte}) e somada ao pedido.`,
+                    );
                     recarregar();
                   } catch (err) {
                     toasts.erro(err);
                   }
                 }}
               >
-                Contratar criação de arte (R$ 40,00)
+                Contratar criação de arte ({rotuloContratarArte})
               </Botao>
             )}
           </div>
@@ -529,6 +606,24 @@ function DetalhePedido({
             className="rounded-xl bg-[#1faa55] px-4 py-2.5 font-bold text-white"
           >
             WhatsApp do cliente
+          </a>
+        )}
+        {equipe && pedido.whatsapp && (
+          <a
+            href={linkLigacao(pedido.whatsapp)}
+            className="rounded-xl cg-painel px-4 py-2.5 font-bold"
+          >
+            Ligar para o cliente
+          </a>
+        )}
+        {equipe && pedido.clientEmail && (
+          <a
+            href={`mailto:${pedido.clientEmail}?subject=${encodeURIComponent(
+              `CardGraf SG — pedido ${pedido.code}`,
+            )}`}
+            className="rounded-xl cg-painel px-4 py-2.5 font-bold"
+          >
+            E-mail do cliente
           </a>
         )}
         {equipe && (usuario.role === 'admin' || usuario.canDelete) && (
@@ -813,34 +908,34 @@ export function ListaPedidos({
                     />
                   </label>
                 )}
-              <button
-                className="min-h-11 min-w-0 flex-1 text-left"
-                aria-expanded={aberto}
-                aria-label={`${aberto ? 'Fechar' : 'Abrir'} detalhes do pedido ${pedido.code} de ${pedido.clientName}`}
-                onClick={() => setAbertoId(aberto ? null : pedido.id)}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-bold">
-                      {pedido.code} • {pedido.clientName}
-                    </p>
-                    <p className="truncate cg-descricao">
-                      {pedido.items.map((i) => `${i.quantity}× ${i.productName}`).join(', ')}
-                    </p>
+                <button
+                  className="min-h-11 min-w-0 flex-1 text-left"
+                  aria-expanded={aberto}
+                  aria-label={`${aberto ? 'Fechar' : 'Abrir'} detalhes do pedido ${pedido.code} de ${pedido.clientName}`}
+                  onClick={() => setAbertoId(aberto ? null : pedido.id)}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-bold">
+                        {pedido.code} • {pedido.clientName}
+                      </p>
+                      <p className="truncate cg-descricao">
+                        {pedido.items.map((i) => `${i.quantity}× ${i.productName}`).join(', ')}
+                      </p>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <p className="text-sm font-black">{reais(pedido.totalCents)}</p>
+                      <p className="cg-descricao">
+                        {restante > 0 ? `falta pagar ${reais(restante)}` : 'pago'}
+                      </p>
+                    </div>
                   </div>
-                  <div className="shrink-0 text-right">
-                    <p className="text-sm font-black">{reais(pedido.totalCents)}</p>
-                    <p className="cg-descricao">
-                      {restante > 0 ? `falta pagar ${reais(restante)}` : 'pago'}
-                    </p>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                    <SeloStatus pedido={pedido} personalizados={personalizados} />
+                    <span className="cg-descricao">{dataBR(pedido.createdAt)}</span>
+                    <span className="ml-auto cg-descricao">{aberto ? '▲' : '▼'}</span>
                   </div>
-                </div>
-                <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                  <SeloStatus pedido={pedido} personalizados={personalizados} />
-                  <span className="cg-descricao">{dataBR(pedido.createdAt)}</span>
-                  <span className="ml-auto cg-descricao">{aberto ? '▲' : '▼'}</span>
-                </div>
-              </button>
+                </button>
               </div>
               {aberto && (
                 <DetalhePedido
