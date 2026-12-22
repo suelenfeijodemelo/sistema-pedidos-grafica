@@ -404,6 +404,8 @@ describe('fluxo com pagamento confirmado e prazo', () => {
       customStatusId: null,
       subtotalCents: 10000,
       discountCents: 0,
+    tierDiscountCents: 0,
+    globalDiscountCents: 0,
       totalCents: 10000,
       depositPercent: 50,
       paidOption: 'pago_50',

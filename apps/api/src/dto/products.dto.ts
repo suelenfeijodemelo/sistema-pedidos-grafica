@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { products } from '../db/schema';
+import type { productPriceTiers, products } from '../db/schema';
 import type { ColorOption, ProductVariation, SizeOption } from '../domain/catalogo';
 
 const sizeOption = z.object({
@@ -32,6 +32,56 @@ const camposM2 = {
 };
 // Criação de arte do produto (Rodada 5): centavos, nunca negativo;
 // 0 = arte grátis. Ausente no cadastro = padrão R$ 40,00 no serviço.
+const dataVigencia = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Informe a data da vigência no formato AAAA-MM-DD.')
+  .nullable()
+  .optional();
+/** Faixa de preço por quantidade (Rodada 8A): percentual, nunca preço fixo. */
+export const faixaPrecoSchema = z.object({
+  id: z.number().int().positive().optional(),
+  variationId: z.string().trim().max(60).nullable().optional().default(''),
+  minQuantity: z
+    .number({ message: 'Informe a quantidade a partir da qual a faixa vale.' })
+    .int('A quantidade da faixa precisa ser um número inteiro.')
+    .min(1, 'A quantidade da faixa precisa ser pelo menos 1.')
+    .max(1_000_000, 'A quantidade da faixa está alta demais.'),
+  discountPercentX100: z
+    .number({ message: 'Informe o percentual de desconto da faixa.' })
+    .int('Informe o percentual da faixa em centésimos inteiros.')
+    .min(0, 'O percentual de desconto da faixa não pode ser negativo.')
+    .max(9000, 'O percentual de desconto da faixa pode ser no máximo 90%.'),
+  active: z.boolean().optional().default(true),
+  startsOn: dataVigencia,
+  endsOn: dataVigencia,
+});
+export type FaixaPrecoDtoEntrada = z.infer<typeof faixaPrecoSchema>;
+const camposFaixasArea = {
+  minAreaM2X10000: z
+    .number()
+    .int('Informe a área mínima em centésimos de m² inteiros.')
+    .min(0, 'A área mínima não pode ser negativa.')
+    .max(25_000_000, 'A área mínima está alta demais.')
+    .nullable()
+    .optional(),
+  minWidthMm: z
+    .number()
+    .int('Informe a largura mínima em milímetros inteiros.')
+    .min(0, 'A largura mínima não pode ser negativa.')
+    .max(50_000, 'A largura mínima está alta demais.')
+    .nullable()
+    .optional(),
+  minHeightMm: z
+    .number()
+    .int('Informe a altura mínima em milímetros inteiros.')
+    .min(0, 'A altura mínima não pode ser negativa.')
+    .max(50_000, 'A altura mínima está alta demais.')
+    .nullable()
+    .optional(),
+  globalDiscountWithPriceTiers: z.boolean().optional(),
+  priceTiers: z.array(faixaPrecoSchema).max(100).optional(),
+  confirmPriceTierWarning: z.boolean().optional(),
+};
 const campoArte = {
   artFeeCents: z
     .number({ message: 'Informe o valor da criação de arte.' })
@@ -52,6 +102,7 @@ export const criarProdutoSchema = z.object({
   variations: z.array(variationSchema).max(50).optional(),
   ...camposM2,
   ...campoArte,
+  ...camposFaixasArea,
 });
 // Sem .default() aqui: editar um campo não pode zerar os outros.
 export const atualizarProdutoSchema = z.object({
@@ -65,10 +116,39 @@ export const atualizarProdutoSchema = z.object({
   variations: z.array(variationSchema).max(50).optional(),
   ...camposM2,
   ...campoArte,
+  ...camposFaixasArea,
   active: z.boolean().optional(),
 });
 export type CriarProdutoDto = z.infer<typeof criarProdutoSchema>;
 export type AtualizarProdutoDto = z.infer<typeof atualizarProdutoSchema>;
+
+export interface FaixaPrecoDto {
+  id: number;
+  productId: number;
+  variationId: string;
+  minQuantity: number;
+  discountPercentX100: number;
+  active: boolean;
+  startsOn: string | null;
+  endsOn: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export function faixaPrecoDto(f: typeof productPriceTiers.$inferSelect): FaixaPrecoDto {
+  return {
+    id: f.id,
+    productId: f.productId,
+    variationId: f.variationId ?? '',
+    minQuantity: f.minQuantity,
+    discountPercentX100: f.discountPercentX100,
+    active: f.active === 1,
+    startsOn: f.startsOn,
+    endsOn: f.endsOn,
+    createdAt: f.createdAt,
+    updatedAt: f.updatedAt,
+  };
+}
 
 export interface VariacaoDto {
   id: string;
@@ -98,6 +178,14 @@ export interface ProdutoDto {
   cutExtraPerM2Cents: number;
   /** Criação de arte deste produto (centavos; 0 = grátis). */
   artFeeCents: number;
+  /** Cobrança mínima por peça (nulo = sem mínimo). */
+  minAreaM2X10000: number | null;
+  minWidthMm: number | null;
+  minHeightMm: number | null;
+  /** Item com faixa também entra no desconto geral? Padrão: não. */
+  globalDiscountWithPriceTiers: boolean;
+  /** Faixas vigentes p/ cliente/visitante; todas p/ administradora. */
+  priceTiers: FaixaPrecoDto[];
   photoUrl: string | null;
   hasTemplate: boolean;
   templateName: string | null;
@@ -115,7 +203,10 @@ export function parseVariations(raw: string | null | undefined): ProductVariatio
   }
 }
 
-export function produtoDto(p: typeof products.$inferSelect): ProdutoDto {
+export function produtoDto(
+  p: typeof products.$inferSelect,
+  faixas: (typeof productPriceTiers.$inferSelect)[] = [],
+): ProdutoDto {
   return {
     id: p.id,
     name: p.name,
@@ -138,6 +229,14 @@ export function produtoDto(p: typeof products.$inferSelect): ProdutoDto {
     supportsCut: p.supportsCut === 1,
     cutExtraPerM2Cents: p.cutExtraPerM2Cents ?? 2000,
     artFeeCents: p.artFeeCents ?? 4000,
+    minAreaM2X10000: p.minAreaM2X10000 ?? null,
+    minWidthMm: p.minWidthMm ?? null,
+    minHeightMm: p.minHeightMm ?? null,
+    globalDiscountWithPriceTiers: p.globalDiscountWithPriceTiers === 1,
+    priceTiers: faixas
+      .filter((f) => f.productId === p.id)
+      .sort((a, b) => a.variationId.localeCompare(b.variationId) || a.minQuantity - b.minQuantity)
+      .map(faixaPrecoDto),
     photoUrl: p.photoKey ? `/api/products/${p.id}/photo` : null,
     hasTemplate: Boolean(p.templateKey),
     templateName: p.templateName,
@@ -159,8 +258,11 @@ export type ProdutoPublicoDto = Omit<
   'hasTemplate' | 'templateName' | 'simulated' | 'createdAt'
 >;
 
-export function produtoPublicoDto(p: typeof products.$inferSelect): ProdutoPublicoDto {
-  const completo = produtoDto(p);
+export function produtoPublicoDto(
+  p: typeof products.$inferSelect,
+  faixas: (typeof productPriceTiers.$inferSelect)[] = [],
+): ProdutoPublicoDto {
+  const completo = produtoDto(p, faixas);
   return {
     id: completo.id,
     name: completo.name,
@@ -176,6 +278,11 @@ export function produtoPublicoDto(p: typeof products.$inferSelect): ProdutoPubli
     supportsCut: completo.supportsCut,
     cutExtraPerM2Cents: completo.cutExtraPerM2Cents,
     artFeeCents: completo.artFeeCents,
+    minAreaM2X10000: completo.minAreaM2X10000,
+    minWidthMm: completo.minWidthMm,
+    minHeightMm: completo.minHeightMm,
+    globalDiscountWithPriceTiers: completo.globalDiscountWithPriceTiers,
+    priceTiers: completo.priceTiers,
     photoUrl: completo.photoUrl,
     active: completo.active,
   };

@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Aparencia, BannerVitrine, Produto, SecaoVitrine, SeloVitrine } from '../types';
-import { rotuloArteProduto, rotuloPrecoProduto } from '../utils/format';
+import { rotuloArteProduto, rotuloPrecoProduto, seloFaixaProduto } from '../utils/format';
 import { normalizarAparencia } from '../utils/tema';
 import logoCardGraf from '../assets/logo-cardgraf.svg';
 import { produtoDisponivel } from '../utils/carrinho';
-import { SeloIndisponivel } from './ui';
+import { SeloFaixaPreco, SeloIndisponivel } from './ui';
 
 /**
  * Vitrine da página de início (identidade/tema CardGraf):
@@ -658,6 +658,7 @@ function CartaoProdutoVitrine({
         <strong className={`cg-texto-primaria block ${disponivel ? '' : 'opacity-50'}`}>
           {rotuloPrecoProduto(produto)}
         </strong>
+        <SeloFaixaPreco texto={seloFaixaProduto(produto)} />
         <span className="cg-descricao block">{rotuloArteProduto(produto.artFeeCents ?? 4000)}</span>
       </span>
     </>

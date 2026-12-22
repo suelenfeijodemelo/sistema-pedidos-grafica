@@ -1,10 +1,10 @@
 import { badRequest, BusinessRuleError, notFound } from '../http/errors';
-import { descontoPorQuantidade } from '../domain/catalogo';
 import {
-  calcularPedido,
   calcularPrecoPorM2,
+  calcularTotaisComFaixas,
   formatarMetros,
   precoUnitarioCentavos,
+  selecionarFaixaPreco,
 } from '@cardgraf/regras/pricing';
 import {
   somarArteItensCentavos,
@@ -44,6 +44,10 @@ export class CriarPedidoService extends PedidosBase {
     const ids = [...new Set(dto.items.map((i) => i.productId))];
     const produtos = await this.products.buscarPorIds(ids);
     const porId = new Map(produtos.map((p) => [p.id, p]));
+    // Faixas de todos os produtos do carrinho numa consulta só.
+    const faixasPreco = this.products.faixasDosProdutos
+      ? await this.products.faixasDosProdutos(ids)
+      : [];
 
     // Cálculo automático no servidor (nunca confiamos no valor vindo da tela).
     // Prazo vem do produto/variação (cliente não escolhe prazo de entrega).
@@ -59,7 +63,7 @@ export class CriarPedidoService extends PedidosBase {
           `"${registro.name}" está inativo e não está à venda. Escolha outro produto ou fale com a CardGraf.`,
         );
       }
-      const produto = produtoDto(registro);
+      const produto = produtoDto(registro, faixasPreco);
       // Opção informada precisa existir no cadastro do produto: tamanho,
       // cores ou variação fora das opções são recusados aqui, no
       // servidor — nunca calculados com fator 1 silencioso (preço-base
@@ -124,30 +128,52 @@ export class CriarPedidoService extends PedidosBase {
           precoM2Centavos: produto.pricePerM2Cents,
           comRecorte,
           recorteExtraM2Centavos: produto.cutExtraPerM2Cents,
+          areaMinimaM2X10000: produto.minAreaM2X10000,
+          larguraMinimaMm: produto.minWidthMm,
+          alturaMinimaMm: produto.minHeightMm,
         });
-        const unitPriceCents = Math.round(calculoM2.unitPriceCents * fatorVariacao);
+        const baseUnitPriceCents = Math.round(calculoM2.unitPriceCents * fatorVariacao);
         return {
           productId: produto.id,
           productName: produto.name,
           size: `${formatarMetros(item.widthMeters)} m × ${formatarMetros(item.heightMeters)} m`,
           colors: 1,
           quantity: item.quantity,
-          unitPriceCents,
-          totalCents: unitPriceCents * item.quantity,
+          unitPriceCents: baseUnitPriceCents,
+          totalCents: baseUnitPriceCents * item.quantity,
           variationLabel: variacao?.label ?? item.variationLabel ?? '',
           productionDays: dias,
           widthMm: calculoM2.larguraMm,
           heightMm: calculoM2.alturaMm,
           areaM2X10000: calculoM2.areaM2X10000,
+          chargedAreaM2X10000: calculoM2.areaCobradaM2X10000,
+          minAreaM2X10000: calculoM2.areaMinimaM2X10000,
+          minWidthMm: calculoM2.larguraMinimaMm,
+          minHeightMm: calculoM2.alturaMinimaMm,
           pricePerM2Cents: produto.pricePerM2Cents,
           cutExtraPerM2Cents: comRecorte ? produto.cutExtraPerM2Cents : 0,
           cutOption: produto.supportsCut ? (comRecorte ? 'com_recorte' : 'sem_recorte') : '',
           // Retrato da arte desta linha (uma vez, sem multiplicar peças).
           artFeeCents: dto.artOption === 'contratar' ? produto.artFeeCents : 0,
+          baseUnitPriceCents,
+          priceTierMinQuantity: null as number | null,
+          priceTierDiscountPercentX100: 0,
+          priceTierCountedQuantity: null as number | null,
+          priceTierDiscountCents: 0,
+          _variationId: variacao?.id ?? '',
+          _globalDiscountWithPriceTiers: produto.globalDiscountWithPriceTiers,
+          _priceTiers: produto.priceTiers,
+          _chaveFaixa: [
+            produto.id,
+            variacao?.id ?? '',
+            calculoM2.larguraMm,
+            calculoM2.alturaMm,
+            comRecorte ? 'com_recorte' : 'sem_recorte',
+          ].join('|'),
         };
       }
 
-      const unitPriceCents = Math.round(
+      const baseUnitPriceCents = Math.round(
         precoUnitarioCentavos(produto, item.size, item.colors) * fatorVariacao,
       );
       return {
@@ -156,20 +182,82 @@ export class CriarPedidoService extends PedidosBase {
         size: item.size,
         colors: item.colors,
         quantity: item.quantity,
-        unitPriceCents,
-        totalCents: unitPriceCents * item.quantity,
+        unitPriceCents: baseUnitPriceCents,
+        totalCents: baseUnitPriceCents * item.quantity,
         variationLabel: variacao?.label ?? item.variationLabel ?? '',
         productionDays: dias,
         widthMm: null,
         heightMm: null,
         areaM2X10000: null,
+        chargedAreaM2X10000: null,
+        minAreaM2X10000: null,
+        minWidthMm: null,
+        minHeightMm: null,
         pricePerM2Cents: null,
         cutExtraPerM2Cents: null,
         cutOption: '',
         artFeeCents: dto.artOption === 'contratar' ? produto.artFeeCents : 0,
+        baseUnitPriceCents,
+        priceTierMinQuantity: null as number | null,
+        priceTierDiscountPercentX100: 0,
+        priceTierCountedQuantity: null as number | null,
+        priceTierDiscountCents: 0,
+        _variationId: variacao?.id ?? '',
+        _globalDiscountWithPriceTiers: produto.globalDiscountWithPriceTiers,
+        _priceTiers: produto.priceTiers,
+        _chaveFaixa: [produto.id, variacao?.id ?? '', item.size, item.colors].join('|'),
       };
     });
-    const calculado = calcularPedido(itens, descontoPorQuantidade);
+
+    // Faixas por quantidade (Rodada 8A): linhas do mesmo produto,
+    // variação e configuração somam para alcançar a faixa; arte
+    // continua por linha. Item com faixa aplicada sai do desconto
+    // geral, salvo interruptor do produto ligado pela administradora.
+    const quantidadePorConfiguracao = new Map<string, number>();
+    for (const item of itens) {
+      quantidadePorConfiguracao.set(
+        item._chaveFaixa,
+        (quantidadePorConfiguracao.get(item._chaveFaixa) ?? 0) + item.quantity,
+      );
+    }
+    const faixasSelecionadas = itens.map((item) => {
+      const quantidadeContada = quantidadePorConfiguracao.get(item._chaveFaixa) ?? item.quantity;
+      const faixa = selecionarFaixaPreco(item._priceTiers, item._variationId, quantidadeContada);
+      return { faixa, quantidadeContada };
+    });
+    const calculado = calcularTotaisComFaixas(
+      itens.map((item, indice) => {
+        const { faixa } = faixasSelecionadas[indice];
+        const percentual = faixa?.discountPercentX100 ?? 0;
+        return {
+          baseUnitPriceCents: item.baseUnitPriceCents,
+          quantity: item.quantity,
+          tierDiscountPercentX100: percentual,
+          globalDiscountEligible: percentual <= 0 || item._globalDiscountWithPriceTiers,
+        };
+      }),
+    );
+    const itensFinais = itens.map((item, indice) => {
+      const { faixa, quantidadeContada } = faixasSelecionadas[indice];
+      const linha = calculado.linhas[indice];
+      const {
+        _variationId: _v,
+        _globalDiscountWithPriceTiers: _g,
+        _priceTiers: _f,
+        _chaveFaixa: _c,
+        ...gravavel
+      } = item;
+      return {
+        ...gravavel,
+        unitPriceCents: linha.unitPriceCents,
+        totalCents: linha.totalCents,
+        priceTierMinQuantity: faixa && faixa.discountPercentX100 > 0 ? faixa.minQuantity : null,
+        priceTierDiscountPercentX100: faixa?.discountPercentX100 ?? 0,
+        priceTierCountedQuantity:
+          faixa && faixa.discountPercentX100 > 0 ? quantidadeContada : null,
+        priceTierDiscountCents: linha.tierDiscountCents,
+      };
+    });
 
     // Arte do cliente: envia o arquivo OU contrata a criação. O valor é
     // o de cada produto (painel da adm; 0 = grátis), cobrado uma vez por
@@ -177,7 +265,7 @@ export class CriarPedidoService extends PedidosBase {
     if (ehCliente && !dto.artOption) throw new BusinessRuleError('ARTE_OPCAO_OBRIGATORIA');
     const artFeeCents =
       dto.artOption === 'contratar'
-        ? somarArteItensCentavos(itens.map((item) => item.artFeeCents))
+        ? somarArteItensCentavos(itensFinais.map((item) => item.artFeeCents))
         : 0;
     const totalCents = calculado.totalCents + artFeeCents;
     // Regra: pedido com valor igual ou menor que zero NÃO registra
@@ -374,6 +462,8 @@ export class CriarPedidoService extends PedidosBase {
       paymentStatus: iniciais.paymentStatus,
       subtotalCents: calculado.subtotalCents,
       discountCents: calculado.discountCents,
+      tierDiscountCents: calculado.tierDiscountCents,
+      globalDiscountCents: calculado.globalDiscountCents,
       totalCents,
       depositPercent: totalCents > 0 ? Math.round((confirmedCents / totalCents) * 100) : 0,
       // Guarda a opção que realmente travou o cálculo (pagamento único e
@@ -474,7 +564,7 @@ export class CriarPedidoService extends PedidosBase {
       try {
         const gravado = await this.orders.criarPedidoCompleto(
           dadosPedido,
-          itens,
+          itensFinais,
           pagamentosIniciais,
           responsaveisIniciais,
         );
@@ -494,7 +584,7 @@ export class CriarPedidoService extends PedidosBase {
       const codigoLegado = `CG-${String(pedido.id).padStart(4, '0')}`;
       await this.orders.atualizar(pedido.id, { code: codigoLegado });
       pedido = { ...pedido, code: codigoLegado };
-      await this.orders.inserirItens(itens.map((i) => ({ ...i, orderId: pedido.id })));
+      await this.orders.inserirItens(itensFinais.map((i) => ({ ...i, orderId: pedido.id })));
       pagamentosCriados = [];
       for (const [indice, dadosPagamento] of pagamentosIniciais.entries()) {
         const registrado = await this.orders.registrarPagamento?.({

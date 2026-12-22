@@ -314,6 +314,7 @@ describe('CEP + endereço estruturado no DTO do pedido', () => {
 
   it('criar: normaliza CEP, padrões vazios e limites de número/referência', () => {
     const dto = criarPedidoSchema.parse({
+      whatsapp: '81999990000',
       items: [item],
       cep: '50000000',
       addressNumber: ' 123 ',
@@ -323,9 +324,9 @@ describe('CEP + endereço estruturado no DTO do pedido', () => {
     expect(dto.addressNumber).toBe('123');
     expect(dto.addressReference).toBe('Perto da praça');
 
-    const semEndereco = criarPedidoSchema.parse({ items: [item] });
+    const semEndereco = criarPedidoSchema.parse({ whatsapp: '81999990000', items: [item] });
     expect(semEndereco).toMatchObject({ cep: '', addressNumber: '', addressReference: '' });
-    expect(criarPedidoSchema.parse({ items: [item], cep: '' }).cep).toBe('');
+    expect(criarPedidoSchema.parse({ whatsapp: '81999990000', items: [item], cep: '' }).cep).toBe('');
 
     expect(criarPedidoSchema.safeParse({ items: [item], cep: '5000-000' }).success).toBe(false);
     expect(criarPedidoSchema.safeParse({ items: [item], cep: 'abcdefgh' }).success).toBe(false);
@@ -485,6 +486,7 @@ describe('pedido: CEP gravado e sinal do cliente', () => {
     const dto = await service.criar(
       cliente,
       criarPedidoSchema.parse({
+        whatsapp: '81999990000',
         items: [{ productId: 1, quantity: 100 }],
         artOption: 'enviar',
         paidOption: 'pago_50',
@@ -510,7 +512,7 @@ describe('pedido: CEP gravado e sinal do cliente', () => {
 
   it('cliente sem opção cai no 50% travado; valor manual é recusado (só equipe)', async () => {
     const { service } = montarOrders();
-    const base = { items: [{ productId: 1, quantity: 100 }], artOption: 'enviar' as const };
+    const base = { whatsapp: '81999990000', items: [{ productId: 1, quantity: 100 }], artOption: 'enviar' as const };
     // Total: 100 × R$ 1,00 − 5% = R$ 95,00.
     const travado = await service.criar(
       cliente,
@@ -552,6 +554,8 @@ describe('pedido: CEP gravado e sinal do cliente', () => {
       customStatusId: null,
       subtotalCents: 10000,
       discountCents: 0,
+    tierDiscountCents: 0,
+    globalDiscountCents: 0,
       totalCents: 10000,
       depositPercent: 50,
       paidOption: '',

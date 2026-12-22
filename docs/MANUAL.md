@@ -2744,3 +2744,89 @@ mim”. Não testado: assumir/trocar/remover, filtros e histórico
 logada no aparelho da dona. Produção intocada até a Suelen escrever
 `PUBLICAR`.
 Link de teste: https://cardgraf-sistema-dev.cardgraf-sg.workers.dev
+
+## 58. Fase 1, Rodada 8A — faixas de preço e área mínima (22/12/2026, só no dev)
+
+Decisões aprovadas pela Suelen: **1A, 2A, 3A, 4A, 5A e 9A**. A Rodada
+8B (acabamentos configuráveis) **não** foi iniciada; decisões 6, 7, 8 e
+10 continuam pendentes, inclusive o cartão “até 3x sem juros”.
+
+1. **Faixa é percentual de desconto.** Em Produtos/Tabela, no card do
+   produto e no cadastro/edição, só a administradora cadastra linhas
+   “a partir de N un. — X%”, por produto inteiro ou por variação, com
+   ativa/inativa, vigência opcional (datas da loja, America/Recife) e
+   simulação. Percentual aceito: 0% a 90%, inclusive decimal (7,50%).
+   Abaixo da primeira faixa vale o preço atual; nunca se fala em
+   quantidade mínima de compra. Sem faixa cadastrada, nada muda.
+2. **Base do desconto.** O percentual cai sobre o unitário/peça já
+   configurado: unidade com tamanho/cores/variação; m² com área
+   cobrada × preço do m² aplicado (recorte incluído) × variação. Faixa
+   vigente da variação substitui a do produto inteiro, nunca soma.
+   Faixa inativa, futura ou expirada não vale nem é anunciada.
+3. **Quantidade que conta.** Somam linhas do mesmo produto, variação e
+   configuração (unidade: tamanho+cores; m²: medidas+recorte).
+   Configurações diferentes não somam. Arte continua uma vez por
+   linha. Produto indisponível não conta quantidade, não recebe faixa
+   nem desconto geral e continua sem vender.
+4. **Desconto geral sem duplicar.** Item com faixa aplicável maior que
+   0% sai do desconto geral (quantidade e subtotal) por padrão. O
+   interruptor do produto “Também entra no desconto geral do pedido”
+   nasce desligado; só a administradora liga, com aviso de desconto
+   sobre desconto. Sem faixa aplicável, permanece o geral atual:
+   100/300/500/1.000 peças = 5/7/10/15% sobre os itens elegíveis.
+5. **Área mínima é cobrança mínima por peça.** Produto por m² pode ter
+   área mínima, largura mínima e altura mínima opcionais, editáveis no
+   painel/cadastro e nascendo vazios. A medida pedida não é recusada:
+   a área cobrada é o maior valor entre área real, área mínima e as
+   combinações com largura/altura mínimas. Recorte usa a área cobrada.
+   Tela, orçamento e PDF mostram área real × área cobrada quando o
+   mínimo aumenta a cobrança. Área exata, sem arredondamento adicional;
+   a prévia da tela usa a mesma função compartilhada do servidor, em
+   milímetros.
+6. **Catálogo e carrinho.** Visitante vê faixas vigentes. Card mostra
+   “a partir de R$ X/un.” ou “a partir de R$ X/m²” com o menor preço
+   realmente alcançável e selo “preço cai a partir de N un.”. No
+   carrinho, cada item mostra faixa aplicada, unitário base/final,
+   tabela resumida e “faltam N un.” para a próxima faixa. Produto
+   indisponível continua apagado e sem compra. Personalizar continua
+   funcionando.
+7. **Retrato histórico.** O pedido separa subtotal antes dos descontos,
+   desconto das faixas, desconto geral e total; arte entra depois, sem
+   desconto. Cada item guarda unitário base/final, faixa
+   (quantidade/percentual/quantidade contada/desconto), área
+   real/cobrada e mínimos. Orçamento na tela, WhatsApp, PDF e e-mail
+   mostram o retrato. Mudar o painel depois não altera pedido antigo;
+   pedido antigo sem retrato mantém desconto geral e total.
+8. **Permissões e validações.** Só administradora cria/edita faixas,
+   mínimos e interruptor, conferido no servidor. Quantidade inteira
+   a partir de 1, percentual 0–90%, variação existente, vigência real
+   com fim igual/depois do início e sem duplicar mesma
+   quantidade/escopo com vigência sobreposta. Percentual menor em
+   quantidade maior pede confirmação intencional. Catálogo busca as
+   faixas em lote, sem consulta por produto.
+9. **Migration V19.** D1 e Postgres criam `product_price_tiers` com
+   índices; produtos ganham mínimos/interruptor; pedidos separam
+   `tier_discount_cents`/`global_discount_cents` (antigo vira geral);
+   itens ganham retrato de faixa/área. Aplicação remota somente no D1
+   dev, com contagens antes/depois. Produção intocada até `PUBLICAR`.
+
+Validação local: `npm run check` verde com **483 testes** e integração
+com **164 testes** em 19 arquivos (6 novos de integração e 6 unitários
+da Rodada 8A), incluindo fronteiras 99/100/101, variação substituindo
+produto, soma de linhas iguais/diferentes, indisponível fora, desconto
+geral excluído/religado, área mínima/recorte e prévia da tela igual ao
+servidor. Publicação concluída só no dev em 22/12/2026: migration V19 aplicada
+somente no D1 `cardgraf-db-dev` (antes/depois: 18 produtos, 5 pedidos,
+5 itens e 2 usuários preservados; 0 faixas cadastradas; 5 pedidos e 5
+itens com backfill conferido), Worker `cardgraf-sistema-dev` versão
+`df8c5deb-2a04-4454-bc5a-85b764bb5d86`, deployment
+`139c9261-996f-4050-bf30-1e5fe6ef1124`, 100% do tráfego do dev,
+preservando D1/R2 do dev, `JWT_SECRET` só pelo nome/binding, Cron
+`*/30 * * * *`, observability/logs, assets/`_headers`, SPA e canais
+de e-mail/WhatsApp desligados. Pacote conferido por tamanho/hash/
+descompressão; tabela temporária de staging apagada e conferida
+ausente. Fumaça verde com 21 conferências; bundle no ar contém
+faixas/desconto/área cobrada, catálogo público com 18 produtos e
+campos novos, e `/api/orders` sem login responde 401. Não testado
+logada no aparelho da dona. Produção intocada.
+Link de teste: https://cardgraf-sistema-dev.cardgraf-sg.workers.dev

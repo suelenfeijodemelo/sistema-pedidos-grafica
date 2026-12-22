@@ -131,12 +131,26 @@ export function ModalOrcamento({ pedido, fechar }: { pedido: Pedido; fechar: () 
             <span>Subtotal</span>
             <span>{reais(pedido.subtotalCents)}</span>
           </div>
-          {pedido.discountCents > 0 && (
+          {(pedido.tierDiscountCents ?? 0) > 0 && (
             <div className="flex flex-wrap justify-between gap-x-3 font-semibold">
-              <span>Desconto por quantidade</span>
-              <span>-{reais(pedido.discountCents)}</span>
+              <span>Desconto das faixas por quantidade</span>
+              <span>-{reais(pedido.tierDiscountCents ?? 0)}</span>
             </div>
           )}
+          {(pedido.globalDiscountCents ?? 0) > 0 && (
+            <div className="flex flex-wrap justify-between gap-x-3 font-semibold">
+              <span>Desconto geral por quantidade</span>
+              <span>-{reais(pedido.globalDiscountCents ?? 0)}</span>
+            </div>
+          )}
+          {pedido.discountCents > 0 &&
+            !(pedido.tierDiscountCents ?? 0) &&
+            !(pedido.globalDiscountCents ?? 0) && (
+              <div className="flex flex-wrap justify-between gap-x-3 font-semibold">
+                <span>Desconto por quantidade</span>
+                <span>-{reais(pedido.discountCents)}</span>
+              </div>
+            )}
           {linhasCriacaoArte(pedido).map((linha, indice) => (
             <p key={`${indice}-${linha}`}>{linha}</p>
           ))}

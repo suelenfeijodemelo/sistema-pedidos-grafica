@@ -33,6 +33,12 @@ export interface ItemOrcamentoExterno {
   cutOption: string;
   /** Retrato da arte desta linha (0 em pedido antigo/sem contratação). */
   artFeeCents?: number;
+  baseUnitPriceCents?: number | null;
+  priceTierMinQuantity?: number | null;
+  priceTierDiscountPercentX100?: number;
+  priceTierCountedQuantity?: number | null;
+  priceTierDiscountCents?: number;
+  chargedAreaM2?: number | null;
 }
 
 /** Retrato mínimo do pedido usado nas mensagens (sem campos internos). */
@@ -51,6 +57,8 @@ export interface PedidoExterno {
   artOption: string;
   subtotalCents: number;
   discountCents: number;
+  tierDiscountCents?: number;
+  globalDiscountCents?: number;
   artFeeCents: number;
   totalCents: number;
   entry1AmountCents: number;
@@ -79,6 +87,13 @@ const primeiroNome = (nome: string) => nome.trim().split(/\s+/)[0] || nome;
 
 const numeroBR = (valor: number) =>
   valor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const percentualBR = (percentX100: number) =>
+  `${(percentX100 / 100).toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}%`;
+const detalheFaixaExterno = (i: ItemOrcamentoExterno) =>
+  i.priceTierMinQuantity && (i.priceTierDiscountPercentX100 ?? 0) > 0
+    ? ` (faixa a partir de ${i.priceTierMinQuantity} un.: -${percentualBR(i.priceTierDiscountPercentX100 ?? 0)}` +
+      `${i.baseUnitPriceCents ? `, de ${reais(i.baseUnitPriceCents)}` : ''})`
+    : '';
 
 /** Descrição do item igual à do orçamento da tela (unidade ou m²). */
 export function descricaoItemExterno(i: ItemOrcamentoExterno): string {
@@ -96,17 +111,21 @@ export function descricaoItemExterno(i: ItemOrcamentoExterno): string {
       i.cutOption === 'com_recorte' && extra > 0
         ? ` (${reais(precoBase)} + ${reais(extra)} do recorte)`
         : '';
+    const areaCobrada =
+      i.chargedAreaM2 != null && Math.abs(i.chargedAreaM2 - i.areaM2) > 0.000001
+        ? ` (área real ${numeroBR(i.areaM2)} m²; área cobrada ${numeroBR(i.chargedAreaM2)} m² pelo mínimo do produto)`
+        : '';
     return (
       `${i.productName}${variacao}${rotuloRecorte}: ` +
       `${numeroBR(i.widthMeters)} m x ${numeroBR(i.heightMeters)} m = ` +
-      `${numeroBR(i.areaM2)} m² x ${reais(precoBase + extra)}/m²${detalhe} = ` +
-      `${reais(i.unitPriceCents)} por peça x ${i.quantity}`
+      `${numeroBR(i.chargedAreaM2 ?? i.areaM2)} m² cobrados${areaCobrada} x ${reais(precoBase + extra)}/m²${detalhe} = ` +
+      `${reais(i.unitPriceCents)} por peça${detalheFaixaExterno(i)} x ${i.quantity}`
     );
   }
   return (
     `${i.productName}${variacao}` +
     `${i.size ? ` (${i.size} · ${i.colors} cor${i.colors > 1 ? 'es' : ''})` : ''}: ` +
-    `${reais(i.unitPriceCents)} x ${i.quantity}`
+    `${reais(i.unitPriceCents)}${detalheFaixaExterno(i)} x ${i.quantity}`
   );
 }
 
@@ -199,7 +218,15 @@ function linhasResumo(pedido: PedidoExterno): string[] {
     '',
     `Subtotal: ${reais(pedido.subtotalCents)}`,
   ];
-  if (pedido.discountCents > 0)
+  if ((pedido.tierDiscountCents ?? 0) > 0)
+    linhas.push(`Desconto das faixas por quantidade: -${reais(pedido.tierDiscountCents ?? 0)}`);
+  if ((pedido.globalDiscountCents ?? 0) > 0)
+    linhas.push(`Desconto geral por quantidade: -${reais(pedido.globalDiscountCents ?? 0)}`);
+  if (
+    pedido.discountCents > 0 &&
+    !(pedido.tierDiscountCents ?? 0) &&
+    !(pedido.globalDiscountCents ?? 0)
+  )
     linhas.push(`Desconto por quantidade: -${reais(pedido.discountCents)}`);
   linhas.push(...linhasCriacaoArteExterna(pedido));
   linhas.push(`TOTAL: ${reais(pedido.totalCents)}`);

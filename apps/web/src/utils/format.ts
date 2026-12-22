@@ -6,8 +6,11 @@ import {
   STATUS_PRODUCAO,
   TAXA_JUROS_CARTAO_MENSAL,
   VALOR_PADRAO_CRIACAO_ARTE_CENTAVOS,
+  aplicarFaixaPrecoCentavos,
+  calcularPrecoPorM2,
   descontoPorQuantidade,
   ehFeriadoNacional,
+  faixasPrecoAplicaveis,
   hojeNaLoja,
   precoM2AplicadoCentavos,
   precoUnitarioCentavos,
@@ -431,23 +434,103 @@ export function precoM2Aplicado(produto: Produto, comRecorte: boolean): number {
 }
 
 /**
- * Área (m²) e valor de UMA peça: largura × altura × preço do m².
- * Passo 12, Rodada 1: ficou local porque a prévia aceita medida
- * zerada/negativa (clampa em 0) e usa a área decimal digitada,
- * enquanto o servidor (@cardgraf/regras/pricing, calcularPrecoPorM2)
- * recusa medida inválida e arredonda p/ milímetros — em medida com
- * mais de 3 casas a prévia pode diferir centavos do valor gravado.
- * Unificar muda a prévia; aguarda decisão da dona (manual §47).
+ * Área (m²) e valor de UMA peça. Rodada 8A (decisão 5A): a prévia usa
+ * a MESMA função do servidor (@cardgraf/regras/pricing), com medidas
+ * em milímetros e área mínima de cobrança. Medida zerada continua só
+ * prévia vazia na tela; ao finalizar, o servidor recusa como antes.
  */
 export function calcularItemPorM2(
   produto: Produto,
   larguraMetros: number,
   alturaMetros: number,
   comRecorte: boolean,
-): { areaM2: number; precoM2Cents: number; unitarioCents: number } {
-  const areaM2 = Math.max(0, larguraMetros) * Math.max(0, alturaMetros);
+): {
+  areaM2: number;
+  areaCobradaM2: number;
+  precoM2Cents: number;
+  unitarioCents: number;
+} {
   const precoM2Cents = precoM2Aplicado(produto, comRecorte);
-  return { areaM2, precoM2Cents, unitarioCents: Math.round(areaM2 * precoM2Cents) };
+  if (!(larguraMetros > 0) || !(alturaMetros > 0)) {
+    return { areaM2: 0, areaCobradaM2: 0, precoM2Cents, unitarioCents: 0 };
+  }
+  const calculo = calcularPrecoPorM2({
+    larguraMetros,
+    alturaMetros,
+    precoM2Centavos: produto.pricePerM2Cents,
+    comRecorte,
+    recorteExtraM2Centavos: produto.cutExtraPerM2Cents,
+    areaMinimaM2X10000: produto.minAreaM2X10000,
+    larguraMinimaMm: produto.minWidthMm,
+    alturaMinimaMm: produto.minHeightMm,
+  });
+  return {
+    areaM2: calculo.areaM2,
+    areaCobradaM2: calculo.areaCobradaM2,
+    precoM2Cents: calculo.precoM2AplicadoCentavos,
+    unitarioCents: calculo.unitPriceCents,
+  };
+}
+
+export const formatarPercentualFaixa = (discountPercentX100: number) =>
+  `${(discountPercentX100 / 100).toLocaleString('pt-BR', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  })}%`;
+
+/** Faixas vigentes da configuração (variação substitui produto). */
+export function faixasDoProduto(produto: Produto, variationId?: string | null) {
+  return faixasPrecoAplicaveis(produto.priceTiers ?? [], variationId ?? '');
+}
+
+/** Selo curto do catálogo; nunca fala em quantidade mínima de compra. */
+export function seloFaixaProduto(produto: Produto): string | null {
+  // Só faixa vigente vira selo: futura/inativa/expirada nunca é
+  // anunciada, nem quando a administradora recebe a lista completa.
+  const vigentes = [
+    ...faixasDoProduto(produto, ''),
+    ...produto.variations.flatMap((v) => faixasDoProduto(produto, v.id)),
+  ].filter((f) => f.discountPercentX100 > 0);
+  const menor = [...vigentes].sort((a, b) => a.minQuantity - b.minQuantity)[0];
+  return menor ? `preço cai a partir de ${menor.minQuantity} un.` : null;
+}
+
+/**
+ * Menor unitário realmente alcançável no catálogo: combina tamanho,
+ * cores e variação mais baratos com o maior percentual de faixa do
+ * escopo correspondente. Em m², é o menor preço por m² alcançável.
+ */
+export function menorPrecoProdutoCentavos(produto: Produto): number {
+  const variacoes = produto.variations.length
+    ? produto.variations
+    : [{ id: '', label: '', description: '', photoUrl: null, productionDays: null, factor: 1 }];
+  const candidatos = variacoes.map((variacao) => {
+    const maiorPercentual = Math.max(
+      0,
+      ...faixasDoProduto(produto, variacao.id).map((f) => f.discountPercentX100),
+    );
+    if (ehPorM2(produto)) {
+      return aplicarFaixaPrecoCentavos(
+        Math.round(produto.pricePerM2Cents * (variacao.factor ?? 1)),
+        maiorPercentual,
+      );
+    }
+    const tamanhos = produto.sizes.length ? produto.sizes : [{ label: '', factor: 1 }];
+    const cores = produto.colorOptions.length ? produto.colorOptions : [{ colors: 1, factor: 1 }];
+    return Math.min(
+      ...tamanhos.flatMap((tamanho) =>
+        cores.map((cor) =>
+          aplicarFaixaPrecoCentavos(
+            Math.round(
+              precoUnitarioCentavos(produto, tamanho.label, cor.colors) * (variacao.factor ?? 1),
+            ),
+            maiorPercentual,
+          ),
+        ),
+      ),
+    );
+  });
+  return Math.min(...candidatos);
 }
 
 /** Número em pt-BR com 2 a 4 casas, sem zeros desnecessários (0,96 / 1,20). */
@@ -458,11 +541,11 @@ export const formatarAreaM2 = (areaM2: number) => `${formatarNumero(areaM2)} m²
 
 /** Rótulo de preço do produto (catálogo/tabela): unidade ou por m². */
 export function rotuloPrecoProduto(produto: Produto): string {
-  if (!ehPorM2(produto)) return `a partir de ${reais(produto.basePriceCents)}`;
+  if (!ehPorM2(produto)) return `a partir de ${reais(menorPrecoProdutoCentavos(produto))}/un.`;
   const recorte = produto.supportsCut
     ? ` • com recorte ${reais(precoM2Aplicado(produto, true))}/m²`
     : '';
-  return `${reais(produto.pricePerM2Cents)}/m²${recorte}`;
+  return `a partir de ${reais(menorPrecoProdutoCentavos(produto))}/m²${recorte}`;
 }
 
 /**
@@ -485,18 +568,30 @@ export function descricaoItemPedido(i: ItemPedido): string {
     const extra = i.cutExtraPerM2Cents ?? 0;
     const detalheRecorte =
       comRecorte && extra > 0 ? ` (${reais(precoBase)} + ${reais(extra)} do recorte)` : '';
+    const areaCobrada = i.chargedAreaM2 ?? i.areaM2;
+    const detalheArea =
+      Math.abs(areaCobrada - i.areaM2) > 0.000001
+        ? ` (área real ${formatarAreaM2(i.areaM2)}; área cobrada ${formatarAreaM2(areaCobrada)} pelo mínimo do produto)`
+        : '';
     return (
       `${i.productName}${variacao}${rotuloRecorte}: ` +
       `${formatarNumero(i.widthMeters)} m × ${formatarNumero(i.heightMeters)} m = ` +
-      `${formatarAreaM2(i.areaM2)} × ${reais(precoBase + extra)}/m²${detalheRecorte} = ` +
-      `${reais(i.unitPriceCents)} por peça × ${i.quantity}`
+      `${formatarAreaM2(areaCobrada)} cobrados${detalheArea} × ${reais(precoBase + extra)}/m²${detalheRecorte} = ` +
+      `${reais(i.unitPriceCents)} por peça${detalheFaixaItem(i)} × ${i.quantity}`
     );
   }
   return (
     `${i.productName}${variacao}` +
     `${i.size ? ` (${i.size} · ${i.colors} cor${i.colors > 1 ? 'es' : ''})` : ''}: ` +
-    `${reais(i.unitPriceCents)} × ${i.quantity}`
+    `${reais(i.unitPriceCents)}${detalheFaixaItem(i)} × ${i.quantity}`
   );
+}
+
+function detalheFaixaItem(i: ItemPedido): string {
+  return i.priceTierMinQuantity && (i.priceTierDiscountPercentX100 ?? 0) > 0
+    ? ` (faixa a partir de ${i.priceTierMinQuantity} un.: -${formatarPercentualFaixa(i.priceTierDiscountPercentX100 ?? 0)}` +
+        `${i.baseUnitPriceCents ? `, de ${reais(i.baseUnitPriceCents)}` : ''})`
+    : '';
 }
 
 /** Arte por item (retrato) + total; pedido antigo sem retrato mantém o total. */
@@ -534,7 +629,15 @@ export function textoOrcamento(pedido: Pedido): string {
     '',
     `Subtotal: ${reais(pedido.subtotalCents)}`,
   ];
-  if (pedido.discountCents > 0)
+  if ((pedido.tierDiscountCents ?? 0) > 0)
+    linhas.push(`Desconto das faixas por quantidade: -${reais(pedido.tierDiscountCents ?? 0)}`);
+  if ((pedido.globalDiscountCents ?? 0) > 0)
+    linhas.push(`Desconto geral por quantidade: -${reais(pedido.globalDiscountCents ?? 0)}`);
+  if (
+    pedido.discountCents > 0 &&
+    !(pedido.tierDiscountCents ?? 0) &&
+    !(pedido.globalDiscountCents ?? 0)
+  )
     linhas.push(`Desconto por quantidade: -${reais(pedido.discountCents)}`);
   linhas.push(...linhasCriacaoArte(pedido));
   linhas.push(`*TOTAL: ${reais(pedido.totalCents)}*`);

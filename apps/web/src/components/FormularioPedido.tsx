@@ -353,6 +353,7 @@ export function FormularioPedido({
           tamanho: item.size,
           cores: item.colors,
           fatorVariacao: variacao?.factor ?? 1,
+          variationId: item.variationId,
           larguraMetros: paraMetros(item.largura) || 0,
           alturaMetros: paraMetros(item.altura) || 0,
           comRecorte: item.comRecorte,
@@ -777,10 +778,16 @@ export function FormularioPedido({
           <span>Subtotal</span>
           <span>{reais(calculo.subtotal)}</span>
         </div>
-        {calculo.desconto > 0 && (
+        {calculo.descontoFaixas > 0 && (
           <div className="flex flex-wrap justify-between gap-x-4">
-            <span>Desconto por quantidade</span>
-            <span>-{reais(calculo.desconto)}</span>
+            <span>Desconto das faixas por quantidade</span>
+            <span>-{reais(calculo.descontoFaixas)}</span>
+          </div>
+        )}
+        {calculo.descontoGeral > 0 && (
+          <div className="flex flex-wrap justify-between gap-x-4">
+            <span>Desconto geral por quantidade</span>
+            <span>-{reais(calculo.descontoGeral)}</span>
           </div>
         )}
         {arteOpcao === 'contratar' && (

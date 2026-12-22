@@ -40,6 +40,16 @@ export function SeloIndisponivel() {
   );
 }
 
+/** Selo de faixa de preço vigente (Rodada 8A). */
+export function SeloFaixaPreco({ texto }: { texto: string | null }) {
+  if (!texto) return null;
+  return (
+    <span className="cg-primaria mt-1 inline-flex items-center rounded-full px-2.5 py-1 text-xs font-black tracking-wide uppercase">
+      {texto}
+    </span>
+  );
+}
+
 export function Campo(props: { rotulo: string; children: React.ReactNode }) {
   return (
     <label className="block min-w-0 text-sm">

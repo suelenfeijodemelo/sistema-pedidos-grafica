@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { FormularioPedido } from '../components/FormularioPedido';
 import {
   Botao,
+  SeloFaixaPreco,
   SeloIndisponivel,
   classeInput,
   classeModal,
@@ -10,7 +11,7 @@ import {
 import { produtoDisponivel } from '../utils/carrinho';
 import { useToasts } from '../components/Toasts';
 import type { Pedido, Produto, StatusPersonalizado, Usuario } from '../types';
-import { rotuloArteProduto, rotuloPrazoDiasUteis, rotuloPrecoProduto } from '../utils/format';
+import { rotuloArteProduto, rotuloPrazoDiasUteis, rotuloPrecoProduto, seloFaixaProduto } from '../utils/format';
 import { ListaPedidos } from './Pedidos';
 import { MeuPerfil } from './MeuPerfil';
 
@@ -443,7 +444,8 @@ export function VisaoCliente({
                         className={`cg-texto-primaria ${produtoDisponivel(produto) ? '' : 'opacity-50'}`}
                       >
                         {rotuloPrecoProduto(produto)}
-                      </strong>
+                      </strong>{' '}
+                      <SeloFaixaPreco texto={seloFaixaProduto(produto)} />
                       <span className="cg-descricao">
                         {' '}
                         • prazo {rotuloPrazoDiasUteis(produto.productionDays)}
@@ -561,6 +563,7 @@ export function VisaoCliente({
                 >
                   {rotuloPrecoProduto(imagemExpandida)}
                 </strong>{' '}
+                <SeloFaixaPreco texto={seloFaixaProduto(imagemExpandida)} />
                 • prazo de produção {rotuloPrazoDiasUteis(imagemExpandida.productionDays)}
                 <span className="cg-descricao block">
                   {rotuloArteProduto(imagemExpandida.artFeeCents ?? 4000)}

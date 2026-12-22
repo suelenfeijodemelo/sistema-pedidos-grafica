@@ -2,6 +2,7 @@ import { asc, eq, inArray } from 'drizzle-orm';
 import { schema, type Db } from '../db/client';
 
 export type ProdutoRegistro = typeof schema.products.$inferSelect;
+export type FaixaPrecoRegistro = typeof schema.productPriceTiers.$inferSelect;
 
 export interface ProductsRepository {
   listarTodos(): Promise<ProdutoRegistro[]>;
@@ -14,6 +15,13 @@ export interface ProductsRepository {
     dados: Partial<typeof schema.products.$inferInsert>,
   ): Promise<ProdutoRegistro | undefined>;
   excluir(id: number): Promise<void>;
+  /** Faixas de vários produtos numa consulta só (catálogo sem N+1). */
+  faixasDosProdutos?(productIds: number[]): Promise<FaixaPrecoRegistro[]>;
+  /** Substitui as faixas do produto; lista vazia apaga só as faixas. */
+  substituirFaixas?(
+    productId: number,
+    faixas: Omit<typeof schema.productPriceTiers.$inferInsert, 'productId'>[],
+  ): Promise<FaixaPrecoRegistro[]>;
 }
 
 export class DrizzleProductsRepository implements ProductsRepository {
@@ -53,7 +61,43 @@ export class DrizzleProductsRepository implements ProductsRepository {
       .returning();
     return p;
   }
+  faixasDosProdutos(productIds: number[]) {
+    return productIds.length
+      ? this.db
+          .select()
+          .from(schema.productPriceTiers)
+          .where(inArray(schema.productPriceTiers.productId, productIds))
+          .orderBy(
+            asc(schema.productPriceTiers.productId),
+            asc(schema.productPriceTiers.variationId),
+            asc(schema.productPriceTiers.minQuantity),
+          )
+      : Promise.resolve([]);
+  }
+  async substituirFaixas(
+    productId: number,
+    faixas: Omit<typeof schema.productPriceTiers.$inferInsert, 'productId'>[],
+  ) {
+    const apagar = this.db
+      .delete(schema.productPriceTiers)
+      .where(eq(schema.productPriceTiers.productId, productId));
+    if (!faixas.length) {
+      await apagar;
+      return [];
+    }
+    const inserir = this.db
+      .insert(schema.productPriceTiers)
+      .values(faixas.map((faixa) => ({ ...faixa, productId })))
+      .returning();
+    // Batch transacional no D1/local: nunca fica metade das faixas.
+    const resultados = (await this.db.batch([apagar, inserir] as [never, never])) as unknown as [
+      unknown,
+      FaixaPrecoRegistro[],
+    ];
+    return resultados[1];
+  }
   async excluir(id: number) {
+    await this.db.delete(schema.productPriceTiers).where(eq(schema.productPriceTiers.productId, id));
     await this.db.delete(schema.products).where(eq(schema.products.id, id));
   }
   /** Usado pelo seed do catálogo simulado. */

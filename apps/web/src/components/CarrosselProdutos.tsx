@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import type { Produto } from '../types';
-import { rotuloArteProduto, rotuloPrecoProduto } from '../utils/format';
+import { rotuloArteProduto, rotuloPrecoProduto, seloFaixaProduto } from '../utils/format';
 import { produtoDisponivel } from '../utils/carrinho';
-import { SeloIndisponivel } from './ui';
+import { SeloFaixaPreco, SeloIndisponivel } from './ui';
 
 /**
  * Carrossel infinito da tela de boas-vindas: os produtos deslizam de lado
@@ -60,6 +60,7 @@ export function CarrosselProdutos({
           <strong className={`cg-texto-primaria block ${disponivel ? '' : 'opacity-50'}`}>
             {rotuloPrecoProduto(produto)}
           </strong>
+          <SeloFaixaPreco texto={seloFaixaProduto(produto)} />
           <span className="cg-descricao block">
             {rotuloArteProduto(produto.artFeeCents ?? 4000)}
           </span>

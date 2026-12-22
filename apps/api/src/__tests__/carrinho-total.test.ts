@@ -107,7 +107,7 @@ describe('Carrinho — valor total do pedido, não soma de unitários', () => {
     ]);
     // Só os 10 disponíveis: R$ 47,00, sem desconto (indisponível não
     // conta nem para atingir a faixa de 100 peças).
-    expect(totais).toEqual({ subtotal: 4700, desconto: 0, arte: 0, total: 4700 });
+    expect(totais).toMatchObject({ subtotal: 4700, desconto: 0, arte: 0, total: 4700 });
     expect(totalEstimadoCarrinhoCents([3], [indisponivel])).toBe(0);
     expect(totalEstimadoCarrinhoCents([1, 3], [produtoUnidade, indisponivel])).toBe(44650);
   });

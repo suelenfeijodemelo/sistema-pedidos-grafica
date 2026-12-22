@@ -198,6 +198,29 @@ cartão de aprovação da Cloudflare expirar em 21/12/2026; fumaça verde
 com 21 conferências e rotas novas barrando visitante com 401.
 Produção só com `PUBLICAR`. Detalhe no manual §57.
 
+
+## Fase 1, Rodada 8A — faixas de preço e área mínima (22/12/2026)
+
+Aprovadas pela Suelen as decisões **1A, 2A, 3A, 4A, 5A e 9A**: faixa é
+percentual de desconto sobre o unitário/peça já configurado, editável
+só pela administradora por produto/variação, com ativa/inativa,
+vigência opcional America/Recife e simulação; sem faixa, nada muda.
+Quantidade da faixa soma linhas do mesmo produto+variação+configuração
+(unidade tamanho/cores; m² medidas/recorte); configurações diferentes
+não somam, arte continua por linha e indisponível não conta. Item com
+faixa aplicável sai do desconto geral em quantidade/subtotal, salvo
+interruptor do produto “Também entra no desconto geral”, desligado por
+padrão e com aviso de desconto sobre desconto; sem faixa mantém
+100/300/500/1.000 = 5/7/10/15%. Área mínima é cobrança mínima por peça,
+com largura/altura mínimas opcionais também na área cobrada, sem
+recusar a medida e com recorte sobre a área cobrada. Área exata, sem
+arredondamento adicional, e prévia m² da tela unificada com o servidor
+em milímetros/função compartilhada. Visitante vê faixas vigentes.
+Nunca anunciar quantidade mínima de compra. Retrato por item e
+separação dos descontos preservam pedido antigo. Migration V19 só no
+dev; produção só com `PUBLICAR`. Rodada 8B (acabamentos) e decisões
+6, 7, 8 e 10 continuam pendentes. Detalhe no manual §58.
+
 ## Tabelas de regras do negócio (levantadas em 15/12/2026)
 
 > Como ler: estas tabelas descrevem o que o **código faz hoje** na branch

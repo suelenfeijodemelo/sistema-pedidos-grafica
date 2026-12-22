@@ -428,6 +428,14 @@ o pedido (não dá para se passar por outro cliente).
   `VALIDACAO` genérico — a mensagem diz o campo inválido — e excluir
   cliente/funcionário remove só a conta de acesso, preservando pedidos
   e ficha (desvinculados), sem `ERRO_INTERNO` de chave estrangeira.
+
+- **Faixas de preço e área mínima** (manual §58, Fase 1 Rodada 8A, só
+  no dev): percentual de desconto por produto/variação editável pela
+  administradora, vigência/simulação, soma de linhas iguais, item com
+  faixa fora do desconto geral salvo interruptor, cobrança mínima por
+  peça em m² sem recusar medida, catálogo com menor preço alcançável e
+  retrato histórico por item (migration V19).
+
 - **Responsáveis por etapa** (manual §57, Fase 1 Rodada 7, código
   na branch `dev` e migration V18 no banco dev; **publicação do
   Worker no dev pendente** — cartão da Cloudflare expirado): pessoa específica por etapa interna
@@ -801,6 +809,8 @@ produção. Nunca se edita migration aplicada; cria-se a próxima.
 | `V16`     | Contador persistente de falhas de login (Passo 10, Rodada D)             |
 | `V17`     | Arte por produto editável + retrato por item (Fase 1, Rodada 5)          |
 | `V18`     | Responsáveis por etapa com histórico (Fase 1, Rodada 7)                  |
+| `V19`     | Faixas de preço, área mínima e retratos (Fase 1, Rodada 8A)               |
+
 
 ```bash
 npm run db:migrate:local          # aplicar no banco local
@@ -816,8 +826,11 @@ npm run db:migrate:remote         # aplicar no D1 de produção
   A decisão de o adicional ser **por m², e não por peça**, está documentada
   no código, na migration V4, no manual e na tela — e é configurável por
   produto.
-- **Desconto por quantidade** sobre o subtotal (faixas a partir de 100
-  unidades), **criação de arte por produto** somada ao total e **juros de
+- **Faixas de preço por produto/variação** como percentual sobre o
+  unitário configurado (manual §58) e **desconto geral** de
+  100/300/500/1.000 peças = 5/7/10/15% só sobre itens elegíveis; item
+  com faixa sai do geral salvo interruptor do produto. **Criação de
+  arte por produto** somada ao total e **juros de
   cartão de 2,99% a.m.** simulado por entrada (constante única em
   `packages/regras`, importada pela tela e pelo servidor — Passo 12).
 - **Aprovação de arte travada + prazo**: só vira `arte_aprovada` com

@@ -726,3 +726,21 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     `responsavel_etapa` só p/ a nova pessoa, sem autonotificar nem
     e-mail/WhatsApp novo. Excluído/rebaixado = `isValid=false`
     precisando trocar, nome preservado. São **78 rotas**.
+
+50. **Fase 1, Rodada 8A — faixas de preço e área mínima** (manual §58,
+    22/12/2026, só no dev, migration V19): decisões 1A/2A/3A/4A/5A/9A.
+    Faixa é percentual (0–90%, centésimos em
+    `discount_percent_x100`) sobre unitário/peça já com
+    tamanho/cores/variação ou área cobrada+m²+recorte; só adm edita por
+    produto/variação, ativa/vigência America/Recife/simulação, variação
+    vigente substitui produto e sem faixa nada muda. Quantidade soma
+    linhas mesmo produto+variação+configuração; arte por linha;
+    indisponível fora. Item com faixa >0 sai do desconto geral salvo
+    `global_discount_with_price_tiers`; sem faixa mantém
+    100/300/500/1.000=5/7/10/15%. Área/largura/altura mínimas são
+    cobrança mínima por peça sem recusar medida; recorte sobre área
+    cobrada; área exata e prévia m² igual ao servidor. Visitante vê só
+    vigentes; adm vê todas. Retrato em `order_items` e separação
+    `tier/global_discount_cents`; antigo preservado. Nunca falar em
+    quantidade mínima. São **78 rotas** (sem rota nova). 8B/decisões
+    6–8/10 pendentes.

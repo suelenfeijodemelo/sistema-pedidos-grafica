@@ -212,6 +212,15 @@ export const CODIGOS_ERRO = {
     http: 422,
     mensagem: 'Este produto não tem a opção com recorte.',
   },
+  FAIXA_PRECO_INVALIDA: {
+    http: 422,
+    mensagem: 'Confira as faixas de preço por quantidade e tente de novo.',
+  },
+  FAIXA_PRECO_CONFIRMAR_AVISO: {
+    http: 422,
+    mensagem:
+      'Uma faixa maior está com desconto menor que a anterior. Confira e confirme se é intencional.',
+  },
   NOTIFICACAO_NAO_ENCONTRADA: { http: 404, mensagem: 'Notificação não encontrada.' },
   NOTIFICACAO_NAO_LIDA: {
     http: 422,

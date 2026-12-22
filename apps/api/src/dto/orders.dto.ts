@@ -260,6 +260,7 @@ export interface ItemPedidoDto extends Omit<typeof orderItems.$inferSelect, neve
   widthMeters: number | null;
   heightMeters: number | null;
   areaM2: number | null;
+  chargedAreaM2: number | null;
 }
 export function itemDto(i: typeof orderItems.$inferSelect): ItemPedidoDto {
   return {
@@ -268,6 +269,12 @@ export function itemDto(i: typeof orderItems.$inferSelect): ItemPedidoDto {
     widthMeters: i.widthMm != null ? i.widthMm / 1000 : null,
     heightMeters: i.heightMm != null ? i.heightMm / 1000 : null,
     areaM2: i.areaM2X10000 != null ? i.areaM2X10000 / 10_000 : null,
+    chargedAreaM2:
+      i.chargedAreaM2X10000 != null
+        ? i.chargedAreaM2X10000 / 10_000
+        : i.areaM2X10000 != null
+          ? i.areaM2X10000 / 10_000
+          : null,
   };
 }
 export type DeadlineState = EstadoPrazo;
@@ -417,6 +424,9 @@ export function pedidoDto(
         );
   return {
     ...comEixos,
+    // Pedido antigo/fixture sem a separação: desconto era só o geral.
+    tierDiscountCents: pedido.tierDiscountCents ?? 0,
+    globalDiscountCents: pedido.globalDiscountCents ?? pedido.discountCents,
     clientEmail,
     productionStatusLabel: rotuloStatusFixo(eixos.productionStatus),
     paymentStatusLabel: rotuloStatusFixo(eixos.paymentStatus),

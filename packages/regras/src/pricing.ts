@@ -1,3 +1,5 @@
+import { hojeNaLoja } from './datas';
+
 /** Opção de tamanho p/ preço: só o rótulo e o fator importam aqui. */
 export interface OpcaoTamanhoPreco {
   label: string;
@@ -20,6 +22,165 @@ export function descontoPorQuantidade(quantidadeTotal: number): number {
   if (quantidadeTotal >= 300) return 0.07;
   if (quantidadeTotal >= 100) return 0.05;
   return 0;
+}
+
+/**
+ * Faixa de preço por quantidade de um produto ou de uma variação
+ * (Fase 1, Rodada 8A; decisão 1A da Suelen): percentual de desconto
+ * sobre o unitário/peça já configurado. O percentual viaja como
+ * inteiro de centésimos de ponto percentual: 750 = 7,50%. Assim a
+ * tela, o servidor e o banco nunca dependem de float para dinheiro.
+ */
+export interface FaixaPrecoQuantidade {
+  id?: number;
+  productId?: number;
+  /** Vazio/nulo = faixa do produto inteiro; preenchido = só da variação. */
+  variationId?: string | null;
+  minQuantity: number;
+  discountPercentX100: number;
+  active?: boolean;
+  /** Vigência opcional em AAAA-MM-DD, no fuso America/Recife. */
+  startsOn?: string | null;
+  endsOn?: string | null;
+}
+
+/** A faixa está ativa e dentro da vigência no dia da loja? */
+export function faixaPrecoVigente(
+  faixa: FaixaPrecoQuantidade,
+  hoje: string = hojeNaLoja(),
+): boolean {
+  if (faixa.active === false) return false;
+  if (faixa.startsOn && hoje < faixa.startsOn) return false;
+  if (faixa.endsOn && hoje > faixa.endsOn) return false;
+  return true;
+}
+
+/**
+ * Faixas que valem para a configuração escolhida, ordenadas pela
+ * quantidade. Faixa vigente da variação substitui a do produto
+ * inteiro (nunca soma); faixa inativa/fora da vigência não bloqueia
+ * a faixa do produto. Abaixo da primeira faixa vale o preço atual.
+ */
+export function faixasPrecoAplicaveis<T extends FaixaPrecoQuantidade>(
+  faixas: readonly T[] | null | undefined,
+  variationId?: string | null,
+  hoje: string = hojeNaLoja(),
+): T[] {
+  const vigentes = (faixas ?? []).filter((faixa) => faixaPrecoVigente(faixa, hoje));
+  const daVariacao = variationId
+    ? vigentes.filter((faixa) => faixa.variationId === variationId)
+    : [];
+  const escolhidas = daVariacao.length
+    ? daVariacao
+    : vigentes.filter((faixa) => !faixa.variationId);
+  return [...escolhidas].sort(
+    (a, b) => a.minQuantity - b.minQuantity || b.discountPercentX100 - a.discountPercentX100,
+  );
+}
+
+/** Maior faixa alcançada pela quantidade que conta para a faixa. */
+export function selecionarFaixaPreco<T extends FaixaPrecoQuantidade>(
+  faixas: readonly T[] | null | undefined,
+  variationId: string | null | undefined,
+  quantidadeContada: number,
+  hoje: string = hojeNaLoja(),
+): T | null {
+  const aplicaveis = faixasPrecoAplicaveis(faixas, variationId, hoje).filter(
+    (faixa) => quantidadeContada >= faixa.minQuantity,
+  );
+  return aplicaveis.at(-1) ?? null;
+}
+
+/** Próxima faixa ainda não alcançada, para o incentivo no carrinho. */
+export function proximaFaixaPreco<T extends FaixaPrecoQuantidade>(
+  faixas: readonly T[] | null | undefined,
+  variationId: string | null | undefined,
+  quantidadeContada: number,
+  hoje: string = hojeNaLoja(),
+): T | null {
+  return (
+    faixasPrecoAplicaveis(faixas, variationId, hoje).find(
+      (faixa) => quantidadeContada < faixa.minQuantity && faixa.discountPercentX100 > 0,
+    ) ?? null
+  );
+}
+
+/** Unitário final depois do percentual da faixa, arredondado ao centavo. */
+export function aplicarFaixaPrecoCentavos(
+  unitarioBaseCentavos: number,
+  discountPercentX100: number,
+): number {
+  const percentual = Math.min(9000, Math.max(0, Math.round(discountPercentX100)));
+  return Math.round((unitarioBaseCentavos * (10_000 - percentual)) / 10_000);
+}
+
+export interface ItemTotaisComFaixas {
+  baseUnitPriceCents: number;
+  quantity: number;
+  tierDiscountPercentX100?: number;
+  /** Item com faixa aplicada só entra no desconto geral se a adm ligar. */
+  globalDiscountEligible: boolean;
+}
+
+export interface TotaisComFaixas {
+  /** Soma dos itens antes de qualquer desconto (base do orçamento). */
+  subtotalCents: number;
+  tierDiscountCents: number;
+  globalDiscountCents: number;
+  /** Desconto total compatível: faixas + desconto geral. */
+  discountCents: number;
+  totalCents: number;
+  linhas: {
+    baseUnitPriceCents: number;
+    unitPriceCents: number;
+    baseTotalCents: number;
+    totalCents: number;
+    tierDiscountCents: number;
+  }[];
+}
+
+/**
+ * Totais da Rodada 8A, fonte única da prévia e do servidor:
+ * preço-base da configuração -> faixa do produto/variação ->
+ * desconto geral só nos itens elegíveis. A arte entra depois, fora
+ * daqui, e continua sem desconto. Sem faixa, o resultado é o mesmo
+ * desconto geral de antes.
+ */
+export function calcularTotaisComFaixas(itens: ItemTotaisComFaixas[]): TotaisComFaixas {
+  const linhas = itens.map((item) => {
+    const unitPriceCents = aplicarFaixaPrecoCentavos(
+      item.baseUnitPriceCents,
+      item.tierDiscountPercentX100 ?? 0,
+    );
+    const baseTotalCents = item.baseUnitPriceCents * item.quantity;
+    const totalCents = unitPriceCents * item.quantity;
+    return {
+      baseUnitPriceCents: item.baseUnitPriceCents,
+      unitPriceCents,
+      baseTotalCents,
+      totalCents,
+      tierDiscountCents: baseTotalCents - totalCents,
+    };
+  });
+  const subtotalCents = linhas.reduce((soma, linha) => soma + linha.baseTotalCents, 0);
+  const tierDiscountCents = linhas.reduce((soma, linha) => soma + linha.tierDiscountCents, 0);
+  const elegiveis = itens
+    .map((item, indice) => ({ item, linha: linhas[indice] }))
+    .filter(({ item }) => item.globalDiscountEligible);
+  const quantidadeElegivel = elegiveis.reduce((soma, { item }) => soma + item.quantity, 0);
+  const subtotalElegivel = elegiveis.reduce((soma, { linha }) => soma + linha.totalCents, 0);
+  const globalDiscountCents = Math.round(
+    subtotalElegivel * descontoPorQuantidade(quantidadeElegivel),
+  );
+  const discountCents = tierDiscountCents + globalDiscountCents;
+  return {
+    subtotalCents,
+    tierDiscountCents,
+    globalDiscountCents,
+    discountCents,
+    totalCents: subtotalCents - discountCents,
+    linhas,
+  };
 }
 
 /**
@@ -57,8 +218,16 @@ export interface PrecoPorM2 {
   alturaMm: number;
   /** Área exata em m² (medidas guardadas em milímetros, sem erro de float). */
   areaM2: number;
-  /** Área × 10.000 (inteiro p/ banco): 0,96 m² = 9600. */
+  /** Área real × 10.000 (inteiro p/ banco): 0,96 m² = 9600. */
   areaM2X10000: number;
+  /** Área efetivamente cobrada (mínimo do produto pode aumentar). */
+  areaCobradaM2: number;
+  /** Área cobrada × 10.000, arredondada só para o retrato no banco. */
+  areaCobradaM2X10000: number;
+  /** Mínimos configurados no produto no momento do cálculo. */
+  areaMinimaM2X10000: number | null;
+  larguraMinimaMm: number | null;
+  alturaMinimaMm: number | null;
   /** Preço do m² aplicado, já com o adicional do recorte quando houver. */
   precoM2AplicadoCentavos: number;
   /** Valor de UMA peça: área × preço do m² aplicado, em centavos. */
@@ -77,6 +246,10 @@ export function calcularPrecoPorM2(op: {
   precoM2Centavos: number;
   comRecorte?: boolean;
   recorteExtraM2Centavos?: number;
+  /** Cobrança mínima por peça (Rodada 8A); vazio/0 = sem mínimo. */
+  areaMinimaM2X10000?: number | null;
+  larguraMinimaMm?: number | null;
+  alturaMinimaMm?: number | null;
 }): PrecoPorM2 {
   const { larguraMetros, alturaMetros } = op;
   if (
@@ -92,6 +265,24 @@ export function calcularPrecoPorM2(op: {
   const larguraMm = Math.round(larguraMetros * 1000);
   const alturaMm = Math.round(alturaMetros * 1000);
   const area = (larguraMm * alturaMm) / 1_000_000;
+  // Cobrança mínima (decisão 4A): produz a medida pedida, sem recusar,
+  // mas cobra pelo menos a área mínima e respeita largura/altura
+  // mínimas na área cobrada. O recorte usa a mesma área cobrada,
+  // porque ele já está dentro do preço do m² aplicado.
+  const areaMinimaM2X10000 =
+    op.areaMinimaM2X10000 && op.areaMinimaM2X10000 > 0 ? Math.round(op.areaMinimaM2X10000) : null;
+  const larguraMinimaMm =
+    op.larguraMinimaMm && op.larguraMinimaMm > 0 ? Math.round(op.larguraMinimaMm) : null;
+  const alturaMinimaMm =
+    op.alturaMinimaMm && op.alturaMinimaMm > 0 ? Math.round(op.alturaMinimaMm) : null;
+  const areaCobradaMm2 = Math.max(
+    larguraMm * alturaMm,
+    areaMinimaM2X10000 ? areaMinimaM2X10000 * 100 : 0,
+    (larguraMinimaMm ?? 0) * alturaMm,
+    larguraMm * (alturaMinimaMm ?? 0),
+    (larguraMinimaMm ?? 0) * (alturaMinimaMm ?? 0),
+  );
+  const areaCobrada = areaCobradaMm2 / 1_000_000;
   const precoM2Aplicado = precoM2AplicadoCentavos(
     op.precoM2Centavos,
     op.comRecorte,
@@ -102,8 +293,13 @@ export function calcularPrecoPorM2(op: {
     alturaMm,
     areaM2: area,
     areaM2X10000: Math.round(area * 10_000),
+    areaCobradaM2: areaCobrada,
+    areaCobradaM2X10000: Math.round(areaCobrada * 10_000),
+    areaMinimaM2X10000,
+    larguraMinimaMm,
+    alturaMinimaMm,
     precoM2AplicadoCentavos: precoM2Aplicado,
-    unitPriceCents: Math.round(area * precoM2Aplicado),
+    unitPriceCents: Math.round(areaCobrada * precoM2Aplicado),
   };
 }
 

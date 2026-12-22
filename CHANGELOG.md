@@ -13,6 +13,28 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ### Adicionado
 
+
+- **Fase 1, Rodada 8A — faixas de preço e área mínima (22/12/2026,
+  branch `dev`, só no dev)**: decisões 1A/2A/3A/4A/5A/9A. Faixas por
+  produto/variação como percentual de desconto sobre o unitário já
+  configurado, editáveis só pela administradora no painel/cadastro,
+  com ativa/inativa, vigência America/Recife e simulação; variação
+  vigente substitui produto. Quantidade soma linhas iguais
+  (produto+variação+configuração), arte por linha intacta e
+  indisponível fora. Item com faixa sai do desconto geral salvo
+  interruptor do produto (desligado, com aviso). Área/largura/altura
+  mínimas são cobrança mínima por peça, sem recusar medida, com
+  recorte sobre a área cobrada e prévia m² unificada com o servidor.
+  Visitante vê faixas vigentes, catálogo mostra menor preço alcançável
+  e selo sem falar em quantidade mínima; carrinho mostra faixa e
+  próxima faixa. Retrato por item e separação desconto das
+  faixas/desconto geral em orçamento/WhatsApp/PDF/e-mail; pedido antigo
+  preservado. Migration V19 (D1/Postgres). Validação: 483 testes, integração 164, migration V19 só no D1 dev
+  (18 produtos/5 pedidos/5 itens/2 usuários preservados), Worker dev
+  versão `df8c5deb-2a04-4454-bc5a-85b764bb5d86` com 100% do tráfego
+  do dev, fumaça verde com 21 conferências e staging apagado. Rodada 8B e decisões 6–8/10 não iniciadas;
+  produção intocada. Detalhe no manual §58.
+
 - **Fase 1, Rodada 7 — responsáveis por etapa (21/12/2026, branch
   `dev`, publicado só no dev em 22/12/2026)**: pessoa específica por etapa interna
   (atendimento/verificação, arte, produção, entrega e pagamento

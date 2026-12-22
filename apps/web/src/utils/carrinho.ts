@@ -1,5 +1,10 @@
 import type { Produto } from '../types';
-import { calcularItemPorM2, descontoPorQuantidade, ehPorM2, precoUnitario } from './format';
+import {
+  calcularTotaisComFaixas,
+  proximaFaixaPreco,
+  selecionarFaixaPreco,
+} from '@cardgraf/regras/pricing';
+import { calcularItemPorM2, ehPorM2, precoUnitario } from './format';
 
 /**
  * Carrinho guardado no navegador (localStorage): só os ids dos produtos,
@@ -61,48 +66,148 @@ export interface ItemCarrinhoConfigurado {
   cores?: number;
   /** Fator da variação escolhida (1 = sem variação). */
   fatorVariacao?: number;
+  variationId?: string;
   larguraMetros?: number;
   alturaMetros?: number;
   comRecorte?: boolean;
 }
 
+export interface LinhaCarrinhoCalculada {
+  disponivel: boolean;
+  unitarioBaseCents: number;
+  unitarioCents: number;
+  totalBaseCents: number;
+  totalCents: number;
+  descontoFaixaCents: number;
+  faixaMinQuantity: number | null;
+  faixaDiscountPercentX100: number;
+  quantidadeContadaFaixa: number;
+  proximaFaixa: { minQuantity: number; discountPercentX100: number; faltam: number } | null;
+}
+
 /**
- * Totais do carrinho/pedido em montagem — a MESMA conta do formulário e
- * do ícone do topo, para nunca divergirem: soma o TOTAL de cada item
- * (unitário × quantidade; por m², área × preço do m² × peças), nunca a
- * soma dos preços unitários. Desconto por quantidade e criação de arte
- * entram igual ao resumo do pedido.
+ * Totais do carrinho/pedido em montagem — a MESMA conta do formulário,
+ * do ícone do topo e do servidor: linhas iguais somam para a faixa,
+ * item com faixa sai do desconto geral (salvo interruptor do produto)
+ * e a arte continua uma vez por linha. Indisponível fica fora de tudo.
  */
 export function calcularTotaisCarrinho(
   itens: ItemCarrinhoConfigurado[],
   contratarArte = false,
-): { subtotal: number; desconto: number; arte: number; total: number } {
-  let subtotal = 0;
-  let quantidadeTotal = 0;
-  let arte = 0;
-  for (const item of itens) {
-    // Item que ficou indisponível não é cobrado nem conta p/ desconto:
-    // ele fica visível no carrinho até a pessoa remover (Rodada 3).
-    if (!produtoDisponivel(item.produto)) continue;
+): {
+  subtotal: number;
+  desconto: number;
+  descontoFaixas: number;
+  descontoGeral: number;
+  arte: number;
+  total: number;
+  linhas: LinhaCarrinhoCalculada[];
+} {
+  const bases = itens.map((item) => {
+    const disponivel = produtoDisponivel(item.produto);
     const fator = item.fatorVariacao ?? 1;
-    const unitario = ehPorM2(item.produto)
-      ? Math.round(
-          calcularItemPorM2(
-            item.produto,
-            item.larguraMetros ?? 0,
-            item.alturaMetros ?? 0,
-            item.comRecorte ?? false,
-          ).unitarioCents * fator,
-        )
-      : Math.round(precoUnitario(item.produto, item.tamanho ?? '', item.cores ?? 1) * fator);
-    subtotal += unitario * item.quantidade;
-    quantidadeTotal += item.quantidade;
-    // Arte por linha do carrinho (Rodada 5): uma vez por item, sem
-    // multiplicar a quantidade; indisponível já saiu do laço acima.
-    if (contratarArte) arte += Math.max(0, item.produto.artFeeCents ?? 4000);
+    const unitarioBaseCents = !disponivel
+      ? 0
+      : ehPorM2(item.produto)
+        ? Math.round(
+            calcularItemPorM2(
+              item.produto,
+              item.larguraMetros ?? 0,
+              item.alturaMetros ?? 0,
+              item.comRecorte ?? false,
+            ).unitarioCents * fator,
+          )
+        : Math.round(precoUnitario(item.produto, item.tamanho ?? '', item.cores ?? 1) * fator);
+    const chave = ehPorM2(item.produto)
+      ? [
+          item.produto.id,
+          item.variationId ?? '',
+          Math.round((item.larguraMetros ?? 0) * 1000),
+          Math.round((item.alturaMetros ?? 0) * 1000),
+          item.comRecorte ? 'com_recorte' : 'sem_recorte',
+        ].join('|')
+      : [item.produto.id, item.variationId ?? '', item.tamanho ?? '', item.cores ?? 1].join('|');
+    return { item, disponivel, unitarioBaseCents, chave };
+  });
+  const quantidadePorChave = new Map<string, number>();
+  for (const base of bases) {
+    if (!base.disponivel) continue;
+    quantidadePorChave.set(
+      base.chave,
+      (quantidadePorChave.get(base.chave) ?? 0) + base.item.quantidade,
+    );
   }
-  const desconto = Math.round(subtotal * descontoPorQuantidade(quantidadeTotal));
-  return { subtotal, desconto, arte, total: subtotal - desconto + arte };
+  const selecionadas = bases.map((base) => {
+    const quantidadeContada = base.disponivel
+      ? (quantidadePorChave.get(base.chave) ?? base.item.quantidade)
+      : 0;
+    const faixa = base.disponivel
+      ? selecionarFaixaPreco(
+          base.item.produto.priceTiers ?? [],
+          base.item.variationId ?? '',
+          quantidadeContada,
+        )
+      : null;
+    const proxima = base.disponivel
+      ? proximaFaixaPreco(
+          base.item.produto.priceTiers ?? [],
+          base.item.variationId ?? '',
+          quantidadeContada,
+        )
+      : null;
+    return { faixa, proxima, quantidadeContada };
+  });
+  const calculado = calcularTotaisComFaixas(
+    bases.map((base, indice) => {
+      const percentual = selecionadas[indice].faixa?.discountPercentX100 ?? 0;
+      return {
+        baseUnitPriceCents: base.unitarioBaseCents,
+        quantity: base.disponivel ? base.item.quantidade : 0,
+        tierDiscountPercentX100: percentual,
+        globalDiscountEligible:
+          base.disponivel &&
+          (percentual <= 0 || Boolean(base.item.produto.globalDiscountWithPriceTiers)),
+      };
+    }),
+  );
+  const arte = contratarArte
+    ? bases.reduce(
+        (soma, base) =>
+          soma + (base.disponivel ? Math.max(0, base.item.produto.artFeeCents ?? 4000) : 0),
+        0,
+      )
+    : 0;
+  return {
+    subtotal: calculado.subtotalCents,
+    desconto: calculado.discountCents,
+    descontoFaixas: calculado.tierDiscountCents,
+    descontoGeral: calculado.globalDiscountCents,
+    arte,
+    total: calculado.totalCents + arte,
+    linhas: bases.map((base, indice) => {
+      const linha = calculado.linhas[indice];
+      const { faixa, proxima, quantidadeContada } = selecionadas[indice];
+      return {
+        disponivel: base.disponivel,
+        unitarioBaseCents: base.unitarioBaseCents,
+        unitarioCents: linha.unitPriceCents,
+        totalBaseCents: linha.baseTotalCents,
+        totalCents: linha.totalCents,
+        descontoFaixaCents: linha.tierDiscountCents,
+        faixaMinQuantity:
+          faixa && faixa.discountPercentX100 > 0 ? faixa.minQuantity : null,
+        faixaDiscountPercentX100: faixa?.discountPercentX100 ?? 0,
+        quantidadeContadaFaixa: quantidadeContada,
+        proximaFaixa: proxima
+          ? {
+              minQuantity: proxima.minQuantity,
+              discountPercentX100: proxima.discountPercentX100,
+              faltam: Math.max(0, proxima.minQuantity - quantidadeContada),
+            }
+          : null,
+      };
+    }),
+  };
 }
 
 /**
@@ -126,6 +231,7 @@ export function totalEstimadoCarrinhoCents(ids: number[], produtos: Produto[]): 
       tamanho: produto.sizes[1]?.label ?? produto.sizes[0]?.label ?? '',
       cores: produto.colorOptions[0]?.colors ?? 1,
       fatorVariacao: produto.variations[0]?.factor ?? 1,
+      variationId: produto.variations[0]?.id ?? '',
       larguraMetros: 1,
       alturaMetros: 1,
       comRecorte: produto.supportsCut,

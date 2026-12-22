@@ -15,7 +15,7 @@ export function rotasProducts() {
     // que a equipe/cliente já usava. Escrever continua exigindo login.
     const usuario = c.get('user') as unknown;
     const products = usuario
-      ? await servicosDe(c).products.listar()
+      ? await servicosDe(c).products.listar(c.get('user'))
       : await servicosDe(c).products.listarPublico();
     // Catálogo muda pouco: cache curto acelera a abertura (público só na
     // vitrine; o DTO completo logado fica em cache privado do navegador).

@@ -94,6 +94,16 @@ export const products = sqliteTable(
     // Criação de arte deste produto (V17): editável no painel/cadastro
     // pela administradora; existentes nascem em R$ 40,00 e 0 = grátis.
     artFeeCents: integer('art_fee_cents').notNull().default(4000),
+    // Área mínima de cobrança por peça (V19, Rodada 8A): nulo/0 = sem
+    // mínimo. Área ×10.000 e medidas em milímetros, sempre inteiros.
+    minAreaM2X10000: integer('min_area_m2_x10000'),
+    minWidthMm: integer('min_width_mm'),
+    minHeightMm: integer('min_height_mm'),
+    // Item com faixa aplicada só entra também no desconto geral se a
+    // administradora ligar este interruptor (padrão desligado).
+    globalDiscountWithPriceTiers: integer('global_discount_with_price_tiers')
+      .notNull()
+      .default(0),
     createdAt: text('created_at').notNull(),
   },
   (t) => [
@@ -136,6 +146,10 @@ export const orders = sqliteTable(
     customStatusId: integer('custom_status_id'),
     subtotalCents: integer('subtotal_cents').notNull().default(0),
     discountCents: integer('discount_cents').notNull().default(0),
+    // Separação do desconto (V19): faixas + geral = discountCents.
+    // Pedido antigo: tudo no geral, como era calculado antes.
+    tierDiscountCents: integer('tier_discount_cents').notNull().default(0),
+    globalDiscountCents: integer('global_discount_cents').notNull().default(0),
     totalCents: integer('total_cents').notNull().default(0),
     depositPercent: integer('deposit_percent').notNull().default(50),
     paidOption: text('paid_option').notNull().default(''),
@@ -260,8 +274,53 @@ export const orderItems = sqliteTable(
     // item, sem multiplicar pela quantidade. Pedido antigo = 0 e o
     // total antigo continua em orders.art_fee_cents.
     artFeeCents: integer('art_fee_cents').notNull().default(0),
+    // Retrato da faixa de preço (V19): unitário antes/depois, faixa,
+    // quantidade somada das linhas iguais e desconto desta linha.
+    baseUnitPriceCents: integer('base_unit_price_cents'),
+    priceTierMinQuantity: integer('price_tier_min_quantity'),
+    priceTierDiscountPercentX100: integer('price_tier_discount_percent_x100')
+      .notNull()
+      .default(0),
+    priceTierCountedQuantity: integer('price_tier_counted_quantity'),
+    priceTierDiscountCents: integer('price_tier_discount_cents').notNull().default(0),
+    // Retrato da área cobrada e dos mínimos do produto (V19).
+    chargedAreaM2X10000: integer('charged_area_m2_x10000'),
+    minAreaM2X10000: integer('min_area_m2_x10000'),
+    minWidthMm: integer('min_width_mm'),
+    minHeightMm: integer('min_height_mm'),
   },
   (t) => [index('idx_order_items_order').on(t.orderId)],
+);
+
+/**
+ * Faixas de preço por quantidade (V19, Rodada 8A): percentual sobre o
+ * unitário/peça configurado, por produto ou variação, com ativação e
+ * vigência opcional no fuso da loja. Sem faixa, nada muda.
+ */
+export const productPriceTiers = sqliteTable(
+  'product_price_tiers',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    productId: integer('product_id').notNull(),
+    variationId: text('variation_id').notNull().default(''),
+    minQuantity: integer('min_quantity').notNull(),
+    discountPercentX100: integer('discount_percent_x100').notNull(),
+    active: integer('active').notNull().default(1),
+    startsOn: text('starts_on'),
+    endsOn: text('ends_on'),
+    createdById: integer('created_by_id'),
+    createdByName: text('created_by_name').notNull().default(''),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [
+    index('idx_product_price_tiers_product_variation_quantity').on(
+      t.productId,
+      t.variationId,
+      t.minQuantity,
+    ),
+    index('idx_product_price_tiers_active_validity').on(t.active, t.startsOn, t.endsOn),
+  ],
 );
 
 /**

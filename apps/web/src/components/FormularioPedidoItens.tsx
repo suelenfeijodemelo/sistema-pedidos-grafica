@@ -3,15 +3,21 @@ import type { Produto } from '../types';
 import {
   calcularItemPorM2,
   ehPorM2,
+  faixasDoProduto,
   formatarAreaM2,
   formatarNumero,
+  formatarPercentualFaixa,
   precoM2Aplicado,
   precoUnitario,
   reais,
   rotuloPrazoDiasUteis,
   rotuloPrecoProduto,
 } from '../utils/format';
-import { produtoDisponivel, removerSelecionadosDoCarrinho } from '../utils/carrinho';
+import {
+  calcularTotaisCarrinho,
+  produtoDisponivel,
+  removerSelecionadosDoCarrinho,
+} from '../utils/carrinho';
 import { Botao, Campo, SeloIndisponivel, classeInput } from './ui';
 import type { useToasts } from './Toasts';
 import { linhaPadrao, paraMetros, type LinhaItem } from './formulario-pedido-base';
@@ -54,6 +60,31 @@ export function FormularioPedidoItens({
   aoContinuarEscolhendo?: () => void;
   toasts: ReturnType<typeof useToasts>;
 }) {
+  const itensCalculaveis = itens.flatMap((item) => {
+    const produto = produtos.find((p) => p.id === item.productId);
+    if (!produto) return [];
+    const variacao = produto.variations.find((v) => v.id === item.variationId);
+    return [
+      {
+        uid: item.uid,
+        produto,
+        quantidade: item.quantity,
+        tamanho: item.size,
+        cores: item.colors,
+        fatorVariacao: variacao?.factor ?? 1,
+        variationId: item.variationId,
+        larguraMetros: paraMetros(item.largura) || 0,
+        alturaMetros: paraMetros(item.altura) || 0,
+        comRecorte: item.comRecorte,
+      },
+    ];
+  });
+  const linhasCalculadasPorUid = new Map(
+    calcularTotaisCarrinho(itensCalculaveis).linhas.map((linha, indice) => [
+      itensCalculaveis[indice].uid,
+      linha,
+    ]),
+  );
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -146,14 +177,17 @@ export function FormularioPedidoItens({
                 item.comRecorte,
               )
             : null;
-        const unitario = produto
+        const linhaCalculada = linhasCalculadasPorUid.get(item.uid);
+        const unitarioBase = produto
           ? Math.round(
               (calculoM2
                 ? calculoM2.unitarioCents
                 : precoUnitario(produto, item.size, item.colors)) * (variacao?.factor ?? 1),
             )
           : 0;
-        const totalItem = unitario * item.quantity;
+        const unitario = linhaCalculada?.unitarioCents ?? unitarioBase;
+        const totalItem = linhaCalculada?.totalCents ?? unitario * item.quantity;
+        const faixas = produto ? faixasDoProduto(produto, item.variationId) : [];
         const foto = variacao?.photoUrl ?? produto?.photoUrl;
         const disponivel = produto ? produtoDisponivel(produto) : false;
         const expandido = itensExpandidos.has(item.uid);
@@ -219,7 +253,11 @@ export function FormularioPedidoItens({
                       Em até 3x de {reais(Math.round(totalItem / 3))} sem juros
                     </p>
                     <p className="cg-descricao break-words">
-                      Preço unitário: {reais(unitario)} • {resumoItem}
+                      Preço unitário: {reais(unitario)}
+                      {linhaCalculada?.faixaMinQuantity
+                        ? ` (faixa a partir de ${linhaCalculada.faixaMinQuantity} un.: -${formatarPercentualFaixa(linhaCalculada.faixaDiscountPercentX100)}, de ${reais(linhaCalculada.unitarioBaseCents)})`
+                        : ''}{' '}
+                      • {resumoItem}
                     </p>
                   </>
                 ) : (
@@ -394,7 +432,11 @@ export function FormularioPedidoItens({
                     <>
                       Cálculo por m²: {formatarNumero(paraMetros(item.largura) || 0)} m ×{' '}
                       {formatarNumero(paraMetros(item.altura) || 0)} m ={' '}
-                      <strong>{formatarAreaM2(calculoM2.areaM2)}</strong> ×{' '}
+                      <strong>{formatarAreaM2(calculoM2.areaCobradaM2)} cobrados</strong>
+                      {Math.abs(calculoM2.areaCobradaM2 - calculoM2.areaM2) > 0.000001
+                        ? ` (área real ${formatarAreaM2(calculoM2.areaM2)}; mínimo do produto aplicado na cobrança)`
+                        : ''}{' '}
+                      ×{' '}
                       <strong>{reais(calculoM2.precoM2Cents)}/m²</strong>
                       {produto.supportsCut &&
                         (item.comRecorte
@@ -414,6 +456,31 @@ export function FormularioPedidoItens({
                     {rotuloPrazoDiasUteis(variacao?.productionDays ?? produto?.productionDays ?? 7)}
                   </strong>
                 </p>
+                {disponivel && faixas.some((f) => f.discountPercentX100 > 0) && (
+                  <div className="cg-painel mt-2 rounded-xl px-3 py-2 text-sm break-words">
+                    <p className="font-bold">Faixas de preço deste produto</p>
+                    <ul className="mt-1 list-disc pl-5">
+                      {faixas
+                        .filter((f) => f.discountPercentX100 > 0)
+                        .map((f) => (
+                          <li key={f.id}>
+                            A partir de {f.minQuantity} un.: -
+                            {formatarPercentualFaixa(f.discountPercentX100)} no unitário/peça
+                          </li>
+                        ))}
+                    </ul>
+                    {linhaCalculada?.proximaFaixa && (
+                      <p className="mt-1 font-semibold">
+                        Faltam {linhaCalculada.proximaFaixa.faltam} un. para a faixa de{' '}
+                        {linhaCalculada.proximaFaixa.minQuantity} un. (-
+                        {formatarPercentualFaixa(
+                          linhaCalculada.proximaFaixa.discountPercentX100,
+                        )}
+                        ).
+                      </p>
+                    )}
+                  </div>
+                )}
                 <button
                   type="button"
                   aria-expanded={expandido}

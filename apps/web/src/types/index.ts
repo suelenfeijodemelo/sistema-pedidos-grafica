@@ -20,6 +20,19 @@ export interface VariacaoProduto {
   factor: number;
 }
 
+export interface FaixaPrecoProduto {
+  id: number;
+  productId: number;
+  variationId: string;
+  minQuantity: number;
+  discountPercentX100: number;
+  active: boolean;
+  startsOn: string | null;
+  endsOn: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface Produto {
   id: number;
   name: string;
@@ -38,6 +51,11 @@ export interface Produto {
   cutExtraPerM2Cents: number;
   /** Criação de arte deste produto (centavos; 0 = grátis). */
   artFeeCents: number;
+  minAreaM2X10000?: number | null;
+  minWidthMm?: number | null;
+  minHeightMm?: number | null;
+  globalDiscountWithPriceTiers?: boolean;
+  priceTiers?: FaixaPrecoProduto[];
   photoUrl: string | null;
   /** Disponibilidade (Fase 1, Rodada 3): false = aparece marcado
    * "Indisponível", sem botão de compra. Ausente em fixture antiga = ativo. */
@@ -74,9 +92,19 @@ export interface ItemPedido {
   cutOption: string; // '' | 'com_recorte' | 'sem_recorte'
   /** Retrato da arte desta linha (0 = grátis/sem contratação/antigo). */
   artFeeCents: number;
+  baseUnitPriceCents?: number | null;
+  priceTierMinQuantity?: number | null;
+  priceTierDiscountPercentX100?: number;
+  priceTierCountedQuantity?: number | null;
+  priceTierDiscountCents?: number;
+  chargedAreaM2X10000?: number | null;
+  minAreaM2X10000?: number | null;
+  minWidthMm?: number | null;
+  minHeightMm?: number | null;
   widthMeters: number | null;
   heightMeters: number | null;
   areaM2: number | null;
+  chargedAreaM2?: number | null;
 }
 
 export interface ArquivoPedido {
@@ -188,6 +216,8 @@ export interface Pedido {
   effectiveStatus: string;
   subtotalCents: number;
   discountCents: number;
+  tierDiscountCents?: number;
+  globalDiscountCents?: number;
   totalCents: number;
   depositPercent: number;
   paidOption: string;

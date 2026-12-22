@@ -328,3 +328,20 @@ nenhum sinal da Fase 1 nos arquivos servidos. Temporários de
 publicação apagados após a conferência. A Rodada 1 da Fase 1
 continua só na branch `dev`. Não testado: visual/logado no
 aparelho da dona e envio real do código de cadastro.
+
+## Registro da publicação da Rodada 8A no dev (22/12/2026)
+
+Publicação concluída só no dev em 22/12/2026: migration V19 aplicada
+somente no D1 `cardgraf-db-dev` (antes/depois: 18 produtos, 5 pedidos,
+5 itens e 2 usuários preservados; 0 faixas cadastradas; 5 pedidos e 5
+itens com backfill conferido), Worker `cardgraf-sistema-dev` versão
+`df8c5deb-2a04-4454-bc5a-85b764bb5d86`, deployment
+`139c9261-996f-4050-bf30-1e5fe6ef1124`, 100% do tráfego do dev,
+preservando D1/R2 do dev, `JWT_SECRET` só pelo nome/binding, Cron
+`*/30 * * * *`, observability/logs, assets/`_headers`, SPA e canais
+de e-mail/WhatsApp desligados. Pacote conferido por tamanho/hash/
+descompressão; tabela temporária de staging apagada e conferida
+ausente. Fumaça verde com 21 conferências; bundle no ar contém
+faixas/desconto/área cobrada, catálogo público com 18 produtos e
+campos novos, e `/api/orders` sem login responde 401. Não testado
+logada no aparelho da dona. Produção intocada.

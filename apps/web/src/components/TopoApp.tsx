@@ -4,10 +4,10 @@ import { SinoNotificacoes } from './Notificacoes';
 import { FaixaTopo } from './Vitrine';
 import type { Aparencia, Produto, Usuario } from '../types';
 import type { AbaCliente, PreviaCliente } from './app-base';
-import { reais, rotuloPrecoProduto } from '../utils/format';
+import { reais, rotuloPrecoProduto, seloFaixaProduto } from '../utils/format';
 import logoCardGraf from '../assets/logo-cardgraf.svg';
 import { produtoDisponivel } from '../utils/carrinho';
-import { SeloIndisponivel } from './ui';
+import { SeloFaixaPreco, SeloIndisponivel } from './ui';
 
 interface Props {
   aparenciaEfetiva: Aparencia | null;
@@ -356,6 +356,7 @@ export function TopoApp({
                             >
                               {rotuloPrecoProduto(produto)}
                             </span>
+                            <SeloFaixaPreco texto={seloFaixaProduto(produto)} />
                           </span>
                         </button>
                       </li>

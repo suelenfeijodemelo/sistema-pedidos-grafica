@@ -445,7 +445,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Sacola kraft especial\",\n  \"category\": \"Sacolas de papel\",\n  \"description\": \"Exemplo\",\n  \"basePriceCents\": 200,\n  \"artFeeCents\": 4000,\n  \"sizes\": [\n    {\n      \"label\": \"P\",\n      \"factor\": 1\n    },\n    {\n      \"label\": \"M\",\n      \"factor\": 1.25\n    }\n  ],\n  \"colorOptions\": [\n    {\n      \"colors\": 1,\n      \"factor\": 1\n    },\n    {\n      \"colors\": 2,\n      \"factor\": 1.25\n    }\n  ]\n}",
+              "raw": "{\n  \"name\": \"Sacola kraft especial\",\n  \"category\": \"Sacolas de papel\",\n  \"description\": \"Exemplo\",\n  \"basePriceCents\": 200,\n  \"artFeeCents\": 4000,\n  \"sizes\": [\n    {\n      \"label\": \"P\",\n      \"factor\": 1\n    },\n    {\n      \"label\": \"M\",\n      \"factor\": 1.25\n    }\n  ],\n  \"colorOptions\": [\n    {\n      \"colors\": 1,\n      \"factor\": 1\n    },\n    {\n      \"colors\": 2,\n      \"factor\": 1.25\n    }\n  ],\n  \"globalDiscountWithPriceTiers\": false,\n  \"priceTiers\": [\n    {\n      \"variationId\": \"\",\n      \"minQuantity\": 100,\n      \"discountPercentX100\": 1000,\n      \"active\": true,\n      \"startsOn\": null,\n      \"endsOn\": null\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -478,7 +478,7 @@
             "description": "Só adm. Também desativa/reativa com {\"active\": false} / {\"active\": true}; indisponível continua no catálogo marcado e pedido novo é recusado (PRODUTO_INATIVO). Manual §53.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"basePriceCents\": 190,\n  \"artFeeCents\": 2500\n}",
+              "raw": "{\n  \"basePriceCents\": 190,\n  \"artFeeCents\": 2500,\n  \"minAreaM2X10000\": null,\n  \"minWidthMm\": null,\n  \"minHeightMm\": null,\n  \"globalDiscountWithPriceTiers\": false,\n  \"priceTiers\": [\n    {\n      \"variationId\": \"\",\n      \"minQuantity\": 100,\n      \"discountPercentX100\": 750,\n      \"active\": true\n    }\n  ],\n  \"confirmPriceTierWarning\": false\n}",
               "options": {
                 "raw": {
                   "language": "json"

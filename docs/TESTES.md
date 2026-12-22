@@ -118,6 +118,27 @@ comportamento atual do código.
 > responsável real do dev na conferência. Continua fora da prova a
 > leitura visual/logada no aparelho da dona; produção intocada.
 >
+
+> **Fase 1, Rodada 8A (22/12/2026):** faixas de preço e área mínima
+> (manual §58), sem rota nova (78 rotas). Unitários em
+> `fase1-rodada8a.test.ts` (6): fronteiras 99/100/101, variação
+> substitui produto, inativa/futura/expirada fora, desconto geral
+> excluído/religado/sem faixa, área mínima/largura/altura/recorte,
+> prévia m² da tela igual ao servidor e carrinho somando linhas
+> iguais sem somar configuração diferente nem indisponível.
+> Integração em `integracao/fase1-rodada8a.test.ts` (6): só adm edita,
+> visitante/cliente veem vigentes e adm vê futura/inativa, validações
+> nomeando campo/sobreposição/queda de percentual com confirmação,
+> retrato e soma de linhas iguais, configurações diferentes,
+> interruptor do desconto geral, m² com área real/cobrada/mínimos e
+> orçamento separado, painel depois sem alterar pedido antigo e
+> pedido antigo sem retrato preservado. `npm run check` verde com
+> **483 testes**; integração com **164 testes** em 19 arquivos.
+> Publicado só no dev em 22/12/2026 (migration V19 no D1 dev com
+> contagens preservadas, versão `df8c5deb-2a04-4454-bc5a-85b764bb5d86`,
+> fumaça verde com 21 conferências, bundle/catálogo conferidos e
+> `/api/orders` sem login 401); staging apagado e produção intocada.
+
 > **Rodada agendada de 21/12/2026:** as rotas do dia são as **78**
 > (5 novas desde 19/12: 3 da Rodada 6 e 2 da Rodada 7, já com casos
 > completos e no inventário) e nenhum erro conhecido novo apareceu
