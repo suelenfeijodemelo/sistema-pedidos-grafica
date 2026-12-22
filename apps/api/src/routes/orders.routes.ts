@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import {
   atualizarPedidoSchema,
+  atribuirResponsavelSchema,
   criarPedidoSchema,
   estornarPagamentoSchema,
   excluirPedidosLoteSchema,
@@ -109,6 +110,25 @@ export function rotasOrders() {
 
   // Pagamentos (Passo 8, Rodada 2): histórico, registrar (cliente
   // informa pendente; equipe confirma), confirmar e estornar.
+  // Responsáveis por etapa (Rodada 7): só equipe; o servidor confere
+  // perfil, etapa e funcionário válido. Cliente/visitante não acessa.
+  app.get('/orders/:id/stage-assignments', async (c) =>
+    ok(c, {
+      responsaveis: await servicosDe(c).orders.listarResponsaveis(c.get('user'), idDaRota(c)),
+    }),
+  );
+  app.put('/orders/:id/stage-assignments/:stage', async (c) =>
+    ok(
+      c,
+      await servicosDe(c).orders.atribuirResponsavel(
+        c.get('user'),
+        idDaRota(c),
+        c.req.param('stage'),
+        await validarCorpo(c, atribuirResponsavelSchema),
+      ),
+    ),
+  );
+
   app.get('/orders/:id/payments', async (c) =>
     ok(c, await servicosDe(c).orders.listarPagamentos(c.get('user'), idDaRota(c))),
   );

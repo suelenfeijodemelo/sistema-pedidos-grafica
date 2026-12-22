@@ -118,7 +118,7 @@ export class ArtePedidoService extends PedidosBase {
         : `Arte aprovada por ${usuario.name}. ${AVISO_PRAZO_PRODUCAO} Falta confirmar o pagamento (mínimo de 50%).`,
       dedupe: `arte_aprovada:${id}:${atualizado!.approvedAt}`,
     });
-    const dtoAprovado = await this.montarUm(atualizado!);
+    const dtoAprovado = await this.montarUm(atualizado!, undefined, usuario);
     if (eixosAprovacao.productionStatus !== 'arte_aprovada' || pedido.customStatusId !== null) {
       await this.externas?.notificarStatusAlterado(
         dtoAprovado,
@@ -194,7 +194,7 @@ export class ArtePedidoService extends PedidosBase {
   async contratarArte(usuario: TokenPayload, id: number): Promise<PedidoDto> {
     const pedido = await this.buscarAcessivel(usuario, id);
     this.exigirPedidoAberto(pedido, 'contratar criação de arte');
-    if (pedido.artOption === 'contratar' || pedido.artFeeCents > 0) return this.montarUm(pedido);
+    if (pedido.artOption === 'contratar' || pedido.artFeeCents > 0) return this.montarUm(pedido, undefined, usuario);
     const itens = await this.orders.itensDosPedidos([id]);
     const idsProdutos = [...new Set(itens.map((i) => i.productId).filter((v) => v != null))];
     const produtos = idsProdutos.length ? await this.products.buscarPorIds(idsProdutos) : [];
@@ -294,7 +294,7 @@ export class ArtePedidoService extends PedidosBase {
         dedupe: `pedido_em_verificacao:${id}:arte`,
       });
     }
-    const dtoContratado = await this.montarUm(atualizado!);
+    const dtoContratado = await this.montarUm(atualizado!, undefined, usuario);
     if (novaProducao !== eixosArte.productionStatus || novoPagamento !== eixosArte.paymentStatus) {
       await this.externas?.notificarStatusAlterado(
         dtoContratado,

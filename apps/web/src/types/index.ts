@@ -122,6 +122,48 @@ export interface PagamentoPedido {
   updatedAt: string;
 }
 
+/** Responsável vigente de uma etapa interna (Rodada 7) — só equipe. */
+export interface ResponsavelEtapa {
+  stage: string;
+  label: string;
+  responsibleUserId: number | null;
+  responsibleName: string;
+  responsibleRole: string;
+  isValid: boolean;
+  isCurrentStage: boolean;
+  needsResponsible: boolean;
+  assignedByName: string;
+  assignedAt: string | null;
+  action: string;
+}
+export interface HistoricoResponsavel {
+  id: number;
+  stage: string;
+  label: string;
+  action: string;
+  previousName: string;
+  previousRole: string;
+  responsibleName: string;
+  responsibleRole: string;
+  assignedByName: string;
+  isCurrent: boolean;
+  createdAt: string;
+  endedAt: string | null;
+}
+export interface FuncionarioResponsavel {
+  id: number;
+  name: string;
+  role: string;
+  roleLabel: string;
+}
+export interface ResponsaveisPedido {
+  orderId: number;
+  currentStage: string | null;
+  assignments: ResponsavelEtapa[];
+  history: HistoricoResponsavel[];
+  employees: FuncionarioResponsavel[];
+}
+
 export interface Pedido {
   id: number;
   code: string;
@@ -170,6 +212,12 @@ export interface Pedido {
   pendingPaymentCents?: number;
   /** Histórico de pagamentos (pendente/confirmado/estornado). */
   payments?: PagamentoPedido[];
+  /** Internos da equipe (Rodada 7); cliente nunca recebe. */
+  stageAssignments?: ResponsavelEtapa[];
+  currentStage?: string | null;
+  currentStageResponsible?: ResponsavelEtapa | null;
+  paymentStageResponsible?: ResponsavelEtapa | null;
+  needsResponsible?: boolean;
   /** Arte contratada: previsão de envio da arte para aprovação. */
   artApprovalDueDate: string | null;
   /** Arte contratada: previsão do contato do designer no WhatsApp. */

@@ -14,6 +14,7 @@ import type {
   EstornarPagamentoDto,
   ListarPedidosQuery,
   PedidoDto,
+  AtribuirResponsavelDto,
   RegistrarPagamentoDto,
   TipoArquivoPedido,
 } from '../dto/orders.dto';
@@ -21,6 +22,7 @@ import { CriarPedidoService } from './pedidos-criar.service';
 import { StatusPedidoService } from './pedidos-status.service';
 import { ArtePedidoService } from './pedidos-arte.service';
 import { PagamentoPedidoService } from './pedidos-pagamento.service';
+import { ResponsaveisPedidoService } from './pedidos-responsaveis.service';
 
 /**
  * Fachada dos pedidos (Passo 12, Rodada 2): mantém a API pública de
@@ -35,6 +37,7 @@ export class OrdersService {
   private statusPedido: StatusPedidoService;
   private artePedido: ArtePedidoService;
   private pagamentoPedido: PagamentoPedidoService;
+  private responsaveisPedido: ResponsaveisPedidoService;
 
   constructor(
     orders: OrdersRepository,
@@ -62,6 +65,7 @@ export class OrdersService {
     this.statusPedido = new StatusPedidoService(...deps);
     this.artePedido = new ArtePedidoService(...deps);
     this.pagamentoPedido = new PagamentoPedidoService(...deps);
+    this.responsaveisPedido = new ResponsaveisPedidoService(...deps);
   }
 
   listar(usuario: TokenPayload, query: ListarPedidosQuery) {
@@ -127,6 +131,19 @@ export class OrdersService {
     dto: EstornarPagamentoDto,
   ) {
     return this.pagamentoPedido.estornarPagamento(usuario, id, paymentId, dto);
+  }
+
+  listarResponsaveis(usuario: TokenPayload, id: number) {
+    return this.responsaveisPedido.listarResponsaveis(usuario, id);
+  }
+
+  atribuirResponsavel(
+    usuario: TokenPayload,
+    id: number,
+    etapa: string,
+    dto: AtribuirResponsavelDto,
+  ) {
+    return this.responsaveisPedido.atribuirResponsavel(usuario, id, etapa, dto);
   }
 
   clientes(usuario: TokenPayload) {

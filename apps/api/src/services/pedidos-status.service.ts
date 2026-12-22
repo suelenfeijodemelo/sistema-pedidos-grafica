@@ -50,16 +50,22 @@ export class StatusPedidoService extends PedidosBase {
       statusEfetivo: query.status || undefined,
       productionStatus: query.productionStatus || undefined,
       paymentStatus: query.paymentStatus || undefined,
+      // Responsáveis (Rodada 7): filtros internos da equipe. "Meus
+      // pedidos" = etapa atual de produção minha OU pagamento ainda
+      // pendente meu, sem duplicar. Cliente nunca filtra por isso.
+      responsavelAtualUsuarioId:
+        ehEquipe(usuario) && query.meusPedidos ? usuario.sub : undefined,
+      semResponsavel: ehEquipe(usuario) && query.semResponsavel ? true : undefined,
       ordenar: query.ordenar,
       hoje: hojeISO(),
       limit: query.limit,
       offset: (query.page - 1) * query.limit,
     });
-    return { pedidos: await this.montarVarios(pedidos), meta: metaPaginacao(query, total) };
+    return { pedidos: await this.montarVarios(pedidos, usuario), meta: metaPaginacao(query, total) };
   }
 
   async obter(usuario: TokenPayload, id: number): Promise<PedidoDto> {
-    return this.montarUm(await this.buscarAcessivel(usuario, id));
+    return this.montarUm(await this.buscarAcessivel(usuario, id), undefined, usuario);
   }
 
   async atualizar(usuario: TokenPayload, id: number, dto: AtualizarPedidoDto): Promise<PedidoDto> {
@@ -540,6 +546,7 @@ export class StatusPedidoService extends PedidosBase {
     const dtoDepois = await this.montarUm(
       depois,
       pagamentosGravados === undefined ? pagamentosProjetados : undefined,
+      usuario,
     );
     // Cada atualização de eixo avisa o cliente por e-mail/WhatsApp,
     // com produção e pagamento no texto.

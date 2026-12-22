@@ -90,6 +90,22 @@ npx wrangler deploy --env dev
 O dry-run deve mostrar `cardgraf-db-dev` e `cardgraf-arquivos-dev`.
 Depois abra o link dev e confira página, `/api/health` e login.
 
+Registro da publicação da Rodada 7 no dev (22/12/2026, autorizada pela
+dona): a tabela temporária `_deploy_staging_r7` deixada pela tentativa
+de 21/12/2026 tinha 9 partes de 90.000 caracteres, mas o pacote gzip
+estava incompleto e não foi reutilizado. O pacote atual foi recriado
+em 11 partes conferidas por tamanho e hash, publicado somente no
+Worker `cardgraf-sistema-dev` (versão
+`5d79b732-433e-495e-837a-82b95c78dbc8`, 100% do tráfego do dev) e a
+tabela temporária foi apagada e conferida ausente ao final. Migration
+V18 não foi reaplicada; contagens do D1 dev preservadas (5 pedidos, 2
+usuários, 6 atribuições vigentes). Bindings `DB`/`FILES`/`ASSETS`,
+`APP_NAME` de dev, segredo `JWT_SECRET` (só pelo nome/binding), Cron
+`*/30 * * * *`, observability/logs, `_headers`/SPA e canais de
+e-mail/WhatsApp desligados foram conferidos antes/depois. Fumaça
+verde com 21 conferências e rotas `stage-assignments` sem login em
+401. Produção não foi tocada.
+
 Produção (**somente** quando a Suelen escrever `PUBLICAR`):
 
 ```bash
@@ -292,3 +308,23 @@ rodada: a evidência usada foi o `npm run check` local verde
 (424 testes) e o PR #2 já mergeado na `main`. Não testado: leitura
 visual/logada no aparelho da dona, envio real de e-mail e disparo
 do Cron no horário.
+
+Registro da publicação do cadastro menor e do Passo 12
+(20/12/2026, autorizada pela dona, sem a Fase 1): backup novo
+`cardgraf-db-producao-2026-12-20-2359.sql` (39.343 bytes) na pasta
+privada do Drive, sem compartilhamento/link e mesmo tamanho,
+restauração local com integridade e contagens conferidas
+(2 usuários, 7 clientes, 0 pedidos, 16 produtos, 0 pagamentos,
+16 migrations); nenhuma migration pendente (V1–V16 já aplicadas);
+`npm run check` verde na árvore do fechamento do Passo 12
+(430 testes), CI do PR #3 verde, merge na `main` e Worker de
+produção publicado preservando bindings `DB`/`FILES`/`ASSETS`,
+segredos existentes, Brevo ativo, WhatsApp desligado e Cron
+`*/30 * * * *`. Conferência no ar: home e rota profunda 200,
+JS/CSS com Content-Type, cache e `nosniff`, `/api/health` ok,
+catálogo público, canais de código, rota protegida sem login
+(401), cadastro sem WhatsApp recusado (400) nomeando o campo e
+nenhum sinal da Fase 1 nos arquivos servidos. Temporários de
+publicação apagados após a conferência. A Rodada 1 da Fase 1
+continua só na branch `dev`. Não testado: visual/logado no
+aparelho da dona e envio real do código de cadastro.

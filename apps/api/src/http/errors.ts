@@ -114,6 +114,15 @@ export const CODIGOS_ERRO = {
     mensagem:
       'Este pedido já foi encerrado (entregue ou cancelado) e não pode voltar de etapa. Fale com a CardGraf se precisar de um novo pedido.',
   },
+  RESPONSAVEL_INVALIDO: {
+    http: 422,
+    mensagem:
+      'Escolha um funcionário ativo da equipe (administradora, atendente ou designer) como responsável.',
+  },
+  RESPONSAVEL_ETAPA_INVALIDA: {
+    http: 400,
+    mensagem: 'Etapa de responsável inválida. Escolha uma das etapas do pedido.',
+  },
   PEDIDO_NAO_PODE_EXCLUIR: {
     http: 403,
     mensagem:

@@ -37,7 +37,7 @@ export class CriarPedidoService extends PedidosBase {
     const chaveIdempotencia = dto.idempotencyKey ? `u${usuario.sub}:${dto.idempotencyKey}` : null;
     if (chaveIdempotencia && this.orders.buscarPorChaveIdempotencia) {
       const existente = await this.orders.buscarPorChaveIdempotencia(chaveIdempotencia);
-      if (existente) return this.montarUm(existente);
+      if (existente) return this.montarUm(existente, undefined, usuario);
     }
     await this.semearCatalogo();
     const ehCliente = usuario.role === 'cliente';
@@ -446,6 +446,28 @@ export class CriarPedidoService extends PedidosBase {
     // transacional só — tudo junto ou nada. Se uma corrida com a
     // mesma chave de idempotência vencer primeiro (índice único), o
     // batch inteiro desfaz e devolvemos o pedido que já existe.
+    // Responsáveis iniciais (Rodada 7): equipe lançando nasce
+    // responsável por atendimento/verificação e pagamento, no mesmo
+    // batch atômico do pedido. Cliente lançando nasce sem responsável
+    // (destacado p/ equipe assumir). attendantId/Name continuam como
+    // registro de quem lançou, sem serem apagados.
+    const responsaveisIniciais = ehCliente
+      ? []
+      : (['atendimento_verificacao', 'pagamento'] as const).map((stage) => ({
+          stage,
+          responsibleUserId: usuario.sub,
+          responsibleName: usuario.name,
+          responsibleRole: usuario.role,
+          previousUserId: null,
+          previousName: '',
+          previousRole: '',
+          assignedById: usuario.sub,
+          assignedByName: usuario.name,
+          action: 'criacao',
+          isCurrent: 1,
+          createdAt: criadoEm,
+          endedAt: null,
+        }));
     let pedido: PedidoRegistro;
     let pagamentosCriados: PagamentoRegistro[];
     if (this.orders.criarPedidoCompleto) {
@@ -454,13 +476,14 @@ export class CriarPedidoService extends PedidosBase {
           dadosPedido,
           itens,
           pagamentosIniciais,
+          responsaveisIniciais,
         );
         pedido = gravado.pedido;
         pagamentosCriados = gravado.pagamentos;
       } catch (erro) {
         if (chaveIdempotencia && this.orders.buscarPorChaveIdempotencia) {
           const existente = await this.orders.buscarPorChaveIdempotencia(chaveIdempotencia);
-          if (existente) return this.montarUm(existente);
+          if (existente) return this.montarUm(existente, undefined, usuario);
         }
         throw erro;
       }
@@ -540,7 +563,7 @@ export class CriarPedidoService extends PedidosBase {
           : `Entrega para ${clientName}. ${AVISO_PRAZO_PRODUCAO}`,
       dedupe: `entrega_retirada:${pedido.id}:${dto.deliveryType}`,
     });
-    const dtoCriado = await this.montarUm(criado, pagamentosCriados);
+    const dtoCriado = await this.montarUm(criado, pagamentosCriados, usuario);
     // E-mail (PDF do orçamento) + WhatsApp ao cliente; falha de envio
     // nunca derruba o pedido já registrado (fila V11, manual §31).
     await this.externas?.notificarPedidoRegistrado(dtoCriado);

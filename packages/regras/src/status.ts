@@ -88,6 +88,53 @@ export function rotuloStatusFixo(status: string): string {
 }
 
 /**
+ * Responsável por etapa (Fase 1, Rodada 7): etapas internas de trabalho
+ * da equipe, sem mudar os status/fluxo que o cliente vê. Pagamento é uma
+ * etapa paralela porque o eixo de pagamento anda junto com a produção.
+ */
+export const ETAPAS_RESPONSAVEL_PEDIDO = [
+  'atendimento_verificacao',
+  'arte',
+  'producao',
+  'entrega',
+  'pagamento',
+] as const;
+export type EtapaResponsavelPedido = (typeof ETAPAS_RESPONSAVEL_PEDIDO)[number];
+export const ROTULOS_ETAPA_RESPONSAVEL: Record<EtapaResponsavelPedido, string> = {
+  atendimento_verificacao: 'Atendimento/verificação',
+  arte: 'Arte',
+  producao: 'Produção',
+  entrega: 'Entrega',
+  pagamento: 'Pagamento',
+};
+export const ehEtapaResponsavelPedido = (v: string): v is EtapaResponsavelPedido =>
+  (ETAPAS_RESPONSAVEL_PEDIDO as readonly string[]).includes(v);
+export const rotuloEtapaResponsavel = (etapa: string): string =>
+  ROTULOS_ETAPA_RESPONSAVEL[etapa as EtapaResponsavelPedido] ?? etapa;
+
+/** Etapa interna correspondente ao status de produção; cancelado não tem atual. */
+export function etapaResponsavelDaProducao(
+  productionStatus: string,
+): EtapaResponsavelPedido | null {
+  switch (productionStatus) {
+    case 'orcamento_enviado':
+    case 'pedido_em_verificacao':
+      return 'atendimento_verificacao';
+    case 'arte_em_criacao':
+    case 'arte_em_aprovacao':
+    case 'arte_aprovada':
+      return 'arte';
+    case 'em_producao':
+      return 'producao';
+    case 'pronto':
+    case 'entregue':
+      return 'entrega';
+    default:
+      return null;
+  }
+}
+
+/**
  * Pedido encerrado não volta de etapa por ação de arte: entregue e
  * cancelado são estados finais do fluxo. Reabrir, se um dia for
  * necessário, precisa ser uma ação explícita da equipe — nunca efeito

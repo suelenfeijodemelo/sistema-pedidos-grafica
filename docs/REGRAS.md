@@ -173,6 +173,31 @@ limpa. Interruptores de avisos e pontos de retirada são preservados.
 Rodapé restaura só na prévia, com confirmação e desfazer local. Só no
 dev; produção só com `PUBLICAR`. Detalhe no manual §56.
 
+## Fase 1, Rodada 7 — responsáveis por etapa (21/12/2026)
+
+Aprovada pela Suelen: **pessoa por etapa, equipe pode assumir e
+trocar**. Etapas internas atendimento/verificação, arte, produção,
+entrega e pagamento (paralelo), sem mudar status/fluxo do cliente,
+preço, pagamento, prazo ou arte. Card só da equipe com seletor de
+funcionários ativos, “Sem responsável” e “Assumir para mim”; cliente/
+visitante não vê nem altera e o DTO do cliente não expõe responsáveis
+nem histórico. “Meus pedidos” = etapa atual minha ou pagamento
+pendente meu, sem duplicar; “Sem responsável” = etapa atual ou
+pagamento pendente sem responsável válido; filtros no SQL combináveis
+com busca/status/ordenação/paginação. Equipe lançando nasce
+responsável por atendimento/verificação e pagamento; cliente lançando
+nasce sem responsável destacado; `attendantId/Name` preservados.
+Migration V18 com histórico/retratos/unicidade da vigente e migração
+de `attendant_id` válido só p/ atendimento/pagamento. Falta não trava
+status; histórico completo; sininho só p/ a nova pessoa, sem
+autonotificação nem canal externo novo. Excluído/rebaixado aparece
+precisando trocar, com nome no histórico. Código na branch `dev`,
+migration V18 no banco dev e Worker publicado só no dev em
+22/12/2026 (versão `5d79b732-433e-495e-837a-82b95c78dbc8`), após o
+cartão de aprovação da Cloudflare expirar em 21/12/2026; fumaça verde
+com 21 conferências e rotas novas barrando visitante com 401.
+Produção só com `PUBLICAR`. Detalhe no manual §57.
+
 ## Tabelas de regras do negócio (levantadas em 15/12/2026)
 
 > Como ler: estas tabelas descrevem o que o **código faz hoje** na branch

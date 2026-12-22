@@ -9,6 +9,7 @@ import type {
   Perfil,
   PontoRetirada,
   Produto,
+  ResponsaveisPedido,
   ResultadoRestauracaoPersonalizar,
   Resumo,
   Notificacao,
@@ -236,6 +237,8 @@ export const ordersService = {
       clientUserId?: number | null;
       limit?: number;
       ordenar?: string;
+      meusPedidos?: boolean;
+      semResponsavel?: boolean;
     },
   ) => {
     const params = new URLSearchParams({
@@ -247,6 +250,8 @@ export const ordersService = {
     if (filtros?.customerId != null) params.set('customerId', String(filtros.customerId));
     if (filtros?.clientUserId != null) params.set('clientUserId', String(filtros.clientUserId));
     if (filtros?.ordenar) params.set('ordenar', filtros.ordenar);
+    if (filtros?.meusPedidos) params.set('meusPedidos', '1');
+    if (filtros?.semResponsavel) params.set('semResponsavel', '1');
     return api<{ orders: Pedido[] }>(`/api/orders?${params.toString()}`);
   },
   criar: (dados: NovoPedido) => api<{ order: Pedido }>('/api/orders', json(dados)),
@@ -298,6 +303,14 @@ export const ordersService = {
     api<{ payment: PagamentoPedido; order: Pedido }>(
       `/api/orders/${id}/payments/${paymentId}/reverse`,
       json({ notes }),
+    ),
+  // Responsáveis por etapa (Rodada 7): só equipe; servidor confere.
+  listarResponsaveis: (id: number) =>
+    api<{ responsaveis: ResponsaveisPedido }>(`/api/orders/${id}/stage-assignments`),
+  atribuirResponsavel: (id: number, etapa: string, responsibleUserId: number | null) =>
+    api<{ order: Pedido; responsaveis: ResponsaveisPedido }>(
+      `/api/orders/${id}/stage-assignments/${etapa}`,
+      { method: 'PUT', body: JSON.stringify({ responsibleUserId }) },
     ),
   statusArmazenamento: () => api<{ disponivel: boolean }>('/api/storage/status'),
   /** Busca o endereço pelo CEP (8 dígitos); erro vem com código/mensagem. */

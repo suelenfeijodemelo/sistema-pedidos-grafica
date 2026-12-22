@@ -70,6 +70,38 @@ export class NotificationsService {
     }
   }
 
+  /**
+   * Sininho só p/ a nova pessoa responsável por uma etapa (Rodada 7):
+   * não avisa a equipe inteira nem o cliente, não autonotifica quem
+   * assumiu e não usa e-mail/WhatsApp. Falha aqui não derruba a
+   * atribuição já gravada.
+   */
+  async notificarResponsavel(
+    ator: TokenPayload,
+    destinatarioId: number,
+    pedido: PedidoParaNotificacao,
+    evento: Omit<EventoPedido, 'incluirAtor'>,
+  ): Promise<void> {
+    if (destinatarioId === ator.sub) return;
+    try {
+      await this.notifications.criarVarias([
+        {
+          userId: destinatarioId,
+          type: evento.tipo,
+          title: evento.titulo,
+          message: evento.mensagem,
+          orderId: pedido.id,
+          actorName: ator.name,
+          dedupeKey: evento.dedupe,
+          isRead: 0,
+          createdAt: agora(),
+        },
+      ]);
+    } catch (erro) {
+      console.error('Falha ao gerar notificação de responsável', evento.tipo, erro);
+    }
+  }
+
   /** Notifica a equipe (evento sem pedido, ex.: cliente novo). */
   async notificarEquipe(
     ator: { sub: number; name: string },

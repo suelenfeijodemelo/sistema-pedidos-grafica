@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Botao, CaixaEntrega, Campo, SeloStatus, classeInput } from '../components/ui';
 import { FluxoPedido } from '../components/FluxoPedido';
 import { PagamentosPedido } from '../components/PagamentosPedido';
+import { ResponsaveisPedido } from '../components/ResponsaveisPedido';
 import { useToasts } from '../components/Toasts';
 import { ordersService, productsService } from '../services/cardgrafService';
 import type { Pedido, StatusPersonalizado, Usuario } from '../types';
@@ -354,6 +355,10 @@ function DetalhePedido({
 
       <PagamentosPedido pedido={pedido} equipe={equipe} recarregar={recarregar} />
 
+      {equipe && (
+        <ResponsaveisPedido pedido={pedido} usuario={usuario} recarregar={recarregar} />
+      )}
+
       {pedido.approvedBy && (
         <div className="rounded-xl border border-green-300 bg-green-50 px-3 py-2 text-sm text-green-900">
           ✅ <strong>Arte aprovada</strong> por {pedido.approvedBy} em {dataBR(pedido.approvedAt)}
@@ -663,6 +668,10 @@ export function ListaPedidos({
   const [busca, setBusca] = useState('');
   const [filtro, setFiltro] = useState('');
   const [ordenar, setOrdenar] = useState('data_desc');
+  // Responsáveis (Rodada 7), só equipe e combináveis com o resto.
+  const [meusPedidos, setMeusPedidos] = useState(false);
+  const [semResponsavel, setSemResponsavel] = useState(false);
+  const equipe = usuario.role !== 'cliente';
   // Seleção em massa (excluir vários de uma vez): só equipe que pode
   // excluir algum pedido vê as caixinhas; permissão final é do servidor.
   const [selecionados, setSelecionados] = useState<Set<number>>(new Set());
@@ -678,7 +687,11 @@ export function ListaPedidos({
   // disparar uma segunda listagem concorrendo com a da abertura.
   const suprimirRecargaRef = useRef(false);
   const recarregar = useCallback(async () => {
-    const resposta = await ordersService.listar(busca, filtro, { ordenar });
+    const resposta = await ordersService.listar(busca, filtro, {
+      ordenar,
+      meusPedidos: equipe && meusPedidos,
+      semResponsavel: equipe && semResponsavel,
+    });
     setPedidos(resposta.orders);
     setCarregando(false);
     // Seleção só vale p/ pedidos ainda na lista (filtro/busca mudou).
@@ -686,7 +699,7 @@ export function ListaPedidos({
       const visiveis = new Set(resposta.orders.map((o) => o.id));
       return new Set([...atuais].filter((id) => visiveis.has(id)));
     });
-  }, [busca, filtro, ordenar]);
+  }, [busca, filtro, ordenar, equipe, meusPedidos, semResponsavel]);
 
   useEffect(() => {
     if (suprimirRecargaRef.current) {
@@ -703,9 +716,11 @@ export function ListaPedidos({
   // pedido aparecer, abre o detalhe e rola até ele.
   useEffect(() => {
     if (!abrirPedidoId) return;
-    if (busca || filtro) suprimirRecargaRef.current = true;
+    if (busca || filtro || meusPedidos || semResponsavel) suprimirRecargaRef.current = true;
     setBusca('');
     setFiltro('');
+    setMeusPedidos(false);
+    setSemResponsavel(false);
     setAbertoId(abrirPedidoId);
     setCarregando(true);
     ordersService
@@ -842,6 +857,30 @@ export function ListaPedidos({
             <option value="nome_desc">Nome: Z a A</option>
           </select>
         </label>
+        {equipe && (
+          <>
+            <button
+              type="button"
+              aria-pressed={meusPedidos}
+              onClick={() => setMeusPedidos((v) => !v)}
+              className={`min-h-11 shrink-0 rounded-full px-3 py-1.5 text-sm font-semibold whitespace-nowrap ${
+                meusPedidos ? 'cg-menu' : 'cg-card border cg-borda'
+              }`}
+            >
+              Meus pedidos
+            </button>
+            <button
+              type="button"
+              aria-pressed={semResponsavel}
+              onClick={() => setSemResponsavel((v) => !v)}
+              className={`min-h-11 shrink-0 rounded-full px-3 py-1.5 text-sm font-semibold whitespace-nowrap ${
+                semResponsavel ? 'cg-menu' : 'cg-card border cg-borda'
+              }`}
+            >
+              Sem responsável
+            </button>
+          </>
+        )}
         {podeSelecionar && pedidos.length > 0 && (
           <>
             <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold">
@@ -935,6 +974,34 @@ export function ListaPedidos({
                     <span className="cg-descricao">{dataBR(pedido.createdAt)}</span>
                     <span className="ml-auto cg-descricao">{aberto ? '▲' : '▼'}</span>
                   </div>
+                  {equipe && pedido.currentStageResponsible && (
+                    <p
+                      className={`mt-1.5 text-sm break-words ${
+                        pedido.needsResponsible
+                          ? 'font-bold text-red-700'
+                          : 'cg-descricao'
+                      }`}
+                    >
+                      Responsável ({pedido.currentStageResponsible.label}):{' '}
+                      {pedido.currentStageResponsible.isValid
+                        ? pedido.currentStageResponsible.responsibleName
+                        : pedido.currentStageResponsible.responsibleName
+                          ? `${pedido.currentStageResponsible.responsibleName} (precisa trocar)`
+                          : 'sem responsável'}
+                      {pedido.paymentStatus !== 'pago' &&
+                        pedido.paymentStageResponsible &&
+                        (!pedido.paymentStageResponsible.isValid ||
+                          pedido.paymentStageResponsible.responsibleUserId !==
+                            pedido.currentStageResponsible.responsibleUserId) &&
+                        ` · Pagamento: ${
+                          pedido.paymentStageResponsible.isValid
+                            ? pedido.paymentStageResponsible.responsibleName
+                            : pedido.paymentStageResponsible.responsibleName
+                              ? `${pedido.paymentStageResponsible.responsibleName} (precisa trocar)`
+                              : 'sem responsável'
+                        }`}
+                    </p>
+                  )}
                 </button>
               </div>
               {aberto && (

@@ -2,8 +2,10 @@ import { z } from 'zod';
 import type { orderFiles, orderItems, orders, payments } from '../db/schema';
 import { formatarCep, normalizarCep } from '../domain/cep';
 import {
+  ETAPAS_RESPONSAVEL_PEDIDO,
   STATUS_PAGAMENTO,
   STATUS_PRODUCAO,
+  type EtapaResponsavelPedido,
   eixosDoPedido,
   estadoPrazo,
   fluxoPedido,
@@ -15,6 +17,7 @@ import {
 } from '@cardgraf/regras/status';
 import { dataPrevistaEntrega, resumirPagamentos } from '@cardgraf/regras/pagamento';
 import { paginacaoSchema } from '../http/pagination';
+import { whatsappBrValido } from '../domain/whatsapp';
 
 /**
  * CEP do pedido: opcional; quando informado precisa ter 8 dígitos (com ou
@@ -59,7 +62,17 @@ export const criarPedidoSchema = z.object({
     .optional(),
   clientName: z.string().trim().max(120).optional(),
   customerId: z.number().int().positive().nullable().optional(),
-  whatsapp: z.string().trim().max(30).optional().default(''),
+  // Contato obrigatório no pedido (Fase 1, Rodada 1): vazio aqui pode
+  // ser completado pelo perfil/ficha no service; preenchido precisa
+  // ser WhatsApp/telefone brasileiro válido. A trava final (sem
+  // contato nenhum) é do servidor: CONTATO_PEDIDO_OBRIGATORIO.
+  whatsapp: z
+    .string()
+    .trim()
+    .max(30)
+    .refine(whatsappBrValido, 'Informe um WhatsApp/telefone válido com DDD, ex.: (81) 99999-9999.')
+    .optional()
+    .default(''),
   address: z.string().trim().max(300).optional().default(''),
   // Endereço estruturado (V6): CEP + número + referência, separados do
   // texto livre de `address`.
@@ -128,7 +141,16 @@ export const atualizarPedidoSchema = z.object({
   cep: cepPedidoSchema.optional(),
   addressNumber: z.string().trim().max(20).optional(),
   addressReference: z.string().trim().max(120).optional(),
-  whatsapp: z.string().max(30).optional(),
+  // Editar não pode apagar nem invalidar o contato do pedido.
+  whatsapp: z
+    .string()
+    .trim()
+    .max(30)
+    .refine(
+      (valor) => valor !== '' && whatsappBrValido(valor),
+      'Informe um WhatsApp/telefone válido com DDD, ex.: (81) 99999-9999.',
+    )
+    .optional(),
 });
 export const listarPedidosQuerySchema = paginacaoSchema.extend({
   busca: z.string().trim().max(120).optional().default(''),
@@ -154,13 +176,35 @@ export const listarPedidosQuerySchema = paginacaoSchema.extend({
     (v) => (v === '' || v === null ? undefined : v),
     z.coerce.number().int().positive().optional(),
   ),
+  // Responsáveis por etapa (Rodada 7), só equipe: combináveis com
+  // busca/status/ordenação/paginação. Para cliente são ignorados.
+  meusPedidos: z.preprocess(
+    (v) => v === true || v === '1' || v === 'true',
+    z.boolean().optional().default(false),
+  ),
+  semResponsavel: z.preprocess(
+    (v) => v === true || v === '1' || v === 'true',
+    z.boolean().optional().default(false),
+  ),
 });
+/** Atribuir/trocar/remover responsável de uma etapa (Rodada 7). */
+export const atribuirResponsavelSchema = z.object({
+  // null = sem responsável (remoção registrada no histórico).
+  responsibleUserId: z.number().int().positive().nullable(),
+});
+export type AtribuirResponsavelDto = z.infer<typeof atribuirResponsavelSchema>;
+export { ETAPAS_RESPONSAVEL_PEDIDO, type EtapaResponsavelPedido };
 export type CriarPedidoDto = z.infer<typeof criarPedidoSchema>;
 export type AtualizarPedidoDto = z.infer<typeof atualizarPedidoSchema>;
 export type OrdenacaoPedidos = 'data_desc' | 'data_asc' | 'nome_asc' | 'nome_desc';
 // ordenar é opcional p/ quem chama o service direto (a rota já aplica o padrão).
-export type ListarPedidosQuery = Omit<z.infer<typeof listarPedidosQuerySchema>, 'ordenar'> & {
+export type ListarPedidosQuery = Omit<
+  z.infer<typeof listarPedidosQuerySchema>,
+  'ordenar' | 'meusPedidos' | 'semResponsavel'
+> & {
   ordenar?: OrdenacaoPedidos;
+  meusPedidos?: boolean;
+  semResponsavel?: boolean;
 };
 
 /**
@@ -234,8 +278,73 @@ export function pagamentoDto(p: typeof payments.$inferSelect): PagamentoPedidoDt
   return p;
 }
 
+/**
+ * Responsável vigente de uma etapa interna (Rodada 7) — SÓ equipe.
+ * `isValid=false` quando a conta foi excluída ou deixou de ser
+ * funcionária: o nome retratado continua visível e a etapa aparece
+ * precisando de novo responsável, sem sumir silenciosamente.
+ */
+export interface ResponsavelEtapaDto {
+  stage: EtapaResponsavelPedido;
+  label: string;
+  responsibleUserId: number | null;
+  responsibleName: string;
+  responsibleRole: string;
+  isValid: boolean;
+  isCurrentStage: boolean;
+  needsResponsible: boolean;
+  assignedByName: string;
+  assignedAt: string | null;
+  action: string;
+}
+export interface HistoricoResponsavelDto {
+  id: number;
+  stage: EtapaResponsavelPedido;
+  label: string;
+  action: string;
+  previousUserId: number | null;
+  previousName: string;
+  previousRole: string;
+  responsibleUserId: number | null;
+  responsibleName: string;
+  responsibleRole: string;
+  assignedById: number | null;
+  assignedByName: string;
+  isCurrent: boolean;
+  createdAt: string;
+  endedAt: string | null;
+}
+export interface FuncionarioResponsavelDto {
+  id: number;
+  name: string;
+  role: string;
+  roleLabel: string;
+}
+export interface ResponsaveisPedidoDto {
+  orderId: number;
+  currentStage: EtapaResponsavelPedido | null;
+  assignments: ResponsavelEtapaDto[];
+  history: HistoricoResponsavelDto[];
+  employees: FuncionarioResponsavelDto[];
+}
+
 export interface PedidoDto extends Omit<typeof orders.$inferSelect, 'dueDate'> {
+  /**
+   * Internos da equipe (Rodada 7): presentes só quando quem vê é
+   * admin/atendente/designer. Cliente/visitante e mensagens externas
+   * nunca recebem responsáveis nem histórico.
+   */
+  stageAssignments?: ResponsavelEtapaDto[];
+  currentStage?: EtapaResponsavelPedido | null;
+  currentStageResponsible?: ResponsavelEtapaDto | null;
+  paymentStageResponsible?: ResponsavelEtapaDto | null;
+  needsResponsible?: boolean;
   effectiveStatus: string;
+  /**
+   * E-mail da conta do cliente (Fase 1, Rodada 1), p/ a equipe falar
+   * com ele pelo detalhe do pedido. Null em pedido de balcão sem conta.
+   */
+  clientEmail: string | null;
   /** Rótulos pt-BR dos dois eixos (Passo 8), p/ tela/orçamento/e-mail. */
   productionStatusLabel: string;
   paymentStatusLabel: string;
@@ -283,6 +392,7 @@ export function pedidoDto(
   items: (typeof orderItems.$inferSelect)[],
   files: (typeof orderFiles.$inferSelect)[],
   pagamentos?: (typeof payments.$inferSelect)[],
+  clientEmail: string | null = null,
 ): PedidoDto {
   const criadoEm = new Date(pedido.createdAt);
   const arteContratada = pedido.artOption === 'contratar' && !Number.isNaN(criadoEm.getTime());
@@ -307,6 +417,7 @@ export function pedidoDto(
         );
   return {
     ...comEixos,
+    clientEmail,
     productionStatusLabel: rotuloStatusFixo(eixos.productionStatus),
     paymentStatusLabel: rotuloStatusFixo(eixos.paymentStatus),
     // Prazo só com arte aprovada + pagamento confirmado (ver dueDate).

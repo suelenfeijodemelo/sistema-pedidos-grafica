@@ -264,6 +264,41 @@ export const orderItems = sqliteTable(
   (t) => [index('idx_order_items_order').on(t.orderId)],
 );
 
+/**
+ * Responsáveis por etapa (V18): histórico de atribuição/troca/remoção.
+ * `isCurrent = 1` marca a atribuição vigente de cada etapa; nome/papel
+ * são retratos para o histórico sobreviver à exclusão/mudança de perfil.
+ */
+export const orderStageAssignments = sqliteTable(
+  'order_stage_assignments',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    orderId: integer('order_id').notNull(),
+    stage: text('stage').notNull(),
+    responsibleUserId: integer('responsible_user_id'),
+    responsibleName: text('responsible_name').notNull().default(''),
+    responsibleRole: text('responsible_role').notNull().default(''),
+    previousUserId: integer('previous_user_id'),
+    previousName: text('previous_name').notNull().default(''),
+    previousRole: text('previous_role').notNull().default(''),
+    assignedById: integer('assigned_by_id'),
+    assignedByName: text('assigned_by_name').notNull().default(''),
+    action: text('action').notNull().default('atribuicao'),
+    isCurrent: integer('is_current').notNull().default(1),
+    createdAt: text('created_at').notNull(),
+    endedAt: text('ended_at'),
+  },
+  (t) => [
+    index('idx_order_stage_assignments_order_stage_current').on(t.orderId, t.stage, t.isCurrent),
+    index('idx_order_stage_assignments_responsible_current').on(
+      t.responsibleUserId,
+      t.isCurrent,
+      t.stage,
+    ),
+    index('idx_order_stage_assignments_order_created').on(t.orderId, t.createdAt, t.id),
+  ],
+);
+
 export const orderFiles = sqliteTable(
   'order_files',
   {

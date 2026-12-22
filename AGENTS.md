@@ -469,7 +469,7 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     não foi testado.
 
 34. **Testes de integração completos e fumaça do dev** (manual §39,
-    `docs/TESTES.md`): as 73 rotas têm casos completos de integração
+    `docs/TESTES.md`): as 78 rotas têm casos completos de integração
     (Hono real + SQLite real, sem mocks de repositório; Rodadas 1–3) e o
     guarda-chuva falha se existir rota sem teste. Esperado vem das
     regras, não do código: divergência é `it.fails` listado no
@@ -706,3 +706,23 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     cópia, desfazer limpa; faxina/troca/remoção não apaga imagem da
     cópia e cópia ilegível para a faxina. Rodapé restaura só na prévia
     com confirmação e desfazer local. São **76 rotas** no inventário.
+
+49. **Fase 1, Rodada 7 — responsáveis por etapa** (manual §57,
+    21/12/2026, só no dev, migration V18): etapas internas
+    atendimento/verificação, arte, produção, entrega e pagamento
+    paralelo, sem mudar status do cliente/preço/pagamento/prazo/arte.
+    `order_stage_assignments` guarda histórico com retratos de
+    nome/papel e uma vigente por pedido/etapa (índice único parcial);
+    trocar/remover encerra a anterior sem apagar. Só equipe
+    (admin/atendente/designer) vê/altera (`GET/PUT
+    /api/orders/:id/stage-assignments[/:stage]`); DTO do cliente e
+    mensagens externas nunca levam responsáveis/histórico. Equipe
+    lançando nasce responsável por atendimento+pagamento no batch
+    atômico; cliente lançando nasce sem; V18 migra `attendant_id`
+    válido só p/ essas duas (cancelado só histórico). “Meus pedidos”
+    = etapa atual minha ou pagamento pendente meu, sem duplicar;
+    “Sem responsável” = etapa atual/pagamento pendente sem válido;
+    filtros no SQL. Falta não trava status; sininho
+    `responsavel_etapa` só p/ a nova pessoa, sem autonotificar nem
+    e-mail/WhatsApp novo. Excluído/rebaixado = `isValid=false`
+    precisando trocar, nome preservado. São **78 rotas**.

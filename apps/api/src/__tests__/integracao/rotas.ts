@@ -109,6 +109,9 @@ export const TODAS_ROTAS_API: RotaApi[] = [
   catalogoPedidos('POST', '/api/orders/:id/payments/:paymentId/confirm'),
   catalogoPedidos('POST', '/api/orders/:id/payments/:paymentId/reverse'),
   catalogoPedidos('POST', '/api/orders/:id/art-service'),
+  // Responsáveis por etapa (Fase 1, Rodada 7): só equipe.
+  catalogoPedidos('GET', '/api/orders/:id/stage-assignments'),
+  catalogoPedidos('PUT', '/api/orders/:id/stage-assignments/:stage'),
   catalogoPedidos('GET', '/api/storage/status'),
   catalogoPedidos('GET', '/api/clients'),
   catalogoPedidos('GET', '/api/summary'),
@@ -153,5 +156,6 @@ export function caminhoConcreto(rota: string): string {
     .replace(':variationId', 'v1')
     .replace(':fileId', '999999')
     .replace(':cep', '50000000')
+    .replace(':stage', 'arte')
     .replace(/:id/g, '999999');
 }

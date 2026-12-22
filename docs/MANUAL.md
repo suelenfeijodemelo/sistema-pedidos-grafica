@@ -1697,6 +1697,25 @@ há teste com D1/R2 reais da Cloudflare, consulta de CEP real
 Nenhuma dependência nova foi instalada (custo zero) e produção não foi
 tocada: é só teste e documentação, na branch `dev`.
 
+**Rodada agendada de 21/12/2026:** a conferência das rotas do dia
+confirmou **78 rotas** (5 novas desde 19/12: 3 da Rodada 6 e 2 da
+Rodada 7 da Fase 1, já com casos completos e no inventário), sem erro
+conhecido novo. Rodaram de verdade: `npm run test:integracao` (**158
+testes** em 18 arquivos), `npm run check` (typecheck, lint, **471
+testes** e build) e `npm run test:fumaca` no link dev, só leitura
+(21 conferências), com canais de e-mail/WhatsApp desligados e rota
+protegida barrando visitante. A fumaça prova o dev publicado
+(Rodada 6): a Rodada 7 ainda **não** foi publicada no dev, porque o
+cartão de aprovação da Cloudflare expirou antes de publicar o Worker
+(código na branch `dev`, migration V18 no banco dev; o JS no ar não
+contém `stage-assignments`). Só documentação foi corrigida nesta
+rodada (contagens 73→78, linhas duplicadas das rotas de responsáveis
+e o registro de publicação da Rodada 7); nenhum código mudou, nada
+foi publicado e produção não foi tocada. Não foram testados nesta
+rodada: leitura visual/logada no aparelho, D1/R2 reais além da
+fumaça pública do dev, consulta real de CEP e envio real de
+e-mail/WhatsApp.
+
 **Rodada agendada de 19/12/2026:** a conferência das rotas do dia
 confirmou **73 rotas**, sem rota nova ou alterada e sem erro conhecido
 novo. Rodaram de verdade: `npm run test:integracao` (**127 testes** em
@@ -2639,4 +2658,89 @@ fumaça verde com 24 conferências e rotas novas barrando visitante com
 401 no ar. Não testado: restaurar/desfazer e o modal logada no
 aparelho da dona. Produção
 intocada até a Suelen escrever `PUBLICAR`.
+Link de teste: https://cardgraf-sistema-dev.cardgraf-sg.workers.dev
+
+## 57. Fase 1, Rodada 7 — responsáveis por etapa (21/12/2026, só no dev)
+
+Decisão da Suelen: **pessoa por etapa, equipe pode assumir e trocar**.
+Antes, o pedido só guardava quem lançou (`attendantId/attendantName`),
+quem aprovou a arte e quem confirmou pagamento — sem responsável pelo
+trabalho de cada etapa, sem tela, histórico ou filtro.
+
+1. **Etapas internas, sem mudar o cliente.** Atendimento/verificação
+   (`orcamento_enviado`, `pedido_em_verificacao`), arte
+   (`arte_em_criacao`, `arte_em_aprovacao`, `arte_aprovada`), produção
+   (`em_producao`), entrega (`pronto`, `entregue`) e pagamento (eixo
+   paralelo, enquanto não estiver `pago`). Status/fluxo do cliente,
+   preço, pagamento, prazo e arte não mudam. Cancelado não tem
+   responsável atual nem recebe novo; o histórico continua guardado.
+2. **Card “Responsáveis” só da equipe.** No detalhe do pedido, cada
+   etapa tem seletor com funcionários ativos
+   (administradora/atendente/designer, com papel), opção “Sem
+   responsável” e botão “Assumir para mim”. Etapa atual e pagamento
+   pendente ficam destacados. Qualquer funcionário pode
+   assumir/atribuir/trocar/remover; o servidor confere. Cliente e
+   visitante não veem nem alteram: o DTO do cliente não traz
+   `stageAssignments` nem histórico, e e-mail/WhatsApp/PDF do cliente
+   não recebem responsáveis.
+3. **Lista da equipe.** O card mostra o responsável da etapa atual e,
+   quando o pagamento ainda está pendente e é outra pessoa (ou falta),
+   também o de pagamento. Filtros **“Meus pedidos”** e **“Sem
+   responsável”** combinam com busca, status e ordenação, resolvidos
+   no SQL antes da paginação. “Meus pedidos” = etapa atual de produção
+   minha **ou** pagamento pendente meu, sem duplicar o pedido. “Sem
+   responsável” = etapa atual ou pagamento pendente sem responsável
+   válido. Abrir pedido pela notificação limpa esses filtros também.
+4. **Criação e pedidos antigos.** Equipe lançando nasce responsável
+   por atendimento/verificação e pagamento, gravado no mesmo batch
+   atômico do pedido; `attendantId/attendantName` continuam como
+   registro de quem lançou. Cliente lançando nasce sem responsável,
+   destacado p/ a equipe assumir. Migration **V18** (D1 e Postgres)
+   cria `order_stage_assignments` com histórico, retratos de nome/papel,
+   índices e unicidade da atribuição vigente por pedido/etapa; pedido
+   antigo com `attendant_id` válido de funcionário migra p/
+   atendimento/verificação e pagamento, sem inventar arte/produção/
+   entrega (cancelado só como histórico).
+5. **Status, histórico e sininho.** Mudar status não apaga atribuições;
+   o destaque acompanha a etapa. Falta de responsável **não trava**
+   status nem pedido — só aviso. Toda atribuição/troca/assumida/remoção
+   fica no histórico (etapa, anterior, novo, quem fez e quando). A nova
+   pessoa recebe sininho interno `responsavel_etapa`; quem assume para
+   si não se autonotifica e nenhum e-mail/WhatsApp novo é enviado.
+6. **Funcionário excluído/rebaixado.** O histórico preserva o nome; a
+   atribuição vigente aparece como “precisa trocar” (nome retratado
+   visível, `isValid=false`), entra no filtro “Sem responsável” e não
+   quebra o pedido. Não dá p/ atribuir cliente, conta inexistente ou
+   quem deixou de ser funcionário (`RESPONSAVEL_INVALIDO`); etapa
+   inválida é `RESPONSAVEL_ETAPA_INVALIDA`.
+7. **Rotas.** `GET /api/orders/:id/stage-assignments` (vigentes,
+   histórico e funcionários do seletor) e
+   `PUT /api/orders/:id/stage-assignments/:stage`
+   (`{ responsibleUserId }`, `null` remove), só equipe. São **78
+   rotas** no inventário. Personalizar continua funcionando.
+
+Validação: `npm run check` verde com 471 testes (integração: 158,
+com 5 casos novos em `fase1-rodada7.test.ts` e 2 em
+`responsaveis-etapa.test.ts`) e dry-run do dev conferindo Worker
+`cardgraf-sistema-dev`, D1 `cardgraf-db-dev`, R2
+`cardgraf-arquivos-dev`, `APP_NAME` de dev e assets. Migration V18
+já estava aplicada só no banco dev e **não foi reaplicada**. Em
+21/12/2026 o cartão de aprovação da Cloudflare expirou antes de
+publicar; em 22/12/2026, com nova autorização da dona, a Rodada 7
+foi publicada só no dev (versão
+`5d79b732-433e-495e-837a-82b95c78dbc8`, deployment
+`3c2cb3d6-66c2-4682-9f53-c7287f76fbc7`, 100% do tráfego do dev),
+preservando bindings do dev, `JWT_SECRET` só pelo nome/binding, Cron
+`*/30 * * * *`, observability/logs, assets/`_headers`, SPA e canais
+de e-mail/WhatsApp desligados. A tabela temporária
+`_deploy_staging_r7` antiga tinha 9 partes cheias e pacote gzip
+incompleto; foi recriada com 11 partes conferidas por tamanho/hash,
+usada na publicação e apagada ao final. Contagens preservadas: 5
+pedidos, 2 usuários e 6 atribuições vigentes. Fumaça verde com 21
+conferências; `GET`/`PUT` de `stage-assignments` sem login
+responderam 401 e o bundle no ar contém `stage-assignments`, card
+“Responsáveis”, “Meus pedidos”, “Sem responsável” e “Assumir para
+mim”. Não testado: assumir/trocar/remover, filtros e histórico
+logada no aparelho da dona. Produção intocada até a Suelen escrever
+`PUBLICAR`.
 Link de teste: https://cardgraf-sistema-dev.cardgraf-sg.workers.dev

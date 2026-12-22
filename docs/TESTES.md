@@ -9,16 +9,18 @@ teste de fumaça do ambiente dev e registrou a decisão da dona sobre o
 status inicial do valor manual (seção 8, item 10). O Passo 8 separou
 produção/pagamento (Rodada 1), criou a tabela de pagamentos com 4 rotas
 novas (Rodada 2) e a tela "Registrar pagamento" sobre essa API
-(Rodada 3, com recusa do informado). **Todas as 76 rotas têm casos completos.** Serve para ninguém esquecer uma rota e para o
+(Rodada 3, com recusa do informado). **Todas as 78 rotas têm casos completos.** Serve para ninguém esquecer uma rota e para o
 resultado esperado de cada teste vir da **regra combinada**, não do
 comportamento atual do código.
 
-> **Contagem conferida no código em 21/12/2026:** são **76 rotas** `/api`.
+> **Contagem conferida no código em 21/12/2026:** são **78 rotas** `/api`.
 > Eram 69 até o Passo 8, Rodada 2, que acrescentou as 4 rotas de
 > pagamentos do pedido; a Fase 1, Rodada 6 acrescentou as 3 rotas de
-> restaurar padrão/cópia/desfazer do Personalizar. `orders.routes.ts`
-> tem **18** rotas (inclui `GET /api/storage/status`, `GET /api/clients`,
-> `GET /api/summary` e as 4 de `payments`). Este documento lista as 76.
+> restaurar padrão/cópia/desfazer do Personalizar e a Rodada 7 as 2 de
+> responsáveis por etapa. `orders.routes.ts` tem **20** rotas (inclui
+> `GET /api/storage/status`, `GET /api/clients`, `GET /api/summary`, as
+> 4 de `payments` e as 2 de `stage-assignments`). Este documento lista
+> as 78.
 >
 > **Fase 1, Rodada 1 (20/12/2026):** contato obrigatório no pedido,
 > e-mail do cliente no DTO e mostrar/ocultar senha (manual §51), sem
@@ -87,6 +89,50 @@ comportamento atual do código.
 > testes** em 17 arquivos. Publicado só no dev; `npm run test:fumaca`
 > verde com **24 conferências** e as 3 rotas novas respondendo 401 sem
 > login no ar, sem restaurar a personalização real do dev.
+>
+> **Fase 1, Rodada 7 (21/12/2026):** responsáveis por etapa
+> (manual §57), com 2 rotas novas. Novos casos em
+> `integracao/fase1-rodada7.test.ts` (5): criação por equipe/cliente e
+> DTO do cliente sem internos, seletor só de funcionários e
+> cliente/visitante barrados, atribuir/trocar/assumir/remover em cada
+> etapa com histórico e sininho sem autonotificar, status acompanhando
+> a etapa com falta sem travar e cancelado sem novo responsável,
+> filtros “Meus pedidos”/“Sem responsável” combináveis sem duplicar e
+> funcionário excluído/rebaixado precisando trocar. Mapeamento de
+> etapas e migration V18 com pedido antigo em
+> `responsaveis-etapa.test.ts` (2). `npm run check` verde com **471
+> testes**; integração com **158 testes** em 18 arquivos. **Correção
+> registrada na rodada agendada de 21/12/2026:** naquele momento a
+> Rodada 7 ainda **não** tinha sido publicada no dev — o cartão de
+> aprovação da Cloudflare expirou antes de publicar o Worker (a
+> migration V18 já estava no banco dev e o código na branch `dev`).
+> **Publicação concluída em 22/12/2026**, com nova autorização da
+> dona e sem reaplicar a V18: `npm run check` e integração verdes
+> (471/158), dry-run do dev, Worker publicado só no dev na versão
+> `5d79b732-433e-495e-837a-82b95c78dbc8` (100% do tráfego do dev),
+> staging temporário conferido/recriado/apagado e contagens do D1 dev
+> preservadas (5 pedidos, 2 usuários, 6 atribuições vigentes).
+> `npm run test:fumaca` verde com 21 conferências; as duas rotas
+> `stage-assignments` sem login responderam 401 no ar e o bundle
+> publicado contém card/filtros de responsáveis. Não foi alterado
+> responsável real do dev na conferência. Continua fora da prova a
+> leitura visual/logada no aparelho da dona; produção intocada.
+>
+> **Rodada agendada de 21/12/2026:** as rotas do dia são as **78**
+> (5 novas desde 19/12: 3 da Rodada 6 e 2 da Rodada 7, já com casos
+> completos e no inventário) e nenhum erro conhecido novo apareceu
+> (nenhum `it.fails`). `npm run test:integracao` passou com **158
+> testes** em 18 arquivos; `npm run check` passou com typecheck, lint,
+> **471 testes** e build; `npm run test:fumaca` passou no ambiente dev,
+> só leitura (21 conferências nesta execução). A fumaça prova o dev
+> publicado (Rodada 6); a Rodada 7 segue sem publicar no dev (cartão
+> da Cloudflare expirado, ver correção acima) — o JS no ar não contém
+> `stage-assignments`. Nesta rodada só documentação foi corrigida
+> (contagens 73→78, linhas duplicadas das rotas de responsáveis e o
+> registro de publicação da Rodada 7); nenhum código mudou, nada foi
+> publicado e produção não foi tocada. Continuam fora desta prova a
+> leitura visual/logada no aparelho, D1/R2 reais além da fumaça
+> pública do dev, consulta real de CEP e envio real de e-mail/WhatsApp.
 >
 > **Rodada agendada de 19/12/2026:** nenhuma rota nova ou alterada foi
 > encontrada pelo guarda-chuva de cobertura e nenhum erro conhecido novo
@@ -170,7 +216,7 @@ Onde fica cada peça (Rodada 1, sem dependência nova — custo zero,
   pela API. E-mail/WhatsApp desligados, igual ao ambiente dev; quando o
   fluxo precisa do código de 6 dígitos, o teste grava o **hash** do
   código direto no banco real, como o envio faria.
-- `apps/api/src/__tests__/integracao/rotas.ts` — inventário das 73 rotas
+- `apps/api/src/__tests__/integracao/rotas.ts` — inventário das 78 rotas
   com cobertura/rodada de cada uma.
 - `apps/api/src/__tests__/integracao/cobertura-rotas.test.ts` — o
   guarda-chuva da seção 6 + varredura sem login de todas as rotas.
@@ -211,6 +257,12 @@ Onde fica cada peça (Rodada 1, sem dependência nova — custo zero,
   receber só de confirmados e a migration V14 sobre banco pré-V14
   convertendo as entradas atuais. A tela em si (bloco Pagamentos) não
   tem teste automatizado de navegador; vale o teste visual da Suelen.
+- `apps/api/src/__tests__/integracao/fase1-rodada1.test.ts` até
+  `fase1-rodada7.test.ts` — Fase 1, Rodadas 1–7 (contato obrigatório,
+  clientes duplicados, produto indisponível, cadastro sem estado
+  civil, arte por produto, restaurar padrão do Personalizar e
+  responsáveis por etapa), mais `confiabilidade.test.ts` (Passo 9) e
+  `login-tentativas.test.ts` (Passo 10, Rodada D).
 - `scripts/fumaca.mjs` — teste de fumaça do ambiente dev (Rodada 3):
   poucas requisições só de leitura no link publicado (página/assets com
   Content-Type certo, cache da borda — `/assets/*` imutável, index
@@ -343,13 +395,13 @@ Implementado na Rodada 1 em `cobertura-rotas.test.ts`:
   neste documento e ganhar casos).
 - Este documento também é conferido: toda rota do inventário precisa
   aparecer nas tabelas da seção 7, senão o teste falha.
-- **Varredura sem login de todas as 73 rotas:** rota protegida sem login
+- **Varredura sem login de todas as 78 rotas:** rota protegida sem login
   responde 401 `NAO_AUTENTICADO`; rota pública não barra o visitante.
   É o caso mínimo de cada rota; os casos completos (sucesso, 403 por
   perfil, inválido, inexistente, dado de outro) entraram por rodada —
   conta/acesso na Rodada 1, catálogo/pedidos na 2 e
   personalização/pontos/clientes/notificações/CEP na 3 e pagamentos
-  do Passo 8 na Rodada 2. Todas as 73 rotas estão cobertas; rota nova sem casos completos deve ser barrada
+  do Passo 8 na Rodada 2. Todas as 78 rotas estão cobertas; rota nova sem casos completos deve ser barrada
   na revisão, além do guarda-chuva.
 - Fora da conta, de propósito: o curinga `ALL /api/*` (404 de rota
   inexistente) e o curinga `ALL *` que serve o frontend (não é API).
@@ -363,11 +415,11 @@ públicas são só as de `middleware/auth.ts` (método + caminho exato);
 todas as outras exigem login antes de qualquer permissão.
 
 **Status de cobertura:** Rodadas 1–3 e Passo 8 (Rodadas 1–2)
-entregues — **todas as 73 rotas** com casos completos: conta/acesso
+entregues — **todas as 78 rotas** com casos completos: conta/acesso
 (auth + users + health), catálogo/status/pedidos/pagamentos
 (products + statuses + orders + payments),
 personalização/pontos/clientes (config), notificações e CEP, mais
-fluxos ponta a ponta e a varredura sem login das 73 rotas.
+fluxos ponta a ponta e a varredura sem login das 78 rotas.
 
 ### 7.1 Conta e acesso — `auth.routes.ts` (15 rotas) · Rodada 1
 
@@ -422,7 +474,7 @@ fluxos ponta a ponta e a varredura sem login das 73 rotas.
 | PATCH  | `/api/statuses/:id` | equipe                                     | Equipe edita nome/cor; `AGENTS.md` regra 6                                                                                                                      | S equipe edita; 401; 403-cliente; 404; 400 inválido                                          | Rodada 2 |
 | DELETE | `/api/statuses/:id` | admin                                      | Só admin exclui status; pedidos dele voltam p/ `orcamento_enviado`; `AGENTS.md` regras 1/6                                                                      | S exclui e pedidos voltam p/ `orcamento_enviado`; 401; 403-atendente/designer/cliente; 404   | Rodada 2 |
 
-### 7.5 Pedidos, pagamentos e afins — `orders.routes.ts` (18 rotas) · Rodada 2 + Passo 8
+### 7.5 Pedidos, pagamentos e afins — `orders.routes.ts` (20 rotas) · Rodada 2 + Passo 8 + Rodada 7
 
 | Método | Rota                                     | Perfis permitidos                                                    | Regra (referência)                                                                                                                                                                                                                                                            | Casos                                                                                                                                                                                                                                                                                                                                                                                                                             | Status   |
 | ------ | ---------------------------------------- | -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
@@ -437,6 +489,8 @@ fluxos ponta a ponta e a varredura sem login das 73 rotas.
 | GET    | `/api/orders/:id/files/:fileId/download` | equipe ou cliente dono                                               | Anexo só de quem acessa o pedido; `AGENTS.md` regras 3/7                                                                                                                                                                                                                      | S equipe e dono baixam com nome/tipo certos; ALHEIO ⇒ 403; 401; 404 pedido/arquivo/arquivo de outro pedido                                                                                                                                                                                                                                                                                                                        | Rodada 2 |
 | DELETE | `/api/orders/:id/files/:fileId`          | equipe                                                               | Excluir anexo é da equipe; `AGENTS.md` regra 7                                                                                                                                                                                                                                | S equipe exclui; 401; 403-cliente (inclusive dono); 404 pedido/arquivo                                                                                                                                                                                                                                                                                                                                                            | Rodada 2 |
 | POST   | `/api/orders/:id/art-service`            | equipe ou cliente dono (código atual)                                | Contratar criação de arte soma o valor atual de cada item uma única vez e leva a `pedido_em_verificacao` (se não aprovada); `AGENTS.md` regras 4/11/25, manual §25. **Confirmar com a Suelen:** cliente pode contratar arte num pedido já criado por esta rota, ou só na finalização da compra? | S contrata, total/entradas recalculados no servidor; contratar de novo não cobra duas vezes; pedido já aprovado não volta de etapa; cancelado/entregue ⇒ `PEDIDO_ENCERRADO` sem cobrar/reabrir; ALHEIO ⇒ 403; 401; 404                                                                                                                                                                                                                                                                        | Rodada 2 |
+| GET    | `/api/orders/:id/stage-assignments` | equipe | Responsáveis vigentes das 5 etapas, histórico e funcionários do seletor; cliente/visitante não acessa; manual §57 | S equipe vê 5 etapas + histórico + seletor só de funcionários; 401; 403-cliente | Rodada 7 |
+| PUT    | `/api/orders/:id/stage-assignments/:stage` | equipe | Atribuir/trocar/assumir/remover (`responsibleUserId`, `null` remove) com histórico e sininho p/ a nova pessoa; manual §57 | S cada etapa atribui/troca/assume/remove; cliente/inexistente ⇒ 422 `RESPONSAVEL_INVALIDO`; etapa inválida ⇒ 400; cancelado ⇒ 422 `PEDIDO_ENCERRADO`; 401; 403-cliente | Rodada 7 |
 | GET    | `/api/orders/:id/payments`               | equipe ou cliente dono                                               | Histórico da tabela `payments` + `paidCents`/`pendingPaymentCents`/`remainingCents`; só confirmado conta como pago; manual §42, `AGENTS.md` regra 35 | S equipe e dono veem histórico e somas; ALHEIO ⇒ 403; 401; 404 pedido | Passo 8 R2 |
 | POST   | `/api/orders/:id/payments`               | equipe ou cliente dono                                               | Cliente informa e fica **pendente**; equipe registra **confirmado**; várias parcelas/formas; valor em centavos conferido no servidor, sem passar do falta pagar; cliente sem "a combinar"; manual §42 | S cliente pendente sem abater; S equipe confirmado abatendo; 401; ALHEIO ⇒ 403; 404 pedido; valor zero ⇒ 400; acima do devido ⇒ 422 `PAGAMENTO_VALOR_INVALIDO`; pedido cancelado recusado | Passo 8 R2 |
 | POST   | `/api/orders/:id/payments/:paymentId/confirm` | equipe                                                          | Confirmar é ato da equipe; recalcula status/carimbos/prazo pela soma confirmada; manual §42 | S atendente/designer/admin confirmam e status sobe de faixa; 401; 403-cliente inclusive dono; 404 pedido/pagamento (`PAGAMENTO_NAO_ENCONTRADO`); já confirmado ⇒ 422 `PAGAMENTO_JA_CONFIRMADO`; estornado ⇒ 422 `PAGAMENTO_JA_ESTORNADO` | Passo 8 R2 |
@@ -445,7 +499,7 @@ fluxos ponta a ponta e a varredura sem login das 73 rotas.
 | GET    | `/api/clients`                           | equipe                                                               | Clientes agregados por pedidos (tela Clientes); ficha de funcionário fora; `AGENTS.md` regra 25, manual §24                                                                                                                                                                   | S equipe lista agregados; 401; 403-cliente; funcionário não aparece como cliente                                                                                                                                                                                                                                                                                                                                                  | Rodada 2 |
 | GET    | `/api/summary`                           | equipe                                                               | Resumo do painel agregado no banco; `AGENTS.md` regras 6/18                                                                                                                                                                                                                   | S equipe vê resumo (inclusive atrasados/status personalizados); 401; 403-cliente                                                                                                                                                                                                                                                                                                                                                  | Rodada 2 |
 
-### 7.6 Aparência, pontos de retirada e clientes — `config.routes.ts` (14 rotas) · Rodada 3
+### 7.6 Aparência, pontos de retirada e clientes — `config.routes.ts` (17 rotas) · Rodada 3 + Rodada 6
 
 | Método | Rota                              | Perfis permitidos                                                            | Regra (referência)                                                                                                                                                                                                                                                                                                                       | Casos                                                                                                                                                            | Status    |
 | ------ | --------------------------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |

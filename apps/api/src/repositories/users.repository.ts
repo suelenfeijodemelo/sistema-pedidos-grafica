@@ -16,6 +16,8 @@ export interface UsersRepository {
   ): Promise<EnderecoRegistro[]>;
   registrarAuditoria(dados: typeof schema.userAuditLog.$inferInsert): Promise<void>;
   buscarPorId(id: number): Promise<UsuarioRegistro | undefined>;
+  /** Vários usuários em 1 consulta (e-mail do cliente no pedido, sem N+1). */
+  buscarVariosPorIds?(ids: number[]): Promise<UsuarioRegistro[]>;
   buscarPorUsername(username: string): Promise<UsuarioRegistro | undefined>;
   /** E-mail já normalizado (minúsculas); índice único parcial da V7. */
   buscarPorEmail(email: string): Promise<UsuarioRegistro | undefined>;
@@ -31,6 +33,10 @@ export class DrizzleUsersRepository implements UsersRepository {
   async buscarPorId(id: number) {
     const [u] = await this.db.select().from(schema.users).where(eq(schema.users.id, id)).limit(1);
     return u;
+  }
+  async buscarVariosPorIds(ids: number[]) {
+    if (ids.length === 0) return [];
+    return this.db.select().from(schema.users).where(inArray(schema.users.id, ids));
   }
   async buscarPorUsername(username: string) {
     const [u] = await this.db
@@ -88,6 +94,21 @@ export class DrizzleUsersRepository implements UsersRepository {
       .update(schema.orders)
       .set({ attendantId: null })
       .where(eq(schema.orders.attendantId, id));
+    // Responsáveis por etapa (V18): desvincula os IDs e preserva os
+    // retratos de nome/papel. A atribuição vigente fica visível como
+    // "precisa de novo responsável", sem sumir nem quebrar o pedido.
+    await this.db
+      .update(schema.orderStageAssignments)
+      .set({ responsibleUserId: null })
+      .where(eq(schema.orderStageAssignments.responsibleUserId, id));
+    await this.db
+      .update(schema.orderStageAssignments)
+      .set({ previousUserId: null })
+      .where(eq(schema.orderStageAssignments.previousUserId, id));
+    await this.db
+      .update(schema.orderStageAssignments)
+      .set({ assignedById: null })
+      .where(eq(schema.orderStageAssignments.assignedById, id));
     await this.db
       .update(schema.customers)
       .set({ userId: null, archivedAt: new Date().toISOString() })

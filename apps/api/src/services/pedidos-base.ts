@@ -1,12 +1,15 @@
 import { BusinessRuleError, forbidden, notFound } from '../http/errors';
-import { podeAcessarPedido } from '../domain/permissions';
+import { ehEquipe, ehFuncionario, podeAcessarPedido, rotuloPerfil } from '../domain/permissions';
 import { dataPrevistaEntrega, resumirPagamentos } from '@cardgraf/regras/pagamento';
 import type { ConfigRepository } from '../repositories/config.repository';
 import type { StatusesRepository } from '../repositories/statuses.repository';
 import type { UsersRepository } from '../repositories/users.repository';
 import {
+  ETAPAS_RESPONSAVEL_PEDIDO,
   eixosDoPedido,
+  etapaResponsavelDaProducao,
   pedidoEncerrado,
+  rotuloEtapaResponsavel,
   rotuloStatusFixo,
   statusLegadoDosEixos,
   statusPagamentoPorConfirmado,
@@ -17,11 +20,19 @@ import type {
   OrdersRepository,
   PagamentoRegistro,
   PedidoRegistro,
+  ResponsavelEtapaRegistro,
 } from '../repositories/orders.repository';
+import type { UsuarioRegistro } from '../repositories/users.repository';
 import type { ProductsRepository } from '../repositories/products.repository';
 import type { Storage } from '../repositories/storage';
 import type { TokenPayload } from '../security/auth';
-import { pedidoDto, type PedidoDto } from '../dto/orders.dto';
+import {
+  pedidoDto,
+  type FuncionarioResponsavelDto,
+  type HistoricoResponsavelDto,
+  type PedidoDto,
+  type ResponsavelEtapaDto,
+} from '../dto/orders.dto';
 
 export const agora = () => new Date().toISOString();
 export const formatarReais = (centavos: number) =>
@@ -51,24 +62,163 @@ export class PedidosBase {
     protected externas?: NotificacoesExternasService,
   ) {}
 
-  /** Monta DTOs de vários pedidos com 2 consultas em lote (sem N+1). */
-  protected async montarVarios(pedidos: PedidoRegistro[]): Promise<PedidoDto[]> {
+  /** E-mails das contas dos clientes dos pedidos, em 1 consulta. */
+  protected async emailsDosClientes(
+    pedidos: PedidoRegistro[],
+  ): Promise<Map<number, string | null>> {
+    const ids = [...new Set(pedidos.map((p) => p.clientUserId).filter((id) => id != null))];
+    if (ids.length === 0 || !this.extras?.users.buscarVariosPorIds) return new Map();
+    const usuarios = await this.extras.users.buscarVariosPorIds(ids);
+    return new Map(usuarios.map((u) => [u.id, u.email ?? null]));
+  }
+
+  /** Funcionários que podem ser responsáveis (conta existente da equipe). */
+  protected async funcionariosResponsaveis(): Promise<FuncionarioResponsavelDto[]> {
+    if (!this.extras?.users) return [];
+    const usuarios = await this.extras.users.listar();
+    return usuarios
+      .filter((u) => ehFuncionario(u.role))
+      .map((u) => ({ id: u.id, name: u.name, role: u.role, roleLabel: rotuloPerfil(u.role) }));
+  }
+
+  /**
+   * Resume as 5 etapas internas a partir das atribuições vigentes.
+   * Só é chamado p/ equipe: cliente nunca recebe estes campos.
+   * Conta excluída/rebaixada = inválida (nome retratado preservado).
+   */
+  protected resumirResponsaveis(
+    pedido: PedidoRegistro,
+    atuais: ResponsavelEtapaRegistro[],
+    usuariosPorId: Map<number, UsuarioRegistro>,
+  ): ResponsavelEtapaDto[] {
+    const eixos = eixosDoPedido(pedido);
+    const etapaAtual = etapaResponsavelDaProducao(eixos.productionStatus);
+    const cancelado = eixos.productionStatus === 'cancelado';
+    const entregue = eixos.productionStatus === 'entregue';
+    const pagamentoPendente = !cancelado && eixos.paymentStatus !== 'pago';
+    return ETAPAS_RESPONSAVEL_PEDIDO.map((stage) => {
+      const linha = atuais.find((a) => a.stage === stage);
+      const usuarioAtual =
+        linha?.responsibleUserId != null ? usuariosPorId.get(linha.responsibleUserId) : undefined;
+      const isValid = Boolean(usuarioAtual && ehFuncionario(usuarioAtual.role));
+      const isCurrentStage =
+        !cancelado && (stage === etapaAtual || (stage === 'pagamento' && pagamentoPendente));
+      const needsResponsible =
+        !isValid &&
+        ((stage === etapaAtual && !cancelado && !entregue) ||
+          (stage === 'pagamento' && pagamentoPendente));
+      return {
+        stage,
+        label: rotuloEtapaResponsavel(stage),
+        responsibleUserId: linha?.responsibleUserId ?? null,
+        responsibleName: isValid ? usuarioAtual!.name : (linha?.responsibleName ?? ''),
+        responsibleRole: isValid ? usuarioAtual!.role : (linha?.responsibleRole ?? ''),
+        isValid,
+        isCurrentStage,
+        needsResponsible,
+        assignedByName: linha?.assignedByName ?? '',
+        assignedAt: linha?.createdAt ?? null,
+        action: linha?.action ?? '',
+      };
+    });
+  }
+
+  protected historicoResponsavelDto(
+    linhas: ResponsavelEtapaRegistro[],
+  ): HistoricoResponsavelDto[] {
+    return linhas.map((linha) => ({
+      id: linha.id,
+      stage: linha.stage as HistoricoResponsavelDto['stage'],
+      label: rotuloEtapaResponsavel(linha.stage),
+      action: linha.action,
+      previousUserId: linha.previousUserId,
+      previousName: linha.previousName,
+      previousRole: linha.previousRole,
+      responsibleUserId: linha.responsibleUserId,
+      responsibleName: linha.responsibleName,
+      responsibleRole: linha.responsibleRole,
+      assignedById: linha.assignedById,
+      assignedByName: linha.assignedByName,
+      isCurrent: linha.isCurrent === 1,
+      createdAt: linha.createdAt,
+      endedAt: linha.endedAt,
+    }));
+  }
+
+  /** Atribuições vigentes resumidas por pedido, em lote (sem N+1). */
+  protected async responsaveisResumidos(
+    pedidos: PedidoRegistro[],
+  ): Promise<Map<number, ResponsavelEtapaDto[]>> {
     const ids = pedidos.map((p) => p.id);
-    const [itens, arquivos, pagamentos] = await Promise.all([
+    const atuais = (await this.orders.responsaveisDosPedidos?.(ids)) ?? [];
+    const responsavelIds = [
+      ...new Set(atuais.map((a) => a.responsibleUserId).filter((id) => id != null)),
+    ];
+    const usuarios =
+      responsavelIds.length && this.extras?.users.buscarVariosPorIds
+        ? await this.extras.users.buscarVariosPorIds(responsavelIds)
+        : [];
+    const usuariosPorId = new Map(usuarios.map((u) => [u.id, u]));
+    return new Map(
+      pedidos.map((pedido) => [
+        pedido.id,
+        this.resumirResponsaveis(
+          pedido,
+          atuais.filter((a) => a.orderId === pedido.id),
+          usuariosPorId,
+        ),
+      ]),
+    );
+  }
+
+  /** Anexa os campos internos de responsáveis (só equipe) ao DTO. */
+  protected comResponsaveis(
+    dto: PedidoDto,
+    pedido: PedidoRegistro,
+    assignments: ResponsavelEtapaDto[],
+  ): PedidoDto {
+    const etapaAtual = etapaResponsavelDaProducao(eixosDoPedido(pedido).productionStatus);
+    return {
+      ...dto,
+      stageAssignments: assignments,
+      currentStage: etapaAtual,
+      currentStageResponsible:
+        assignments.find((a) => a.stage === etapaAtual) ?? null,
+      paymentStageResponsible: assignments.find((a) => a.stage === 'pagamento') ?? null,
+      needsResponsible: assignments.some((a) => a.needsResponsible),
+    };
+  }
+
+  /** Monta DTOs de vários pedidos com consultas em lote (sem N+1). */
+  protected async montarVarios(
+    pedidos: PedidoRegistro[],
+    usuario?: TokenPayload,
+  ): Promise<PedidoDto[]> {
+    const ids = pedidos.map((p) => p.id);
+    const [itens, arquivos, pagamentos, emails, responsaveis] = await Promise.all([
       this.orders.itensDosPedidos(ids),
       this.orders.arquivosDosPedidos(ids),
       // Pagamentos em lote (sem N+1): paidCents/falta pagar saem só
       // dos confirmados da tabela payments.
       this.orders.pagamentosDosPedidos?.(ids),
+      this.emailsDosClientes(pedidos),
+      // Responsáveis são internos: só busca/monta p/ equipe.
+      usuario && ehEquipe(usuario)
+        ? this.responsaveisResumidos(pedidos)
+        : Promise.resolve(new Map<number, ResponsavelEtapaDto[]>()),
     ]);
-    return pedidos.map((pedido) =>
-      pedidoDto(
+    return pedidos.map((pedido) => {
+      const dto = pedidoDto(
         pedido,
         itens.filter((i) => i.orderId === pedido.id),
         arquivos.filter((a) => a.orderId === pedido.id),
         pagamentos?.filter((pagamento) => pagamento.orderId === pedido.id),
-      ),
-    );
+        pedido.clientUserId != null ? (emails.get(pedido.clientUserId) ?? null) : null,
+      );
+      return usuario && ehEquipe(usuario)
+        ? this.comResponsaveis(dto, pedido, responsaveis.get(pedido.id) ?? [])
+        : dto;
+    });
   }
 
   /** Pagamentos gravados do pedido ([] em repositório falso antigo). */
@@ -191,15 +341,29 @@ export class PedidosBase {
   protected async montarUm(
     pedido: PedidoRegistro,
     pagamentosFornecidos?: PagamentoRegistro[],
+    usuario?: TokenPayload,
   ): Promise<PedidoDto> {
-    const [itens, arquivos, pagamentos] = await Promise.all([
+    const [itens, arquivos, pagamentos, emails, responsaveis] = await Promise.all([
       this.orders.itensDosPedidos([pedido.id]),
       this.orders.arquivosDosPedidos([pedido.id]),
       pagamentosFornecidos === undefined
         ? this.pagamentosDoPedido(pedido.id)
         : Promise.resolve(pagamentosFornecidos),
+      this.emailsDosClientes([pedido]),
+      usuario && ehEquipe(usuario)
+        ? this.responsaveisResumidos([pedido])
+        : Promise.resolve(new Map<number, ResponsavelEtapaDto[]>()),
     ]);
-    return pedidoDto(pedido, itens, arquivos, pagamentos);
+    const dto = pedidoDto(
+      pedido,
+      itens,
+      arquivos,
+      pagamentos,
+      pedido.clientUserId != null ? (emails.get(pedido.clientUserId) ?? null) : null,
+    );
+    return usuario && ehEquipe(usuario)
+      ? this.comResponsaveis(dto, pedido, responsaveis.get(pedido.id) ?? [])
+      : dto;
   }
 
   protected async buscarAcessivel(usuario: TokenPayload, id: number): Promise<PedidoRegistro> {

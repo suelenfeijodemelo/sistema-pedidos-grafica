@@ -99,11 +99,22 @@ describe('excluir cliente/funcionário com referências (bug ERRO_INTERNO)', () 
       CREATE TABLE notifications (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, type TEXT, title TEXT, message TEXT, order_id INTEGER, actor_name TEXT DEFAULT '', dedupe_key TEXT, is_read INTEGER DEFAULT 0, created_at TEXT, read_at TEXT);
       CREATE TABLE user_addresses (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, label TEXT DEFAULT '', address TEXT DEFAULT '', cep TEXT DEFAULT '', number TEXT DEFAULT '', reference TEXT DEFAULT '', is_primary INTEGER DEFAULT 0, created_at TEXT, updated_at TEXT);
       CREATE TABLE user_audit_log (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, actor_id INTEGER, actor_name TEXT DEFAULT '', fields TEXT DEFAULT '', created_at TEXT);
+      CREATE TABLE order_stage_assignments (
+        id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL REFERENCES orders(id), stage TEXT NOT NULL,
+        responsible_user_id INTEGER REFERENCES users(id), responsible_name TEXT NOT NULL DEFAULT '',
+        responsible_role TEXT NOT NULL DEFAULT '', previous_user_id INTEGER REFERENCES users(id),
+        previous_name TEXT NOT NULL DEFAULT '', previous_role TEXT NOT NULL DEFAULT '',
+        assigned_by_id INTEGER REFERENCES users(id), assigned_by_name TEXT NOT NULL DEFAULT '',
+        action TEXT NOT NULL DEFAULT 'atribuicao', is_current INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL, ended_at TEXT
+      );
       CREATE TABLE login_attempt_counters (bucket_key TEXT PRIMARY KEY, failure_count INTEGER NOT NULL DEFAULT 0, window_started_at TEXT NOT NULL, last_failure_at TEXT NOT NULL, next_allowed_at TEXT, expires_at TEXT NOT NULL);
       INSERT INTO users VALUES (1, 'Adm', 'admin'), (2, 'Maria Cliente', 'cliente'), (3, 'Ana Atendente', 'atendente');
       INSERT INTO customers (user_id, name) VALUES (2, 'Maria Cliente');
       INSERT INTO orders (client_user_id, attendant_id, client_name, attendant_name)
         VALUES (2, 3, 'Maria Cliente', 'Ana Atendente');
+      INSERT INTO order_stage_assignments (order_id, stage, responsible_user_id, responsible_name, responsible_role, assigned_by_id, assigned_by_name, created_at)
+        VALUES (1, 'atendimento_verificacao', 3, 'Ana Atendente', 'atendente', 3, 'Ana Atendente', '2026-12-13');
       INSERT INTO lgpd_acceptances (user_id, version, accepted_at) VALUES (2, '2026-12-13', '2026-12-13');
       INSERT INTO notifications (user_id, type, title, message, dedupe_key, created_at)
         VALUES (2, 'pedido', 'Oi', 'Msg', 'k1', '2026-12-13'), (3, 'pedido', 'Oi', 'Msg', 'k2', '2026-12-13');
@@ -155,6 +166,15 @@ describe('excluir cliente/funcionário com referências (bug ERRO_INTERNO)', () 
       client_user_id: 2,
       attendant_id: null,
       attendant_name: 'Ana Atendente',
+    });
+    // Responsável por etapa (V18): vínculo sai, retrato do nome fica.
+    const responsavel = await d1
+      .prepare('SELECT responsible_user_id, responsible_name, assigned_by_id FROM order_stage_assignments')
+      .all();
+    expect(responsavel.results[0]).toMatchObject({
+      responsible_user_id: null,
+      responsible_name: 'Ana Atendente',
+      assigned_by_id: null,
     });
     // Auditoria feita por ela em outra conta fica, sem o vínculo.
     const auditoria = await d1

@@ -13,6 +13,35 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ### Adicionado
 
+- **Fase 1, Rodada 7 — responsáveis por etapa (21/12/2026, branch
+  `dev`, publicado só no dev em 22/12/2026)**: pessoa específica por etapa interna
+  (atendimento/verificação, arte, produção, entrega e pagamento
+  paralelo), visível só para a equipe no card “Responsáveis”, com
+  seletor de funcionários ativos, “Sem responsável”, “Assumir para
+  mim”, destaque da etapa atual/pagamento e histórico completo.
+  Lista com responsável atual e filtros combináveis “Meus pedidos”
+  (etapa atual ou pagamento pendente meu, sem duplicar) e “Sem
+  responsável”, resolvidos no SQL. Equipe lançando nasce responsável
+  por atendimento/pagamento; cliente lançando nasce sem responsável
+  destacado. Migration V18 (D1 e Postgres) com histórico, retratos de
+  nome/papel, unicidade da vigente e migração de quem lançou só p/
+  atendimento/pagamento. Sininho interno p/ a nova pessoa, sem
+  autonotificação nem e-mail/WhatsApp novo; excluído/rebaixado aparece
+  precisando trocar. Validação: `npm run check` verde com 471 testes,
+  integração com 158 testes e migration V18 aplicada só no banco dev
+  (sem reaplicar na retomada). Em 21/12/2026 o cartão de aprovação da
+  Cloudflare expirou antes da publicação; em 22/12/2026, com nova
+  autorização da dona, o Worker foi publicado só no dev (versão
+  `5d79b732-433e-495e-837a-82b95c78dbc8`, 100% do tráfego do dev),
+  preservando D1/R2 do dev, `JWT_SECRET` só pelo nome/binding, Cron
+  `*/30 * * * *`, observability/logs, assets/`_headers`, SPA e canais
+  de e-mail/WhatsApp desligados. A tabela temporária de deploy foi
+  conferida, recriada completa e apagada ao final; contagens do dev
+  preservadas (5 pedidos, 2 usuários, 6 atribuições vigentes).
+  Fumaça verde com 21 conferências; rotas
+  `stage-assignments` sem login responderam 401 e o bundle no ar
+  contém card/filtros de responsáveis. Não testado logada no aparelho
+  da dona. Produção intocada. Detalhe no manual §57.
 - **Fase 1, Rodada 6 — restaurar padrão do Personalizar com desfazer
   (21/12/2026, branch `dev`, publicado só no dev)**: confirmação
   listando todo o visual que volta ao padrão (tema, aviso, banner,
@@ -225,6 +254,21 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ### Testado
 
+- **Rodada agendada de testes de integração (21/12/2026, branch `dev`)**:
+  conferência das rotas do dia confirmou **78 rotas** (5 novas desde
+  19/12: 3 da Rodada 6 e 2 da Rodada 7, já com casos completos), sem
+  erro conhecido novo. `npm run test:integracao` passou com **158
+  testes** em 18 arquivos; `npm run check` passou com typecheck, lint,
+  **471 testes** e build; `npm run test:fumaca` passou no ambiente dev,
+  só leitura (21 conferências), provando o dev publicado (Rodada 6) —
+  a Rodada 7 segue sem publicar no dev (cartão da Cloudflare expirado;
+  o JS no ar não contém `stage-assignments`). Só documentação foi
+  corrigida (contagens 73→78, linhas duplicadas e o registro de
+  publicação da Rodada 7); nenhum código mudou, nada foi publicado e
+  produção não foi tocada. Não foram testados leitura visual/logada no
+  aparelho, D1/R2 reais além da fumaça pública do dev, consulta real
+  de CEP nem envio real de e-mail/WhatsApp. Manual §39 e
+  `docs/TESTES.md`.
 - **Rodada agendada de testes de integração (19/12/2026, branch `dev`)**:
   conferência das rotas do dia confirmou as mesmas **73 rotas**, sem rota
   nova ou alterada e sem erro conhecido novo. `npm run test:integracao`

@@ -5,6 +5,7 @@ export type PedidoRegistro = typeof schema.orders.$inferSelect;
 export type ItemRegistro = typeof schema.orderItems.$inferSelect;
 export type ArquivoRegistro = typeof schema.orderFiles.$inferSelect;
 export type PagamentoRegistro = typeof schema.payments.$inferSelect;
+export type ResponsavelEtapaRegistro = typeof schema.orderStageAssignments.$inferSelect;
 
 export interface FiltroPedidos {
   clientUserId?: number;
@@ -16,6 +17,10 @@ export interface FiltroPedidos {
   /** Filtros por eixo (Passo 8), combináveis. */
   productionStatus?: string;
   paymentStatus?: string;
+  /** Rodada 7: só pedidos cuja etapa atual/pagamento pendente é desta pessoa. */
+  responsavelAtualUsuarioId?: number;
+  /** Rodada 7: etapa atual ou pagamento pendente sem responsável válido. */
+  semResponsavel?: boolean;
   /** Ordenação no SQL: data/nome, crescente/decrescente. */
   ordenar?: 'data_desc' | 'data_asc' | 'nome_asc' | 'nome_desc';
   hoje?: string;
@@ -70,6 +75,7 @@ export interface OrdersRepository {
     pedido: typeof schema.orders.$inferInsert,
     itens: Omit<typeof schema.orderItems.$inferInsert, 'orderId'>[],
     pagamentos: Omit<typeof schema.payments.$inferInsert, 'orderId'>[],
+    responsaveis?: Omit<typeof schema.orderStageAssignments.$inferInsert, 'orderId'>[],
   ): Promise<{ pedido: PedidoRegistro; pagamentos: PagamentoRegistro[] }>;
   /** Pedido já criado com esta chave de idempotência (Passo 9). */
   buscarPorChaveIdempotencia?(chave: string): Promise<PedidoRegistro | undefined>;
@@ -85,6 +91,16 @@ export interface OrdersRepository {
   itensDosPedidos(orderIds: number[]): Promise<ItemRegistro[]>;
   arquivosDosPedidos(orderIds: number[]): Promise<ArquivoRegistro[]>;
   arquivosDoPedido(orderId: number): Promise<ArquivoRegistro[]>;
+  /**
+   * Responsáveis por etapa (Rodada 7). Opcionais só p/ fakes antigos;
+   * a implementação real sempre tem. `responsaveisDosPedidos` traz só
+   * as atribuições vigentes, em lote (sem N+1 na listagem).
+   */
+  responsaveisDosPedidos?(orderIds: number[]): Promise<ResponsavelEtapaRegistro[]>;
+  historicoResponsaveis?(orderId: number): Promise<ResponsavelEtapaRegistro[]>;
+  atribuirResponsavel?(
+    dados: typeof schema.orderStageAssignments.$inferInsert,
+  ): Promise<ResponsavelEtapaRegistro>;
   /**
    * Pagamentos (Passo 8, Rodada 2). Opcionais na interface para os
    * testes unitários antigos com repositório falso continuarem
@@ -204,6 +220,48 @@ export class DrizzleOrdersRepository implements OrdersRepository {
     if (filtro.productionStatus)
       condicoes.push(eq(schema.orders.productionStatus, filtro.productionStatus));
     if (filtro.paymentStatus) condicoes.push(eq(schema.orders.paymentStatus, filtro.paymentStatus));
+    // Responsáveis por etapa (Rodada 7) filtram NO SQL, antes de
+    // limit/offset: total e páginas continuam certos e o pedido não
+    // duplica quando a mesma pessoa responde pela etapa e pagamento.
+    // Responsável válido = atribuição vigente de conta que ainda existe
+    // e continua funcionária; excluída/rebaixada conta como sem
+    // responsável (o retrato do nome continua no card/histórico).
+    const etapaAtualSql = sql`CASE
+      WHEN orders.production_status IN ('orcamento_enviado','pedido_em_verificacao') THEN 'atendimento_verificacao'
+      WHEN orders.production_status IN ('arte_em_criacao','arte_em_aprovacao','arte_aprovada') THEN 'arte'
+      WHEN orders.production_status = 'em_producao' THEN 'producao'
+      WHEN orders.production_status IN ('pronto','entregue') THEN 'entrega'
+      ELSE NULL END`;
+    const existeResponsavelValido = (etapa: unknown, usuarioId?: number) => sql`EXISTS (
+      SELECT 1
+      FROM order_stage_assignments osa
+      JOIN users u ON u.id = osa.responsible_user_id
+      WHERE osa.order_id = orders.id
+        AND osa.stage = ${etapa}
+        AND osa.is_current = 1
+        AND u.role IN ('admin','atendente','designer')
+        ${usuarioId === undefined ? sql`` : sql`AND osa.responsible_user_id = ${usuarioId}`}
+    )`;
+    if (filtro.responsavelAtualUsuarioId !== undefined) {
+      condicoes.push(
+        ne(schema.orders.productionStatus, 'cancelado'),
+        sql`(
+          (orders.production_status <> 'entregue' AND ${existeResponsavelValido(etapaAtualSql, filtro.responsavelAtualUsuarioId)})
+          OR
+          (orders.payment_status <> 'pago' AND ${existeResponsavelValido('pagamento', filtro.responsavelAtualUsuarioId)})
+        )`,
+      );
+    }
+    if (filtro.semResponsavel) {
+      condicoes.push(
+        ne(schema.orders.productionStatus, 'cancelado'),
+        sql`(
+          (orders.production_status <> 'entregue' AND NOT ${existeResponsavelValido(etapaAtualSql)})
+          OR
+          (orders.payment_status <> 'pago' AND NOT ${existeResponsavelValido('pagamento')})
+        )`,
+      );
+    }
     const where = condicoes.length ? and(...condicoes) : undefined;
     const [totalLinha] = await this.db
       .select({ total: sql<number>`count(*)` })
@@ -364,6 +422,9 @@ export class DrizzleOrdersRepository implements OrdersRepository {
     for (let i = 0; i < ids.length; i += IDS_POR_LOTE) {
       const lote = ids.slice(i, i + IDS_POR_LOTE);
       await this.db.delete(schema.orderFiles).where(inArray(schema.orderFiles.orderId, lote));
+      await this.db
+        .delete(schema.orderStageAssignments)
+        .where(inArray(schema.orderStageAssignments.orderId, lote));
       await this.db.delete(schema.payments).where(inArray(schema.payments.orderId, lote));
       await this.db.delete(schema.orderItems).where(inArray(schema.orderItems.orderId, lote));
       await this.db.delete(schema.orders).where(inArray(schema.orders.id, lote));
@@ -397,6 +458,7 @@ export class DrizzleOrdersRepository implements OrdersRepository {
     pedido: typeof schema.orders.$inferInsert,
     itens: Omit<typeof schema.orderItems.$inferInsert, 'orderId'>[],
     pagamentos: Omit<typeof schema.payments.$inferInsert, 'orderId'>[],
+    responsaveis: Omit<typeof schema.orderStageAssignments.$inferInsert, 'orderId'>[] = [],
   ) {
     const idDoPedido = sql`(SELECT id FROM orders WHERE code = ${pedido.code})`;
     const ITENS_POR_LOTE = 4;
@@ -419,6 +481,14 @@ export class DrizzleOrdersRepository implements OrdersRepository {
           .returning(),
       );
     }
+    for (const responsavel of responsaveis) {
+      comandos.push(
+        this.db.insert(schema.orderStageAssignments).values({
+          ...responsavel,
+          orderId: idDoPedido as unknown as number,
+        }),
+      );
+    }
     comandos.push(
       this.db
         .update(schema.orders)
@@ -434,7 +504,7 @@ export class DrizzleOrdersRepository implements OrdersRepository {
     const pagamentosCriados = pagamentos.map(
       (_, indice) =>
         resultados[
-          resultados.length - 1 - pagamentos.length + indice
+          resultados.length - 1 - responsaveis.length - pagamentos.length + indice
         ]?.[0] as unknown as PagamentoRegistro,
     );
     return { pedido: pedidoFinal, pagamentos: pagamentosCriados };
@@ -449,6 +519,9 @@ export class DrizzleOrdersRepository implements OrdersRepository {
   }
   async excluir(id: number) {
     await this.db.delete(schema.orderFiles).where(eq(schema.orderFiles.orderId, id));
+    await this.db
+      .delete(schema.orderStageAssignments)
+      .where(eq(schema.orderStageAssignments.orderId, id));
     await this.db.delete(schema.payments).where(eq(schema.payments.orderId, id));
     await this.db.delete(schema.orderItems).where(eq(schema.orderItems.orderId, id));
     await this.db.delete(schema.orders).where(eq(schema.orders.id, id));
@@ -484,6 +557,46 @@ export class DrizzleOrdersRepository implements OrdersRepository {
   }
   arquivosDoPedido(orderId: number) {
     return this.db.select().from(schema.orderFiles).where(eq(schema.orderFiles.orderId, orderId));
+  }
+  responsaveisDosPedidos(orderIds: number[]) {
+    return orderIds.length
+      ? this.db
+          .select()
+          .from(schema.orderStageAssignments)
+          .where(
+            and(
+              inArray(schema.orderStageAssignments.orderId, orderIds),
+              eq(schema.orderStageAssignments.isCurrent, 1),
+            ),
+          )
+          .orderBy(asc(schema.orderStageAssignments.orderId), asc(schema.orderStageAssignments.id))
+      : Promise.resolve([]);
+  }
+  historicoResponsaveis(orderId: number) {
+    return this.db
+      .select()
+      .from(schema.orderStageAssignments)
+      .where(eq(schema.orderStageAssignments.orderId, orderId))
+      .orderBy(desc(schema.orderStageAssignments.createdAt), desc(schema.orderStageAssignments.id));
+  }
+  async atribuirResponsavel(dados: typeof schema.orderStageAssignments.$inferInsert) {
+    // Encerra a vigente e grava a nova no mesmo batch transacional:
+    // nunca sobram duas atuais nem zero por falha no meio. O índice
+    // único parcial da V18 é a segunda trava contra corrida.
+    const resultados = (await this.db.batch([
+      this.db
+        .update(schema.orderStageAssignments)
+        .set({ isCurrent: 0, endedAt: dados.createdAt })
+        .where(
+          and(
+            eq(schema.orderStageAssignments.orderId, dados.orderId),
+            eq(schema.orderStageAssignments.stage, dados.stage),
+            eq(schema.orderStageAssignments.isCurrent, 1),
+          ),
+        ),
+      this.db.insert(schema.orderStageAssignments).values(dados).returning(),
+    ] as unknown as [never, ...never[]])) as unknown as Record<string, unknown>[][];
+    return resultados[1]?.[0] as unknown as ResponsavelEtapaRegistro;
   }
   async temArquivoDoTipo(orderId: number, kind: string) {
     const [a] = await this.db

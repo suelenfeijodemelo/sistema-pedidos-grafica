@@ -1131,6 +1131,66 @@
               }
             }
           }
+        },
+        {
+          "name": "Responsáveis por etapa do pedido (só equipe)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/{{orderId}}/stage-assignments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "{{orderId}}",
+                "stage-assignments"
+              ]
+            },
+            "description": "Responsáveis vigentes das 5 etapas internas, histórico completo e funcionários ativos do seletor. Cliente/visitante não acessa (manual §57)."
+          }
+        },
+        {
+          "name": "Atribuir/trocar/remover responsável da etapa (só equipe)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/{{orderId}}/stage-assignments/arte",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "{{orderId}}",
+                "stage-assignments",
+                "arte"
+              ]
+            },
+            "description": "Etapas: atendimento_verificacao, arte, producao, entrega, pagamento. responsibleUserId null remove; o próprio id assume. Nova pessoa recebe sininho interno (manual §57).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"responsibleUserId\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
         }
       ]
     },

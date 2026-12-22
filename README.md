@@ -428,6 +428,15 @@ o pedido (não dá para se passar por outro cliente).
   `VALIDACAO` genérico — a mensagem diz o campo inválido — e excluir
   cliente/funcionário remove só a conta de acesso, preservando pedidos
   e ficha (desvinculados), sem `ERRO_INTERNO` de chave estrangeira.
+- **Responsáveis por etapa** (manual §57, Fase 1 Rodada 7, código
+  na branch `dev` e migration V18 no banco dev; **publicação do
+  Worker no dev pendente** — cartão da Cloudflare expirado): pessoa específica por etapa interna
+  (atendimento/verificação, arte, produção, entrega e pagamento
+  paralelo), visível só para a equipe, que pode assumir/atribuir/
+  trocar/remover com histórico completo e sininho p/ a nova pessoa.
+  Lista com responsável atual e filtros “Meus pedidos”/“Sem
+  responsável” no SQL; migration V18 com retratos e unicidade da
+  atribuição vigente. Cliente nunca vê responsáveis.
 - **Restaurar padrão do Personalizar** (manual §56, Fase 1 Rodada 6,
   só no dev): confirmação, cópia de segurança no servidor do que está
   na tela (inclusive não salvo), padrão visual completo e desfazer
@@ -789,6 +798,9 @@ produção. Nunca se edita migration aplicada; cria-se a próxima.
 | `V13`     | Status de produção e de pagamento independentes (Passo 8, Rodada 1)      |
 | `V14`     | Tabela de pagamentos `payments` (Passo 8, Rodada 2)                      |
 | `V15`     | Chave de idempotência do pedido — atômico e sem duplicar (Passo 9)       |
+| `V16`     | Contador persistente de falhas de login (Passo 10, Rodada D)             |
+| `V17`     | Arte por produto editável + retrato por item (Fase 1, Rodada 5)          |
+| `V18`     | Responsáveis por etapa com histórico (Fase 1, Rodada 7)                  |
 
 ```bash
 npm run db:migrate:local          # aplicar no banco local
@@ -901,9 +913,10 @@ sem banco. Além deles, os **testes de integração**
 [`docs/TESTES.md`](docs/TESTES.md)) chamam a aplicação Hono de verdade
 sobre **SQLite real** (adaptador local, migrations versionadas, sem mocks
 de repositório): um guarda-chuva falha se existir rota da API sem teste,
-todas as 73 rotas têm casos completos por perfil (conta/acesso,
-catálogo/status, pedidos/pagamento/arte/anexos/exclusão,
-personalização/pontos/clientes, notificações e CEP), incluindo fluxos
+todas as 78 rotas têm casos completos por perfil (conta/acesso,
+catálogo/status, pedidos/pagamento/arte/anexos/exclusão/responsáveis
+por etapa, personalização/restaurar padrão/pontos/clientes,
+notificações e CEP), incluindo fluxos
 ponta a ponta com e sem criação de arte, e o guarda-chuva de cobertura
 falha se rota nova entrar sem teste. Depois de publicar no dev,
 `npm run test:fumaca` confere o link publicado com poucas requisições
@@ -925,6 +938,28 @@ com o D1/R2 reais da Cloudflare (a integração usa SQLite local real e a
 consulta de CEP é substituída por resposta falsa); a validação visual
 continua manual no link publicado, com a fumaça conferindo que ele
 responde.
+
+Em **22/12/2026**, com nova autorização da dona, a Rodada 7 da Fase 1
+(responsáveis por etapa, manual §57) foi publicada só no dev, sem
+reaplicar a migration V18: `npm run check` verde com **471 testes**,
+integração com **158 testes**, dry-run do dev, versão
+`5d79b732-433e-495e-837a-82b95c78dbc8` com 100% do tráfego do dev e
+fumaça verde com 21 conferências. As rotas `stage-assignments` sem
+login responderam 401 e o bundle no ar contém o card/filtros de
+responsáveis; bindings/Cron/logs do dev e canais desligados foram
+preservados, o staging temporário foi apagado e produção não foi
+tocada. Falta o teste logada no aparelho da dona.
+
+Na rodada agendada de testes de **21/12/2026**, o guarda-chuva
+confirmou as **78 rotas** do dia (5 novas desde 19/12, Rodadas 6 e 7
+da Fase 1, já com casos completos), sem erro conhecido novo:
+integração com **158 testes**, `npm run check` com **471 testes** e
+fumaça verde no dev publicado (Rodada 6). A Rodada 7 ainda **não**
+foi publicada no dev — o cartão de aprovação da Cloudflare expirou
+antes de publicar o Worker; código na branch `dev` e migration V18
+no banco dev, publicação/fumaça da Rodada 7 pendentes. Foi só teste
+e correção de documentação; nenhum código mudou, nada foi publicado
+e produção não foi tocada.
 
 Na rodada agendada de testes de **19/12/2026**, o guarda-chuva confirmou
 as mesmas **73 rotas**, sem rota nova e sem erro conhecido novo:
@@ -1021,7 +1056,7 @@ Passo a passo completo na seção 9 de [INSTALACAO.md](docs/INSTALACAO.md). Resu
   por código de e-mail existe (manual §21).
 - **Frete não é calculado** (entrega é combinada; retirada usa pontos
   cadastrados).
-- **Testes**: unitários de domínio/services e integração das 73 rotas
+- **Testes**: unitários de domínio/services e integração das 78 rotas
   da API com SQLite real (sem mocks de repositório, `docs/TESTES.md`);
   falta suíte end-to-end no navegador e teste com D1/R2 reais além da
   fumaça pública do ambiente dev.

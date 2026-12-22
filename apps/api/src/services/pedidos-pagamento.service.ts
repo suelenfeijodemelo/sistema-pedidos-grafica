@@ -88,7 +88,7 @@ export class PagamentoPedidoService extends PedidosBase {
         : `${formatarReais(dto.amountCents)} (${dto.method}) confirmado. Falta pagar ${formatarReais(resumoDepois.remainingCents)}.`,
       dedupe: `pagamento:${id}:${pagamento.id}:${pagamento.status}`,
     });
-    const dtoPedido = await this.montarUm(atualizado);
+    const dtoPedido = await this.montarUm(atualizado, undefined, usuario);
     if (eixosDoPedido(atualizado).paymentStatus !== eixosAntes.paymentStatus) {
       await this.externas?.notificarStatusAlterado(
         dtoPedido,
@@ -132,7 +132,7 @@ export class PagamentoPedidoService extends PedidosBase {
       mensagem: `${formatarReais(pagamento.amountCents)} (${pagamento.method}) confirmado por ${usuario.name}. Falta pagar ${formatarReais(resumo.remainingCents)}.`,
       dedupe: `pagamento:${id}:${paymentId}:confirmado`,
     });
-    const dtoPedido = await this.montarUm(atualizado);
+    const dtoPedido = await this.montarUm(atualizado, undefined, usuario);
     if (eixosDoPedido(atualizado).paymentStatus !== eixosAntes.paymentStatus) {
       await this.externas?.notificarStatusAlterado(
         dtoPedido,
@@ -190,7 +190,7 @@ export class PagamentoPedidoService extends PedidosBase {
         : `${formatarReais(pagamento.amountCents)} (${pagamento.method}) estornado por ${usuario.name}. Falta pagar ${formatarReais(resumo.remainingCents)}.`,
       dedupe: `pagamento:${id}:${paymentId}:${recusando ? 'recusado' : 'estornado'}`,
     });
-    const dtoPedido = await this.montarUm(atualizado);
+    const dtoPedido = await this.montarUm(atualizado, undefined, usuario);
     if (eixosDoPedido(atualizado).paymentStatus !== eixosAntes.paymentStatus) {
       await this.externas?.notificarStatusAlterado(
         dtoPedido,
