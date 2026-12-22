@@ -12,10 +12,13 @@ import { salvarSessao, lerSessao as lerSessaoAtual } from './services/apiClient'
 import { Rodape, type AcoesRodape } from './components/Rodape';
 import type { AbaCliente, PreviaCliente } from './components/app-base';
 import {
+  lerAcabamentosCarrinhoSalvo,
   lerCarrinhoSalvo,
   limparCarrinhoSalvo,
+  salvarAcabamentosCarrinho,
   salvarCarrinho,
   totalEstimadoCarrinhoCents,
+  type AcabamentosItemSalvo,
 } from './utils/carrinho';
 import { aplicarTema, normalizarAparencia, variaveisTema } from './utils/tema';
 
@@ -58,6 +61,9 @@ export default function App() {
   // finalizar (ou pelo botão Entrar), sem perder o carrinho guardado.
   const [telaVisitante, setTelaVisitante] = useState<'boas-vindas' | 'login'>('boas-vindas');
   const [carrinhoSalvo, setCarrinhoSalvo] = useState<number[]>(() => lerCarrinhoSalvo());
+  const [acabamentosCarrinhoSalvo, setAcabamentosCarrinhoSalvo] = useState<AcabamentosItemSalvo[]>(
+    () => lerAcabamentosCarrinhoSalvo(),
+  );
   // Pedido p/ abrir direto no detalhe (notificação ou clique num cliente).
   const [abrirPedido, setAbrirPedido] = useState<{ id: number; nonce: number } | null>(null);
   // De onde veio a abertura: permite "voltar aos clientes" sem perder o contexto.
@@ -73,8 +79,14 @@ export default function App() {
   const aoMudarCarrinho = (ids: number[]) => {
     setCarrinhoSalvo(ids);
     // Limpar carrinho (ids vazios) apaga também o guardado no aparelho.
-    if (ids.length === 0) limparCarrinhoSalvo();
-    else salvarCarrinho(ids);
+    if (ids.length === 0) {
+      limparCarrinhoSalvo();
+      setAcabamentosCarrinhoSalvo([]);
+    } else salvarCarrinho(ids);
+  };
+  const aoMudarAcabamentosCarrinho = (itens: AcabamentosItemSalvo[]) => {
+    setAcabamentosCarrinhoSalvo(itens);
+    salvarAcabamentosCarrinho(itens);
   };
   const pedirLogin = () => {
     setTelaVisitante('login');
@@ -531,7 +543,9 @@ export default function App() {
         clientesVisitada={clientesVisitada}
         versaoLista={versaoLista}
         recarregar={recarregar}
+        acabamentosCarrinhoSalvo={acabamentosCarrinhoSalvo}
         aoMudarCarrinho={aoMudarCarrinho}
+        aoMudarAcabamentosCarrinho={aoMudarAcabamentosCarrinho}
         pedirLogin={pedirLogin}
         bloquearAcaoPrevia={bloquearAcaoPrevia}
         abrirPedidoPorId={abrirPedidoPorId}

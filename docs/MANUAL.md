@@ -2748,8 +2748,8 @@ Link de teste: https://cardgraf-sistema-dev.cardgraf-sg.workers.dev
 ## 58. Fase 1, Rodada 8A — faixas de preço e área mínima (22/12/2026, só no dev)
 
 Decisões aprovadas pela Suelen: **1A, 2A, 3A, 4A, 5A e 9A**. A Rodada
-8B (acabamentos configuráveis) **não** foi iniciada; decisões 6, 7, 8 e
-10 continuam pendentes, inclusive o cartão “até 3x sem juros”.
+8B (acabamentos configuráveis, decisões 6A/7A/8A) está no §59; a
+decisão 10 continua pendente, inclusive o cartão “até 3x sem juros”.
 
 1. **Faixa é percentual de desconto.** Em Produtos/Tabela, no card do
    produto e no cadastro/edição, só a administradora cadastra linhas
@@ -2830,3 +2830,138 @@ faixas/desconto/área cobrada, catálogo público com 18 produtos e
 campos novos, e `/api/orders` sem login responde 401. Não testado
 logada no aparelho da dona. Produção intocada.
 Link de teste: https://cardgraf-sistema-dev.cardgraf-sg.workers.dev
+
+
+## 59. Fase 1, Rodada 8B — acabamentos configuráveis (22/12/2026, publicada só no dev)
+
+Decisões aprovadas pela Suelen: **6A** (estrutura vazia, sem seed),
+**7A** (preços só do painel da administradora, nenhum grátis
+inventado) e **8A** (prazo soma o maior prazo adicional). A decisão 10
+(cartão “até 3x sem juros”) continua pendente. Nesta etapa a
+implementação foi publicada **só no dev em 22/12/2026**, junto da
+simplificação da compra (§60): migration V20 somente no D1 dev,
+Worker dev versão `14d28844-f098-41d1-8378-b440d4409403` com 100%
+do tráfego do dev e fumaça verde — registro em `docs/OPERACAO.md`.
+Produção intocada até a Suelen escrever `PUBLICAR`.
+
+1. **Área só da administradora.** Em Produtos/Tabela existe a área
+   **Acabamentos**, visível e editável só para a administradora
+   (conferido também no servidor). O cadastro é reutilizável entre
+   produtos: nome, descrição, foto enviada para o R2 (ou URL externa;
+   a foto enviada vence e é servida pela rota pública da foto, sem
+   expor a chave interna), ativo/inativo, ordem de exibição, forma de
+   cobrança, preço, prazo adicional em dias úteis e quantidade
+   própria opcional por peça/item, com mínimo, máximo e padrão
+   coerentes. Excluir é desativação segura: some das novas escolhas e
+   não apaga histórico.
+2. **Nada nasce semeado nem grátis inventado (6A/7A).** A migration
+   cria a estrutura vazia: nenhum acabamento, vínculo ou preço de
+   exemplo é inserido. O preço (`priceCents`, em centavos) é
+   obrigatório ao criar; zero só existe quando a administradora
+   cadastra zero explicitamente — aí a tela pode mostrar “grátis”.
+   O mesmo vale para o preço sobrescrito no vínculo.
+3. **Vínculo com produto/variação.** No cadastro/edição do produto, a
+   administradora vincula acabamentos ao produto inteiro ou a uma
+   variação, com preço sobrescrito opcional (nulo = vale o preço do
+   cadastro), obrigatório ou opcional, seleção **única** ou
+   **múltipla**, grupo da seleção única, ativo/inativo e ordem. Enviar
+   a lista `finishes` do produto substitui todos os vínculos dele.
+   Vínculo da variação **substitui** o do produto inteiro para o mesmo
+   acabamento (nunca soma os dois). Produto sem vínculo — por exemplo
+   a tag, enquanto ela não vincular nada — não oferece acabamento
+   nenhum. Vínculo ou acabamento inativo não é oferecido a
+   visitante/cliente/equipe; só a administradora os vê no painel.
+4. **Catálogo e carrinho.** O visitante vê no catálogo os acabamentos
+   ativos vinculados, com foto, descrição, preço público efetivo
+   (sobrescrito quando houver), forma de cobrança e prazo adicional.
+   No carrinho/formulário, equipe e cliente escolhem os acabamentos
+   de cada item, respeitando obrigatório, grupo de escolha única e
+   quantidade própria; a prévia usa a mesma função compartilhada do
+   servidor, que recalcula tudo ao registrar (preço vindo da tela é
+   ignorado). Escolha que depois é desativada/removida continua
+   visível marcada como indisponível, **fora do total**, e bloqueia a
+   finalização até remover ou trocar — nunca some em silêncio nem é
+   cobrada. O recorte do adesivo continua junto na base/descrição do
+   item e **não é convertido** em acabamento.
+5. **Ordem do cálculo.** Primeiro a base do item já configurada
+   (unidade com tamanho/cores/variação, ou m² com área cobrada,
+   recorte e variação) e a faixa de preço da Rodada 8A sobre essa
+   base; depois os acabamentos, que ficam **fora da faixa e fora do
+   desconto geral**; por último a criação de arte, também sem
+   desconto. Total do pedido = subtotal − descontos (faixas + geral)
+   + acabamentos + arte. Formas de cobrança do acabamento:
+   **linha** = preço × quantidade própria da linha, uma vez por linha
+   do carrinho; **unidade** = preço × peças × quantidade por peça;
+   **m²** = preço por m² × área cobrada exata das peças × quantidade
+   por peça (área cobrada já com área mínima/recorte da base);
+   **pedido** = uma única vez no pedido inteiro.
+6. **“Uma vez no pedido” repetido e prazo (8A).** O mesmo acabamento
+   de cobrança por pedido aparecendo em várias linhas cobra **uma vez
+   só, pelo maior preço efetivo** entre as ocorrências, alocado na
+   primeira ocorrência desse maior preço; as demais ficam com total
+   zero e o retrato marca `chargedOnce` só na ocorrência cobrada. O
+   prazo do item é o prazo base do produto/variação **+ o maior**
+   prazo adicional entre os acabamentos selecionados (nunca a soma de
+   todos); o prazo do pedido continua sendo o maior prazo entre os
+   itens, contando só após arte aprovada e pagamento confirmado, como
+   antes.
+7. **Retrato histórico e totais.** Cada item guarda o retrato em
+   `order_item_finishes` (nome, forma de cobrança, preço efetivo,
+   quantidade por peça, quantidade total, área cobrada quando m²,
+   total, prazo adicional e `chargedOnce`), com
+   `finishesTotalCents` por item e no pedido. Orçamento na tela,
+   WhatsApp, PDF e e-mail mostram os acabamentos por item e o total
+   de acabamentos, junto do recorte quando houver. Mudar, desativar
+   ou excluir cadastro/vínculo depois não altera pedido já feito;
+   pedido antigo sem retrato mantém total e não ganha linha de
+   acabamento.
+8. **Migration V20 e rotas.** D1 e Postgres criam `finishes`,
+   `product_finishes` e `order_item_finishes`, com índices e totais
+   `finishes_total_cents` em item/pedido, **sem seed**. São **6 rotas
+   novas** (`GET/POST /api/finishes`, `PATCH/DELETE
+   /api/finishes/:id`, `POST /api/finishes/:id/photo` só da
+   administradora e `GET /api/finishes/:id/photo` pública), totalizando
+   **84 rotas**. Exemplos no Postman (`docs/postman/`): CRUD/foto de
+   acabamento, vínculo no produto e item de pedido com `finishes`.
+9. **Testes preparados.** 28 testes novos da rodada (16 unitários em
+   `fase1-rodada8b.test.ts` e 12 de integração em
+   `integracao/fase1-rodada8b.test.ts`), cobrindo as quatro cobranças,
+   quantidade própria, m² com área cobrada/recorte, cobrança única
+   pelo maior preço, maior prazo adicional, obrigatório/grupo única,
+   recusas sem gravar, permissões, foto, retrato imutável e pedido
+   antigo. Suíte registrada na rodada: **511 testes** no total e
+   **176 de integração**; deploy só no dev e fumaça verde em
+   22/12/2026 (ver `docs/OPERACAO.md`).
+
+## 60. Simplificação da compra — cadastro, configurador e carrinho (22/12/2026, branch dev)
+
+Rodada aprovada pela Suelen a partir das imagens/referências (Imprima por
+Menos pela facilidade, PrintGraf pelo visual, 360imprimir), com 3 itens e
+**sem mudar o cálculo de preço** (preço fechado por combinação × adicional
+sobre a base segue pendente de decisão dela; as opções 50%/100% não foram
+removidas — ela só retirou a exigência de mantê-las nesta melhoria):
+
+1. **Cadastro de produto agrupado** (`pages/Produtos.tsx`): básico e preço
+   primeiro; faixas/área mínima e acabamentos em seções recolhíveis
+   opcionais; características (tamanhos, cores, variações) numa seção só.
+   Produto por m² não mostra tamanhos/cores (medida é largura × altura),
+   sem apagar os dados salvos.
+2. **Configurador do produto** (`components/ConfiguradorProduto.tsx`):
+   "Ver e configurar" abre foto grande, escolhas em botões grandes uma
+   coisa por vez (variação, tamanho, cores; ou medidas/recorte no m²),
+   quantidade com −/+, unitário e total sempre visíveis no rodapé,
+   detalhes/gabarito recolhidos e acabamentos listados. As escolhas vão
+   para a linha do carrinho (`config` guardado junto do carrinho salvo,
+   sobrevivendo ao login do visitante) e são validadas contra as opções
+   atuais do produto; preço continua o cálculo/prévia de antes, conferido
+   pelo servidor ao salvar.
+3. **Carrinho do cliente mais limpo**
+   (`components/FormularioPedidoItens.tsx`): cliente não vê caixinhas de
+   seleção em massa nem "remover selecionados" (gestão continua para a
+   equipe); quantidade com −/+ no card; variação/tamanho/cores em botões
+   na edição, sem repetir o campo de quantidade.
+
+Acessibilidade nos três: alvos de toque de pelo menos 44px nos controles
+novos e nos botões/campos compartilhados, foco visível reforçado,
+`radiogroup`/`aria-checked` nas escolhas, rótulos nos −/+ e total com
+`aria-live`. Personalizar intacto; produção intocada.

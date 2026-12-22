@@ -218,6 +218,10 @@ export interface PrecoPorM2 {
   alturaMm: number;
   /** Área exata em m² (medidas guardadas em milímetros, sem erro de float). */
   areaM2: number;
+  /** Área real exata em mm² (larguraMm × alturaMm), sem arredondar. */
+  areaMm2: number;
+  /** Área cobrada exata em mm² por peça, já com os mínimos do produto. */
+  areaCobradaMm2: number;
   /** Área real × 10.000 (inteiro p/ banco): 0,96 m² = 9600. */
   areaM2X10000: number;
   /** Área efetivamente cobrada (mínimo do produto pode aumentar). */
@@ -292,6 +296,8 @@ export function calcularPrecoPorM2(op: {
     larguraMm,
     alturaMm,
     areaM2: area,
+    areaMm2: larguraMm * alturaMm,
+    areaCobradaMm2,
     areaM2X10000: Math.round(area * 10_000),
     areaCobradaM2: areaCobrada,
     areaCobradaM2X10000: Math.round(areaCobrada * 10_000),
@@ -301,6 +307,138 @@ export function calcularPrecoPorM2(op: {
     precoM2AplicadoCentavos: precoM2Aplicado,
     unitPriceCents: Math.round(areaCobrada * precoM2Aplicado),
   };
+}
+
+/**
+ * Acabamentos (Fase 1, Rodada 8B; decisões 6A/7A/8A da Suelen):
+ * estrutura nasce vazia, preço só existe se a administradora cadastrar
+ * no painel (zero só quando ela cadastrar zero) e o prazo do item soma
+ * o MAIOR prazo adicional entre os acabamentos selecionados — nunca a
+ * soma de todos. Esta é a fonte única da prévia da tela e do servidor;
+ * o preço oficial continua sendo recalculado no servidor, nunca o que
+ * a tela mandar.
+ */
+export type ModoCobrancaAcabamento = 'linha' | 'unidade' | 'm2' | 'pedido';
+export type ModoSelecaoAcabamento = 'unica' | 'multipla';
+
+export interface CalculoAcabamentoCentavos {
+  pricingMode: ModoCobrancaAcabamento;
+  /** Preço efetivo em centavos (o do acabamento ou o deste produto/variação). */
+  priceCents: number;
+  /** Quantidade do acabamento por peça/linha (1 quando não há quantidade). */
+  quantityPerUnit?: number | null;
+  /** Quantidade de peças da linha do pedido. */
+  quantity?: number;
+  /**
+   * Área cobrada EXATA por peça em mm² (produto por m², já com área
+   * mínima e recorte na área cobrada). Preferir este campo: o cálculo
+   * sai racional exato, sem depender do retrato arredondado ×10.000.
+   */
+  chargedAreaMm2PerPiece?: number | null;
+  /** Reserva p/ prévia que só tem a área em m² (float) por peça. */
+  chargedAreaM2PerPiece?: number | null;
+}
+
+/**
+ * Valor de um acabamento numa linha, em centavos:
+ * - `linha`: preço × quantidade própria da linha;
+ * - `unidade`: preço × peças × quantidade por peça;
+ * - `m2`: preço × área cobrada total das peças × quantidade por peça,
+ *   arredondado ao centavo sobre a área exata em mm²;
+ * - `pedido`: preço uma única vez no pedido (a repetição do mesmo
+ *   acabamento em várias linhas é resolvida em
+ *   `alocarCobrancaUnicaAcabamentos`, que cobra só o maior preço).
+ */
+export function calcularAcabamentoCentavos(op: CalculoAcabamentoCentavos): number {
+  const preco = Math.max(0, Math.round(op.priceCents));
+  const porPeca = Math.max(1, Math.round(op.quantityPerUnit ?? 1));
+  const pecas = Math.max(0, Math.round(op.quantity ?? 1));
+  switch (op.pricingMode) {
+    case 'linha':
+      return preco * porPeca;
+    case 'unidade':
+      return preco * pecas * porPeca;
+    case 'pedido':
+      return preco;
+    case 'm2': {
+      if (op.chargedAreaMm2PerPiece != null && op.chargedAreaMm2PerPiece > 0) {
+        // Racional exato: centavos = preço × mm² total / 1.000.000,
+        // arredondando meio centavo para cima. BigInt evita perder
+        // precisão quando área × peças × quantidade fica grande.
+        const numerador =
+          BigInt(preco) *
+          BigInt(Math.round(op.chargedAreaMm2PerPiece)) *
+          BigInt(pecas) *
+          BigInt(porPeca);
+        return Number((numerador + 500_000n) / 1_000_000n);
+      }
+      const areaM2 = Math.max(0, op.chargedAreaM2PerPiece ?? 0);
+      return Math.round(preco * areaM2 * pecas * porPeca);
+    }
+  }
+}
+
+/** Ocorrência de acabamento já calculada numa linha do pedido. */
+export interface OcorrenciaAcabamento {
+  finishId: number;
+  pricingMode: ModoCobrancaAcabamento;
+  /** Preço efetivo desta ocorrência (pode variar por produto/variação). */
+  priceCents: number;
+  totalCents: number;
+}
+
+/**
+ * Cobrança "uma vez no pedido": o mesmo acabamento repetido em várias
+ * linhas cobra uma vez só, pelo MAIOR preço efetivo entre as
+ * ocorrências, alocado na primeira ocorrência desse maior preço; as
+ * demais ficam com total zero. `chargedOnce` marca só a ocorrência
+ * que carrega a cobrança (nos outros modos é sempre falso, porque a
+ * cobrança é da própria linha). A ordem das ocorrências é a ordem das
+ * linhas/seleções do pedido e não muda.
+ */
+export function alocarCobrancaUnicaAcabamentos<T extends OcorrenciaAcabamento>(
+  ocorrencias: readonly T[],
+): (T & { chargedOnce: boolean })[] {
+  const maiorPrecoPorAcabamento = new Map<number, number>();
+  for (const ocorrencia of ocorrencias) {
+    if (ocorrencia.pricingMode !== 'pedido') continue;
+    maiorPrecoPorAcabamento.set(
+      ocorrencia.finishId,
+      Math.max(maiorPrecoPorAcabamento.get(ocorrencia.finishId) ?? 0, ocorrencia.priceCents),
+    );
+  }
+  const jaCobrado = new Set<number>();
+  return ocorrencias.map((ocorrencia) => {
+    if (ocorrencia.pricingMode !== 'pedido') return { ...ocorrencia, chargedOnce: false };
+    const maiorPreco = maiorPrecoPorAcabamento.get(ocorrencia.finishId) ?? ocorrencia.priceCents;
+    if (ocorrencia.priceCents === maiorPreco && !jaCobrado.has(ocorrencia.finishId)) {
+      jaCobrado.add(ocorrencia.finishId);
+      return { ...ocorrencia, totalCents: maiorPreco, chargedOnce: true };
+    }
+    return { ...ocorrencia, totalCents: 0, chargedOnce: false };
+  });
+}
+
+/** Maior prazo adicional (dias) entre os acabamentos selecionados. */
+export function maiorAdicionalPrazoAcabamentosDias(
+  acabamentos: readonly { additionalDays?: number | null }[] | null | undefined,
+): number {
+  return (acabamentos ?? []).reduce(
+    (maior, acabamento) => Math.max(maior, Math.max(0, Math.round(acabamento.additionalDays ?? 0))),
+    0,
+  );
+}
+
+/**
+ * Prazo do item com acabamentos (decisão 8A): prazo base do
+ * produto/variação + o maior adicional selecionado. O prazo do pedido
+ * continua sendo o maior prazo entre os itens.
+ */
+export function prazoItemComAcabamentosDias(
+  prazoBaseDias: number,
+  acabamentos: readonly { additionalDays?: number | null }[] | null | undefined,
+): number {
+  return prazoBaseDias + maiorAdicionalPrazoAcabamentosDias(acabamentos);
 }
 
 /** Formata metros em pt-BR p/ snapshot ("1,20"), sem zeros desnecessários. */

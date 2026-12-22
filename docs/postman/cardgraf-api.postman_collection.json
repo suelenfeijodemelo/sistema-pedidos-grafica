@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "CardGraf SG — Sistema de Pedidos (API REST)",
-    "description": "Coleção da API do Sistema de Pedidos CardGraf. Use o ambiente Local ou Produção, faça login (o token é salvo automaticamente na variável token) e teste as rotas. Sucesso: { data }. Erro: { codigo, mensagem, detalhes? }. Banner/adesivo por m²: veja o grupo 'Banner e adesivo por m²' (widthMeters/heightMeters em metros; recorte soma o adicional POR m²). Passo 10 (limites do plano gratuito, manual §45): nenhuma rota nova; medições no dev e propostas de cota sem aplicar correções.",
+    "description": "Coleção da API do Sistema de Pedidos CardGraf. Use o ambiente Local ou Produção, faça login (o token é salvo automaticamente na variável token) e teste as rotas. Sucesso: { data }. Erro: { codigo, mensagem, detalhes? }. Banner/adesivo por m²: veja o grupo 'Banner e adesivo por m²' (widthMeters/heightMeters em metros; recorte soma o adicional POR m²). Passo 10 (limites do plano gratuito, manual §45): nenhuma rota nova; medições no dev e propostas de cota sem aplicar correções. Fase 1, Rodada 8B (manual §59): acabamentos configuráveis no grupo 'Acabamentos (Rodada 8B)' — 6 rotas novas de finishes (84 no total), estrutura vazia sem seed (6A), preço obrigatório do painel sem grátis inventado (7A) e prazo pelo maior adicional (8A).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -45,6 +45,10 @@
     },
     {
       "key": "paymentId",
+      "value": "1"
+    },
+    {
+      "key": "finishId",
       "value": "1"
     }
   ],
@@ -2919,6 +2923,241 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"rodape\": {\n    \"tituloInstitucional\": \"Institucional\"\n  }\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Acabamentos (Rodada 8B)",
+      "item": [
+        {
+          "name": "Listar acabamentos do cadastro (só admin)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/finishes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "finishes"
+              ]
+            },
+            "description": "Só a administradora lista o cadastro reutilizável (ativos e inativos), sem photoKey. Visitante 401; atendente/designer/cliente 403. Estrutura nasce vazia, sem seed (decisão 6A, manual §59)."
+          }
+        },
+        {
+          "name": "Criar acabamento (só admin, preço obrigatório)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/finishes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "finishes"
+              ]
+            },
+            "description": "priceCents é obrigatório e vem do painel da administradora: nenhum grátis inventado (decisão 7A); zero só se ela cadastrar 0. pricingMode: linha | unidade | m2 (sobre a área cobrada) | pedido (uma vez no pedido). Quantidade própria opcional com mínimo/máximo/padrão. Exemplo ilustrativo — troque nome/preço pelos valores reais cadastrados pela dona.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Exemplo de acabamento (trocar pelo cadastro real)\",\n  \"description\": \"Descrição pública do acabamento\",\n  \"active\": true,\n  \"sortOrder\": 10,\n  \"pricingMode\": \"unidade\",\n  \"priceCents\": 50,\n  \"additionalDays\": 2,\n  \"quantityEnabled\": true,\n  \"minQuantityPerUnit\": 1,\n  \"maxQuantityPerUnit\": 10,\n  \"defaultQuantityPerUnit\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Editar acabamento (só admin)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/finishes/{{finishId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "finishes",
+                "{{finishId}}"
+              ]
+            },
+            "description": "Edita nome/descrição/foto/ativo/ordem/cobrança/preço/prazo/quantidade. photoUrl nula limpa a URL externa; foto enviada vence. Não altera retrato de pedido antigo.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"priceCents\": 60,\n  \"additionalDays\": 3,\n  \"sortOrder\": 20,\n  \"active\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Excluir acabamento = desativar (só admin)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/finishes/{{finishId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "finishes",
+                "{{finishId}}"
+              ]
+            },
+            "description": "Desativação segura: some das novas escolhas, escolha já no carrinho fica visível fora do total e bloqueia até remover/trocar, e pedido antigo/retrato não mudam."
+          }
+        },
+        {
+          "name": "Enviar foto do acabamento (só admin, form-data)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/finishes/{{finishId}}/photo",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "finishes",
+                "{{finishId}}",
+                "photo"
+              ]
+            },
+            "description": "Campo form-data: arquivo (imagem). A foto fica no R2 e photoUrl passa a apontar para GET /api/finishes/:id/photo, sem expor a chave interna.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "arquivo",
+                  "type": "file",
+                  "src": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Foto do acabamento (pública)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/finishes/{{finishId}}/photo",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "finishes",
+                "{{finishId}}",
+                "photo"
+              ]
+            },
+            "description": "Foto pública para o catálogo do visitante, igual à foto do produto. Sem foto/inexistente responde 404.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Vincular acabamentos ao produto/variação (só admin)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/products/{{productId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "products",
+                "{{productId}}"
+              ]
+            },
+            "description": "A lista finishes substitui todos os vínculos do produto. variationId vazio/nulo = produto inteiro; preenchido = só aquela variação, substituindo o vínculo do produto inteiro para o mesmo acabamento. priceOverrideCents nulo usa o preço do cadastro (zero só explícito). required + selectionMode unica/multipla + groupKey definem obrigatório e grupo de escolha única. Produto sem vínculo (ex.: tag) não oferece acabamento.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"finishes\": [\n    {\n      \"finishId\": {{finishId}},\n      \"variationId\": null,\n      \"priceOverrideCents\": null,\n      \"required\": false,\n      \"selectionMode\": \"multipla\",\n      \"groupKey\": null,\n      \"active\": true,\n      \"sortOrder\": 10\n    },\n    {\n      \"finishId\": {{finishId}},\n      \"variationId\": \"azul\",\n      \"priceOverrideCents\": 40,\n      \"required\": true,\n      \"selectionMode\": \"unica\",\n      \"groupKey\": \"grupo-exemplo\",\n      \"active\": true,\n      \"sortOrder\": 20\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Registrar pedido com acabamento no item",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/orders",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders"
+              ]
+            },
+            "description": "O item manda só finishId e quantityPerUnit (quando há quantidade própria); preço/total são recalculados no servidor. Cálculo: base/faixa → acabamentos fora da faixa e do desconto geral → arte. Cobrança por pedido repetida cobra o maior preço uma vez (chargedOnce só nela); prazo do item soma o maior adicional (decisão 8A). A resposta traz o retrato em items[].finishes e finishesTotalCents no item e no pedido.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": 1,\n  \"clientName\": \"Maria\",\n  \"whatsapp\": \"(81) 99999-0000\",\n  \"document\": \"123.456.789-00\",\n  \"items\": [\n    {\n      \"productId\": {{productId}},\n      \"size\": \"P\",\n      \"colors\": 1,\n      \"quantity\": 100,\n      \"variationId\": \"azul\",\n      \"finishes\": [\n        {\n          \"finishId\": {{finishId}},\n          \"quantityPerUnit\": 2\n        }\n      ]\n    }\n  ],\n  \"paidOption\": \"pago_50\",\n  \"entry1Method\": \"Pix\",\n  \"entry2Method\": \"Cartão de crédito\",\n  \"entry2Installments\": 3,\n  \"deliveryType\": \"retirada\",\n  \"pickupPointId\": 1,\n  \"artOption\": \"contratar\",\n  \"notes\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             }
           }
         }

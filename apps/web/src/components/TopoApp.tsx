@@ -8,6 +8,7 @@ import { reais, rotuloPrecoProduto, seloFaixaProduto } from '../utils/format';
 import logoCardGraf from '../assets/logo-cardgraf.svg';
 import { produtoDisponivel } from '../utils/carrinho';
 import { SeloFaixaPreco, SeloIndisponivel } from './ui';
+import { AcabamentosCatalogo } from './Acabamentos';
 
 interface Props {
   aparenciaEfetiva: Aparencia | null;
@@ -357,6 +358,7 @@ export function TopoApp({
                               {rotuloPrecoProduto(produto)}
                             </span>
                             <SeloFaixaPreco texto={seloFaixaProduto(produto)} />
+                            <AcabamentosCatalogo produto={produto} />
                           </span>
                         </button>
                       </li>

@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 // e do ícone do carrinho no topo, em todos os perfis.
 import {
   calcularTotaisCarrinho,
+  lerAcabamentosCarrinhoSalvo,
   lerCarrinhoSalvo,
+  salvarAcabamentosCarrinho,
   limparCarrinhoSalvo,
   removerSelecionadosDoCarrinho,
   salvarCarrinho,
@@ -154,8 +156,17 @@ describe('Carrinho — valor total do pedido, não soma de unitários', () => {
     try {
       salvarCarrinho([1, 2, 2]);
       expect(lerCarrinhoSalvo()).toEqual([1, 2, 2]);
+      salvarAcabamentosCarrinho([
+        { productId: 1, finishes: [], config: { size: 'Padrão', colors: 4, quantity: 250 } },
+      ]);
+      expect(lerAcabamentosCarrinhoSalvo()[0].config).toEqual({
+        size: 'Padrão',
+        colors: 4,
+        quantity: 250,
+      });
       limparCarrinhoSalvo();
       expect(lerCarrinhoSalvo()).toEqual([]);
+      expect(lerAcabamentosCarrinhoSalvo()).toEqual([]);
       expect(totalEstimadoCarrinhoCents(lerCarrinhoSalvo(), [produtoUnidade])).toBe(0);
     } finally {
       Object.defineProperty(globalThis, 'localStorage', {

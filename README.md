@@ -429,6 +429,30 @@ o pedido (não dá para se passar por outro cliente).
   cliente/funcionário remove só a conta de acesso, preservando pedidos
   e ficha (desvinculados), sem `ERRO_INTERNO` de chave estrangeira.
 
+- **Simplificação da compra** (manual §60, 22/12/2026, branch dev):
+  cadastro de produto agrupado por características, configurador do
+  produto em botões com total sempre visível e escolhas que sobrevivem
+  ao login, e carrinho do cliente sem controles de gestão em massa —
+  sem mudar o cálculo de preço.
+
+- **Acabamentos configuráveis** (manual §59, Fase 1 Rodada 8B,
+  publicada só no dev em 22/12/2026): decisões 6A/7A/8A — estrutura vazia sem
+  seed, preços só do painel da administradora (nenhum grátis
+  inventado) e prazo pelo maior adicional. Área Acabamentos só da
+  administradora em Produtos/Tabela, cadastro reutilizável com
+  foto no R2, cobrança por linha/unidade/m² sobre a área cobrada/uma
+  vez no pedido, quantidade própria e vínculos por produto/variação
+  (preço sobrescrito, obrigatório, seleção única/múltipla com grupo;
+  variação substitui o produto e produto sem vínculo, como a tag, não
+  oferece nada). Visitante vê preços públicos, equipe/cliente escolhem
+  no carrinho, escolha desativada fica visível fora do total e
+  bloqueia até remover/trocar, e o recorte continua junto na base sem
+  ser convertido. Acabamentos ficam fora da faixa e do desconto
+  geral; cobrança por pedido repetida cobra o maior preço uma vez
+  (`chargedOnce`). Retrato em `order_item_finishes`, totais por
+  item/pedido em orçamento/WhatsApp/PDF/e-mail, pedido antigo
+  preservado, migration V20 sem seed e 6 rotas novas de `finishes`
+  (84 no total).
 - **Faixas de preço e área mínima** (manual §58, Fase 1 Rodada 8A, só
   no dev): percentual de desconto por produto/variação editável pela
   administradora, vigência/simulação, soma de linhas iguais, item com
@@ -810,6 +834,7 @@ produção. Nunca se edita migration aplicada; cria-se a próxima.
 | `V17`     | Arte por produto editável + retrato por item (Fase 1, Rodada 5)          |
 | `V18`     | Responsáveis por etapa com histórico (Fase 1, Rodada 7)                  |
 | `V19`     | Faixas de preço, área mínima e retratos (Fase 1, Rodada 8A)               |
+| `V20`     | Acabamentos configuráveis e retrato no item, sem seed (Fase 1, Rodada 8B)  |
 
 
 ```bash
@@ -829,7 +854,12 @@ npm run db:migrate:remote         # aplicar no D1 de produção
 - **Faixas de preço por produto/variação** como percentual sobre o
   unitário configurado (manual §58) e **desconto geral** de
   100/300/500/1.000 peças = 5/7/10/15% só sobre itens elegíveis; item
-  com faixa sai do geral salvo interruptor do produto. **Criação de
+  com faixa sai do geral salvo interruptor do produto.
+  **Acabamentos configuráveis** (manual §59) entram depois da
+  base/faixa e fora do desconto geral, antes da arte: cobrança por
+  linha/unidade/m² sobre a área cobrada/uma vez no pedido (repetido
+  cobra o maior preço uma vez, `chargedOnce`), prazo do item com o
+  maior adicional e retrato histórico por item. **Criação de
   arte por produto** somada ao total e **juros de
   cartão de 2,99% a.m.** simulado por entrada (constante única em
   `packages/regras`, importada pela tela e pelo servidor — Passo 12).
@@ -926,10 +956,10 @@ sem banco. Além deles, os **testes de integração**
 [`docs/TESTES.md`](docs/TESTES.md)) chamam a aplicação Hono de verdade
 sobre **SQLite real** (adaptador local, migrations versionadas, sem mocks
 de repositório): um guarda-chuva falha se existir rota da API sem teste,
-todas as 78 rotas têm casos completos por perfil (conta/acesso,
+todas as 84 rotas têm casos completos por perfil (conta/acesso,
 catálogo/status, pedidos/pagamento/arte/anexos/exclusão/responsáveis
 por etapa, personalização/restaurar padrão/pontos/clientes,
-notificações e CEP), incluindo fluxos
+notificações, CEP e acabamentos), incluindo fluxos
 ponta a ponta com e sem criação de arte, e o guarda-chuva de cobertura
 falha se rota nova entrar sem teste. Depois de publicar no dev,
 `npm run test:fumaca` confere o link publicado com poucas requisições
@@ -951,6 +981,13 @@ com o D1/R2 reais da Cloudflare (a integração usa SQLite local real e a
 consulta de CEP é substituída por resposta falsa); a validação visual
 continua manual no link publicado, com a fumaça conferindo que ele
 responde.
+
+Na **Rodada 8B da Fase 1** (acabamentos configuráveis, manual §59),
+foram preparados 28 testes novos (16 unitários + 12 de integração) e
+6 rotas novas de `finishes` (84 no total); a expectativa após a
+documentação é de **511 testes** no total e **176 de integração**.
+Até rodar e registrar, não se afirma `npm run check` verde, publicação
+no dev nem fumaça dessa rodada; produção intocada.
 
 Em **22/12/2026**, com nova autorização da dona, a Rodada 7 da Fase 1
 (responsáveis por etapa, manual §57) foi publicada só no dev, sem
@@ -1069,7 +1106,7 @@ Passo a passo completo na seção 9 de [INSTALACAO.md](docs/INSTALACAO.md). Resu
   por código de e-mail existe (manual §21).
 - **Frete não é calculado** (entrega é combinada; retirada usa pontos
   cadastrados).
-- **Testes**: unitários de domínio/services e integração das 78 rotas
+- **Testes**: unitários de domínio/services e integração das 84 rotas
   da API com SQLite real (sem mocks de repositório, `docs/TESTES.md`);
   falta suíte end-to-end no navegador e teste com D1/R2 reais além da
   fumaça pública do ambiente dev.

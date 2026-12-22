@@ -17,7 +17,7 @@ import {
   simularParcelas,
   somarDiasUteis,
 } from '@cardgraf/regras';
-import type { FluxoPedidoInfo, ItemPedido, Pedido, Produto } from '../types';
+import type { AcabamentoItemPedido, FluxoPedidoInfo, ItemPedido, Pedido, Produto } from '../types';
 
 // Passo 12, Rodada 1: as regras puras abaixo têm fonte única em
 // @cardgraf/regras (a mesma do servidor) e são só re-exportadas aqui
@@ -447,12 +447,13 @@ export function calcularItemPorM2(
 ): {
   areaM2: number;
   areaCobradaM2: number;
+  areaCobradaMm2: number;
   precoM2Cents: number;
   unitarioCents: number;
 } {
   const precoM2Cents = precoM2Aplicado(produto, comRecorte);
   if (!(larguraMetros > 0) || !(alturaMetros > 0)) {
-    return { areaM2: 0, areaCobradaM2: 0, precoM2Cents, unitarioCents: 0 };
+    return { areaM2: 0, areaCobradaM2: 0, areaCobradaMm2: 0, precoM2Cents, unitarioCents: 0 };
   }
   const calculo = calcularPrecoPorM2({
     larguraMetros,
@@ -467,6 +468,7 @@ export function calcularItemPorM2(
   return {
     areaM2: calculo.areaM2,
     areaCobradaM2: calculo.areaCobradaM2,
+    areaCobradaMm2: calculo.areaCobradaMm2,
     precoM2Cents: calculo.precoM2AplicadoCentavos,
     unitarioCents: calculo.unitPriceCents,
   };
@@ -554,6 +556,73 @@ export function rotuloPrecoProduto(produto: Produto): string {
  * "Adesivo (com recorte): 1,00 m × 0,50 m = 0,50 m² × R$ 100,00/m²
  *  (R$ 80,00 + R$ 20,00 do recorte) = R$ 50,00 por peça × 2"
  */
+/** Retrato de um acabamento do item (nome, cobrança, quantidade, prazo). */
+export function descricaoAcabamentoItem(f: AcabamentoItemPedido): string {
+  const cobranca =
+    f.priceCents <= 0
+      ? 'grátis'
+      : f.pricingMode === 'm2'
+        ? `${reais(f.priceCents)}/m²`
+        : f.pricingMode === 'linha'
+          ? `${reais(f.priceCents)} por item do carrinho`
+          : f.pricingMode === 'pedido'
+            ? `${reais(f.priceCents)} uma vez por pedido`
+            : `${reais(f.priceCents)} por peça`;
+  const quantidade =
+    f.quantityPerUnit != null && f.quantityPerUnit > 1
+      ? `, ${f.quantityPerUnit} por ${f.pricingMode === 'linha' || f.pricingMode === 'pedido' ? 'item' : 'peça'}${f.totalQuantity != null ? ` (total ${f.totalQuantity})` : ''}`
+      : f.totalQuantity != null && f.totalQuantity > 1
+        ? `, total ${f.totalQuantity}`
+        : '';
+  const areaCobradaM2 =
+    f.chargedAreaM2 ?? (f.chargedAreaM2X10000 != null ? f.chargedAreaM2X10000 / 10_000 : null);
+  const area =
+    f.pricingMode === 'm2' && areaCobradaM2 != null
+      ? `, área cobrada total ${formatarAreaM2(areaCobradaM2)}`
+      : '';
+  const prazo = f.additionalDays > 0 ? `, +${f.additionalDays} dia(s) úteis de prazo` : '';
+  const umaVez =
+    f.pricingMode === 'pedido'
+      ? f.totalCents > 0
+        ? ', cobrado uma vez neste pedido'
+        : ', já cobrado uma vez neste pedido'
+      : '';
+  return `${f.name} (${cobranca}${quantidade}${area}${prazo}${umaVez})`;
+}
+
+/** Sufixo "; acabamentos: ..." da descrição do item (vazio sem retrato). */
+function sufixoAcabamentosItem(i: ItemPedido): string {
+  if (!i.finishes?.length) return '';
+  return (
+    `; acabamentos: ${i.finishes.map(descricaoAcabamentoItem).join(' • ')}` +
+    ` = ${reais(i.finishesTotalCents ?? i.finishes.reduce((soma, f) => soma + f.totalCents, 0))}`
+  );
+}
+
+/**
+ * Linhas de acabamento do pedido inteiro (retrato por item + total),
+ * p/ orçamento, WhatsApp e detalhe. Pedido antigo sem acabamento:
+ * nenhuma linha, igual a antes.
+ */
+export function linhasAcabamentosPedido(pedido: Pedido): string[] {
+  const comAcabamento = pedido.items.filter((i) => i.finishes?.length);
+  if (comAcabamento.length === 0 && !(pedido.finishesTotalCents ?? 0)) return [];
+  const linhas = comAcabamento.flatMap((i) =>
+    (i.finishes ?? []).map(
+      (f) =>
+        `Acabamento — ${i.productName}: ${descricaoAcabamentoItem(f)} = ${reais(f.totalCents)}`,
+    ),
+  );
+  const total =
+    pedido.finishesTotalCents ??
+    pedido.items.reduce(
+      (soma, i) => soma + (i.finishes ?? []).reduce((s, f) => s + f.totalCents, 0),
+      0,
+    );
+  linhas.push(`Acabamentos (total): ${total > 0 ? reais(total) : 'grátis'}`);
+  return linhas;
+}
+
 export function descricaoItemPedido(i: ItemPedido): string {
   const variacao = i.variationLabel ? ` — ${i.variationLabel}` : '';
   if (i.areaM2 != null && i.widthMeters != null && i.heightMeters != null) {
@@ -577,13 +646,15 @@ export function descricaoItemPedido(i: ItemPedido): string {
       `${i.productName}${variacao}${rotuloRecorte}: ` +
       `${formatarNumero(i.widthMeters)} m × ${formatarNumero(i.heightMeters)} m = ` +
       `${formatarAreaM2(areaCobrada)} cobrados${detalheArea} × ${reais(precoBase + extra)}/m²${detalheRecorte} = ` +
-      `${reais(i.unitPriceCents)} por peça${detalheFaixaItem(i)} × ${i.quantity}`
+      `${reais(i.unitPriceCents)} por peça${detalheFaixaItem(i)} × ${i.quantity}` +
+      sufixoAcabamentosItem(i)
     );
   }
   return (
     `${i.productName}${variacao}` +
     `${i.size ? ` (${i.size} · ${i.colors} cor${i.colors > 1 ? 'es' : ''})` : ''}: ` +
-    `${reais(i.unitPriceCents)}${detalheFaixaItem(i)} × ${i.quantity}`
+    `${reais(i.unitPriceCents)}${detalheFaixaItem(i)} × ${i.quantity}` +
+    sufixoAcabamentosItem(i)
   );
 }
 
@@ -639,6 +710,9 @@ export function textoOrcamento(pedido: Pedido): string {
     !(pedido.globalDiscountCents ?? 0)
   )
     linhas.push(`Desconto por quantidade: -${reais(pedido.discountCents)}`);
+  // Acabamentos fora de faixa/desconto geral, antes da arte:
+  // total = subtotal − descontos + acabamentos + arte.
+  linhas.push(...linhasAcabamentosPedido(pedido));
   linhas.push(...linhasCriacaoArte(pedido));
   linhas.push(`*TOTAL: ${reais(pedido.totalCents)}*`);
   const e1 = {

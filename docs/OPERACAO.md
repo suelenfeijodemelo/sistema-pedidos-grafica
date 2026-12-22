@@ -345,3 +345,36 @@ ausente. Fumaça verde com 21 conferências; bundle no ar contém
 faixas/desconto/área cobrada, catálogo público com 18 produtos e
 campos novos, e `/api/orders` sem login responde 401. Não testado
 logada no aparelho da dona. Produção intocada.
+
+## Registro da publicação da Rodada 8B + simplificação no dev (22/12/2026)
+
+Publicado **somente no dev** em 22/12/2026, com a Suelen atenta aos
+cartões: simplificação da compra (manual §60) e Fase 1 Rodada 8B,
+acabamentos configuráveis (manual §59), juntas na branch `dev`.
+
+1. Testes da rodada registrados: **511 testes** no total e **176 de
+   integração** (84 rotas), além da fumaça abaixo.
+2. Migration **V20 já estava aplicada somente no D1 dev**
+   `cardgraf-db-dev` e não foi reaplicada. Contagens conferidas após
+   a publicação: **18 produtos, 5 pedidos, 5 itens, 2 usuários e
+   0 acabamentos** (sem seed, como decidido em 6A).
+3. Worker `cardgraf-sistema-dev` publicado na versão
+   `14d28844-f098-41d1-8378-b440d4409403`, com **100% do tráfego do
+   dev**, preservando D1/R2 do dev, `JWT_SECRET` só pelo nome/binding
+   (`inherit`), Cron `*/30 * * * *`, observability/logs,
+   assets/`_headers`, SPA (`run_worker_first` só `/api/*`) e canais
+   de e-mail/WhatsApp desligados no dev.
+4. Fumaça verde contra
+   https://cardgraf-sistema-dev.cardgraf-sg.workers.dev (home, JS/CSS
+   com Content-Type/cache/`nosniff`, favicon/manifest, rota profunda,
+   `/api/health`, catálogo público com 18 produtos, canais desligados
+   e `/api/orders` sem login 401). Rotas de acabamentos conferidas
+   sem login: `GET /api/finishes` responde 401 e
+   `GET /api/finishes/:id/photo` é pública (404 para id inexistente).
+   As duas primeiras leituras de JS/CSS logo após publicar vieram de
+   cache de borda antigo (SPA); repetida a fumaça, verde.
+5. Tabela temporária de staging `_deploy_staging_simplificacao`
+   (11 partes) apagada após a publicação e conferida ausente.
+6. Não testado: visual/logada no aparelho da dona (cadastro agrupado,
+   configurador, carrinho limpo e acabamentos). Produção intocada;
+   produção só com a Suelen escrever `PUBLICAR`.

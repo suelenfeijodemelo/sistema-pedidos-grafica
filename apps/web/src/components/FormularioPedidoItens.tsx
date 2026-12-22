@@ -19,6 +19,7 @@ import {
   removerSelecionadosDoCarrinho,
 } from '../utils/carrinho';
 import { Botao, Campo, SeloIndisponivel, classeInput } from './ui';
+import { SeletorAcabamentosItem } from './Acabamentos';
 import type { useToasts } from './Toasts';
 import { linhaPadrao, paraMetros, type LinhaItem } from './formulario-pedido-base';
 
@@ -29,6 +30,32 @@ import { linhaPadrao, paraMetros, type LinhaItem } from './formulario-pedido-bas
  * sem mudar tela nem comportamento (carrinho item a item, m², seleção
  * e remoção iguais).
  */
+
+/** Escolha em botões grandes (uma coisa por vez), igual ao configurador. */
+function GrupoBotoes({ rotulo, opcoes, valor, desativado, aoEscolher }: {
+  rotulo: string;
+  opcoes: { valor: string; texto: string }[];
+  valor: string;
+  desativado?: boolean;
+  aoEscolher: (valor: string) => void;
+}) {
+  if (opcoes.length === 0) return null;
+  return (
+    <fieldset className="min-w-0">
+      <legend className="cg-descricao mb-1 text-sm font-medium">{rotulo}</legend>
+      <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={rotulo}>
+        {opcoes.map((o) => (
+          <button key={o.valor} type="button" role="radio" aria-checked={o.valor === valor}
+            disabled={desativado} onClick={() => aoEscolher(o.valor)}
+            className={`min-h-11 rounded-xl border-2 px-3 py-2 font-bold break-words ${o.valor === valor ? 'cg-primaria cg-borda-primaria' : 'cg-card cg-borda'} disabled:opacity-40`}>
+            {o.texto}
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 export function FormularioPedidoItens({
   produtos,
   itens,
@@ -76,6 +103,7 @@ export function FormularioPedidoItens({
         larguraMetros: paraMetros(item.largura) || 0,
         alturaMetros: paraMetros(item.altura) || 0,
         comRecorte: item.comRecorte,
+        finishes: item.finishes,
       },
     ];
   });
@@ -115,7 +143,7 @@ export function FormularioPedidoItens({
           </button>
         )}
       </div>
-      {itens.length > 0 && (
+      {!ehCliente && itens.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex min-h-11 cursor-pointer items-center gap-2 font-semibold">
             <input
@@ -211,6 +239,7 @@ export function FormularioPedidoItens({
                 destaque, 3x sem juros, unitário e resumo. Os seletores
                 só aparecem em Detalhes/Editar. */}
             <div className="flex min-w-0 gap-3">
+              {!ehCliente && (
               <label
                 className="flex shrink-0 cursor-pointer items-start pt-1"
                 aria-label={`Selecionar ${produto?.name ?? 'item'} para remover`}
@@ -222,6 +251,7 @@ export function FormularioPedidoItens({
                   onChange={() => alternarSelecionado(item.uid)}
                 />
               </label>
+              )}
               {foto ? (
                 <img
                   loading="lazy"
@@ -259,6 +289,26 @@ export function FormularioPedidoItens({
                         : ''}{' '}
                       • {resumoItem}
                     </p>
+                    {(linhaCalculada?.acabamentos.length ?? 0) > 0 && (
+                      <p className="cg-descricao break-words">
+                        Acabamentos:{' '}
+                        {linhaCalculada?.acabamentos
+                          .map(
+                            (a) =>
+                              `${a.nome} ${a.jaCobradoEmOutraLinha ? '(já cobrado uma vez no pedido)' : a.totalCents > 0 ? `+${reais(a.totalCents)}` : 'grátis'}`,
+                          )
+                          .join(' • ')}{' '}
+                        • total do item com acabamentos:{' '}
+                        <strong>
+                          {reais(totalItem + (linhaCalculada?.acabamentosCents ?? 0))}
+                        </strong>
+                      </p>
+                    )}
+                    {(linhaCalculada?.problemasAcabamentos.length ?? 0) > 0 && (
+                      <p className="font-semibold break-words text-red-700">
+                        {linhaCalculada?.problemasAcabamentos[0].mensagem}
+                      </p>
+                    )}
                   </>
                 ) : (
                   <p className="font-semibold break-words text-red-700">
@@ -290,6 +340,20 @@ export function FormularioPedidoItens({
               </button>
             </div>
 
+            {disponivel && (
+              <div className="mt-2 flex items-center gap-2">
+                <span className="font-semibold" id={`qtd-${item.uid}`}>Quantidade</span>
+                <button type="button" aria-label={`Diminuir quantidade de ${produto?.name ?? 'item'}`}
+                  className="cg-card cg-borda min-h-11 min-w-11 rounded-xl border text-xl font-black"
+                  onClick={() => alterarItem(indice, { quantity: Math.max(1, item.quantity - 1) })}>−</button>
+                <input className={`${classeInput} max-w-24 text-center`} type="number" min={1}
+                  aria-labelledby={`qtd-${item.uid}`} value={item.quantity}
+                  onChange={(e) => alterarItem(indice, { quantity: Math.max(1, Number(e.target.value) || 1) })} />
+                <button type="button" aria-label={`Aumentar quantidade de ${produto?.name ?? 'item'}`}
+                  className="cg-card cg-borda min-h-11 min-w-11 rounded-xl border text-xl font-black"
+                  onClick={() => alterarItem(indice, { quantity: item.quantity + 1 })}>+</button>
+              </div>
+            )}
             {expandido && (
               <div className="mt-3 min-w-0 border-t cg-borda pt-3">
                 <Campo rotulo="Produto">
@@ -314,20 +378,9 @@ export function FormularioPedidoItens({
                 )}
                 <div className="mt-3 grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 lg:grid-cols-4">
                   {produto && produto.variations.length > 0 && (
-                    <Campo rotulo="Variação (cor/modelo)">
-                      <select
-                        className={classeInput}
-                        value={item.variationId}
-                        disabled={!disponivel}
-                        onChange={(e) => alterarItem(indice, { variationId: e.target.value })}
-                      >
-                        {produto.variations.map((v) => (
-                          <option key={v.id} value={v.id}>
-                            {v.label}
-                          </option>
-                        ))}
-                      </select>
-                    </Campo>
+                    <GrupoBotoes rotulo="Variação (cor/modelo)" valor={item.variationId} desativado={!disponivel}
+                      opcoes={produto.variations.map((v) => ({ valor: v.id, texto: v.label }))}
+                      aoEscolher={(valor) => alterarItem(indice, { variationId: valor })} />
                   )}
                   {porM2 && produto ? (
                     <>
@@ -352,75 +405,66 @@ export function FormularioPedidoItens({
                           onChange={(e) => alterarItem(indice, { altura: e.target.value })}
                         />
                       </Campo>
-                      {produto.supportsCut && (
-                        <Campo rotulo="Recorte">
-                          <select
-                            className={classeInput}
-                            value={item.comRecorte ? 'com_recorte' : 'sem_recorte'}
-                            onChange={(e) =>
-                              alterarItem(indice, {
-                                comRecorte: e.target.value === 'com_recorte',
-                              })
-                            }
-                          >
-                            <option value="sem_recorte">
-                              Sem recorte — {reais(precoM2Aplicado(produto, false))}/m²
-                            </option>
-                            <option value="com_recorte">
-                              Com recorte — {reais(precoM2Aplicado(produto, true))}/m² (+
-                              {reais(produto.cutExtraPerM2Cents)}/m²)
-                            </option>
-                          </select>
-                        </Campo>
-                      )}
                     </>
                   ) : (
                     <>
-                      <Campo rotulo="Tamanho">
-                        <select
-                          className={classeInput}
-                          value={item.size}
-                          disabled={!disponivel || !produto?.sizes.length}
-                          onChange={(e) => alterarItem(indice, { size: e.target.value })}
-                        >
-                          {produto?.sizes.length ? (
-                            produto.sizes.map((s) => <option key={s.label}>{s.label}</option>)
-                          ) : (
-                            <option value="">Único</option>
-                          )}
-                        </select>
-                      </Campo>
-                      <Campo rotulo="Cores">
-                        <select
-                          className={classeInput}
-                          value={item.colors}
-                          disabled={!disponivel}
-                          onChange={(e) => alterarItem(indice, { colors: Number(e.target.value) })}
-                        >
-                          {(produto?.colorOptions ?? [{ colors: 1, factor: 1 }]).map((c) => (
-                            <option key={c.colors} value={c.colors}>
-                              {c.colors} cor{c.colors > 1 ? 'es' : ''}
-                            </option>
-                          ))}
-                        </select>
-                      </Campo>
+                      <GrupoBotoes rotulo="Tamanho" valor={item.size} desativado={!disponivel}
+                        opcoes={(produto?.sizes ?? []).map((t) => ({ valor: t.label, texto: t.label }))}
+                        aoEscolher={(valor) => alterarItem(indice, { size: valor })} />
+                      <GrupoBotoes rotulo="Cores" valor={String(item.colors)} desativado={!disponivel}
+                        opcoes={(produto?.colorOptions ?? [{ colors: 1, factor: 1 }]).map((c) => ({ valor: String(c.colors), texto: `${c.colors} cor${c.colors > 1 ? 'es' : ''}` }))}
+                        aoEscolher={(valor) => alterarItem(indice, { colors: Number(valor) })} />
                     </>
                   )}
-                  <Campo rotulo={porM2 ? 'Quantidade (peças)' : 'Quantidade'}>
-                    <input
-                      type="number"
-                      min={1}
-                      className={classeInput}
-                      value={item.quantity}
-                      disabled={!disponivel}
-                      onChange={(e) =>
-                        alterarItem(indice, {
-                          quantity: Math.max(1, Number(e.target.value) || 1),
-                        })
-                      }
-                    />
-                  </Campo>
                 </div>
+                {produto && porM2 && produto.supportsCut && (
+                  <div className="mt-3 space-y-2">
+                    <p className="font-bold">Recorte</p>
+                    <Campo rotulo="Recorte do adesivo (por m², separado dos acabamentos)">
+                      <select
+                        className={classeInput}
+                        value={item.comRecorte ? 'com_recorte' : 'sem_recorte'}
+                        disabled={!disponivel}
+                        onChange={(e) =>
+                          alterarItem(indice, { comRecorte: e.target.value === 'com_recorte' })
+                        }
+                      >
+                        <option value="sem_recorte">
+                          Sem recorte — {reais(precoM2Aplicado(produto, false))}/m²
+                        </option>
+                        <option value="com_recorte">
+                          Com recorte — {reais(precoM2Aplicado(produto, true))}/m² (+
+                          {reais(produto.cutExtraPerM2Cents)}/m²)
+                        </option>
+                      </select>
+                    </Campo>
+                  </div>
+                )}
+                {produto && (
+                  <SeletorAcabamentosItem
+                    produto={produto}
+                    variationId={item.variationId}
+                    escolhas={item.finishes}
+                    aoMudar={(finishes) => alterarItem(indice, { finishes })}
+                    quantidade={item.quantity}
+                    areaCobradaM2={calculoM2?.areaCobradaM2 ?? 0}
+                    areaCobradaMm2={calculoM2?.areaCobradaMm2 ?? 0}
+                    disponivel={disponivel}
+                    calculados={linhaCalculada?.acabamentos}
+                    idBase={item.uid}
+                  />
+                )}
+                {disponivel &&
+                  (linhaCalculada?.problemasAcabamentos.length ?? 0) > 0 && (
+                    <div
+                      className="mt-2 rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-sm font-semibold break-words text-red-900"
+                      role="alert"
+                    >
+                      {linhaCalculada?.problemasAcabamentos.map((problema) => (
+                        <p key={problema.mensagem}>{problema.mensagem}</p>
+                      ))}
+                    </div>
+                  )}
                 {!disponivel && (
                   <p className="mt-2 font-semibold break-words text-red-700">
                     Produto indisponível: troque por outro produto acima ou remova o item. Ele não
@@ -451,10 +495,29 @@ export function FormularioPedidoItens({
                       <strong>{item.quantity}</strong> = <strong>{reais(totalItem)}</strong>
                     </>
                   )}
+                  {(linhaCalculada?.acabamentos.length ?? 0) > 0 && (
+                    <>
+                      {' • '}acabamentos:{' '}
+                      <strong>
+                        {(linhaCalculada?.acabamentosCents ?? 0) > 0
+                          ? `+${reais(linhaCalculada?.acabamentosCents ?? 0)}`
+                          : 'grátis / já cobrado uma vez no pedido'}
+                      </strong>{' '}
+                      • total do item com acabamentos:{' '}
+                      <strong>
+                        {reais(totalItem + (linhaCalculada?.acabamentosCents ?? 0))}
+                      </strong>
+                    </>
+                  )}
                   {' • '}prazo de produção:{' '}
                   <strong>
-                    {rotuloPrazoDiasUteis(variacao?.productionDays ?? produto?.productionDays ?? 7)}
+                    {rotuloPrazoDiasUteis(
+                      (variacao?.productionDays ?? produto?.productionDays ?? 7) +
+                        (linhaCalculada?.prazoAdicionalAcabamentos ?? 0),
+                    )}
                   </strong>
+                  {(linhaCalculada?.prazoAdicionalAcabamentos ?? 0) > 0 &&
+                    ` (inclui o maior adicional de acabamento: +${linhaCalculada?.prazoAdicionalAcabamentos} dia(s) úteis)`}
                 </p>
                 {disponivel && faixas.some((f) => f.discountPercentX100 > 0) && (
                   <div className="cg-painel mt-2 rounded-xl px-3 py-2 text-sm break-words">

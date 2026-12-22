@@ -7,6 +7,7 @@ import {
   SelosConfianca,
 } from '../components/Vitrine';
 import type { Aparencia, Pedido, Produto, StatusPersonalizado, Usuario } from '../types';
+import type { AcabamentosItemSalvo } from '../utils/carrinho';
 
 /**
  * Boas-vindas / página de início (visitante, cliente, equipe e prévia):
@@ -31,7 +32,9 @@ export function BoasVindas({
   personalizados = [],
   abrirOrcamento,
   carrinhoInicial = [],
+  acabamentosCarrinhoInicial = [],
   aoMudarCarrinho,
+  aoMudarAcabamentosCarrinho,
   aoPedirLogin,
   aoEntrarSistema,
   somentePrevia = false,
@@ -56,8 +59,10 @@ export function BoasVindas({
   personalizados?: StatusPersonalizado[];
   abrirOrcamento?: (p: Pedido) => void;
   carrinhoInicial?: number[];
+  acabamentosCarrinhoInicial?: AcabamentosItemSalvo[];
   /** Só visitante/cliente persistem o carrinho; equipe não passa isto. */
   aoMudarCarrinho?: (ids: number[]) => void;
+  aoMudarAcabamentosCarrinho?: (itens: AcabamentosItemSalvo[]) => void;
   aoPedirLogin?: () => void;
   /** Logado: "Entrar no sistema" (adm → Pedidos, cliente → Meus pedidos). */
   aoEntrarSistema?: () => void;
@@ -149,7 +154,9 @@ export function BoasVindas({
           personalizados={personalizados}
           abrirOrcamento={abrirOrcamento ?? (() => undefined)}
           carrinhoInicial={carrinhoInicial}
+          acabamentosCarrinhoInicial={acabamentosCarrinhoInicial}
           aoMudarCarrinho={aoMudarCarrinho}
+          aoMudarAcabamentosCarrinho={aoMudarAcabamentosCarrinho}
           aoPedirLogin={aoPedirLogin}
           buscaControlada={busca}
           aoMudarBuscaControlada={setBusca}

@@ -5,6 +5,7 @@ import { GerenciarStatus } from './GerenciarStatus';
 import type { Aparencia, Pedido, Produto, StatusPersonalizado, Usuario } from '../types';
 import type { AbaCliente, PreviaCliente } from './app-base';
 import { normalizarAparencia } from '../utils/tema';
+import type { AcabamentosItemSalvo } from '../utils/carrinho';
 
 // Code splitting: cada aba pesada só é baixada quando a usuária abre a aba,
 // o que deixa a abertura inicial do sistema mais rápida no celular.
@@ -46,6 +47,7 @@ interface Props {
   buscaCatalogo: string;
   categoriaCatalogo: string;
   carrinhoSalvo: number[];
+  acabamentosCarrinhoSalvo: AcabamentosItemSalvo[];
   abrirCarrinhoNonce: number;
   abrirPedido: { id: number; nonce: number } | null;
   origemPedido: 'clientes' | null;
@@ -53,6 +55,7 @@ interface Props {
   versaoLista: number;
   recarregar: () => Promise<void>;
   aoMudarCarrinho: (ids: number[]) => void;
+  aoMudarAcabamentosCarrinho: (itens: AcabamentosItemSalvo[]) => void;
   pedirLogin: () => void;
   bloquearAcaoPrevia: () => void;
   abrirPedidoPorId: (id: number, origem?: 'clientes' | null) => void;
@@ -94,6 +97,7 @@ export function TelasApp({
   buscaCatalogo,
   categoriaCatalogo,
   carrinhoSalvo,
+  acabamentosCarrinhoSalvo,
   abrirCarrinhoNonce,
   abrirPedido,
   origemPedido,
@@ -101,6 +105,7 @@ export function TelasApp({
   versaoLista,
   recarregar,
   aoMudarCarrinho,
+  aoMudarAcabamentosCarrinho,
   pedirLogin,
   bloquearAcaoPrevia,
   abrirPedidoPorId,
@@ -175,7 +180,9 @@ export function TelasApp({
             categoriaControlada={categoriaCatalogo}
             aoMudarCategoriaControlada={setCategoriaCatalogo}
             carrinhoInicial={carrinhoSalvo}
+            acabamentosCarrinhoInicial={acabamentosCarrinhoSalvo}
             aoMudarCarrinho={aoMudarCarrinho}
+            aoMudarAcabamentosCarrinho={aoMudarAcabamentosCarrinho}
             aoPedirLogin={pedirLogin}
           />
         )}
@@ -192,7 +199,9 @@ export function TelasApp({
             personalizados={personalizados}
             abrirOrcamento={setOrcamento}
             carrinhoInicial={carrinhoSalvo}
+            acabamentosCarrinhoInicial={acabamentosCarrinhoSalvo}
             aoMudarCarrinho={aoMudarCarrinho}
+            aoMudarAcabamentosCarrinho={aoMudarAcabamentosCarrinho}
             aoEntrarSistema={() => setAbaCliente('meus')}
             abaControlada={abaCliente}
             aoMudarAbaControlada={setAbaCliente}

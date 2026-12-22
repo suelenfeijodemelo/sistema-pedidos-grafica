@@ -1,16 +1,15 @@
 import { forbidden, notFound, ValidationError } from '../http/errors';
 import { CATALOGO_SIMULADO, type ProductVariation } from '../domain/catalogo';
 import { podeGerenciarProdutos } from '../domain/permissions';
-import {
-  RECORTE_EXTRA_PADRAO_CENTAVOS,
-  faixaPrecoVigente,
-} from '@cardgraf/regras/pricing';
+import { RECORTE_EXTRA_PADRAO_CENTAVOS, faixaPrecoVigente } from '@cardgraf/regras/pricing';
 import { VALOR_PADRAO_CRIACAO_ARTE_CENTAVOS } from '@cardgraf/regras/pagamento';
-import type {
-  FaixaPrecoRegistro,
-  ProductsRepository,
-} from '../repositories/products.repository';
+import type { FaixaPrecoRegistro, ProductsRepository } from '../repositories/products.repository';
 import type { Storage } from '../repositories/storage';
+import type {
+  FinishesRepository,
+  VinculoComAcabamentoRegistro,
+} from '../repositories/finishes.repository';
+import type { VinculoAcabamentoProdutoDtoEntrada } from '../dto/finishes.dto';
 import type { TokenPayload } from '../security/auth';
 import {
   parseVariations,
@@ -34,6 +33,17 @@ type FaixaNormalizada = {
   endsOn: string | null;
 };
 
+type VinculoNormalizado = {
+  finishId: number;
+  variationId: string;
+  priceOverrideCents: number | null;
+  required: boolean;
+  selectionMode: 'unica' | 'multipla';
+  groupKey: string;
+  active: boolean;
+  sortOrder: number;
+};
+
 const dataValida = (data: string) => {
   const [ano, mes, dia] = data.split('-').map(Number);
   const d = new Date(Date.UTC(ano, mes - 1, dia));
@@ -43,13 +53,23 @@ const vigenciasSobrepoem = (a: FaixaNormalizada, b: FaixaNormalizada) =>
   (!a.startsOn || !b.endsOn || a.startsOn <= b.endsOn) &&
   (!b.startsOn || !a.endsOn || b.startsOn <= a.endsOn);
 const chaveFaixa = (f: FaixaNormalizada) =>
-  [f.variationId, f.minQuantity, f.discountPercentX100, f.active ? 1 : 0, f.startsOn ?? '', f.endsOn ?? ''].join('|');
+  [
+    f.variationId,
+    f.minQuantity,
+    f.discountPercentX100,
+    f.active ? 1 : 0,
+    f.startsOn ?? '',
+    f.endsOn ?? '',
+  ].join('|');
 
 /** Produtos/tabela de preços, foto e gabarito (no cadastro do produto). */
 export class ProductsService {
   constructor(
     private products: ProductsRepository,
     private storage: Storage,
+    // Acabamentos (Rodada 8B). Opcional só p/ dublês unitários antigos;
+    // no sistema real o container sempre injeta o repositório.
+    private finishes?: FinishesRepository,
   ) {}
 
   private exigirAdmin(usuario: TokenPayload, acao: string) {
@@ -57,9 +77,109 @@ export class ProductsService {
   }
 
   private async faixasDe(productIds: number[]): Promise<FaixaPrecoRegistro[]> {
-    return this.products.faixasDosProdutos
-      ? this.products.faixasDosProdutos(productIds)
-      : [];
+    return this.products.faixasDosProdutos ? this.products.faixasDosProdutos(productIds) : [];
+  }
+
+  /** Vínculos de acabamento de vários produtos, numa consulta só. */
+  private async vinculosDe(productIds: number[]): Promise<VinculoComAcabamentoRegistro[]> {
+    return this.finishes ? this.finishes.vinculosDosProdutos(productIds) : [];
+  }
+
+  /**
+   * Quem vê acabamento inativo: só a administradora, p/ editar no
+   * painel. Cliente, visitante e equipe veem só vínculo ativo com
+   * acabamento ativo — que é o que pode entrar num pedido novo.
+   */
+  private vinculosVisiveis(
+    vinculos: VinculoComAcabamentoRegistro[],
+    usuario?: TokenPayload,
+  ): VinculoComAcabamentoRegistro[] {
+    if (usuario?.role === 'admin') return vinculos;
+    return vinculos.filter(
+      ({ vinculo, acabamento }) => vinculo.active === 1 && acabamento.active === 1,
+    );
+  }
+
+  /**
+   * Valida os vínculos de acabamento no servidor (Rodada 8B) ANTES de
+   * gravar qualquer coisa: acabamento precisa existir (ativo ou não —
+   * a adm pode preparar o vínculo antes de ativar), variação precisa
+   * existir no produto e o mesmo acabamento não repete no mesmo
+   * escopo (produto inteiro ou mesma variação).
+   */
+  private async validarVinculos(
+    entradas: VinculoAcabamentoProdutoDtoEntrada[] | undefined,
+    variacoes: { id: string }[],
+  ): Promise<VinculoNormalizado[] | undefined> {
+    if (!entradas) return undefined;
+    const invalido = (mensagem: string) =>
+      new ValidationError(mensagem, undefined, 'ACABAMENTO_INVALIDO');
+    if (!this.finishes) {
+      throw invalido(
+        'Os acabamentos do produto (campo finishes) não estão disponíveis neste ambiente.',
+      );
+    }
+    const idsVariacoes = new Set(variacoes.map((v) => v.id));
+    const vinculos = entradas.map((entrada, indice) => ({
+      finishId: entrada.finishId,
+      variationId: entrada.variationId?.trim() ?? '',
+      priceOverrideCents: entrada.priceOverrideCents ?? null,
+      required: entrada.required ?? false,
+      selectionMode: entrada.selectionMode ?? ('multipla' as const),
+      groupKey: entrada.groupKey?.trim() ?? '',
+      active: entrada.active ?? true,
+      sortOrder: entrada.sortOrder ?? indice,
+    }));
+    const escopos = new Set<string>();
+    for (const vinculo of vinculos) {
+      if (vinculo.variationId && !idsVariacoes.has(vinculo.variationId)) {
+        throw invalido(
+          'A variação escolhida num acabamento do produto não existe neste produto. Confira o campo Variação (variationId) dos acabamentos (finishes).',
+        );
+      }
+      const escopo = `${vinculo.finishId}|${vinculo.variationId}`;
+      if (escopos.has(escopo)) {
+        throw invalido(
+          'O mesmo acabamento aparece mais de uma vez para o mesmo produto/variação. Confira os acabamentos do produto (campo finishes).',
+        );
+      }
+      escopos.add(escopo);
+    }
+    const ids = [...new Set(vinculos.map((v) => v.finishId))];
+    const existentes = await this.finishes.buscarPorIds(ids);
+    const idsExistentes = new Set(existentes.map((f) => f.id));
+    const faltando = ids.find((id) => !idsExistentes.has(id));
+    if (faltando !== undefined) {
+      throw invalido(
+        `O acabamento ${faltando} dos vínculos do produto não existe. Confira o campo Acabamento (finishId) dos acabamentos (finishes).`,
+      );
+    }
+    return vinculos;
+  }
+
+  private async gravarVinculos(
+    productId: number,
+    vinculos: VinculoNormalizado[] | undefined,
+  ): Promise<VinculoComAcabamentoRegistro[]> {
+    if (!vinculos) return this.vinculosDe([productId]);
+    if (!this.finishes) return [];
+    const instante = agora();
+    await this.finishes.substituirVinculosProduto(
+      productId,
+      vinculos.map((vinculo) => ({
+        finishId: vinculo.finishId,
+        variationId: vinculo.variationId,
+        priceOverrideCents: vinculo.priceOverrideCents,
+        required: vinculo.required ? 1 : 0,
+        selectionMode: vinculo.selectionMode,
+        groupKey: vinculo.groupKey,
+        active: vinculo.active ? 1 : 0,
+        sortOrder: vinculo.sortOrder,
+        createdAt: instante,
+        updatedAt: instante,
+      })),
+    );
+    return this.vinculosDe([productId]);
   }
 
   /**
@@ -253,7 +373,11 @@ export class ProductsService {
     // Todos, ativos e indisponíveis: a tela marca o inativo e a adm
     // consegue reativar; comprar inativo segue barrado no pedido.
     const lista = await this.products.listarTodos();
-    const faixas = await this.faixasDe(lista.map((p) => p.id));
+    // Faixas e acabamentos de todo o catálogo em lote (sem N+1).
+    const [faixas, vinculos] = await Promise.all([
+      this.faixasDe(lista.map((p) => p.id)),
+      this.vinculosDe(lista.map((p) => p.id)),
+    ]);
     // Só a administradora vê faixa inativa/futura p/ editar. Cliente e
     // equipe veem as vigentes, que são as que valem no preço.
     const visiveis =
@@ -268,13 +392,14 @@ export class ProductsService {
               endsOn: f.endsOn,
             }),
           );
-    return lista.map((p) => produtoDto(p, visiveis));
+    return lista.map((p) => produtoDto(p, visiveis, this.vinculosVisiveis(vinculos, usuario)));
   }
 
   /** Vitrine do visitante (sem login): DTO público, sem gabarito/internos. */
   async listarPublico(): Promise<ProdutoPublicoDto[]> {
     await this.semearCatalogoSeVazio();
     const lista = await this.products.listarTodos();
+    const vinculos = this.vinculosVisiveis(await this.vinculosDe(lista.map((p) => p.id)));
     const faixas = (await this.faixasDe(lista.map((p) => p.id))).filter((f) =>
       faixaPrecoVigente({
         minQuantity: f.minQuantity,
@@ -284,7 +409,7 @@ export class ProductsService {
         endsOn: f.endsOn,
       }),
     );
-    return lista.map((p) => produtoPublicoDto(p, faixas));
+    return lista.map((p) => produtoPublicoDto(p, faixas, vinculos));
   }
 
   async criar(usuario: TokenPayload, dto: CriarProdutoDto): Promise<ProdutoDto> {
@@ -296,7 +421,13 @@ export class ProductsService {
         'PRECO_M2_NAO_CONFIGURADO',
       );
     }
-    const faixas = this.validarFaixas(dto.priceTiers, dto.variations ?? [], dto.confirmPriceTierWarning);
+    const faixas = this.validarFaixas(
+      dto.priceTiers,
+      dto.variations ?? [],
+      dto.confirmPriceTierWarning,
+    );
+    // Vínculo inválido recusa ANTES de criar o produto (nada gravado).
+    const vinculos = await this.validarVinculos(dto.finishes, dto.variations ?? []);
     const novo = await this.products.criar({
       name: dto.name,
       category: dto.category || 'Geral',
@@ -320,7 +451,8 @@ export class ProductsService {
       createdAt: agora(),
     });
     const gravadas = await this.gravarFaixas(usuario, novo.id, faixas);
-    return produtoDto(novo, gravadas);
+    const vinculosGravados = await this.gravarVinculos(novo.id, vinculos);
+    return produtoDto(novo, gravadas, vinculosGravados);
   }
 
   async atualizar(
@@ -331,8 +463,12 @@ export class ProductsService {
     this.exigirAdmin(usuario, 'edita');
     const produtoAtual = await this.products.buscarPorId(id);
     if (!produtoAtual) throw notFound('Produto');
-    const faixasExistentes = await this.faixasDe([id]);
+    const [faixasExistentes, vinculosExistentes] = await Promise.all([
+      this.faixasDe([id]),
+      this.vinculosDe([id]),
+    ]);
     const variacoesFinais = dto.variations ?? parseVariations(produtoAtual.variations);
+    const vinculos = await this.validarVinculos(dto.finishes, variacoesFinais);
     const faixas = this.validarFaixas(
       dto.priceTiers,
       variacoesFinais,
@@ -347,6 +483,19 @@ export class ProductsService {
           'Existe faixa de preço ligada a uma variação que seria removida. Remova ou ajuste a faixa antes de excluir a variação.',
           undefined,
           'FAIXA_PRECO_INVALIDA',
+        );
+      }
+    }
+    if (!dto.finishes && dto.variations) {
+      const ids = new Set(variacoesFinais.map((v) => v.id));
+      const orfao = vinculosExistentes.find(
+        ({ vinculo }) => vinculo.variationId && !ids.has(vinculo.variationId),
+      );
+      if (orfao) {
+        throw new ValidationError(
+          'Existe acabamento ligado a uma variação que seria removida. Remova ou ajuste o acabamento do produto (campo finishes) antes de excluir a variação.',
+          undefined,
+          'ACABAMENTO_INVALIDO',
         );
       }
     }
@@ -371,8 +520,7 @@ export class ProductsService {
     if (typeof dto.cutExtraPerM2Cents === 'number')
       alteracoes.cutExtraPerM2Cents = dto.cutExtraPerM2Cents;
     if (typeof dto.artFeeCents === 'number') alteracoes.artFeeCents = dto.artFeeCents;
-    if (dto.minAreaM2X10000 !== undefined)
-      alteracoes.minAreaM2X10000 = dto.minAreaM2X10000 || null;
+    if (dto.minAreaM2X10000 !== undefined) alteracoes.minAreaM2X10000 = dto.minAreaM2X10000 || null;
     if (dto.minWidthMm !== undefined) alteracoes.minWidthMm = dto.minWidthMm || null;
     if (dto.minHeightMm !== undefined) alteracoes.minHeightMm = dto.minHeightMm || null;
     if (typeof dto.globalDiscountWithPriceTiers === 'boolean')
@@ -395,7 +543,8 @@ export class ProductsService {
     const atualizado = await this.products.atualizar(id, alteracoes);
     if (!atualizado) throw notFound('Produto');
     const gravadas = await this.gravarFaixas(usuario, id, faixas);
-    return produtoDto(atualizado, gravadas);
+    const vinculosGravados = await this.gravarVinculos(id, vinculos);
+    return produtoDto(atualizado, gravadas, vinculosGravados);
   }
 
   async excluir(usuario: TokenPayload, id: number): Promise<void> {
@@ -424,7 +573,7 @@ export class ProductsService {
       id,
       tipo === 'photo' ? { photoKey: chave } : { templateKey: chave, templateName: arquivo.name },
     );
-    return produtoDto(atualizado!, await this.faixasDe([id]));
+    return produtoDto(atualizado!, await this.faixasDe([id]), await this.vinculosDe([id]));
   }
 
   /** Foto própria de uma variação (cor/tamanho/modelo). */
@@ -441,7 +590,7 @@ export class ProductsService {
         variacoes.map((v) => (v.id === variationId ? { ...v, photoKey: chave } : v)),
       ),
     });
-    return produtoDto(atualizado!, await this.faixasDe([id]));
+    return produtoDto(atualizado!, await this.faixasDe([id]), await this.vinculosDe([id]));
   }
 
   async baixarFotoVariacao(id: number, variationId: string) {

@@ -1,4 +1,5 @@
-import type { Produto } from '../types';
+import type { EscolhaAcabamento, Produto } from '../types';
+import { escolhasPadraoAcabamentos } from '../utils/acabamentos';
 import { ehPorM2 } from '../utils/format';
 
 /**
@@ -22,6 +23,8 @@ export interface LinhaItem {
   altura: string;
   /** Adesivo: com recorte soma o adicional por m² do produto. */
   comRecorte: boolean;
+  /** Acabamentos escolhidos nesta linha (Rodada 8B). */
+  finishes: EscolhaAcabamento[];
 }
 
 /** "1,20" / "1.20" -> 1.2 (metros). NaN se não for número. */
@@ -44,6 +47,7 @@ export function linhaPadrao(produto: Produto | undefined, quantidadeAtual?: numb
     largura: '1,00',
     altura: '1,00',
     comRecorte: produto?.supportsCut ?? false,
+    finishes: produto ? escolhasPadraoAcabamentos(produto, produto.variations[0]?.id ?? '') : [],
   };
 }
 

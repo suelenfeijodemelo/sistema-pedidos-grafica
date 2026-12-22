@@ -218,8 +218,38 @@ arredondamento adicional, e prévia m² da tela unificada com o servidor
 em milímetros/função compartilhada. Visitante vê faixas vigentes.
 Nunca anunciar quantidade mínima de compra. Retrato por item e
 separação dos descontos preservam pedido antigo. Migration V19 só no
-dev; produção só com `PUBLICAR`. Rodada 8B (acabamentos) e decisões
-6, 7, 8 e 10 continuam pendentes. Detalhe no manual §58.
+dev; produção só com `PUBLICAR`. A Rodada 8B (acabamentos, decisões
+6A/7A/8A) está na seção seguinte; a decisão 10 (cartão “até 3x sem
+juros”) continua pendente. Detalhe no manual §58.
+
+
+## Fase 1, Rodada 8B — acabamentos configuráveis (22/12/2026)
+
+Aprovadas pela Suelen as decisões **6A, 7A e 8A**: estrutura vazia
+sem seed; preços só do painel da administradora, sem nenhum grátis
+inventado (zero só se ela cadastrar zero, no cadastro ou no vínculo);
+prazo do item = prazo base + **maior** prazo adicional selecionado.
+Área **Acabamentos** só da administradora em Produtos/Tabela, com
+cadastro reutilizável (nome/descrição/foto no R2/ativo/ordem, cobrança
+por linha, unidade, m² sobre a área cobrada ou uma vez no pedido,
+preço obrigatório, prazo adicional e quantidade própria opcional com
+mínimo/máximo/padrão). Vínculo por produto/variação com preço
+sobrescrito opcional, obrigatório, seleção única/múltipla com grupo,
+ativo e ordem; variação substitui o produto inteiro e produto sem
+vínculo (ex.: tag) não oferece nada. Visitante vê preços públicos no
+catálogo; equipe/cliente escolhem no carrinho; escolha desativada
+continua visível fora do total e bloqueia até remover/trocar; recorte
+continua junto na base, sem virar acabamento. Cálculo: base/faixa →
+acabamentos fora da faixa e do desconto geral → arte; cobrança por
+pedido repetida cobra o maior preço uma vez (`chargedOnce` só nela).
+Retrato em `order_item_finishes` e totais de acabamentos por
+item/pedido em orçamento/WhatsApp/PDF/e-mail; pedido antigo
+preservado. Migration V20 (D1/Postgres) sem seed, 6 rotas novas de
+`finishes` (84 no total) e 28 testes novos (16 unitários + 12 de
+integração; expectativa de 511 no total/176 de integração, sem afirmar
+check/deploy/fumaça ainda). Publicação no dev pendente (registro em
+`docs/OPERACAO.md`); produção só com `PUBLICAR`. Detalhe no manual
+§59.
 
 ## Tabelas de regras do negócio (levantadas em 15/12/2026)
 

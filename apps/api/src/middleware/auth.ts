@@ -38,9 +38,9 @@ const ROTAS_PUBLICAS = new Set([
   'GET /api/pickup-points',
 ]);
 
-/** Foto do produto/variação é pública p/ o catálogo e o carrossel. */
+/** Foto do produto/variação/acabamento é pública p/ o catálogo e o carrossel. */
 const FOTO_PUBLICA =
-  /^\/api\/products\/\d+\/photo$|^\/api\/products\/\d+\/variations\/[A-Za-z0-9_-]+\/photo$/;
+  /^\/api\/products\/\d+\/photo$|^\/api\/products\/\d+\/variations\/[A-Za-z0-9_-]+\/photo$|^\/api\/finishes\/\d+\/photo$/;
 /** Imagem da vitrine (banner/categoria) é pública, só leitura, slug estrito. */
 const IMAGEM_VITRINE_PUBLICA = /^\/api\/appearance\/images\/vitrine-[a-z0-9-]{1,40}$/;
 

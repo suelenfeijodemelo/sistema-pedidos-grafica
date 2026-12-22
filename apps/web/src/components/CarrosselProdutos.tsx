@@ -3,6 +3,7 @@ import type { Produto } from '../types';
 import { rotuloArteProduto, rotuloPrecoProduto, seloFaixaProduto } from '../utils/format';
 import { produtoDisponivel } from '../utils/carrinho';
 import { SeloFaixaPreco, SeloIndisponivel } from './ui';
+import { AcabamentosCatalogo } from './Acabamentos';
 
 /**
  * Carrossel infinito da tela de boas-vindas: os produtos deslizam de lado
@@ -64,6 +65,7 @@ export function CarrosselProdutos({
           <span className="cg-descricao block">
             {rotuloArteProduto(produto.artFeeCents ?? 4000)}
           </span>
+          <AcabamentosCatalogo produto={produto} />
         </span>
       </>
     );

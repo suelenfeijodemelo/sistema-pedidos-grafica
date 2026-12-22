@@ -7,6 +7,7 @@ import { autenticacao, type AppEnv } from './middleware/auth';
 import { rotasAuth } from './routes/auth.routes';
 import { rotasOrders } from './routes/orders.routes';
 import { rotasProducts } from './routes/products.routes';
+import { rotasFinishes } from './routes/finishes.routes';
 import { rotasStatuses } from './routes/statuses.routes';
 import { rotasUsers } from './routes/users.routes';
 import { rotasConfig } from './routes/config.routes';
@@ -50,6 +51,7 @@ app.get('/api/health', (c) => ok(c, { ok: true, app: c.env.APP_NAME ?? 'CardGraf
 app.route('/api', rotasAuth());
 app.route('/api', rotasUsers());
 app.route('/api', rotasProducts());
+app.route('/api', rotasFinishes());
 app.route('/api', rotasStatuses());
 app.route('/api', rotasOrders());
 app.route('/api', rotasConfig());

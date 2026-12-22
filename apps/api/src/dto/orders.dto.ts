@@ -1,5 +1,8 @@
 import { z } from 'zod';
-import type { orderFiles, orderItems, orders, payments } from '../db/schema';
+import type { orderFiles, orderItemFinishes, orderItems, orders, payments } from '../db/schema';
+import { orderItemFinishDto, type OrderItemFinishDto } from './finishes.dto';
+
+export type { OrderItemFinishDto } from './finishes.dto';
 import { formatarCep, normalizarCep } from '../domain/cep';
 import {
   ETAPAS_RESPONSAVEL_PEDIDO,
@@ -46,6 +49,28 @@ export const itemPedidoSchema = z.object({
   heightMeters: z.number().positive().max(50).nullable().optional(),
   // Adesivo: 'com_recorte' soma o adicional por m² do produto.
   cutOption: z.enum(['', 'com_recorte', 'sem_recorte']).optional().default(''),
+  // Acabamentos escolhidos nesta linha (Rodada 8B): só o acabamento e
+  // a quantidade por peça. Preço NUNCA vem da tela — o servidor busca
+  // o vínculo do produto/variação e recalcula tudo.
+  finishes: z
+    .array(
+      z.object({
+        finishId: z
+          .number({ message: 'Escolha o acabamento do item (campo finishId).' })
+          .int('O acabamento do item precisa ser um identificador inteiro.')
+          .positive('Escolha um acabamento válido para o item.'),
+        quantityPerUnit: z
+          .number({ message: 'Informe a quantidade do acabamento por peça.' })
+          .int('A quantidade do acabamento por peça precisa ser um número inteiro.')
+          .min(1, 'A quantidade do acabamento por peça precisa ser pelo menos 1.')
+          .max(1_000_000, 'A quantidade do acabamento por peça está alta demais.')
+          .nullable()
+          .optional(),
+      }),
+      { message: 'Confira os acabamentos do item (campo finishes).' },
+    )
+    .max(50, 'O item pode ter no máximo 50 acabamentos.')
+    .optional(),
 });
 const formaPagamento = z.string().trim().max(60);
 export const criarPedidoSchema = z.object({
@@ -261,10 +286,27 @@ export interface ItemPedidoDto extends Omit<typeof orderItems.$inferSelect, neve
   heightMeters: number | null;
   areaM2: number | null;
   chargedAreaM2: number | null;
+  /**
+   * Retratos dos acabamentos desta linha (Rodada 8B). O total do item
+   * continua sendo só a base após a faixa; acabamentos são linhas
+   * separadas, somadas em `finishesTotalCents`. Pedido antigo: [] e 0.
+   */
+  finishes: OrderItemFinishDto[];
+  finishesTotalCents: number;
 }
-export function itemDto(i: typeof orderItems.$inferSelect): ItemPedidoDto {
+export function itemDto(
+  i: typeof orderItems.$inferSelect,
+  retratosAcabamentos: (typeof orderItemFinishes.$inferSelect)[] = [],
+): ItemPedidoDto {
+  const finishes = retratosAcabamentos
+    .filter((retrato) => retrato.orderItemId === i.id)
+    .sort((a, b) => a.id - b.id)
+    .map(orderItemFinishDto);
   return {
     ...i,
+    finishes,
+    finishesTotalCents:
+      i.finishesTotalCents ?? finishes.reduce((soma, f) => soma + f.totalCents, 0),
     cutOption: i.cutOption ?? '',
     widthMeters: i.widthMm != null ? i.widthMm / 1000 : null,
     heightMeters: i.heightMm != null ? i.heightMm / 1000 : null,
@@ -391,6 +433,12 @@ export interface PedidoDto extends Omit<typeof orders.$inferSelect, 'dueDate'> {
    */
   artApprovalDueDate: string | null;
   designerContactDueDate: string | null;
+  /**
+   * Total dos acabamentos (Rodada 8B), fora da faixa e do desconto
+   * geral: total = subtotal − desconto + acabamentos + arte.
+   * Pedido antigo sem retrato: 0.
+   */
+  finishesTotalCents: number;
   items: ItemPedidoDto[];
   files: ArquivoPedidoDto[];
 }
@@ -400,6 +448,7 @@ export function pedidoDto(
   files: (typeof orderFiles.$inferSelect)[],
   pagamentos?: (typeof payments.$inferSelect)[],
   clientEmail: string | null = null,
+  retratosAcabamentos: (typeof orderItemFinishes.$inferSelect)[] = [],
 ): PedidoDto {
   const criadoEm = new Date(pedido.createdAt);
   const arteContratada = pedido.artOption === 'contratar' && !Number.isNaN(criadoEm.getTime());
@@ -427,6 +476,10 @@ export function pedidoDto(
     // Pedido antigo/fixture sem a separação: desconto era só o geral.
     tierDiscountCents: pedido.tierDiscountCents ?? 0,
     globalDiscountCents: pedido.globalDiscountCents ?? pedido.discountCents,
+    // Pedido antigo/fixture sem acabamentos: total zero, sem retrato.
+    finishesTotalCents:
+      pedido.finishesTotalCents ??
+      retratosAcabamentos.reduce((soma, retrato) => soma + (retrato.totalCents ?? 0), 0),
     clientEmail,
     productionStatusLabel: rotuloStatusFixo(eixos.productionStatus),
     paymentStatusLabel: rotuloStatusFixo(eixos.paymentStatus),
@@ -443,7 +496,7 @@ export function pedidoDto(
     payments: (pagamentos ?? []).map(pagamentoDto),
     artApprovalDueDate: arteContratada ? dataPrevistaEntrega(4, criadoEm) : null,
     designerContactDueDate: arteContratada ? dataPrevistaEntrega(1, criadoEm) : null,
-    items: items.map(itemDto),
+    items: items.map((item) => itemDto(item, retratosAcabamentos)),
     files: files.map(arquivoDto),
   };
 }

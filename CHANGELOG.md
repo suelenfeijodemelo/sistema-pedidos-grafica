@@ -13,6 +13,46 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ### Adicionado
 
+- **Simplificação da compra (22/12/2026, branch `dev`, publicada só
+  no dev)**: cadastro de produto agrupado por
+  características com seções recolhíveis (m² sem tamanhos/cores),
+  configurador do produto com foto grande, escolhas em botões,
+  quantidade −/+, total/unitário sempre visíveis e detalhes/gabarito
+  recolhidos, e carrinho do cliente sem controles de gestão em massa.
+  Escolhas do configurador sobrevivem ao login do visitante. Sem mudar
+  cálculo de preço nem remover 50%/100%. Manual §60.
+
+- **Fase 1, Rodada 8B — acabamentos configuráveis (22/12/2026,
+  branch `dev`, publicada só no dev)**: decisões 6A (estrutura
+  vazia, sem seed), 7A (preços só do painel da administradora, nenhum
+  grátis inventado) e 8A (prazo soma o maior prazo adicional). Área
+  Acabamentos só da administradora em Produtos/Tabela, com cadastro
+  reutilizável (nome/descrição/foto no R2/ativo/ordem, cobrança por
+  linha/unidade/m² sobre a área cobrada/uma vez no pedido, preço
+  obrigatório, prazo adicional e quantidade própria com
+  mínimo/máximo/padrão) e vínculos por produto/variação (preço
+  sobrescrito, obrigatório, seleção única/múltipla com grupo, ativo,
+  ordem; variação substitui o produto e produto sem vínculo, como a
+  tag, não oferece nada). Catálogo do visitante com preços públicos;
+  equipe/cliente escolhem no carrinho; escolha desativada fica visível
+  fora do total e bloqueia até remover/trocar; recorte continua junto
+  na base, sem ser convertido. Cálculo base/faixa → acabamentos fora
+  da faixa e do desconto geral → arte; cobrança por pedido repetida
+  cobra o maior preço uma vez (`chargedOnce` só nela) e o prazo do
+  item soma só o maior adicional. Retrato em `order_item_finishes` e
+  totais por item/pedido em orçamento/WhatsApp/PDF/e-mail; pedido
+  antigo preservado. Migration V20 (D1/Postgres) sem seed e 6 rotas
+  novas de `finishes` (84 no total), com exemplos no Postman. Testes
+  novos: 28 (16 unitários + 12 de integração). Publicação só no dev
+  em 22/12/2026 junto da simplificação: migration V20 já aplicada
+  somente no D1 dev (18 produtos/5 pedidos/5 itens/2 usuários
+  preservados, 0 acabamentos, sem seed), Worker dev versão
+  `14d28844-f098-41d1-8378-b440d4409403` com 100% do tráfego do dev,
+  fumaça verde, `GET /api/finishes` sem login 401 e foto pública
+  respondendo 404 para id inexistente; staging apagado e conferido
+  ausente. Decisão 10 (cartão “até 3x sem juros”) segue pendente;
+  produção intocada. Detalhe no manual §59/§60 e em
+  `docs/OPERACAO.md`.
 
 - **Fase 1, Rodada 8A — faixas de preço e área mínima (22/12/2026,
   branch `dev`, só no dev)**: decisões 1A/2A/3A/4A/5A/9A. Faixas por
@@ -32,8 +72,10 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
   preservado. Migration V19 (D1/Postgres). Validação: 483 testes, integração 164, migration V19 só no D1 dev
   (18 produtos/5 pedidos/5 itens/2 usuários preservados), Worker dev
   versão `df8c5deb-2a04-4454-bc5a-85b764bb5d86` com 100% do tráfego
-  do dev, fumaça verde com 21 conferências e staging apagado. Rodada 8B e decisões 6–8/10 não iniciadas;
-  produção intocada. Detalhe no manual §58.
+  do dev, fumaça verde com 21 conferências e staging apagado. A
+  Rodada 8B (decisões 6A/7A/8A) está registrada acima, com publicação
+  no dev pendente; a decisão 10 (cartão) segue pendente e a produção
+  segue intocada. Detalhe no manual §58.
 
 - **Fase 1, Rodada 7 — responsáveis por etapa (21/12/2026, branch
   `dev`, publicado só no dev em 22/12/2026)**: pessoa específica por etapa interna

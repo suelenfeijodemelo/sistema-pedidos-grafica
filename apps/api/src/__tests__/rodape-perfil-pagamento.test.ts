@@ -427,6 +427,7 @@ describe('fluxo com pagamento confirmado e prazo', () => {
       pickupPointName: '',
       artOption: 'contratar',
       artFeeCents: 4000,
+      finishesTotalCents: 0,
       productionDays: 7,
       attendantId: 1,
       attendantName: 'Admin',

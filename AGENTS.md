@@ -469,7 +469,7 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     não foi testado.
 
 34. **Testes de integração completos e fumaça do dev** (manual §39,
-    `docs/TESTES.md`): as 78 rotas têm casos completos de integração
+    `docs/TESTES.md`): as 84 rotas têm casos completos de integração
     (Hono real + SQLite real, sem mocks de repositório; Rodadas 1–3) e o
     guarda-chuva falha se existir rota sem teste. Esperado vem das
     regras, não do código: divergência é `it.fails` listado no
@@ -742,5 +742,43 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     cobrada; área exata e prévia m² igual ao servidor. Visitante vê só
     vigentes; adm vê todas. Retrato em `order_items` e separação
     `tier/global_discount_cents`; antigo preservado. Nunca falar em
-    quantidade mínima. São **78 rotas** (sem rota nova). 8B/decisões
-    6–8/10 pendentes.
+    quantidade mínima. São **78 rotas** (sem rota nova). A 8B
+    (decisões 6A/7A/8A) é a regra 51; a decisão 10 (cartão) segue
+    pendente.
+
+51. **Fase 1, Rodada 8B — acabamentos configuráveis** (manual §59,
+    22/12/2026, publicação no dev pendente, migration V20): decisões
+    6A/7A/8A — estrutura vazia sem seed, preços só do painel da
+    administradora (nenhum grátis inventado; zero só explícito, no
+    cadastro ou no vínculo) e prazo pelo maior adicional. Área
+    Acabamentos só adm em Produtos/Tabela (servidor confere): cadastro
+    reutilizável nome/descrição/foto R2 (sem expor `photoKey`)/ativo/
+    ordem, cobrança `linha|unidade|m2|pedido` (m² sobre a área
+    cobrada exata), preço obrigatório, prazo adicional e quantidade
+    própria opcional min/max/padrão; excluir = desativar. Vínculo
+    produto/variação (`finishes` no produto substitui a lista) com
+    `priceOverrideCents` opcional, obrigatório, seleção
+    única/múltipla+grupo, ativo/ordem; variação substitui produto,
+    produto sem vínculo (tag) não oferece nada e inativo só a adm vê.
+    Visitante vê preços públicos no catálogo; equipe/cliente escolhem
+    no carrinho; escolha desativada visível fora do total bloqueia até
+    remover/trocar; recorte junto na base, sem converter. Cálculo
+    base/faixa → acabamentos fora da faixa e do desconto geral →
+    arte; `pedido` repetido cobra maior preço uma vez (`chargedOnce`
+    só nela); prazo item = base + maior adicional. Retrato
+    `order_item_finishes` + `finishesTotalCents` item/pedido em
+    orçamento/WhatsApp/PDF/e-mail; antigo preservado. V20 D1/Postgres
+    sem seed; 6 rotas novas de `finishes` (só a foto é pública), são
+    **84 rotas**. 28 testes novos (16 unitários + 12 integração;
+    expectativa 511 total/176 integração, sem afirmar
+    check/deploy/fumaça ainda). Decisão 10 (cartão) pendente; produção
+    só com `PUBLICAR`.
+
+52. **Simplificação da compra** (manual §60, 22/12/2026, branch dev):
+    cadastro agrupado por características (m² sem tamanhos/cores na
+    tela), configurador do produto em botões com total sempre visível
+    e escolhas guardadas junto do carrinho salvo (`config` em
+    `utils/carrinho.ts`, validadas contra o produto ao restaurar) e
+    carrinho do cliente sem seleção em massa (equipe mantém). Não
+    mudar cálculo de preço nesta rodada: combinação × adicional segue
+    pendente da dona; 50%/100% não foram removidos.

@@ -14,6 +14,8 @@
  *   pontos de retirada, clientes, notificações e CEP — Rodada 3.
  *   Com isso, as rotas têm casos completos (ver docs/TESTES.md).
  * - Passo 8, Rodada 2: +4 rotas de pagamentos (73 no total).
+ * - Fase 1, Rodada 8B: +6 rotas de acabamentos (84 no total; casos
+ *   completos em `fase1-rodada8b.test.ts`).
  */
 export interface RotaApi {
   metodo: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -21,9 +23,13 @@ export interface RotaApi {
   rota: string;
   /** Pública = visitante sem login pode chamar (middleware/auth.ts). */
   publica: boolean;
-  cobertura: 'conta-e-acesso' | 'catalogo-pedidos' | 'personalizar-notificacoes-cep';
+  cobertura:
+    | 'conta-e-acesso'
+    | 'catalogo-pedidos'
+    | 'personalizar-notificacoes-cep'
+    | 'acabamentos-rodada8b';
   /** Rodada em que os casos completos entram. */
-  rodada: 1 | 2 | 3;
+  rodada: 1 | 2 | 3 | 8;
 }
 
 const conta = (metodo: RotaApi['metodo'], rota: string, publica = false): RotaApi => ({
@@ -46,6 +52,13 @@ const rodada3 = (metodo: RotaApi['metodo'], rota: string, publica = false): Rota
   publica,
   cobertura: 'personalizar-notificacoes-cep',
   rodada: 3,
+});
+const acabamentos8b = (metodo: RotaApi['metodo'], rota: string, publica = false): RotaApi => ({
+  metodo,
+  rota,
+  publica,
+  cobertura: 'acabamentos-rodada8b',
+  rodada: 8,
 });
 
 export const TODAS_ROTAS_API: RotaApi[] = [
@@ -147,6 +160,15 @@ export const TODAS_ROTAS_API: RotaApi[] = [
 
   // CEP — cep.routes.ts (Rodada 3)
   rodada3('GET', '/api/cep/:cep'),
+
+  // Acabamentos — finishes.routes.ts (Fase 1, Rodada 8B): cadastro e
+  // foto só da administradora; só a leitura da foto é pública.
+  acabamentos8b('GET', '/api/finishes'),
+  acabamentos8b('POST', '/api/finishes'),
+  acabamentos8b('PATCH', '/api/finishes/:id'),
+  acabamentos8b('DELETE', '/api/finishes/:id'),
+  acabamentos8b('POST', '/api/finishes/:id/photo'),
+  acabamentos8b('GET', '/api/finishes/:id/photo', true),
 ];
 
 /** Troca os parâmetros por valores concretos para a varredura sem login. */

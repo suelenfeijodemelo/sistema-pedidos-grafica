@@ -5,6 +5,14 @@ import { useToasts } from '../components/Toasts';
 import { productsService } from '../services/cardgrafService';
 import type { FaixaPrecoProduto, Produto, Usuario, VariacaoProduto } from '../types';
 import {
+  EditorVinculosAcabamento,
+  PainelAcabamentosAdmin,
+  prepararVinculosAcabamento,
+  vinculosDoFormulario,
+  type VinculoAcabamentoFormulario,
+} from './AcabamentosAdmin';
+import { precoVinculoCentavos, rotuloPrecoAcabamento } from '../utils/acabamentos';
+import {
   ehPorM2,
   formatarAreaM2,
   precoM2Aplicado,
@@ -21,6 +29,20 @@ import {
  * modelo) com foto e descrição próprias, prazo de produção por produto e
  * por variação, cálculo valor unitário × quantidade. Sem tarja "simulado".
  */
+
+/** Seção recolhível do cadastro: agrupa por característica do produto. */
+function SecaoCadastro({ titulo, ajuda, aberta = false, children }: {
+  titulo: string; ajuda?: string; aberta?: boolean; children: React.ReactNode;
+}) {
+  return (
+    <details open={aberta} className="cg-painel rounded-2xl px-3 py-2">
+      <summary className="flex min-h-11 cursor-pointer items-center font-black">{titulo}</summary>
+      {ajuda && <p className="cg-descricao pb-2">{ajuda}</p>}
+      <div className="space-y-3 pb-2">{children}</div>
+    </details>
+  );
+}
+
 const paraCentavos = (texto: string) =>
   Math.round((parseFloat(texto.replace(/\./g, '').replace(',', '.')) || 0) * 100);
 const paraTexto = (centavos: number) => (centavos / 100).toFixed(2).replace('.', ',');
@@ -490,6 +512,9 @@ function EditorProduto({
     Boolean(produto.globalDiscountWithPriceTiers),
   );
   const [qtdSimulacao, setQtdSimulacao] = useState(100);
+  const [vinculosAcabamento, setVinculosAcabamento] = useState<VinculoAcabamentoFormulario[]>(
+    () => vinculosDoFormulario(produto),
+  );
   const [salvando, setSalvando] = useState(false);
 
   const unitarioSimulacao = Math.round(
@@ -539,6 +564,8 @@ function EditorProduto({
           factor: v.factor,
         })),
         ...prepararFaixasArea(faixas, areaMinima, descontoGeralComFaixas),
+        // Presente = substitui os vínculos de acabamento do produto.
+        finishes: prepararVinculosAcabamento(vinculosAcabamento),
       });
       toasts.sucesso(`Produto ${nome} atualizado!`);
       recarregar();
@@ -565,7 +592,7 @@ function EditorProduto({
 
   return (
     <form onSubmit={salvar} className="mt-3 space-y-3 rounded-2xl border-2 cg-borda-primaria p-3">
-      <p className="font-black">Alterar / editar produto</p>
+      <p className="font-black">Alterar / editar produto</p><p className="cg-descricao">1. Básico e preço abaixo; depois abra só as seções que este produto usa.</p>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <Campo rotulo="Nome">
           <input
@@ -686,6 +713,7 @@ function EditorProduto({
         </p>
       )}
 
+      <SecaoCadastro titulo="Faixas de preço e área mínima" ajuda="Só abra se este produto usa faixa por quantidade ou cobrança mínima por área.">
       <EditorFaixasArea
         faixas={faixas}
         setFaixas={setFaixas}
@@ -699,6 +727,18 @@ function EditorProduto({
         quantidadeSimulacao={qtdSimulacao}
       />
 
+      </SecaoCadastro>
+      <SecaoCadastro titulo="Acabamentos deste produto" ajuda="Vínculos opcionais/obrigatórios que o cliente escolhe no carrinho.">
+      <EditorVinculosAcabamento
+        vinculos={vinculosAcabamento}
+        setVinculos={setVinculosAcabamento}
+        variacoes={variacoes}
+      />
+      </SecaoCadastro>
+
+      <SecaoCadastro titulo="Características: tamanhos, cores e variações" aberta
+        ajuda={pricingMode === 'm2' ? 'Produto por m²: tamanho/cores não se aplicam (medida é largura × altura); variações continuam valendo.' : 'O que o cliente escolhe no configurador deste produto.'}>
+      {pricingMode !== 'm2' && (<>
       <div>
         <p className="font-bold">Tamanhos (fator de preço e descrição)</p>
         {tamanhos.map((t, i) => (
@@ -776,6 +816,7 @@ function EditorProduto({
         ))}
       </div>
 
+      </>)}
       <div>
         <p className="font-bold">Variações (cor / tamanho / modelo) — foto e descrição próprias</p>
         {variacoes.map((v, i) => (
@@ -887,6 +928,7 @@ function EditorProduto({
         </p>
       </div>
 
+      </SecaoCadastro>
       <div className="flex flex-wrap gap-2">
         <Botao type="submit" disabled={salvando}>
           {salvando ? 'Salvando...' : 'Salvar alterações do produto'}
@@ -929,6 +971,9 @@ export function AbaProdutos({
     altura: '',
   });
   const [novoDescontoGeralComFaixas, setNovoDescontoGeralComFaixas] = useState(false);
+  const [novosVinculosAcabamento, setNovosVinculosAcabamento] = useState<
+    VinculoAcabamentoFormulario[]
+  >([]);
   const toasts = useToasts();
 
   async function enviarArquivo(produto: Produto, tipo: 'photo' | 'template', arquivo: File | null) {
@@ -1011,6 +1056,7 @@ export function AbaProdutos({
             ],
         variations: [],
         ...prepararFaixasArea(novasFaixas, novaAreaMinima, novoDescontoGeralComFaixas),
+        finishes: prepararVinculosAcabamento(novosVinculosAcabamento),
       });
       setNovoNome('');
       setNovoPreco('');
@@ -1019,6 +1065,7 @@ export function AbaProdutos({
       setNovasFaixas([]);
       setNovaAreaMinima({ area: '', largura: '', altura: '' });
       setNovoDescontoGeralComFaixas(false);
+      setNovosVinculosAcabamento([]);
       setNovaDescricao('');
       toasts.sucesso('Produto criado! Use "Alterar / editar" para variações e foto.');
       recarregar();
@@ -1035,6 +1082,8 @@ export function AbaProdutos({
         do m² editável aqui.
         {!admin && ' Somente o administrador cadastra e edita produtos.'}
       </p>
+
+      {admin && <PainelAcabamentosAdmin recarregarProdutos={recarregar} />}
 
       {produtos.map((produto) => (
         <article
@@ -1131,6 +1180,17 @@ export function AbaProdutos({
                   {rotuloArteProduto(produto.artFeeCents ?? 4000).replace('criação de arte ', '')}
                 </strong>
               </p>
+              {(produto.finishes?.length ?? 0) > 0 && (
+                <p className="mt-1 text-sm break-words">
+                  Acabamentos:{' '}
+                  {produto.finishes
+                    ?.map(
+                      (v) =>
+                        `${v.finish.name} ${rotuloPrecoAcabamento(precoVinculoCentavos(v), v.finish)}${v.variationId ? ` (variação ${produto.variations.find((x) => x.id === v.variationId)?.label ?? ''})` : ''}${v.required ? ' obrigatório' : ''}${!v.active || !v.finish.active ? ' (desativado)' : ''}`,
+                    )
+                    .join(' • ')}
+                </p>
+              )}
               {produto.variations.length > 0 && (
                 <div className="mt-2 flex flex-wrap gap-2">
                   {produto.variations.map((v) => (
@@ -1348,6 +1408,7 @@ export function AbaProdutos({
               <strong>{reais(paraCentavos(novoPreco) * novaQtd)}</strong>
             </p>
           )}
+          <SecaoCadastro titulo="Faixas de preço e área mínima" ajuda="Opcional: só se este produto usa faixa ou área mínima.">
           <EditorFaixasArea
             faixas={novasFaixas}
             setFaixas={setNovasFaixas}
@@ -1368,6 +1429,14 @@ export function AbaProdutos({
             }
             quantidadeSimulacao={novaQtd}
           />
+          </SecaoCadastro>
+          <SecaoCadastro titulo="Acabamentos deste produto" ajuda="Opcional: vínculos que o cliente escolhe no carrinho.">
+          <EditorVinculosAcabamento
+            vinculos={novosVinculosAcabamento}
+            setVinculos={setNovosVinculosAcabamento}
+            variacoes={[]}
+          />
+          </SecaoCadastro>
           <p className="cg-descricao">
             Produto por unidade nasce com tamanhos PP/P/M/G e impressão em 1–4 cores; produto por m²
             pede largura × altura no pedido. Depois de criar, use “Alterar / editar produto” para

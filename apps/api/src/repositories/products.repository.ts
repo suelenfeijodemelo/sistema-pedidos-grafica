@@ -97,8 +97,19 @@ export class DrizzleProductsRepository implements ProductsRepository {
     return resultados[1];
   }
   async excluir(id: number) {
-    await this.db.delete(schema.productPriceTiers).where(eq(schema.productPriceTiers.productId, id));
-    await this.db.delete(schema.products).where(eq(schema.products.id, id));
+    // Excluir o produto não apaga o histórico: itens de pedidos já
+    // feitos guardam nome/preço/retratos (inclusive acabamentos) e só
+    // perdem o vínculo com o cadastro excluído. Faixas e vínculos de
+    // acabamento do produto saem junto, tudo num batch só.
+    await this.db.batch([
+      this.db
+        .update(schema.orderItems)
+        .set({ productId: null })
+        .where(eq(schema.orderItems.productId, id)),
+      this.db.delete(schema.productPriceTiers).where(eq(schema.productPriceTiers.productId, id)),
+      this.db.delete(schema.productFinishes).where(eq(schema.productFinishes.productId, id)),
+      this.db.delete(schema.products).where(eq(schema.products.id, id)),
+    ] as [never, never, never, never]);
   }
   /** Usado pelo seed do catálogo simulado. */
   async inserirVarios(dados: (typeof schema.products.$inferInsert)[]) {

@@ -4,6 +4,7 @@ import {
   AVISO_COMPROVANTE_PIX,
   dataBR,
   descricaoItemPedido,
+  linhasAcabamentosPedido,
   linhasCriacaoArte,
   linkWhatsApp,
   reais,
@@ -151,6 +152,9 @@ export function ModalOrcamento({ pedido, fechar }: { pedido: Pedido; fechar: () 
                 <span>-{reais(pedido.discountCents)}</span>
               </div>
             )}
+          {linhasAcabamentosPedido(pedido).map((linha, indice) => (
+            <p key={`acabamento-${indice}-${linha}`}>{linha}</p>
+          ))}
           {linhasCriacaoArte(pedido).map((linha, indice) => (
             <p key={`${indice}-${linha}`}>{linha}</p>
           ))}

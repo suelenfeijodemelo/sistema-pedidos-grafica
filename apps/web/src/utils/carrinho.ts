@@ -1,10 +1,18 @@
-import type { Produto } from '../types';
+import type { EscolhaAcabamento, Produto } from '../types';
 import {
   calcularTotaisComFaixas,
   proximaFaixaPreco,
   selecionarFaixaPreco,
 } from '@cardgraf/regras/pricing';
 import { calcularItemPorM2, ehPorM2, precoUnitario } from './format';
+import {
+  escolhasPadraoAcabamentos,
+  maiorPrazoAdicionalAcabamentos,
+  previaAcabamentoCentavos,
+  problemasAcabamentos,
+  vinculosAcabamentoAplicaveis,
+  type ProblemaAcabamento,
+} from './acabamentos';
 
 /**
  * Carrinho guardado no navegador (localStorage): só os ids dos produtos,
@@ -15,6 +23,26 @@ import { calcularItemPorM2, ehPorM2, precoUnitario } from './format';
  * conferidos pelo servidor ao salvar o pedido).
  */
 const CHAVE_CARRINHO = 'cardgraf_carrinho';
+/** Escolhas de acabamento do carrinho salvo, alinhadas aos ids acima. */
+const CHAVE_CARRINHO_ACABAMENTOS = 'cardgraf_carrinho_acabamentos';
+
+/** Acabamentos escolhidos de um item do carrinho guardado. */
+export interface ConfiguracaoItemSalvo {
+  size?: string;
+  colors?: number;
+  quantity?: number;
+  variationId?: string;
+  largura?: string;
+  altura?: string;
+  comRecorte?: boolean;
+}
+
+export interface AcabamentosItemSalvo {
+  productId: number;
+  finishes: EscolhaAcabamento[];
+  /** Escolhas do configurador do produto (sobrevivem ao login). */
+  config?: ConfiguracaoItemSalvo;
+}
 
 /** Produto comprável agora? Indisponível (active=false) aparece no
  * catálogo marcado, mas nunca entra no total nem finaliza (Rodada 3). */
@@ -50,11 +78,86 @@ export function limparCarrinhoSalvo() {
 
 export function salvarCarrinho(ids: number[]) {
   try {
-    if (ids.length === 0) localStorage.removeItem(CHAVE_CARRINHO);
-    else localStorage.setItem(CHAVE_CARRINHO, JSON.stringify(ids.slice(0, MAX_ITENS)));
+    if (ids.length === 0) {
+      localStorage.removeItem(CHAVE_CARRINHO);
+      localStorage.removeItem(CHAVE_CARRINHO_ACABAMENTOS);
+    } else localStorage.setItem(CHAVE_CARRINHO, JSON.stringify(ids.slice(0, MAX_ITENS)));
   } catch {
     // Navegador sem localStorage (modo privado antigo): o carrinho segue
     // valendo na tela, só não sobrevive ao login/recarregar.
+  }
+}
+
+/**
+ * Escolhas de acabamento guardadas junto do carrinho (Rodada 8B):
+ * sobrevivem a login/recarregar na mesma ordem dos ids. Só ids,
+ * quantidade própria e nome p/ exibição — preço é recalculado do
+ * catálogo atual e conferido pelo servidor ao salvar o pedido.
+ */
+export function lerAcabamentosCarrinhoSalvo(): AcabamentosItemSalvo[] {
+  try {
+    const bruto = localStorage.getItem(CHAVE_CARRINHO_ACABAMENTOS);
+    if (!bruto) return [];
+    const lista = JSON.parse(bruto) as unknown;
+    if (!Array.isArray(lista)) return [];
+    return lista.slice(0, MAX_ITENS).flatMap((item) => {
+      if (!item || typeof item !== 'object') return [];
+      const { productId, finishes, config } = item as {
+        productId?: unknown;
+        finishes?: unknown;
+        config?: unknown;
+      };
+      if (!Number.isInteger(productId) || !Array.isArray(finishes)) return [];
+      return [
+        {
+          productId: productId as number,
+          finishes: finishes.flatMap((escolha) => {
+            if (!escolha || typeof escolha !== 'object') return [];
+            const e = escolha as EscolhaAcabamento;
+            if (!Number.isInteger(e.finishId) || e.finishId <= 0) return [];
+            return [
+              {
+                finishId: e.finishId,
+                ...(typeof e.quantityPerUnit === 'number'
+                  ? { quantityPerUnit: e.quantityPerUnit }
+                  : {}),
+                ...(typeof e.nome === 'string' && e.nome ? { nome: e.nome } : {}),
+              },
+            ];
+          }),
+          ...(config && typeof config === 'object'
+            ? {
+                config: Object.fromEntries(
+                  Object.entries(config as Record<string, unknown>).filter(
+                    ([chave, valor]) =>
+                      (['size', 'variationId', 'largura', 'altura'].includes(chave) &&
+                        typeof valor === 'string') ||
+                      (['colors', 'quantity'].includes(chave) &&
+                        Number.isInteger(valor) &&
+                        (valor as number) > 0) ||
+                      (chave === 'comRecorte' && typeof valor === 'boolean'),
+                  ),
+                ) as ConfiguracaoItemSalvo,
+              }
+            : {}),
+        },
+      ];
+    });
+  } catch {
+    return [];
+  }
+}
+
+export function salvarAcabamentosCarrinho(itens: AcabamentosItemSalvo[]) {
+  try {
+    if (itens.length === 0) localStorage.removeItem(CHAVE_CARRINHO_ACABAMENTOS);
+    else
+      localStorage.setItem(
+        CHAVE_CARRINHO_ACABAMENTOS,
+        JSON.stringify(itens.slice(0, MAX_ITENS)),
+      );
+  } catch {
+    // Sem localStorage: as escolhas valem na sessão/formulário aberto.
   }
 }
 
@@ -70,6 +173,21 @@ export interface ItemCarrinhoConfigurado {
   larguraMetros?: number;
   alturaMetros?: number;
   comRecorte?: boolean;
+  /** Acabamentos escolhidos nesta linha (Rodada 8B). */
+  finishes?: EscolhaAcabamento[];
+}
+
+/** Prévia de um acabamento escolhido nesta linha do carrinho. */
+export interface AcabamentoLinhaCalculado {
+  finishId: number;
+  nome: string;
+  /** Valor cobrado nesta linha (0 quando 'pedido' já cobrou em outra). */
+  totalCents: number;
+  /** Valor antes do acerto 'uma vez por pedido'. */
+  totalBrutoCents: number;
+  cobradoUmaVez: boolean;
+  jaCobradoEmOutraLinha: boolean;
+  additionalDays: number;
 }
 
 export interface LinhaCarrinhoCalculada {
@@ -83,6 +201,13 @@ export interface LinhaCarrinhoCalculada {
   faixaDiscountPercentX100: number;
   quantidadeContadaFaixa: number;
   proximaFaixa: { minQuantity: number; discountPercentX100: number; faltam: number } | null;
+  /** Acabamentos cobrados nesta linha, separados do total do item. */
+  acabamentosCents: number;
+  acabamentos: AcabamentoLinhaCalculado[];
+  /** Maior prazo adicional dos acabamentos desta linha (sem somar). */
+  prazoAdicionalAcabamentos: number;
+  /** O que bloqueia finalizar por acabamento (indisponível etc.). */
+  problemasAcabamentos: ProblemaAcabamento[];
 }
 
 /**
@@ -90,6 +215,10 @@ export interface LinhaCarrinhoCalculada {
  * do ícone do topo e do servidor: linhas iguais somam para a faixa,
  * item com faixa sai do desconto geral (salvo interruptor do produto)
  * e a arte continua uma vez por linha. Indisponível fica fora de tudo.
+ * Acabamentos (Rodada 8B) entram separados, fora de faixa/desconto
+ * geral: total = subtotal − descontos + acabamentos + arte. Escolha
+ * desativada/removida fica fora do total e vira problema que bloqueia
+ * a finalização; 'pedido' repetido cobra uma vez, pelo maior valor.
  */
 export function calcularTotaisCarrinho(
   itens: ItemCarrinhoConfigurado[],
@@ -100,6 +229,7 @@ export function calcularTotaisCarrinho(
   descontoFaixas: number;
   descontoGeral: number;
   arte: number;
+  acabamentos: number;
   total: number;
   linhas: LinhaCarrinhoCalculada[];
 } {
@@ -177,13 +307,92 @@ export function calcularTotaisCarrinho(
         0,
       )
     : 0;
+  // Acabamentos por linha: prévia pela regra compartilhada; escolha
+  // fora do catálogo atual não entra no total (vira problema).
+  const acabamentosBrutos = bases.map((base) => {
+    const escolhas = base.item.finishes ?? [];
+    if (!base.disponivel) {
+      return {
+        detalhes: [] as AcabamentoLinhaCalculado[],
+        prazoAdicional: 0,
+        problemas: [] as ProblemaAcabamento[],
+      };
+    }
+    const aplicaveis = vinculosAcabamentoAplicaveis(base.item.produto, base.item.variationId);
+    const porId = new Map(aplicaveis.map((v) => [v.finishId, v]));
+    const areaCobradaMm2 = ehPorM2(base.item.produto)
+      ? calcularItemPorM2(
+          base.item.produto,
+          base.item.larguraMetros ?? 0,
+          base.item.alturaMetros ?? 0,
+          base.item.comRecorte ?? false,
+        ).areaCobradaMm2
+      : 0;
+    const detalhes = escolhas.flatMap((escolha) => {
+      const vinculo = porId.get(escolha.finishId);
+      if (!vinculo) return [];
+      const bruto = previaAcabamentoCentavos({
+        vinculo,
+        escolha,
+        quantidade: base.item.quantidade,
+        areaCobradaMm2,
+      });
+      return [
+        {
+          finishId: escolha.finishId,
+          nome: vinculo.finish.name,
+          totalCents: bruto,
+          totalBrutoCents: bruto,
+          cobradoUmaVez: vinculo.finish.pricingMode === 'pedido',
+          jaCobradoEmOutraLinha: false,
+          additionalDays: vinculo.finish.additionalDays || 0,
+        },
+      ];
+    });
+    return {
+      detalhes,
+      prazoAdicional: maiorPrazoAdicionalAcabamentos(
+        base.item.produto,
+        base.item.variationId,
+        escolhas,
+      ),
+      problemas: problemasAcabamentos(base.item.produto, base.item.variationId, escolhas),
+    };
+  });
+  // 'pedido' repetido: cobra uma vez só, na linha de maior valor.
+  const maiorPedidoPorAcabamento = new Map<number, { linha: number; valor: number }>();
+  acabamentosBrutos.forEach((linha, indice) => {
+    for (const detalhe of linha.detalhes) {
+      if (!detalhe.cobradoUmaVez) continue;
+      const atual = maiorPedidoPorAcabamento.get(detalhe.finishId);
+      if (!atual || detalhe.totalBrutoCents > atual.valor) {
+        maiorPedidoPorAcabamento.set(detalhe.finishId, {
+          linha: indice,
+          valor: detalhe.totalBrutoCents,
+        });
+      }
+    }
+  });
+  acabamentosBrutos.forEach((linha, indice) => {
+    for (const detalhe of linha.detalhes) {
+      if (!detalhe.cobradoUmaVez) continue;
+      const cobrada = maiorPedidoPorAcabamento.get(detalhe.finishId)?.linha === indice;
+      detalhe.totalCents = cobrada ? detalhe.totalBrutoCents : 0;
+      detalhe.jaCobradoEmOutraLinha = !cobrada;
+    }
+  });
+  const acabamentos = acabamentosBrutos.reduce(
+    (soma, linha) => soma + linha.detalhes.reduce((s, d) => s + d.totalCents, 0),
+    0,
+  );
   return {
     subtotal: calculado.subtotalCents,
     desconto: calculado.discountCents,
     descontoFaixas: calculado.tierDiscountCents,
     descontoGeral: calculado.globalDiscountCents,
     arte,
-    total: calculado.totalCents + arte,
+    acabamentos,
+    total: calculado.totalCents + acabamentos + arte,
     linhas: bases.map((base, indice) => {
       const linha = calculado.linhas[indice];
       const { faixa, proxima, quantidadeContada } = selecionadas[indice];
@@ -205,6 +414,13 @@ export function calcularTotaisCarrinho(
               faltam: Math.max(0, proxima.minQuantity - quantidadeContada),
             }
           : null,
+        acabamentosCents: acabamentosBrutos[indice].detalhes.reduce(
+          (soma, d) => soma + d.totalCents,
+          0,
+        ),
+        acabamentos: acabamentosBrutos[indice].detalhes,
+        prazoAdicionalAcabamentos: acabamentosBrutos[indice].prazoAdicional,
+        problemasAcabamentos: acabamentosBrutos[indice].problemas,
       };
     }),
   };
@@ -235,6 +451,9 @@ export function totalEstimadoCarrinhoCents(ids: number[], produtos: Produto[]): 
       larguraMetros: 1,
       alturaMetros: 1,
       comRecorte: produto.supportsCut,
+      // Estimativa do topo já inclui os acabamentos obrigatórios da
+      // configuração padrão; opcionais entram quando escolhidos.
+      finishes: escolhasPadraoAcabamentos(produto, produto.variations[0]?.id ?? ''),
     });
   }
   return calcularTotaisCarrinho(itens).total;

@@ -6,6 +6,12 @@ export type ItemRegistro = typeof schema.orderItems.$inferSelect;
 export type ArquivoRegistro = typeof schema.orderFiles.$inferSelect;
 export type PagamentoRegistro = typeof schema.payments.$inferSelect;
 export type ResponsavelEtapaRegistro = typeof schema.orderStageAssignments.$inferSelect;
+export type AcabamentoItemRegistro = typeof schema.orderItemFinishes.$inferSelect;
+/** Retrato de acabamento ainda sem pedido/item (nascem na gravação). */
+export type NovoRetratoAcabamento = Omit<
+  typeof schema.orderItemFinishes.$inferInsert,
+  'orderId' | 'orderItemId'
+>;
 
 export interface FiltroPedidos {
   clientUserId?: number;
@@ -76,6 +82,8 @@ export interface OrdersRepository {
     itens: Omit<typeof schema.orderItems.$inferInsert, 'orderId'>[],
     pagamentos: Omit<typeof schema.payments.$inferInsert, 'orderId'>[],
     responsaveis?: Omit<typeof schema.orderStageAssignments.$inferInsert, 'orderId'>[],
+    /** Retratos de acabamento por item, na mesma ordem dos itens (8B). */
+    acabamentosPorItem?: NovoRetratoAcabamento[][],
   ): Promise<{ pedido: PedidoRegistro; pagamentos: PagamentoRegistro[] }>;
   /** Pedido já criado com esta chave de idempotência (Passo 9). */
   buscarPorChaveIdempotencia?(chave: string): Promise<PedidoRegistro | undefined>;
@@ -89,6 +97,15 @@ export interface OrdersRepository {
   atualizarArteItens?(itens: { id: number; artFeeCents: number }[]): Promise<void>;
   /** Itens de vários pedidos numa consulta só (evita N+1 na listagem). */
   itensDosPedidos(orderIds: number[]): Promise<ItemRegistro[]>;
+  /**
+   * Retratos de acabamento (Rodada 8B) de vários pedidos/itens numa
+   * consulta só. Opcionais só p/ fakes antigos; o real sempre tem.
+   */
+  acabamentosDosPedidos?(orderIds: number[]): Promise<AcabamentoItemRegistro[]>;
+  acabamentosDosItens?(orderItemIds: number[]): Promise<AcabamentoItemRegistro[]>;
+  inserirAcabamentosItens?(
+    retratos: (typeof schema.orderItemFinishes.$inferInsert)[],
+  ): Promise<void>;
   arquivosDosPedidos(orderIds: number[]): Promise<ArquivoRegistro[]>;
   arquivosDoPedido(orderId: number): Promise<ArquivoRegistro[]>;
   /**
@@ -426,6 +443,9 @@ export class DrizzleOrdersRepository implements OrdersRepository {
         .delete(schema.orderStageAssignments)
         .where(inArray(schema.orderStageAssignments.orderId, lote));
       await this.db.delete(schema.payments).where(inArray(schema.payments.orderId, lote));
+      await this.db
+        .delete(schema.orderItemFinishes)
+        .where(inArray(schema.orderItemFinishes.orderId, lote));
       await this.db.delete(schema.orderItems).where(inArray(schema.orderItems.orderId, lote));
       await this.db.delete(schema.orders).where(inArray(schema.orders.id, lote));
     }
@@ -459,19 +479,46 @@ export class DrizzleOrdersRepository implements OrdersRepository {
     itens: Omit<typeof schema.orderItems.$inferInsert, 'orderId'>[],
     pagamentos: Omit<typeof schema.payments.$inferInsert, 'orderId'>[],
     responsaveis: Omit<typeof schema.orderStageAssignments.$inferInsert, 'orderId'>[] = [],
+    acabamentosPorItem: NovoRetratoAcabamento[][] = [],
   ) {
     const idDoPedido = sql`(SELECT id FROM orders WHERE code = ${pedido.code})`;
     const ITENS_POR_LOTE = 4;
     const comandos: unknown[] = [this.db.insert(schema.orders).values(pedido).returning()];
-    for (let i = 0; i < itens.length; i += ITENS_POR_LOTE) {
-      comandos.push(
-        this.db.insert(schema.orderItems).values(
-          itens.slice(i, i + ITENS_POR_LOTE).map((item) => ({
-            ...item,
-            orderId: idDoPedido as unknown as number,
-          })),
-        ),
-      );
+    const temAcabamentos = acabamentosPorItem.some((retratos) => retratos.length > 0);
+    if (!temAcabamentos) {
+      for (let i = 0; i < itens.length; i += ITENS_POR_LOTE) {
+        comandos.push(
+          this.db.insert(schema.orderItems).values(
+            itens.slice(i, i + ITENS_POR_LOTE).map((item) => ({
+              ...item,
+              orderId: idDoPedido as unknown as number,
+            })),
+          ),
+        );
+      }
+    } else {
+      // Com acabamentos, cada item grava sozinho e os retratos dele
+      // logo em seguida, apontando para o item recém-gravado deste
+      // pedido (MAX(id) do pedido, dentro da mesma transação) — assim
+      // retrato nunca cai no item errado e tudo desfaz junto se algo
+      // falhar. Sem acabamento, vale o lote de 4 de sempre.
+      const idDoItemRecemGravado = sql`(SELECT MAX(id) FROM order_items WHERE order_id = (SELECT id FROM orders WHERE code = ${pedido.code}))`;
+      itens.forEach((item, indice) => {
+        comandos.push(
+          this.db
+            .insert(schema.orderItems)
+            .values({ ...item, orderId: idDoPedido as unknown as number }),
+        );
+        for (const retrato of acabamentosPorItem[indice] ?? []) {
+          comandos.push(
+            this.db.insert(schema.orderItemFinishes).values({
+              ...retrato,
+              orderId: idDoPedido as unknown as number,
+              orderItemId: idDoItemRecemGravado as unknown as number,
+            }),
+          );
+        }
+      });
     }
     for (const pagamento of pagamentos) {
       comandos.push(
@@ -523,6 +570,7 @@ export class DrizzleOrdersRepository implements OrdersRepository {
       .delete(schema.orderStageAssignments)
       .where(eq(schema.orderStageAssignments.orderId, id));
     await this.db.delete(schema.payments).where(eq(schema.payments.orderId, id));
+    await this.db.delete(schema.orderItemFinishes).where(eq(schema.orderItemFinishes.orderId, id));
     await this.db.delete(schema.orderItems).where(eq(schema.orderItems.orderId, id));
     await this.db.delete(schema.orders).where(eq(schema.orders.id, id));
   }
@@ -549,6 +597,33 @@ export class DrizzleOrdersRepository implements OrdersRepository {
     return orderIds.length
       ? this.db.select().from(schema.orderItems).where(inArray(schema.orderItems.orderId, orderIds))
       : Promise.resolve([]);
+  }
+  acabamentosDosPedidos(orderIds: number[]) {
+    return orderIds.length
+      ? this.db
+          .select()
+          .from(schema.orderItemFinishes)
+          .where(inArray(schema.orderItemFinishes.orderId, orderIds))
+          .orderBy(asc(schema.orderItemFinishes.id))
+      : Promise.resolve([]);
+  }
+  acabamentosDosItens(orderItemIds: number[]) {
+    return orderItemIds.length
+      ? this.db
+          .select()
+          .from(schema.orderItemFinishes)
+          .where(inArray(schema.orderItemFinishes.orderItemId, orderItemIds))
+          .orderBy(asc(schema.orderItemFinishes.id))
+      : Promise.resolve([]);
+  }
+  async inserirAcabamentosItens(retratos: (typeof schema.orderItemFinishes.$inferInsert)[]) {
+    // Lotes pequenos pelo limite de variáveis do D1, igual aos itens.
+    const RETRATOS_POR_LOTE = 4;
+    for (let i = 0; i < retratos.length; i += RETRATOS_POR_LOTE) {
+      await this.db
+        .insert(schema.orderItemFinishes)
+        .values(retratos.slice(i, i + RETRATOS_POR_LOTE));
+    }
   }
   arquivosDosPedidos(orderIds: number[]) {
     return orderIds.length

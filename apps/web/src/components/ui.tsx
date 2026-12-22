@@ -26,7 +26,7 @@ export function Botao(
   return (
     <button
       {...resto}
-      className={`max-w-full rounded-xl px-4 py-2.5 font-bold break-words disabled:opacity-50 ${cores} ${className ?? ''}`}
+      className={`min-h-11 max-w-full rounded-xl px-4 py-2.5 font-bold break-words disabled:opacity-50 ${cores} ${className ?? ''}`}
     />
   );
 }
@@ -59,7 +59,7 @@ export function Campo(props: { rotulo: string; children: React.ReactNode }) {
   );
 }
 
-export const classeInput = 'cg-input w-full min-w-0 rounded-xl px-3 py-2.5 text-base outline-none';
+export const classeInput = 'cg-input min-h-11 w-full min-w-0 rounded-xl px-3 py-2.5 text-base';
 
 /**
  * Modal/pop-up responsivo compartilhado (estilos .cg-modal* em index.css):

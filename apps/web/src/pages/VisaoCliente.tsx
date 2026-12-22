@@ -5,13 +5,13 @@ import {
   SeloFaixaPreco,
   SeloIndisponivel,
   classeInput,
-  classeModal,
-  classeModalFundo,
 } from '../components/ui';
-import { produtoDisponivel } from '../utils/carrinho';
+import { produtoDisponivel, type AcabamentosItemSalvo, type ConfiguracaoItemSalvo } from '../utils/carrinho';
+import { ConfiguradorProduto } from '../components/ConfiguradorProduto';
 import { useToasts } from '../components/Toasts';
 import type { Pedido, Produto, StatusPersonalizado, Usuario } from '../types';
 import { rotuloArteProduto, rotuloPrazoDiasUteis, rotuloPrecoProduto, seloFaixaProduto } from '../utils/format';
+import { AcabamentosCatalogo } from '../components/Acabamentos';
 import { ListaPedidos } from './Pedidos';
 import { MeuPerfil } from './MeuPerfil';
 
@@ -33,7 +33,9 @@ export function VisaoCliente({
   personalizados,
   abrirOrcamento,
   carrinhoInicial = [],
+  acabamentosCarrinhoInicial = [],
   aoMudarCarrinho,
+  aoMudarAcabamentosCarrinho,
   aoPedirLogin,
   buscaControlada,
   aoMudarBuscaControlada,
@@ -58,7 +60,10 @@ export function VisaoCliente({
   abrirOrcamento: (p: Pedido) => void;
   /** Itens guardados no navegador (carrinho do visitante/cliente). */
   carrinhoInicial?: number[];
+  /** Escolhas de acabamento salvas, alinhadas a carrinhoInicial. */
+  acabamentosCarrinhoInicial?: AcabamentosItemSalvo[];
   aoMudarCarrinho?: (ids: number[]) => void;
+  aoMudarAcabamentosCarrinho?: (itens: AcabamentosItemSalvo[]) => void;
   /** Visitante clicou em finalizar: App mostra login/cadastro. */
   aoPedirLogin?: () => void;
   /** Busca controlada pelo topo (App → BoasVindas → aqui); sem ela, interna. */
@@ -113,11 +118,12 @@ export function VisaoCliente({
   // (remover item lá atualiza o selo e o carrinho guardado aqui).
   const [carrinho, setCarrinho] = useState<number[]>(carrinhoInicial);
   const carrinhoRef = useRef<number[]>(carrinhoInicial);
+  const acabamentosSalvosRef = useRef<AcabamentosItemSalvo[]>(acabamentosCarrinhoInicial);
   // Só persiste o que veio do carrinho: o item padrão do formulário
   // ("Registrar pedido" sem passar pelo catálogo) não vira carrinho.
   const carrinhoAtivoRef = useRef(carrinhoInicial.length > 0);
   const [quantidadeCarrinho, setQuantidadeCarrinho] = useState(carrinhoInicial.length);
-  const [adicaoCarrinho, setAdicaoCarrinho] = useState<{ produtoId: number; nonce: number } | null>(
+  const [adicaoCarrinho, setAdicaoCarrinho] = useState<{ produtoId: number; nonce: number; config?: ConfiguracaoItemSalvo } | null>(
     null,
   );
   const [formularioMontado, setFormularioMontado] = useState(
@@ -145,7 +151,7 @@ export function VisaoCliente({
     aoMudarCarrinho?.(ids);
   }
 
-  function adicionarAoCarrinho(produto: Produto, finalizar = false) {
+  function adicionarAoCarrinho(produto: Produto, finalizar = false, config?: ConfiguracaoItemSalvo) {
     if (!produtoDisponivel(produto)) {
       toasts.erro(
         new Error(
@@ -163,7 +169,12 @@ export function VisaoCliente({
     const novos = [...carrinhoRef.current, produto.id];
     atualizarCarrinho(novos);
     setQuantidadeCarrinho(visitante ? novos.length : (n) => n + 1);
-    setAdicaoCarrinho({ produtoId: produto.id, nonce: Date.now() + Math.random() });
+    setAdicaoCarrinho({ produtoId: produto.id, nonce: Date.now() + Math.random(), config });
+    if (config) {
+      const novosSalvos = [...acabamentosSalvosRef.current, { productId: produto.id, finishes: [], config }];
+      acabamentosSalvosRef.current = novosSalvos;
+      aoMudarAcabamentosCarrinho?.(novosSalvos);
+    }
     if (!visitante) setFormularioMontado(true);
     if (finalizar) {
       // Visitante conclui só logado: carrinho já está guardado e volta
@@ -453,10 +464,11 @@ export function VisaoCliente({
                       <span className="cg-descricao block">
                         {rotuloArteProduto(produto.artFeeCents ?? 4000)}
                       </span>
+                      <AcabamentosCatalogo produto={produto} />
                     </p>
                     {produtoDisponivel(produto) ? (
-                      <Botao className="mt-2 w-full" onClick={() => adicionarAoCarrinho(produto)}>
-                        Adicionar ao carrinho
+                      <Botao className="mt-2 min-h-11 w-full" onClick={() => setImagemExpandida(produto)}>
+                        Ver e configurar
                       </Botao>
                     ) : (
                       <Botao className="mt-2 w-full" disabled>
@@ -482,6 +494,7 @@ export function VisaoCliente({
             produtos={produtos}
             usuario={usuario}
             produtosIniciais={carrinho}
+            acabamentosIniciais={acabamentosCarrinhoInicial}
             adicaoCarrinho={adicaoCarrinho}
             aoContinuarEscolhendo={() => setAba('catalogo')}
             aoMudarItens={setQuantidadeCarrinho}
@@ -489,10 +502,15 @@ export function VisaoCliente({
             aoMudarItensIds={(ids) => {
               if (carrinhoAtivoRef.current) atualizarCarrinho(ids);
             }}
+            aoMudarAcabamentosItens={(itens) => {
+              acabamentosSalvosRef.current = itens;
+              if (carrinhoAtivoRef.current) aoMudarAcabamentosCarrinho?.(itens);
+            }}
             aoSalvar={(pedido) => {
               abrirOrcamento(pedido);
               carrinhoAtivoRef.current = false;
               atualizarCarrinho([]);
+              aoMudarAcabamentosCarrinho?.([]);
               setQuantidadeCarrinho(0);
               aoMudarTotalCarrinho?.(0);
               setAdicaoCarrinho(null);
@@ -520,83 +538,15 @@ export function VisaoCliente({
       )}
 
       {imagemExpandida && (
-        <div
-          className={`${classeModalFundo} z-50 items-center bg-black/70`}
-          onClick={() => setImagemExpandida(null)}
-          role="dialog"
-          aria-label={imagemExpandida.name}
-        >
-          <figure
-            className={`imagem-expandida ${classeModal('lg')} cg-modal-coluna cg-card rounded-3xl shadow-xl`}
-            onClick={(e) => e.stopPropagation()}
-          >
-            {imagemExpandida.photoUrl ? (
-              <img
-                src={imagemExpandida.photoUrl}
-                alt={imagemExpandida.name}
-                className={`max-h-[42dvh] w-full shrink-0 object-cover sm:max-h-[52dvh] ${produtoDisponivel(imagemExpandida) ? '' : 'opacity-50 grayscale'}`}
-              />
-            ) : (
-              <div className="flex h-48 shrink-0 items-center justify-center cg-painel text-7xl sm:h-64">
-                📦
-              </div>
-            )}
-            <figcaption className="min-h-0 overflow-y-auto p-4">
-              <p className="cg-titulo">{imagemExpandida.name}</p>
-              {!produtoDisponivel(imagemExpandida) && (
-                <p className="mt-1">
-                  <SeloIndisponivel />
-                </p>
-              )}
-              <p className="cg-descricao">{imagemExpandida.description}</p>
-              {imagemExpandida.variations.map((v) => (
-                <p key={v.id} className="mt-1 text-sm">
-                  <strong>{v.label}:</strong> {v.description || '—'}
-                  {v.productionDays !== null
-                    ? ` • prazo ${rotuloPrazoDiasUteis(v.productionDays)}`
-                    : ''}
-                </p>
-              ))}
-              <p className="mt-2">
-                <strong
-                  className={`cg-texto-primaria ${produtoDisponivel(imagemExpandida) ? '' : 'opacity-50'}`}
-                >
-                  {rotuloPrecoProduto(imagemExpandida)}
-                </strong>{' '}
-                <SeloFaixaPreco texto={seloFaixaProduto(imagemExpandida)} />
-                • prazo de produção {rotuloPrazoDiasUteis(imagemExpandida.productionDays)}
-                <span className="cg-descricao block">
-                  {rotuloArteProduto(imagemExpandida.artFeeCents ?? 4000)}
-                </span>
-              </p>
-              {produtoDisponivel(imagemExpandida) ? (
-                <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                  <Botao
-                    variante="claro"
-                    onClick={() => {
-                      adicionarAoCarrinho(imagemExpandida);
-                      setImagemExpandida(null);
-                    }}
-                  >
-                    Adicionar ao carrinho
-                  </Botao>
-                  <Botao
-                    onClick={() => {
-                      adicionarAoCarrinho(imagemExpandida, true);
-                      setImagemExpandida(null);
-                    }}
-                  >
-                    {visitante ? 'Adicionar e entrar para finalizar' : 'Adicionar e finalizar'}
-                  </Botao>
-                </div>
-              ) : (
-                <Botao className="mt-3 w-full" disabled>
-                  Indisponível
-                </Botao>
-              )}
-            </figcaption>
-          </figure>
-        </div>
+        <ConfiguradorProduto
+          produto={imagemExpandida}
+          visitante={visitante}
+          aoFechar={() => setImagemExpandida(null)}
+          aoAdicionar={(config, finalizar) => {
+            adicionarAoCarrinho(imagemExpandida, finalizar, config);
+            setImagemExpandida(null);
+          }}
+        />
       )}
     </div>
   );

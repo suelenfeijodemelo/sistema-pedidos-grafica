@@ -5,6 +5,7 @@ import type { NotificationsService } from './notifications.service';
 import type { NotificacoesExternasService } from './notificacoes-externas.service';
 import type { OrdersRepository } from '../repositories/orders.repository';
 import type { ProductsRepository } from '../repositories/products.repository';
+import type { FinishesRepository } from '../repositories/finishes.repository';
 import type { Storage } from '../repositories/storage';
 import type { TokenPayload } from '../security/auth';
 import type {
@@ -51,6 +52,7 @@ export class OrdersService {
     },
     notifications?: NotificationsService,
     externas?: NotificacoesExternasService,
+    finishes?: FinishesRepository,
   ) {
     const deps = [
       orders,
@@ -60,6 +62,7 @@ export class OrdersService {
       extras,
       notifications,
       externas,
+      finishes,
     ] as const;
     this.criarPedido = new CriarPedidoService(...deps);
     this.statusPedido = new StatusPedidoService(...deps);

@@ -9,18 +9,19 @@ teste de fumaça do ambiente dev e registrou a decisão da dona sobre o
 status inicial do valor manual (seção 8, item 10). O Passo 8 separou
 produção/pagamento (Rodada 1), criou a tabela de pagamentos com 4 rotas
 novas (Rodada 2) e a tela "Registrar pagamento" sobre essa API
-(Rodada 3, com recusa do informado). **Todas as 78 rotas têm casos completos.** Serve para ninguém esquecer uma rota e para o
+(Rodada 3, com recusa do informado). **Todas as 84 rotas têm casos completos.** Serve para ninguém esquecer uma rota e para o
 resultado esperado de cada teste vir da **regra combinada**, não do
 comportamento atual do código.
 
-> **Contagem conferida no código em 21/12/2026:** são **78 rotas** `/api`.
+> **Contagem conferida no código em 22/12/2026:** são **84 rotas** `/api`.
 > Eram 69 até o Passo 8, Rodada 2, que acrescentou as 4 rotas de
 > pagamentos do pedido; a Fase 1, Rodada 6 acrescentou as 3 rotas de
-> restaurar padrão/cópia/desfazer do Personalizar e a Rodada 7 as 2 de
-> responsáveis por etapa. `orders.routes.ts` tem **20** rotas (inclui
+> restaurar padrão/cópia/desfazer do Personalizar, a Rodada 7 as 2 de
+> responsáveis por etapa e a Rodada 8B as 6 de acabamentos
+> (`finishes`). `orders.routes.ts` tem **20** rotas (inclui
 > `GET /api/storage/status`, `GET /api/clients`, `GET /api/summary`, as
 > 4 de `payments` e as 2 de `stage-assignments`). Este documento lista
-> as 78.
+> as 84.
 >
 > **Fase 1, Rodada 1 (20/12/2026):** contato obrigatório no pedido,
 > e-mail do cliente no DTO e mostrar/ocultar senha (manual §51), sem
@@ -138,6 +139,32 @@ comportamento atual do código.
 > contagens preservadas, versão `df8c5deb-2a04-4454-bc5a-85b764bb5d86`,
 > fumaça verde com 21 conferências, bundle/catálogo conferidos e
 > `/api/orders` sem login 401); staging apagado e produção intocada.
+>
+> **Fase 1, Rodada 8B (22/12/2026):** acabamentos configuráveis
+> (manual §59; decisões 6A/7A/8A), com 6 rotas novas de `finishes`
+> (84 rotas no total; tabela na seção 7.10). Unitários em
+> `fase1-rodada8b.test.ts` (16): quatro cobranças
+> (linha/unidade/m²/pedido) com quantidade própria, m² sobre a área
+> cobrada exata com área mínima e recorte juntos, cobrança por pedido
+> repetida uma vez pelo maior preço, prazo pelo maior adicional,
+> prévia do carrinho igual ao servidor (faixa/desconto geral não
+> abatem acabamento; vínculo da variação substitui o do produto;
+> obrigatório/grupo única/quantidade), preço obrigatório sem grátis
+> inventado, preço da tela descartado, DTO sem `photoKey` e
+> orçamento/PDF/WhatsApp/e-mail com retrato e pedido antigo sem linha
+> nova. Integração em `integracao/fase1-rodada8b.test.ts` (12): só
+> administradora lista/cria/edita/desativa/envia foto (visitante 401,
+> demais perfis 403, foto pública), preço obrigatório/zero explícito,
+> vínculos produto/variação com inativos só p/ a adm e recusas sem
+> gravar, cobrança no pedido (linha/unidade/m²/pedido repetido com
+> `chargedOnce`), faixa/desconto geral fora do acabamento,
+> obrigatório/grupo única e recusas (duplicado, outro produto,
+> inativo, quantidade fora) sem gravar, retrato imutável após
+> mudar/desativar cadastro e vínculo e pedido antigo preservado.
+> Expectativa após esta documentação: **511 testes** no total e **176
+> de integração**. Publicação no dev, migration V20 no D1 dev,
+> `npm run check` e fumaça da Rodada 8B **ainda não são afirmados**
+> (registro pendente em `docs/OPERACAO.md`); produção intocada.
 
 > **Rodada agendada de 21/12/2026:** as rotas do dia são as **78**
 > (5 novas desde 19/12: 3 da Rodada 6 e 2 da Rodada 7, já com casos
@@ -237,7 +264,7 @@ Onde fica cada peça (Rodada 1, sem dependência nova — custo zero,
   pela API. E-mail/WhatsApp desligados, igual ao ambiente dev; quando o
   fluxo precisa do código de 6 dígitos, o teste grava o **hash** do
   código direto no banco real, como o envio faria.
-- `apps/api/src/__tests__/integracao/rotas.ts` — inventário das 78 rotas
+- `apps/api/src/__tests__/integracao/rotas.ts` — inventário das 84 rotas
   com cobertura/rodada de cada uma.
 - `apps/api/src/__tests__/integracao/cobertura-rotas.test.ts` — o
   guarda-chuva da seção 6 + varredura sem login de todas as rotas.
@@ -283,7 +310,11 @@ Onde fica cada peça (Rodada 1, sem dependência nova — custo zero,
   clientes duplicados, produto indisponível, cadastro sem estado
   civil, arte por produto, restaurar padrão do Personalizar e
   responsáveis por etapa), mais `confiabilidade.test.ts` (Passo 9) e
-  `login-tentativas.test.ts` (Passo 10, Rodada D).
+  `login-tentativas.test.ts` (Passo 10, Rodada D). Rodada 8A em
+  `fase1-rodada8a.test.ts` + `integracao/fase1-rodada8a.test.ts` e
+  Rodada 8B em `fase1-rodada8b.test.ts` (16 unitários) +
+  `integracao/fase1-rodada8b.test.ts` (12 de integração, incluindo as
+  6 rotas de `finishes`).
 - `scripts/fumaca.mjs` — teste de fumaça do ambiente dev (Rodada 3):
   poucas requisições só de leitura no link publicado (página/assets com
   Content-Type certo, cache da borda — `/assets/*` imutável, index
@@ -416,13 +447,13 @@ Implementado na Rodada 1 em `cobertura-rotas.test.ts`:
   neste documento e ganhar casos).
 - Este documento também é conferido: toda rota do inventário precisa
   aparecer nas tabelas da seção 7, senão o teste falha.
-- **Varredura sem login de todas as 78 rotas:** rota protegida sem login
+- **Varredura sem login de todas as 84 rotas:** rota protegida sem login
   responde 401 `NAO_AUTENTICADO`; rota pública não barra o visitante.
   É o caso mínimo de cada rota; os casos completos (sucesso, 403 por
   perfil, inválido, inexistente, dado de outro) entraram por rodada —
   conta/acesso na Rodada 1, catálogo/pedidos na 2 e
   personalização/pontos/clientes/notificações/CEP na 3 e pagamentos
-  do Passo 8 na Rodada 2. Todas as 78 rotas estão cobertas; rota nova sem casos completos deve ser barrada
+  do Passo 8 na Rodada 2 e acabamentos na Fase 1, Rodada 8B. Todas as 84 rotas estão cobertas; rota nova sem casos completos deve ser barrada
   na revisão, além do guarda-chuva.
 - Fora da conta, de propósito: o curinga `ALL /api/*` (404 de rota
   inexistente) e o curinga `ALL *` que serve o frontend (não é API).
@@ -435,12 +466,13 @@ atendente + designer (designer = mesmas permissões do atendente,
 públicas são só as de `middleware/auth.ts` (método + caminho exato);
 todas as outras exigem login antes de qualquer permissão.
 
-**Status de cobertura:** Rodadas 1–3 e Passo 8 (Rodadas 1–2)
-entregues — **todas as 78 rotas** com casos completos: conta/acesso
-(auth + users + health), catálogo/status/pedidos/pagamentos
-(products + statuses + orders + payments),
-personalização/pontos/clientes (config), notificações e CEP, mais
-fluxos ponta a ponta e a varredura sem login das 78 rotas.
+**Status de cobertura:** Rodadas 1–3, Passo 8 (Rodadas 1–2) e Fase 1
+(até a Rodada 8B) — **todas as 84 rotas** com casos completos:
+conta/acesso (auth + users + health),
+catálogo/status/pedidos/pagamentos (products + statuses + orders +
+payments), personalização/pontos/clientes (config), notificações,
+CEP e acabamentos (finishes), mais fluxos ponta a ponta e a
+varredura sem login das 84 rotas.
 
 ### 7.1 Conta e acesso — `auth.routes.ts` (15 rotas) · Rodada 1
 
@@ -564,6 +596,28 @@ fluxos ponta a ponta e a varredura sem login das 78 rotas.
 | Método | Rota          | Perfis permitidos | Regra (referência)              | Casos                                           | Status   |
 | ------ | ------------- | ----------------- | ------------------------------- | ----------------------------------------------- | -------- |
 | GET    | `/api/health` | visitante e todos | Saúde da API pública; manual §8 | S visitante responde `{ ok: true }` no envelope | Rodada 1 |
+
+### 7.10 Acabamentos — `finishes.routes.ts` (6 rotas) · Fase 1, Rodada 8B
+
+| Método | Rota                       | Perfis permitidos        | Regra (referência)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Casos                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Status    |
+| ------ | -------------------------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| GET    | `/api/finishes`            | admin                    | Cadastro reutilizável só da administradora em Produtos/Tabela; estrutura vazia sem seed (6A), preços só do painel (7A); manual §59                                                                                                                                                                                                                                                                                                                                                                                                                                      | S lista ativos/inativos com nome/descrição/foto/cobrança/preço/prazo/quantidade própria/ordem, sem `photoKey`; 401 visitante; 403-atendente, 403-designer, 403-cliente                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Rodada 8B |
+| POST   | `/api/finishes`            | admin                    | Criar exige `priceCents` (zero só explícito, nenhum grátis inventado); cobrança linha/unidade/m2/pedido; quantidade própria com mínimo/máximo/padrão coerentes; manual §59                                                                                                                                                                                                                                                                                                                                                                                          | S 201 cria e devolve o acabamento; 401; 403-atendente/designer/cliente sem gravar; 400 sem preço, preço negativo, nome vazio, cobrança inválida e quantidade incoerente, nomeando o campo                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Rodada 8B |
+| PATCH  | `/api/finishes/:id`        | admin                    | Editar cadastro (nome/descrição/foto/ativo/ordem/cobrança/preço/prazo/quantidade) sem alterar retrato de pedido antigo; manual §59                                                                                                                                                                                                                                                                                                                                                                                                                                     | S edita e a leitura seguinte confere; desativar tira das novas escolhas e preserva pedido antigo; 401; 403-atendente/designer/cliente; 400 inválido nomeando o campo; 404 inexistente                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Rodada 8B |
+| DELETE | `/api/finishes/:id`        | admin                    | Excluir é desativação segura (some das novas escolhas, histórico/retrato preservados); manual §59                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | S desativa e devolve o acabamento inativo; escolha já no carrinho fica visível fora do total e bloqueia até remover/trocar; pedido antigo intacto; 401; 403-atendente/designer/cliente; 404 inexistente                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Rodada 8B |
+| POST   | `/api/finishes/:id/photo`  | admin                    | Foto do acabamento no R2 (campo form-data `arquivo`), servida pela rota pública sem expor a chave interna; manual §59                                                                                                                                                                                                                                                                                                                                                                                                                                                 | S envia imagem real e `photoUrl` passa a apontar p/ a rota da foto; 401; 403-atendente/designer/cliente sem gravar; 400 arquivo inválido/ausente; 404 inexistente                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Rodada 8B |
+| GET    | `/api/finishes/:id/photo`  | visitante e todos        | Foto pública p/ o catálogo do visitante (preços públicos vêm no produto vinculado); manual §59                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | S visitante recebe a imagem com Content-Type; 404 sem foto/inexistente, sem vazar `photoKey`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Rodada 8B |
+
+Vínculo com produto/variação e escolha no item não têm rota própria:
+entram em `PATCH /api/products/:id` (campo `finishes`, lista substitui
+os vínculos; preço sobrescrito, obrigatório, seleção única/múltipla
+com grupo, ativo, ordem; variação substitui o produto) e em
+`POST /api/orders` (item com `finishes: [{ finishId,
+quantityPerUnit? }]`, preço recalculado no servidor, cobrança
+base/faixa → acabamentos fora da faixa/desconto geral → arte,
+`chargedOnce` na cobrança por pedido repetida e prazo pelo maior
+adicional), cobertos nos casos dessas rotas e em
+`integracao/fase1-rodada8b.test.ts`.
 
 ## 8. Erros conhecidos (`it.fails`)
 

@@ -20,6 +20,77 @@ export interface VariacaoProduto {
   factor: number;
 }
 
+/**
+ * Acabamentos (Fase 1, Rodada 8B): estrutura nasce vazia (decisão 6A) —
+ * nenhum acabamento/preço é semeado; a administradora cadastra no
+ * painel (decisão 7A) e vincula por produto/variação. O prazo do
+ * pedido usa o maior adicional, sem somar (decisão 8A).
+ */
+export type ModoCobrancaAcabamento = 'linha' | 'unidade' | 'm2' | 'pedido';
+export type ModoSelecaoAcabamento = 'unica' | 'multipla';
+
+/** FinishDto da API (cadastro global do acabamento, só adm gerencia). */
+export interface Acabamento {
+  id: number;
+  name: string;
+  description: string;
+  photoUrl: string | null;
+  active: boolean;
+  sortOrder: number;
+  pricingMode: ModoCobrancaAcabamento;
+  priceCents: number;
+  additionalDays: number;
+  quantityEnabled: boolean;
+  minQuantityPerUnit: number | null;
+  maxQuantityPerUnit: number | null;
+  defaultQuantityPerUnit: number | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+/** Vínculo acabamento × produto (variationId vazio/nulo = produto inteiro). */
+export interface VinculoAcabamentoProduto {
+  id: number;
+  productId: number;
+  finishId: number;
+  variationId: string | null;
+  /** null = preço do painel; 0 = grátis explícito neste vínculo. */
+  priceOverrideCents: number | null;
+  /** Preço público efetivo (sobrescrito ou do painel), calculado na API. */
+  priceCents: number;
+  required: boolean;
+  selectionMode: ModoSelecaoAcabamento;
+  groupKey: string | null;
+  active: boolean;
+  sortOrder: number;
+  finish: Acabamento;
+}
+
+/** Escolha de acabamento numa linha do carrinho/formulário. */
+export interface EscolhaAcabamento {
+  finishId: number;
+  quantityPerUnit?: number;
+  /** Nome guardado p/ a escolha continuar visível se sair do catálogo. */
+  nome?: string;
+}
+
+/** Retrato do acabamento no item do pedido (não muda com o painel). */
+export interface AcabamentoItemPedido {
+  id: number;
+  finishId: number | null;
+  productFinishId: number | null;
+  name: string;
+  pricingMode: ModoCobrancaAcabamento;
+  priceCents: number;
+  quantityPerUnit: number | null;
+  totalQuantity: number | null;
+  chargedAreaM2?: number | null;
+  chargedAreaM2X10000?: number | null;
+  totalCents: number;
+  additionalDays: number;
+  chargedOnce: boolean;
+}
+
 export interface FaixaPrecoProduto {
   id: number;
   productId: number;
@@ -56,6 +127,8 @@ export interface Produto {
   minHeightMm?: number | null;
   globalDiscountWithPriceTiers?: boolean;
   priceTiers?: FaixaPrecoProduto[];
+  /** Vínculos de acabamento deste produto (Rodada 8B); vazio = nenhum. */
+  finishes?: VinculoAcabamentoProduto[];
   photoUrl: string | null;
   /** Disponibilidade (Fase 1, Rodada 3): false = aparece marcado
    * "Indisponível", sem botão de compra. Ausente em fixture antiga = ativo. */
@@ -105,6 +178,9 @@ export interface ItemPedido {
   heightMeters: number | null;
   areaM2: number | null;
   chargedAreaM2?: number | null;
+  /** Retratos dos acabamentos desta linha (vazio em pedido antigo). */
+  finishes?: AcabamentoItemPedido[];
+  finishesTotalCents?: number;
 }
 
 export interface ArquivoPedido {
@@ -218,6 +294,9 @@ export interface Pedido {
   discountCents: number;
   tierDiscountCents?: number;
   globalDiscountCents?: number;
+  /** Acabamentos fora de faixa/desconto geral: total = subtotal −
+   *  descontos + acabamentos + arte (Rodada 8B). */
+  finishesTotalCents?: number;
   totalCents: number;
   depositPercent: number;
   paidOption: string;

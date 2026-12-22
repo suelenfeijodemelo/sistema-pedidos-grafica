@@ -101,9 +101,7 @@ export const products = sqliteTable(
     minHeightMm: integer('min_height_mm'),
     // Item com faixa aplicada só entra também no desconto geral se a
     // administradora ligar este interruptor (padrão desligado).
-    globalDiscountWithPriceTiers: integer('global_discount_with_price_tiers')
-      .notNull()
-      .default(0),
+    globalDiscountWithPriceTiers: integer('global_discount_with_price_tiers').notNull().default(0),
     createdAt: text('created_at').notNull(),
   },
   (t) => [
@@ -171,6 +169,10 @@ export const orders = sqliteTable(
     pickupPointName: text('pickup_point_name').notNull().default(''),
     artOption: text('art_option').notNull().default(''),
     artFeeCents: integer('art_fee_cents').notNull().default(0),
+    // Total dos acabamentos do pedido (V20, Rodada 8B): fora da faixa
+    // e do desconto geral; total = subtotal − desconto + acabamentos
+    // + arte. Pedido antigo = 0, sem retrato de acabamento.
+    finishesTotalCents: integer('finishes_total_cents').notNull().default(0),
     productionDays: integer('production_days'),
     attendantId: integer('attendant_id'),
     attendantName: text('attendant_name').notNull().default(''),
@@ -278,9 +280,7 @@ export const orderItems = sqliteTable(
     // quantidade somada das linhas iguais e desconto desta linha.
     baseUnitPriceCents: integer('base_unit_price_cents'),
     priceTierMinQuantity: integer('price_tier_min_quantity'),
-    priceTierDiscountPercentX100: integer('price_tier_discount_percent_x100')
-      .notNull()
-      .default(0),
+    priceTierDiscountPercentX100: integer('price_tier_discount_percent_x100').notNull().default(0),
     priceTierCountedQuantity: integer('price_tier_counted_quantity'),
     priceTierDiscountCents: integer('price_tier_discount_cents').notNull().default(0),
     // Retrato da área cobrada e dos mínimos do produto (V19).
@@ -288,6 +288,10 @@ export const orderItems = sqliteTable(
     minAreaM2X10000: integer('min_area_m2_x10000'),
     minWidthMm: integer('min_width_mm'),
     minHeightMm: integer('min_height_mm'),
+    // Soma dos retratos de acabamento alocados nesta linha (V20).
+    // O total do item continua sendo só a base após a faixa; os
+    // acabamentos são linhas separadas do orçamento.
+    finishesTotalCents: integer('finishes_total_cents').notNull().default(0),
   },
   (t) => [index('idx_order_items_order').on(t.orderId)],
 );
@@ -320,6 +324,115 @@ export const productPriceTiers = sqliteTable(
       t.minQuantity,
     ),
     index('idx_product_price_tiers_active_validity').on(t.active, t.startsOn, t.endsOn),
+  ],
+);
+
+/**
+ * Acabamentos (V20, Rodada 8B): cadastro da administradora, nasce
+ * VAZIO (decisão 6A, sem seed) e preço só existe se ela cadastrar
+ * (decisão 7A; zero só se ela cadastrar zero). Excluir é desativação
+ * segura (`active = 0`), nunca apagar o histórico dos pedidos.
+ * `photoKey` é interno (R2) e nunca sai em DTO; `photoUrl` guarda uma
+ * URL externa opcional informada no painel.
+ */
+export const finishes = sqliteTable(
+  'finishes',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    name: text('name').notNull(),
+    description: text('description').notNull().default(''),
+    photoKey: text('photo_key'),
+    photoUrl: text('photo_url'),
+    active: integer('active').notNull().default(1),
+    sortOrder: integer('sort_order').notNull().default(0),
+    // 'linha' | 'unidade' | 'm2' | 'pedido' (ver @cardgraf/regras/pricing).
+    pricingMode: text('pricing_mode').notNull().default('linha'),
+    priceCents: integer('price_cents').notNull(),
+    additionalDays: integer('additional_days').notNull().default(0),
+    quantityEnabled: integer('quantity_enabled').notNull().default(0),
+    minQuantityPerUnit: integer('min_quantity_per_unit'),
+    maxQuantityPerUnit: integer('max_quantity_per_unit'),
+    defaultQuantityPerUnit: integer('default_quantity_per_unit'),
+    createdById: integer('created_by_id'),
+    createdByName: text('created_by_name').notNull().default(''),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [index('idx_finishes_active_sort_name').on(t.active, t.sortOrder, t.name)],
+);
+
+/**
+ * Vínculo acabamento × produto (V20): `variationId` vazio = produto
+ * inteiro; preenchido = só aquela variação e substitui o vínculo do
+ * produto inteiro para o mesmo acabamento. `priceOverrideCents` nulo
+ * = vale o preço do acabamento. Seleção única com `groupKey` forma um
+ * grupo (no máximo um; obrigatório exige ao menos um do grupo).
+ */
+export const productFinishes = sqliteTable(
+  'product_finishes',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    productId: integer('product_id').notNull(),
+    finishId: integer('finish_id').notNull(),
+    variationId: text('variation_id').notNull().default(''),
+    priceOverrideCents: integer('price_override_cents'),
+    required: integer('required').notNull().default(0),
+    // 'unica' | 'multipla'
+    selectionMode: text('selection_mode').notNull().default('multipla'),
+    groupKey: text('group_key').notNull().default(''),
+    active: integer('active').notNull().default(1),
+    sortOrder: integer('sort_order').notNull().default(0),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('idx_product_finishes_product_finish_variation').on(
+      t.productId,
+      t.finishId,
+      t.variationId,
+    ),
+    index('idx_product_finishes_product_variation_sort').on(
+      t.productId,
+      t.variationId,
+      t.sortOrder,
+    ),
+    index('idx_product_finishes_finish').on(t.finishId),
+    index('idx_product_finishes_active').on(t.active),
+  ],
+);
+
+/**
+ * Retrato do acabamento no item do pedido (V20): nome, modo, preço,
+ * quantidades, área cobrada, total e prazo adicional do momento da
+ * compra. Mudar/desativar acabamento ou vínculo depois NUNCA altera
+ * este retrato — por isso `finishId`/`productFinishId` são referências
+ * históricas SEM chave estrangeira: excluir produto/acabamento não
+ * apaga nem trava o histórico. `chargedOnce` marca a ocorrência que
+ * carrega a cobrança única "por pedido" (as demais têm total zero).
+ */
+export const orderItemFinishes = sqliteTable(
+  'order_item_finishes',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    orderId: integer('order_id').notNull(),
+    orderItemId: integer('order_item_id').notNull(),
+    finishId: integer('finish_id').notNull(),
+    productFinishId: integer('product_finish_id'),
+    name: text('name').notNull(),
+    pricingMode: text('pricing_mode').notNull(),
+    priceCents: integer('price_cents').notNull(),
+    quantityPerUnit: integer('quantity_per_unit').notNull().default(1),
+    totalQuantity: integer('total_quantity').notNull().default(1),
+    chargedAreaM2X10000: integer('charged_area_m2_x10000'),
+    totalCents: integer('total_cents').notNull().default(0),
+    additionalDays: integer('additional_days').notNull().default(0),
+    chargedOnce: integer('charged_once').notNull().default(0),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [
+    index('idx_order_item_finishes_item').on(t.orderItemId),
+    index('idx_order_item_finishes_order').on(t.orderId),
+    index('idx_order_item_finishes_finish').on(t.finishId),
   ],
 );
 

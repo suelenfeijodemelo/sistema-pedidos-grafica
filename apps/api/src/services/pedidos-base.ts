@@ -24,6 +24,7 @@ import type {
 } from '../repositories/orders.repository';
 import type { UsuarioRegistro } from '../repositories/users.repository';
 import type { ProductsRepository } from '../repositories/products.repository';
+import type { FinishesRepository } from '../repositories/finishes.repository';
 import type { Storage } from '../repositories/storage';
 import type { TokenPayload } from '../security/auth';
 import {
@@ -60,6 +61,9 @@ export class PedidosBase {
     },
     protected notifications?: NotificationsService,
     protected externas?: NotificacoesExternasService,
+    // Acabamentos (Rodada 8B). Opcional só p/ dublês unitários antigos;
+    // no sistema real o container sempre injeta o repositório.
+    protected finishes?: FinishesRepository,
   ) {}
 
   /** E-mails das contas dos clientes dos pedidos, em 1 consulta. */
@@ -123,9 +127,7 @@ export class PedidosBase {
     });
   }
 
-  protected historicoResponsavelDto(
-    linhas: ResponsavelEtapaRegistro[],
-  ): HistoricoResponsavelDto[] {
+  protected historicoResponsavelDto(linhas: ResponsavelEtapaRegistro[]): HistoricoResponsavelDto[] {
     return linhas.map((linha) => ({
       id: linha.id,
       stage: linha.stage as HistoricoResponsavelDto['stage'],
@@ -182,8 +184,7 @@ export class PedidosBase {
       ...dto,
       stageAssignments: assignments,
       currentStage: etapaAtual,
-      currentStageResponsible:
-        assignments.find((a) => a.stage === etapaAtual) ?? null,
+      currentStageResponsible: assignments.find((a) => a.stage === etapaAtual) ?? null,
       paymentStageResponsible: assignments.find((a) => a.stage === 'pagamento') ?? null,
       needsResponsible: assignments.some((a) => a.needsResponsible),
     };
@@ -195,18 +196,21 @@ export class PedidosBase {
     usuario?: TokenPayload,
   ): Promise<PedidoDto[]> {
     const ids = pedidos.map((p) => p.id);
-    const [itens, arquivos, pagamentos, emails, responsaveis] = await Promise.all([
-      this.orders.itensDosPedidos(ids),
-      this.orders.arquivosDosPedidos(ids),
-      // Pagamentos em lote (sem N+1): paidCents/falta pagar saem só
-      // dos confirmados da tabela payments.
-      this.orders.pagamentosDosPedidos?.(ids),
-      this.emailsDosClientes(pedidos),
-      // Responsáveis são internos: só busca/monta p/ equipe.
-      usuario && ehEquipe(usuario)
-        ? this.responsaveisResumidos(pedidos)
-        : Promise.resolve(new Map<number, ResponsavelEtapaDto[]>()),
-    ]);
+    const [itens, arquivos, pagamentos, emails, responsaveis, retratosAcabamentos] =
+      await Promise.all([
+        this.orders.itensDosPedidos(ids),
+        this.orders.arquivosDosPedidos(ids),
+        // Pagamentos em lote (sem N+1): paidCents/falta pagar saem só
+        // dos confirmados da tabela payments.
+        this.orders.pagamentosDosPedidos?.(ids),
+        this.emailsDosClientes(pedidos),
+        // Responsáveis são internos: só busca/monta p/ equipe.
+        usuario && ehEquipe(usuario)
+          ? this.responsaveisResumidos(pedidos)
+          : Promise.resolve(new Map<number, ResponsavelEtapaDto[]>()),
+        // Retratos de acabamento em lote (sem N+1); pedido antigo = [].
+        this.orders.acabamentosDosPedidos?.(ids) ?? Promise.resolve([]),
+      ]);
     return pedidos.map((pedido) => {
       const dto = pedidoDto(
         pedido,
@@ -214,6 +218,7 @@ export class PedidosBase {
         arquivos.filter((a) => a.orderId === pedido.id),
         pagamentos?.filter((pagamento) => pagamento.orderId === pedido.id),
         pedido.clientUserId != null ? (emails.get(pedido.clientUserId) ?? null) : null,
+        retratosAcabamentos.filter((retrato) => retrato.orderId === pedido.id),
       );
       return usuario && ehEquipe(usuario)
         ? this.comResponsaveis(dto, pedido, responsaveis.get(pedido.id) ?? [])
@@ -343,23 +348,26 @@ export class PedidosBase {
     pagamentosFornecidos?: PagamentoRegistro[],
     usuario?: TokenPayload,
   ): Promise<PedidoDto> {
-    const [itens, arquivos, pagamentos, emails, responsaveis] = await Promise.all([
-      this.orders.itensDosPedidos([pedido.id]),
-      this.orders.arquivosDosPedidos([pedido.id]),
-      pagamentosFornecidos === undefined
-        ? this.pagamentosDoPedido(pedido.id)
-        : Promise.resolve(pagamentosFornecidos),
-      this.emailsDosClientes([pedido]),
-      usuario && ehEquipe(usuario)
-        ? this.responsaveisResumidos([pedido])
-        : Promise.resolve(new Map<number, ResponsavelEtapaDto[]>()),
-    ]);
+    const [itens, arquivos, pagamentos, emails, responsaveis, retratosAcabamentos] =
+      await Promise.all([
+        this.orders.itensDosPedidos([pedido.id]),
+        this.orders.arquivosDosPedidos([pedido.id]),
+        pagamentosFornecidos === undefined
+          ? this.pagamentosDoPedido(pedido.id)
+          : Promise.resolve(pagamentosFornecidos),
+        this.emailsDosClientes([pedido]),
+        usuario && ehEquipe(usuario)
+          ? this.responsaveisResumidos([pedido])
+          : Promise.resolve(new Map<number, ResponsavelEtapaDto[]>()),
+        this.orders.acabamentosDosPedidos?.([pedido.id]) ?? Promise.resolve([]),
+      ]);
     const dto = pedidoDto(
       pedido,
       itens,
       arquivos,
       pagamentos,
       pedido.clientUserId != null ? (emails.get(pedido.clientUserId) ?? null) : null,
+      retratosAcabamentos,
     );
     return usuario && ehEquipe(usuario)
       ? this.comResponsaveis(dto, pedido, responsaveis.get(pedido.id) ?? [])

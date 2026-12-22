@@ -2,6 +2,7 @@ import { criarDb } from './db/client';
 import type { Bindings } from './env';
 import { DrizzleOrdersRepository } from './repositories/orders.repository';
 import { DrizzleProductsRepository } from './repositories/products.repository';
+import { DrizzleFinishesRepository } from './repositories/finishes.repository';
 import { DrizzleStatusesRepository } from './repositories/statuses.repository';
 import { R2Storage } from './repositories/storage';
 import { DrizzleUsersRepository } from './repositories/users.repository';
@@ -14,6 +15,7 @@ import { ConfigService } from './services/config.service';
 import { AuthService } from './services/auth.service';
 import { OrdersService } from './services/orders.service';
 import { ProductsService } from './services/products.service';
+import { FinishesService } from './services/finishes.service';
 import { StatusesService } from './services/statuses.service';
 import { UsersService } from './services/users.service';
 import { NotificationsService } from './services/notifications.service';
@@ -36,11 +38,12 @@ export function criarServicos(
   const storage = new R2Storage(env.FILES);
   const usersRepo = new DrizzleUsersRepository(db);
   const productsRepo = new DrizzleProductsRepository(db);
+  const finishesRepo = new DrizzleFinishesRepository(db);
   const statusesRepo = new DrizzleStatusesRepository(db);
   const ordersRepo = new DrizzleOrdersRepository(db);
   const configRepo = new DrizzleConfigRepository(db);
 
-  const products = new ProductsService(productsRepo, storage);
+  const products = new ProductsService(productsRepo, storage, finishesRepo);
   // Canais externos compartilhados: códigos (auth) e avisos ao cliente
   // (pedido registrado/status) usam o mesmo Brevo/WAHA configurado.
   const emailService = criarEmailService(env);
@@ -76,6 +79,7 @@ export function criarServicos(
     ),
     users: new UsersService(usersRepo, notifications, emailService, env.JWT_SECRET),
     products,
+    finishes: new FinishesService(finishesRepo, storage),
     statuses: new StatusesService(statusesRepo, ordersRepo),
     // storage = R2 (FILES): imagens de aparência moram lá (Rodada C).
     config: new ConfigService(configRepo, ordersRepo, notifications, usersRepo, storage),
@@ -91,6 +95,7 @@ export function criarServicos(
       { config: configRepo, users: usersRepo, statuses: statusesRepo },
       notifications,
       notificacoesExternas,
+      finishesRepo,
     ),
   };
 }

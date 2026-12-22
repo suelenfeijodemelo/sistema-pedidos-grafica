@@ -5,6 +5,7 @@ import { normalizarAparencia } from '../utils/tema';
 import logoCardGraf from '../assets/logo-cardgraf.svg';
 import { produtoDisponivel } from '../utils/carrinho';
 import { SeloFaixaPreco, SeloIndisponivel } from './ui';
+import { AcabamentosCatalogo } from './Acabamentos';
 
 /**
  * Vitrine da página de início (identidade/tema CardGraf):
@@ -660,6 +661,7 @@ function CartaoProdutoVitrine({
         </strong>
         <SeloFaixaPreco texto={seloFaixaProduto(produto)} />
         <span className="cg-descricao block">{rotuloArteProduto(produto.artFeeCents ?? 4000)}</span>
+        <AcabamentosCatalogo produto={produto} />
       </span>
     </>
   );

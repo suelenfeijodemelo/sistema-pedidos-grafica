@@ -577,6 +577,7 @@ describe('pedido: CEP gravado e sinal do cliente', () => {
       pickupPointName: '',
       artOption: 'enviar',
       artFeeCents: 0,
+      finishesTotalCents: 0,
       productionDays: 7,
       attendantId: 1,
       attendantName: 'Suelen',

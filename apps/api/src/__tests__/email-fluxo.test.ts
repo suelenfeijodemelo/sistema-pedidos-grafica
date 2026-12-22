@@ -732,6 +732,7 @@ describe('fluxo do pedido e prazo após aprovação', () => {
       pickupPointName: '',
       artOption: 'contratar',
       artFeeCents: 4000,
+      finishesTotalCents: 0,
       productionDays: 7,
       attendantId: 2,
       attendantName: 'Atendente',

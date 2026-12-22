@@ -1,6 +1,14 @@
 import { z } from 'zod';
 import type { productPriceTiers, products } from '../db/schema';
 import type { ColorOption, ProductVariation, SizeOption } from '../domain/catalogo';
+import {
+  productFinishOptionDto,
+  vinculoAcabamentoProdutoSchema,
+  type ProductFinishOptionDto,
+} from './finishes.dto';
+import type { VinculoComAcabamentoRegistro } from '../repositories/finishes.repository';
+
+export type { FinishDto, ProductFinishOptionDto } from './finishes.dto';
 
 const sizeOption = z.object({
   label: z.string().min(1).max(40),
@@ -91,6 +99,17 @@ const campoArte = {
     .optional(),
 };
 
+// Acabamentos do produto (Rodada 8B): quando a lista vem, substitui
+// todos os vínculos; ausente, não mexe nos vínculos atuais.
+const campoAcabamentosProduto = {
+  finishes: z
+    .array(vinculoAcabamentoProdutoSchema, {
+      message: 'Confira os acabamentos do produto (campo finishes).',
+    })
+    .max(100, 'O produto pode ter no máximo 100 vínculos de acabamento.')
+    .optional(),
+};
+
 export const criarProdutoSchema = z.object({
   name: z.string().trim().min(1, 'Informe o nome do produto.'),
   category: z.string().trim().max(80).optional(),
@@ -103,6 +122,7 @@ export const criarProdutoSchema = z.object({
   ...camposM2,
   ...campoArte,
   ...camposFaixasArea,
+  ...campoAcabamentosProduto,
 });
 // Sem .default() aqui: editar um campo não pode zerar os outros.
 export const atualizarProdutoSchema = z.object({
@@ -117,6 +137,7 @@ export const atualizarProdutoSchema = z.object({
   ...camposM2,
   ...campoArte,
   ...camposFaixasArea,
+  ...campoAcabamentosProduto,
   active: z.boolean().optional(),
 });
 export type CriarProdutoDto = z.infer<typeof criarProdutoSchema>;
@@ -186,6 +207,12 @@ export interface ProdutoDto {
   globalDiscountWithPriceTiers: boolean;
   /** Faixas vigentes p/ cliente/visitante; todas p/ administradora. */
   priceTiers: FaixaPrecoDto[];
+  /**
+   * Acabamentos oferecidos: administradora vê vínculos/acabamentos
+   * inativos p/ editar; cliente/visitante/equipe só vínculo ativo com
+   * acabamento ativo (filtro feito no serviço, em lote sem N+1).
+   */
+  finishes: ProductFinishOptionDto[];
   photoUrl: string | null;
   hasTemplate: boolean;
   templateName: string | null;
@@ -206,6 +233,7 @@ export function parseVariations(raw: string | null | undefined): ProductVariatio
 export function produtoDto(
   p: typeof products.$inferSelect,
   faixas: (typeof productPriceTiers.$inferSelect)[] = [],
+  vinculosAcabamentos: VinculoComAcabamentoRegistro[] = [],
 ): ProdutoDto {
   return {
     id: p.id,
@@ -237,6 +265,16 @@ export function produtoDto(
       .filter((f) => f.productId === p.id)
       .sort((a, b) => a.variationId.localeCompare(b.variationId) || a.minQuantity - b.minQuantity)
       .map(faixaPrecoDto),
+    finishes: vinculosAcabamentos
+      .filter(({ vinculo }) => vinculo.productId === p.id)
+      .sort(
+        (a, b) =>
+          a.vinculo.sortOrder - b.vinculo.sortOrder ||
+          a.acabamento.sortOrder - b.acabamento.sortOrder ||
+          a.acabamento.name.localeCompare(b.acabamento.name) ||
+          a.vinculo.id - b.vinculo.id,
+      )
+      .map(({ vinculo, acabamento }) => productFinishOptionDto(vinculo, acabamento)),
     photoUrl: p.photoKey ? `/api/products/${p.id}/photo` : null,
     hasTemplate: Boolean(p.templateKey),
     templateName: p.templateName,
@@ -261,8 +299,9 @@ export type ProdutoPublicoDto = Omit<
 export function produtoPublicoDto(
   p: typeof products.$inferSelect,
   faixas: (typeof productPriceTiers.$inferSelect)[] = [],
+  vinculosAcabamentos: VinculoComAcabamentoRegistro[] = [],
 ): ProdutoPublicoDto {
-  const completo = produtoDto(p, faixas);
+  const completo = produtoDto(p, faixas, vinculosAcabamentos);
   return {
     id: completo.id,
     name: completo.name,
@@ -283,6 +322,7 @@ export function produtoPublicoDto(
     minHeightMm: completo.minHeightMm,
     globalDiscountWithPriceTiers: completo.globalDiscountWithPriceTiers,
     priceTiers: completo.priceTiers,
+    finishes: completo.finishes,
     photoUrl: completo.photoUrl,
     active: completo.active,
   };

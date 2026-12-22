@@ -14,6 +14,7 @@ import {
   dataBR,
   descricaoItemPedido,
   faltaPagarCents,
+  linhasAcabamentosPedido,
   linhasCriacaoArte,
   linkWhatsApp,
   pagamentoJaConfirmado,
@@ -236,6 +237,11 @@ function DetalhePedido({
             <strong>{reais(i.totalCents)}</strong>
           </div>
         ))}
+        {linhasAcabamentosPedido(pedido).map((linha, indice) => (
+          <p key={`acabamento-${indice}-${linha}`} className="text-sm break-words">
+            {linha}
+          </p>
+        ))}
         {linhasCriacaoArte(pedido).map((linha, indice) => (
           <p key={`${indice}-${linha}`} className="text-sm">
             {linha}
@@ -243,6 +249,9 @@ function DetalhePedido({
         ))}
         <p className="mt-1 text-sm">
           Total {reais(pedido.totalCents)}
+          {(pedido.finishesTotalCents ?? 0) > 0
+            ? ` (inclui acabamentos ${reais(pedido.finishesTotalCents ?? 0)})`
+            : ''}
           {pedido.artOption === 'contratar'
             ? ` (inclui criação de arte ${pedido.artFeeCents > 0 ? reais(pedido.artFeeCents) : 'grátis'})`
             : pedido.artFeeCents > 0

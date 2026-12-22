@@ -57,6 +57,7 @@ function pedidoBase(extra: Partial<PedidoRegistro> = {}): PedidoRegistro {
     pickupPointName: '',
     artOption: 'enviar',
     artFeeCents: 0,
+    finishesTotalCents: 0,
     productionDays: 7,
     attendantId: 2,
     attendantName: 'Atendente',

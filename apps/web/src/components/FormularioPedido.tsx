@@ -19,7 +19,12 @@ import {
   textoAPagarSegundaEntrada,
   textoFaltaPagar,
 } from '../utils/format';
-import { calcularTotaisCarrinho, produtoDisponivel } from '../utils/carrinho';
+import {
+  calcularTotaisCarrinho,
+  produtoDisponivel,
+  type AcabamentosItemSalvo,
+} from '../utils/carrinho';
+import { reconciliarEscolhasAcabamentos, vinculosAcabamentoAplicaveis } from '../utils/acabamentos';
 import { configService, ordersService } from '../services/cardgrafService';
 import { ApiError } from '../services/apiClient';
 import { Botao, Campo, classeInput, classeModal, classeModalFundo } from './ui';
@@ -52,15 +57,33 @@ import { FormularioPedidoPagamento } from './FormularioPedidoPagamento';
  * envio continuam neste arquivo.
  */
 
+
+/** Aplica escolhas do configurador só se ainda existirem no produto. */
+function aplicarConfiguracao(linha: LinhaItem, produto: Produto, config?: import('../utils/carrinho').ConfiguracaoItemSalvo): LinhaItem {
+  if (!config) return linha;
+  return {
+    ...linha,
+    size: produto.sizes.some((t) => t.label === config.size) ? config.size! : linha.size,
+    colors: produto.colorOptions.some((c) => c.colors === config.colors) ? config.colors! : linha.colors,
+    quantity: config.quantity && config.quantity > 0 ? Math.min(100000, config.quantity) : linha.quantity,
+    variationId: produto.variations.some((v) => v.id === config.variationId) ? config.variationId! : linha.variationId,
+    largura: config.largura || linha.largura,
+    altura: config.altura || linha.altura,
+    comRecorte: typeof config.comRecorte === 'boolean' ? config.comRecorte : linha.comRecorte,
+  };
+}
+
 export function FormularioPedido({
   produtos,
   usuario,
   produtoInicial,
   produtosIniciais,
+  acabamentosIniciais,
   adicaoCarrinho,
   aoContinuarEscolhendo,
   aoMudarItens,
   aoMudarItensIds,
+  aoMudarAcabamentosItens,
   aoMudarTotalCarrinho,
   aoSalvar,
 }: {
@@ -69,13 +92,17 @@ export function FormularioPedido({
   produtoInicial?: number;
   /** Itens já no carrinho ao montar (um por clique no catálogo). */
   produtosIniciais?: number[];
+  /** Escolhas de acabamento salvas, alinhadas a produtosIniciais. */
+  acabamentosIniciais?: AcabamentosItemSalvo[];
   /** Novo item vindo do catálogo, sem desmontar o formulário. */
-  adicaoCarrinho?: { produtoId: number; nonce: number } | null;
+  adicaoCarrinho?: { produtoId: number; nonce: number; config?: import('../utils/carrinho').ConfiguracaoItemSalvo } | null;
   /** Cliente: volta ao catálogo mantendo o carrinho (form segue montado). */
   aoContinuarEscolhendo?: () => void;
   aoMudarItens?: (quantidade: number) => void;
   /** Ids dos itens atuais, p/ manter o carrinho guardado em sincronia. */
   aoMudarItensIds?: (ids: number[]) => void;
+  /** Escolhas de acabamento atuais, p/ guardar junto do carrinho salvo. */
+  aoMudarAcabamentosItens?: (itens: AcabamentosItemSalvo[]) => void;
   /**
    * Valor total do pedido em montagem (soma dos totais dos itens já
    * configurados, com desconto/arte), p/ o ícone do carrinho no topo
@@ -138,7 +165,19 @@ export function FormularioPedido({
       .filter((p): p is Produto => Boolean(p));
     // Carrinho restaurado: só os itens dele (produto excluído não vira
     // item padrão fantasma; carrinho vazio mostra a mensagem de vazio).
-    if (produtosIniciais?.length) return iniciais.map((p) => linhaPadrao(p));
+    if (produtosIniciais?.length)
+      return iniciais.map((p, indice) => {
+        const linha = linhaPadrao(p);
+        const salvo = acabamentosIniciais?.[indice];
+        // Escolha salva volta como estava (inclusive a que saiu do
+        // catálogo, marcada no item); obrigatórios que faltam entram.
+        if (!salvo || salvo.productId !== p.id) return linha;
+        const configurada = aplicarConfiguracao(linha, p, salvo.config);
+        return {
+          ...configurada,
+          finishes: reconciliarEscolhasAcabamentos(p, configurada.variationId, salvo.finishes),
+        };
+      });
     const inicial = produtos.find((p) => p.id === produtoInicial);
     const primeiro =
       inicial && produtoDisponivel(inicial)
@@ -172,7 +211,7 @@ export function FormularioPedido({
     ultimaAdicao.current = adicaoCarrinho.nonce;
     const produto = produtos.find((p) => p.id === adicaoCarrinho.produtoId);
     if (produto && produtoDisponivel(produto)) {
-      const nova = linhaPadrao(produto);
+      const nova = aplicarConfiguracao(linhaPadrao(produto), produto, adicaoCarrinho.config);
       setItens((atuais) => [...atuais, nova]);
       setItensExpandidos((atuais) => new Set(atuais).add(nova.uid));
     }
@@ -181,6 +220,17 @@ export function FormularioPedido({
   useEffect(() => {
     aoMudarItens?.(itens.length);
     aoMudarItensIds?.(itens.map((i) => i.productId));
+    aoMudarAcabamentosItens?.(
+      itens.map((i) => ({
+        productId: i.productId,
+        finishes: i.finishes,
+        config: {
+          size: i.size, colors: i.colors, quantity: i.quantity,
+          variationId: i.variationId, largura: i.largura, altura: i.altura,
+          comRecorte: i.comRecorte,
+        },
+      })),
+    );
     // Callbacks do pai são estáveis o bastante; reagir só aos itens.
   }, [itens]);
 
@@ -329,7 +379,26 @@ export function FormularioPedido({
   }
 
   function alterarItem(indice: number, mudanca: Partial<LinhaItem>) {
-    setItens((atuais) => atuais.map((it, i) => (i === indice ? { ...it, ...mudanca } : it)));
+    setItens((atuais) =>
+      atuais.map((it, i) => {
+        if (i !== indice) return it;
+        const proximo = { ...it, ...mudanca };
+        // Trocar a variação troca os acabamentos aplicáveis: mantém as
+        // escolhas (a que não vale mais fica marcada no item) e
+        // acrescenta os obrigatórios da nova variação.
+        if (mudanca.variationId != null && mudanca.variationId !== it.variationId) {
+          const produto = produtos.find((p) => p.id === it.productId);
+          if (produto) {
+            proximo.finishes = reconciliarEscolhasAcabamentos(
+              produto,
+              mudanca.variationId,
+              it.finishes,
+            );
+          }
+        }
+        return proximo;
+      }),
+    );
   }
 
   const itensIndisponiveis = itens.flatMap((item) => {
@@ -338,14 +407,10 @@ export function FormularioPedido({
   });
 
   const calculo = useMemo(() => {
-    let maiorPrazo = 0;
     const configurados = itens.flatMap((item) => {
       const produto = produtos.find((p) => p.id === item.productId);
       if (!produto) return [];
       const variacao = produto.variations.find((v) => v.id === item.variationId);
-      if (produtoDisponivel(produto)) {
-        maiorPrazo = Math.max(maiorPrazo, variacao?.productionDays ?? produto.productionDays ?? 7);
-      }
       return [
         {
           produto,
@@ -357,6 +422,8 @@ export function FormularioPedido({
           larguraMetros: paraMetros(item.largura) || 0,
           alturaMetros: paraMetros(item.altura) || 0,
           comRecorte: item.comRecorte,
+          finishes: item.finishes,
+          prazoBase: variacao?.productionDays ?? produto.productionDays ?? 7,
         },
       ];
     });
@@ -372,7 +439,27 @@ export function FormularioPedido({
         artFeeCents: Math.max(0, item.produto.artFeeCents ?? 4000),
       }));
     const arteSeContratar = arteItens.reduce((soma, item) => soma + item.artFeeCents, 0);
-    return { ...totais, maiorPrazo, arteItens, arteSeContratar };
+    // Prazo estimado: por item, prazo base + MAIOR adicional de
+    // acabamento (decisão 8A, sem somar); o pedido usa o maior item.
+    let maiorPrazo = 0;
+    let maiorAdicionalAcabamento = 0;
+    configurados.forEach((item, indice) => {
+      if (!produtoDisponivel(item.produto)) return;
+      const adicional = totais.linhas[indice]?.prazoAdicionalAcabamentos ?? 0;
+      maiorAdicionalAcabamento = Math.max(maiorAdicionalAcabamento, adicional);
+      maiorPrazo = Math.max(maiorPrazo, item.prazoBase + adicional);
+    });
+    const problemasAcabamentos = totais.linhas.flatMap((linha) => linha.problemasAcabamentos);
+    const temAcabamentoEscolhido = totais.linhas.some((linha) => linha.acabamentos.length > 0);
+    return {
+      ...totais,
+      maiorPrazo,
+      maiorAdicionalAcabamento,
+      problemasAcabamentos,
+      temAcabamentoEscolhido,
+      arteItens,
+      arteSeContratar,
+    };
   }, [itens, produtos, arteOpcao]);
 
   // Total configurado sobe p/ o topo: o carrinho mostra o valor total
@@ -442,6 +529,13 @@ export function FormularioPedido({
           `Remova do carrinho o item indisponível (${[...new Set(itensIndisponiveis.map((p) => p.name))].join(', ')}) para finalizar. Ele não entra no total.`,
         ),
         'Produto indisponível no carrinho',
+      );
+      return;
+    }
+    if (calculo.problemasAcabamentos.length > 0) {
+      toasts.erro(
+        new Error(calculo.problemasAcabamentos.map((p) => p.mensagem).join(' ')),
+        'Confira os acabamentos',
       );
       return;
     }
@@ -544,6 +638,23 @@ export function FormularioPedido({
             heightMeters: porM2 ? paraMetros(i.altura) : null,
             cutOption:
               porM2 && produto?.supportsCut ? (i.comRecorte ? 'com_recorte' : 'sem_recorte') : '',
+            // Só escolhas aplicáveis agora; indisponível já bloqueou acima.
+            finishes: produto
+              ? i.finishes.flatMap((escolha) => {
+                  const vinculo = vinculosAcabamentoAplicaveis(produto, i.variationId).find(
+                    (v) => v.finishId === escolha.finishId,
+                  );
+                  if (!vinculo) return [];
+                  return [
+                    {
+                      finishId: escolha.finishId,
+                      ...(vinculo.finish.quantityEnabled
+                        ? { quantityPerUnit: escolha.quantityPerUnit }
+                        : {}),
+                    },
+                  ];
+                })
+              : [],
           };
         }),
         depositPercent: 50,
@@ -675,8 +786,12 @@ export function FormularioPedido({
         </Campo>
         <div className="cg-painel min-w-0 rounded-xl px-3 py-2.5 text-sm break-words" role="note">
           <strong>Prazo de entrega:</strong> o prazo de produção conta após a aprovação da arte e
-          confirmação de pagamento ({calculo.maiorPrazo} dias úteis). Não há data para escolher
-          agora — ela nasce quando a arte for aprovada e o pagamento for confirmado.
+          confirmação de pagamento ({calculo.maiorPrazo} dias úteis
+          {calculo.maiorAdicionalAcabamento > 0
+            ? `, já com o maior adicional de acabamento de +${calculo.maiorAdicionalAcabamento} dia(s) úteis`
+            : ''}
+          ). Não há data para escolher agora — ela nasce quando a arte for aprovada e o pagamento
+          for confirmado.
         </div>
       </div>
 
@@ -790,6 +905,12 @@ export function FormularioPedido({
             <span>-{reais(calculo.descontoGeral)}</span>
           </div>
         )}
+        {calculo.temAcabamentoEscolhido && (
+          <div className="flex flex-wrap justify-between gap-x-4">
+            <span>Acabamentos (total)</span>
+            <span>{calculo.acabamentos > 0 ? reais(calculo.acabamentos) : 'grátis'}</span>
+          </div>
+        )}
         {arteOpcao === 'contratar' && (
           <div className="flex flex-wrap justify-between gap-x-4">
             <span>Criação de arte (total)</span>
@@ -860,16 +981,30 @@ export function FormularioPedido({
           Remova esse item para finalizar o pedido.
         </p>
       )}
+      {calculo.problemasAcabamentos.length > 0 && (
+        <div
+          className="rounded-2xl border border-red-300 bg-red-50 px-4 py-3 font-semibold break-words text-red-900"
+          role="alert"
+        >
+          {calculo.problemasAcabamentos.map((problema) => (
+            <p key={problema.mensagem}>{problema.mensagem}</p>
+          ))}
+        </div>
+      )}
       <Botao
         type="submit"
         className="w-full py-3 text-base"
-        disabled={salvando || itensIndisponiveis.length > 0}
+        disabled={
+          salvando || itensIndisponiveis.length > 0 || calculo.problemasAcabamentos.length > 0
+        }
       >
         {salvando
           ? 'Salvando...'
           : itensIndisponiveis.length > 0
             ? 'Remova o item indisponível para finalizar'
-            : 'Salvar pedido e gerar orçamento'}
+            : calculo.problemasAcabamentos.length > 0
+              ? 'Confira os acabamentos para finalizar'
+              : 'Salvar pedido e gerar orçamento'}
       </Botao>
       <p className="text-center cg-descricao break-words">
         Anexos e aprovação ficam dentro do pedido, ao clicar nele na lista.

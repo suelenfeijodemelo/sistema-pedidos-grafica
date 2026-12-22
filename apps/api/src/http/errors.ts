@@ -221,6 +221,32 @@ export const CODIGOS_ERRO = {
     mensagem:
       'Uma faixa maior está com desconto menor que a anterior. Confira e confirme se é intencional.',
   },
+  ACABAMENTO_NAO_ENCONTRADO: { http: 404, mensagem: 'Acabamento não encontrado.' },
+  ACABAMENTO_INVALIDO: {
+    http: 422,
+    mensagem: 'Confira os dados do acabamento e tente de novo.',
+  },
+  ACABAMENTO_INDISPONIVEL: {
+    http: 422,
+    mensagem:
+      'Um dos acabamentos escolhidos não está disponível para este produto/variação. Escolha entre os acabamentos oferecidos.',
+  },
+  ACABAMENTO_OBRIGATORIO: {
+    http: 422,
+    mensagem: 'Escolha o acabamento obrigatório deste produto para continuar.',
+  },
+  ACABAMENTO_DUPLICADO: {
+    http: 422,
+    mensagem: 'O mesmo acabamento foi escolhido mais de uma vez no mesmo item.',
+  },
+  ACABAMENTO_SELECAO_INVALIDA: {
+    http: 422,
+    mensagem: 'Escolha só um acabamento de cada grupo de seleção única.',
+  },
+  ACABAMENTO_QUANTIDADE_INVALIDA: {
+    http: 422,
+    mensagem: 'Confira a quantidade do acabamento por peça e tente de novo.',
+  },
   NOTIFICACAO_NAO_ENCONTRADA: { http: 404, mensagem: 'Notificação não encontrada.' },
   NOTIFICACAO_NAO_LIDA: {
     http: 422,
@@ -349,6 +375,7 @@ export function notFound(recurso = 'Recurso'): NotFoundError {
     Gabarito: 'ARQUIVO_NAO_ENCONTRADO',
     Cliente: 'CLIENTE_NAO_ENCONTRADO',
     Notificação: 'NOTIFICACAO_NAO_ENCONTRADA',
+    Acabamento: 'ACABAMENTO_NAO_ENCONTRADO',
   };
   return new NotFoundError(mapa[recurso] ?? 'NAO_ENCONTRADO', `${recurso} não encontrado.`);
 }

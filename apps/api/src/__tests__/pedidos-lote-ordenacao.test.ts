@@ -68,6 +68,7 @@ function pedido(id: number, status: string, extra: Partial<PedidoRegistro> = {})
     pickupPointName: '',
     artOption: 'enviar',
     artFeeCents: 0,
+    finishesTotalCents: 0,
     productionDays: 7,
     attendantId: 2,
     attendantName: 'Atendente',

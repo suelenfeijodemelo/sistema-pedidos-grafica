@@ -114,6 +114,7 @@ describe('DTOs e validações (Zod)', () => {
         pickupPointName: '',
         artOption: '',
         artFeeCents: 0,
+        finishesTotalCents: 0,
         productionDays: 7,
         attendantId: null,
         attendantName: '',

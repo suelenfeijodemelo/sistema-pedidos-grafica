@@ -863,3 +863,11 @@ video {
 .cg-nav-principal {
   order: 30;
 }
+
+/* Simplificação da compra (22/12/2026): foco bem visível e alvos de
+   toque confortáveis nos controles novos e recolhíveis. */
+:focus-visible { outline-width: 3px; }
+summary:focus-visible { outline: 3px solid var(--cg-primaria); outline-offset: 2px; border-radius: .5rem; }
+@media (prefers-reduced-motion: reduce) {
+  .imagem-expansivel, .imagem-expandida { transition: none; animation: none; }
+}

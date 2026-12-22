@@ -39,6 +39,22 @@ export interface ItemOrcamentoExterno {
   priceTierCountedQuantity?: number | null;
   priceTierDiscountCents?: number;
   chargedAreaM2?: number | null;
+  /** Retratos dos acabamentos desta linha (Rodada 8B). */
+  finishes?: AcabamentoOrcamentoExterno[];
+  finishesTotalCents?: number;
+}
+
+/** Retrato mínimo do acabamento p/ orçamento/e-mail/WhatsApp. */
+export interface AcabamentoOrcamentoExterno {
+  name: string;
+  pricingMode: string;
+  priceCents: number;
+  quantityPerUnit: number;
+  totalQuantity: number;
+  chargedAreaM2X10000: number | null;
+  totalCents: number;
+  additionalDays: number;
+  chargedOnce: boolean;
 }
 
 /** Retrato mínimo do pedido usado nas mensagens (sem campos internos). */
@@ -59,6 +75,8 @@ export interface PedidoExterno {
   discountCents: number;
   tierDiscountCents?: number;
   globalDiscountCents?: number;
+  /** Total dos acabamentos; pedido antigo sem retrato = 0/ausente. */
+  finishesTotalCents?: number;
   artFeeCents: number;
   totalCents: number;
   entry1AmountCents: number;
@@ -127,6 +145,45 @@ export function descricaoItemExterno(i: ItemOrcamentoExterno): string {
     `${i.size ? ` (${i.size} · ${i.colors} cor${i.colors > 1 ? 'es' : ''})` : ''}: ` +
     `${reais(i.unitPriceCents)}${detalheFaixaExterno(i)} x ${i.quantity}`
   );
+}
+
+/**
+ * Linhas dos acabamentos de um item, logo abaixo dele (o recorte do
+ * adesivo continua na descrição do item, junto dos acabamentos).
+ * Cobrança única "por pedido" repetida mostra onde foi cobrada.
+ */
+export function linhasAcabamentosExternas(i: ItemOrcamentoExterno): string[] {
+  return (i.finishes ?? []).map((f) => {
+    const prazo =
+      f.additionalDays > 0
+        ? ` (+${f.additionalDays} dia${f.additionalDays > 1 ? 's' : ''} no prazo)`
+        : '';
+    if (f.pricingMode === 'pedido') {
+      return f.chargedOnce
+        ? `  • Acabamento: ${f.name} — ${reais(f.totalCents)} (uma vez no pedido)${prazo}`
+        : `  • Acabamento: ${f.name} — já cobrado uma vez neste pedido: ${reais(0)}${prazo}`;
+    }
+    if (f.pricingMode === 'm2') {
+      const area = (f.chargedAreaM2X10000 ?? 0) / 10_000;
+      return `  • Acabamento: ${f.name} — ${reais(f.priceCents)}/m² x ${numeroBR(area)} m² cobrados = ${reais(f.totalCents)}${prazo}`;
+    }
+    if (f.pricingMode === 'unidade') {
+      return `  • Acabamento: ${f.name} — ${reais(f.priceCents)} x ${f.totalQuantity} (${f.quantityPerUnit} por peça x ${i.quantity}) = ${reais(f.totalCents)}${prazo}`;
+    }
+    return f.quantityPerUnit > 1
+      ? `  • Acabamento: ${f.name} — ${reais(f.priceCents)} x ${f.quantityPerUnit} = ${reais(f.totalCents)}${prazo}`
+      : `  • Acabamento: ${f.name} — ${reais(f.totalCents)}${prazo}`;
+  });
+}
+
+/** Total dos acabamentos do pedido; sem retrato, nenhuma linha nova. */
+export function linhasTotalAcabamentosExternas(pedido: PedidoExterno): string[] {
+  const temRetrato = pedido.items.some((i) => (i.finishes ?? []).length > 0);
+  if (!temRetrato && !(pedido.finishesTotalCents ?? 0)) return [];
+  const total =
+    pedido.finishesTotalCents ??
+    pedido.items.reduce((soma, i) => soma + (i.finishesTotalCents ?? 0), 0);
+  return [`Acabamentos (total): ${total > 0 ? reais(total) : 'grátis'}`];
 }
 
 /** Arte por item (retrato) + total; pedido antigo sem retrato mantém o total. */
@@ -214,7 +271,10 @@ function linhasResumo(pedido: PedidoExterno): string[] {
     `Pedido ${pedido.code} — CardGraf SG`,
     `Cliente: ${pedido.clientName}`,
     '',
-    ...pedido.items.map((i) => `• ${descricaoItemExterno(i)} = ${reais(i.totalCents)}`),
+    ...pedido.items.flatMap((i) => [
+      `• ${descricaoItemExterno(i)} = ${reais(i.totalCents)}`,
+      ...linhasAcabamentosExternas(i),
+    ]),
     '',
     `Subtotal: ${reais(pedido.subtotalCents)}`,
   ];
@@ -228,6 +288,7 @@ function linhasResumo(pedido: PedidoExterno): string[] {
     !(pedido.globalDiscountCents ?? 0)
   )
     linhas.push(`Desconto por quantidade: -${reais(pedido.discountCents)}`);
+  linhas.push(...linhasTotalAcabamentosExternas(pedido));
   linhas.push(...linhasCriacaoArteExterna(pedido));
   linhas.push(`TOTAL: ${reais(pedido.totalCents)}`);
   linhas.push(
@@ -305,6 +366,13 @@ export function mensagemPedidoRegistrado(pedido: PedidoExterno): MensagemExterna
     html: htmlDeLinhas(linhas),
     whatsapp:
       `Olá, ${nome}! Seu pedido *${pedido.code}* foi registrado na CardGraf SG.\n` +
+      pedido.items
+        .flatMap((i) => linhasAcabamentosExternas(i).map((linha) => linha.trim()))
+        .map((linha) => `${linha}\n`)
+        .join('') +
+      linhasTotalAcabamentosExternas(pedido)
+        .map((linha) => `${linha}\n`)
+        .join('') +
       `Total: *${reais(pedido.totalCents)}*\n` +
       `${textoFaltaPagarExterno(pedido)}\n` +
       `${textoEtapaAtual(pedido)}\n` +

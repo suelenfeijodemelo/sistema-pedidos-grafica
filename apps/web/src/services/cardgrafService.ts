@@ -1,7 +1,10 @@
 import type {
+  Acabamento,
   Aparencia,
   ClienteCadastrado,
   ClienteResumo,
+  ModoCobrancaAcabamento,
+  ModoSelecaoAcabamento,
   EnderecoCep,
   EnderecoUsuario,
   PagamentoPedido,
@@ -171,6 +174,51 @@ export const productsService = {
   baixarGabarito: (id: number, nome: string) => baixarArquivo(`/api/products/${id}/template`, nome),
 };
 
+/** Cadastro/edição de acabamento (só administradora; Rodada 8B). */
+export interface DadosAcabamento {
+  name: string;
+  description: string;
+  active: boolean;
+  sortOrder: number;
+  pricingMode: ModoCobrancaAcabamento;
+  priceCents: number;
+  additionalDays: number;
+  quantityEnabled: boolean;
+  minQuantityPerUnit: number | null;
+  maxQuantityPerUnit: number | null;
+  defaultQuantityPerUnit: number | null;
+}
+
+/**
+ * Vínculo enviado no cadastro/edição do produto: quando `finishes`
+ * vai no payload, substitui os vínculos atuais do produto.
+ * priceOverrideCents null = preço do painel; 0 = grátis explícito.
+ * variationId null = produto inteiro.
+ */
+export interface DadosVinculoAcabamento {
+  finishId: number;
+  variationId: string | null;
+  priceOverrideCents: number | null;
+  required: boolean;
+  selectionMode: ModoSelecaoAcabamento;
+  groupKey: string | null;
+  active: boolean;
+  sortOrder: number;
+}
+
+export const finishesService = {
+  /** Lista completa do painel (ativos e desativados), só admin. */
+  listar: () => api<{ finishes: Acabamento[] }>('/api/finishes'),
+  criar: (dados: DadosAcabamento) => api<{ finish: Acabamento }>('/api/finishes', json(dados)),
+  atualizar: (id: number, dados: Partial<DadosAcabamento>) =>
+    api<{ finish: Acabamento }>(`/api/finishes/${id}`, jsonPatch(dados)),
+  /** DELETE desativa (não apaga): pedidos antigos mantêm o retrato. */
+  desativar: (id: number) =>
+    api<{ finish: Acabamento }>(`/api/finishes/${id}`, { method: 'DELETE' }),
+  enviarFoto: (id: number, formulario: FormData) =>
+    apiUpload<{ finish: Acabamento }>(`/api/finishes/${id}/photo`, formulario),
+};
+
 export const statusesService = {
   listar: () => api<{ statuses: StatusPersonalizado[] }>('/api/statuses'),
   criar: (dados: { name: string; color: string }) => api('/api/statuses', json(dados)),
@@ -205,6 +253,8 @@ export interface NovoPedido {
     widthMeters?: number | null;
     heightMeters?: number | null;
     cutOption?: string;
+    /** Acabamentos escolhidos nesta linha (Rodada 8B). */
+    finishes?: { finishId: number; quantityPerUnit?: number }[];
   }[];
   depositPercent: number;
   paidOption: string;

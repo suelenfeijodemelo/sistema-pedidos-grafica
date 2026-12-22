@@ -1,10 +1,14 @@
 import { badRequest, BusinessRuleError, notFound } from '../http/errors';
 import {
+  alocarCobrancaUnicaAcabamentos,
+  calcularAcabamentoCentavos,
   calcularPrecoPorM2,
   calcularTotaisComFaixas,
   formatarMetros,
+  prazoItemComAcabamentosDias,
   precoUnitarioCentavos,
   selecionarFaixaPreco,
+  type ModoCobrancaAcabamento,
 } from '@cardgraf/regras/pricing';
 import {
   somarArteItensCentavos,
@@ -20,14 +24,196 @@ import { AVISO_PRAZO_PRODUCAO } from '../domain/rodape';
 import { rotuloStatus } from '../domain/notifications';
 import { normalizarWhatsappBr } from '../domain/whatsapp';
 import { erroClienteDuplicado, mesmoNome, mesmoWhatsapp } from '../domain/duplicidade-cliente';
-import type { PagamentoRegistro, PedidoRegistro } from '../repositories/orders.repository';
+import type {
+  NovoRetratoAcabamento,
+  PagamentoRegistro,
+  PedidoRegistro,
+} from '../repositories/orders.repository';
+import type { VinculoComAcabamentoRegistro } from '../repositories/finishes.repository';
 import type { TokenPayload } from '../security/auth';
 import { type CriarPedidoDto, type PedidoDto } from '../dto/orders.dto';
 import { produtoDto } from '../dto/products.dto';
 import { PedidosBase, agora, formatarReais } from './pedidos-base';
 
+/** Retrato de acabamento antes da alocação "uma vez no pedido" e do carimbo. */
+interface RetratoAcabamentoPreliminar {
+  finishId: number;
+  productFinishId: number;
+  name: string;
+  pricingMode: ModoCobrancaAcabamento;
+  priceCents: number;
+  quantityPerUnit: number;
+  totalQuantity: number;
+  chargedAreaM2X10000: number | null;
+  totalCents: number;
+  additionalDays: number;
+}
+
 /** Criação do pedido (Passo 12, Rodada 2): cálculo no servidor, entradas, arte contratada, idempotência, gravação atômica e avisos — corpo movido na íntegra do antigo orders.service.ts, sem mudar comportamento. */
 export class CriarPedidoService extends PedidosBase {
+  /**
+   * Acabamentos de uma linha (Rodada 8B), validados e calculados só
+   * no servidor: vínculo da variação substitui o do produto inteiro
+   * p/ o mesmo acabamento; inativo, de outro produto/variação,
+   * duplicado, obrigatório faltando, grupo de seleção única com mais
+   * de um ou quantidade fora do mínimo/máximo recusam o pedido
+   * inteiro antes de gravar qualquer coisa. Preço nunca vem da tela.
+   */
+  private selecionarAcabamentos(op: {
+    produtoId: number;
+    produtoNome: string;
+    vinculos: VinculoComAcabamentoRegistro[];
+    variationId: string;
+    quantity: number;
+    chargedAreaMm2PerPiece: number | null;
+    selecoes: { finishId: number; quantityPerUnit?: number | null }[] | undefined;
+  }): RetratoAcabamentoPreliminar[] {
+    const aplicaveis = new Map<number, VinculoComAcabamentoRegistro>();
+    for (const registro of op.vinculos) {
+      const { vinculo } = registro;
+      if (vinculo.productId !== op.produtoId) continue;
+      if (vinculo.variationId && vinculo.variationId !== op.variationId) continue;
+      const existente = aplicaveis.get(vinculo.finishId);
+      // Variação específica substitui o produto inteiro, em qualquer
+      // ordem de leitura; produto inteiro nunca substitui a variação.
+      if (!existente || (vinculo.variationId && vinculo.variationId === op.variationId)) {
+        aplicaveis.set(vinculo.finishId, registro);
+      }
+    }
+    const selecoes = op.selecoes ?? [];
+    const selecionados = new Set<number>();
+    for (const selecao of selecoes) {
+      if (selecionados.has(selecao.finishId)) {
+        throw new BusinessRuleError(
+          'ACABAMENTO_DUPLICADO',
+          `O acabamento ${selecao.finishId} foi escolhido mais de uma vez no item "${op.produtoNome}". Confira os acabamentos do item (campo finishes).`,
+        );
+      }
+      selecionados.add(selecao.finishId);
+    }
+    const retratos = selecoes.map((selecao) => {
+      const registro = aplicaveis.get(selecao.finishId);
+      if (!registro) {
+        throw new BusinessRuleError(
+          'ACABAMENTO_INDISPONIVEL',
+          `O acabamento ${selecao.finishId} não é oferecido para "${op.produtoNome}" nesta variação. Confira os acabamentos do item (campo finishes/finishId).`,
+        );
+      }
+      const { vinculo, acabamento } = registro;
+      if (vinculo.active !== 1 || acabamento.active !== 1) {
+        throw new BusinessRuleError(
+          'ACABAMENTO_INDISPONIVEL',
+          `O acabamento "${acabamento.name}" está inativo para "${op.produtoNome}" e não pode entrar num pedido novo. Confira os acabamentos do item (campo finishes).`,
+        );
+      }
+      let quantityPerUnit = 1;
+      if (acabamento.quantityEnabled === 1) {
+        quantityPerUnit =
+          selecao.quantityPerUnit ??
+          acabamento.defaultQuantityPerUnit ??
+          acabamento.minQuantityPerUnit ??
+          1;
+        const minimo = acabamento.minQuantityPerUnit ?? 1;
+        const maximo = acabamento.maxQuantityPerUnit ?? null;
+        if (quantityPerUnit < minimo || (maximo !== null && quantityPerUnit > maximo)) {
+          throw new BusinessRuleError(
+            'ACABAMENTO_QUANTIDADE_INVALIDA',
+            `A quantidade do acabamento "${acabamento.name}" por peça (campo quantityPerUnit) precisa ficar entre ${minimo} e ${maximo ?? 'sem máximo'}.`,
+          );
+        }
+      } else if (selecao.quantityPerUnit != null && selecao.quantityPerUnit !== 1) {
+        throw new BusinessRuleError(
+          'ACABAMENTO_QUANTIDADE_INVALIDA',
+          `O acabamento "${acabamento.name}" não tem quantidade por peça: o campo quantityPerUnit precisa ficar vazio ou ser 1.`,
+        );
+      }
+      const pricingMode = (
+        ['linha', 'unidade', 'm2', 'pedido'].includes(acabamento.pricingMode)
+          ? acabamento.pricingMode
+          : 'linha'
+      ) as ModoCobrancaAcabamento;
+      if (pricingMode === 'm2' && op.chargedAreaMm2PerPiece === null) {
+        throw new BusinessRuleError(
+          'ACABAMENTO_INVALIDO',
+          `O acabamento "${acabamento.name}" cobra por m², mas "${op.produtoNome}" não é vendido por m². Confira a forma de cobrança do acabamento (campo pricingMode) ou tire-o do item (campo finishes).`,
+        );
+      }
+      const priceCents = vinculo.priceOverrideCents ?? acabamento.priceCents;
+      const totalQuantity =
+        pricingMode === 'unidade' || pricingMode === 'm2'
+          ? op.quantity * quantityPerUnit
+          : quantityPerUnit;
+      const chargedAreaM2X10000 =
+        pricingMode === 'm2' && op.chargedAreaMm2PerPiece !== null
+          ? Number(
+              (BigInt(Math.round(op.chargedAreaMm2PerPiece)) *
+                BigInt(op.quantity) *
+                BigInt(quantityPerUnit) +
+                50n) /
+                100n,
+            )
+          : null;
+      return {
+        finishId: acabamento.id,
+        productFinishId: vinculo.id,
+        name: acabamento.name,
+        pricingMode,
+        priceCents,
+        quantityPerUnit,
+        totalQuantity,
+        chargedAreaM2X10000,
+        totalCents: calcularAcabamentoCentavos({
+          pricingMode,
+          priceCents,
+          quantityPerUnit,
+          quantity: op.quantity,
+          chargedAreaMm2PerPiece: op.chargedAreaMm2PerPiece,
+        }),
+        additionalDays: acabamento.additionalDays ?? 0,
+      };
+    });
+    // Obrigatórios e grupos valem sobre os aplicáveis ATIVOS: vínculo
+    // ou acabamento inativo não é oferecido e não trava a venda.
+    const ativos = [...aplicaveis.values()].filter(
+      ({ vinculo, acabamento }) => vinculo.active === 1 && acabamento.active === 1,
+    );
+    const gruposUnica = new Map<string, VinculoComAcabamentoRegistro[]>();
+    for (const registro of ativos) {
+      if (registro.vinculo.selectionMode === 'unica' && registro.vinculo.groupKey) {
+        const grupo = gruposUnica.get(registro.vinculo.groupKey) ?? [];
+        grupo.push(registro);
+        gruposUnica.set(registro.vinculo.groupKey, grupo);
+      }
+    }
+    for (const [groupKey, grupo] of gruposUnica) {
+      const escolhidos = grupo.filter(({ vinculo }) => selecionados.has(vinculo.finishId));
+      if (escolhidos.length > 1) {
+        throw new BusinessRuleError(
+          'ACABAMENTO_SELECAO_INVALIDA',
+          `Escolha só um acabamento do grupo "${groupKey}" no item "${op.produtoNome}". Confira os acabamentos do item (campo finishes).`,
+        );
+      }
+      if (grupo.some(({ vinculo }) => vinculo.required === 1) && escolhidos.length === 0) {
+        throw new BusinessRuleError(
+          'ACABAMENTO_OBRIGATORIO',
+          `Escolha um acabamento obrigatório do grupo "${groupKey}" para "${op.produtoNome}" (${grupo
+            .map(({ acabamento }) => acabamento.name)
+            .join(', ')}). Confira os acabamentos do item (campo finishes).`,
+        );
+      }
+    }
+    for (const { vinculo, acabamento } of ativos) {
+      if (vinculo.required !== 1 || selecionados.has(vinculo.finishId)) continue;
+      // Seleção única com grupo já foi conferida acima (ao menos um).
+      if (vinculo.selectionMode === 'unica' && vinculo.groupKey) continue;
+      throw new BusinessRuleError(
+        'ACABAMENTO_OBRIGATORIO',
+        `O acabamento "${acabamento.name}" é obrigatório para "${op.produtoNome}". Confira os acabamentos do item (campo finishes).`,
+      );
+    }
+    return retratos;
+  }
+
   async criar(usuario: TokenPayload, dto: CriarPedidoDto): Promise<PedidoDto> {
     // Passo 9 — idempotência: a mesma tentativa de finalizar reenviada
     // (toque duplo, retry após queda de rede) devolve o pedido já
@@ -48,6 +234,8 @@ export class CriarPedidoService extends PedidosBase {
     const faixasPreco = this.products.faixasDosProdutos
       ? await this.products.faixasDosProdutos(ids)
       : [];
+    // Vínculos de acabamento de todos os produtos numa consulta só.
+    const vinculosAcabamentos = this.finishes ? await this.finishes.vinculosDosProdutos(ids) : [];
 
     // Cálculo automático no servidor (nunca confiamos no valor vindo da tela).
     // Prazo vem do produto/variação (cliente não escolhe prazo de entrega).
@@ -133,6 +321,17 @@ export class CriarPedidoService extends PedidosBase {
           alturaMinimaMm: produto.minHeightMm,
         });
         const baseUnitPriceCents = Math.round(calculoM2.unitPriceCents * fatorVariacao);
+        const acabamentos = this.selecionarAcabamentos({
+          produtoId: produto.id,
+          produtoNome: produto.name,
+          vinculos: vinculosAcabamentos,
+          variationId: variacao?.id ?? '',
+          quantity: item.quantity,
+          chargedAreaMm2PerPiece: calculoM2.areaCobradaMm2,
+          selecoes: item.finishes,
+        });
+        const diasComAcabamentos = prazoItemComAcabamentosDias(dias, acabamentos);
+        maiorPrazo = Math.max(maiorPrazo, diasComAcabamentos);
         return {
           productId: produto.id,
           productName: produto.name,
@@ -142,7 +341,9 @@ export class CriarPedidoService extends PedidosBase {
           unitPriceCents: baseUnitPriceCents,
           totalCents: baseUnitPriceCents * item.quantity,
           variationLabel: variacao?.label ?? item.variationLabel ?? '',
-          productionDays: dias,
+          productionDays: diasComAcabamentos,
+          finishesTotalCents: 0,
+          _acabamentos: acabamentos,
           widthMm: calculoM2.larguraMm,
           heightMm: calculoM2.alturaMm,
           areaM2X10000: calculoM2.areaM2X10000,
@@ -176,6 +377,17 @@ export class CriarPedidoService extends PedidosBase {
       const baseUnitPriceCents = Math.round(
         precoUnitarioCentavos(produto, item.size, item.colors) * fatorVariacao,
       );
+      const acabamentos = this.selecionarAcabamentos({
+        produtoId: produto.id,
+        produtoNome: produto.name,
+        vinculos: vinculosAcabamentos,
+        variationId: variacao?.id ?? '',
+        quantity: item.quantity,
+        chargedAreaMm2PerPiece: null,
+        selecoes: item.finishes,
+      });
+      const diasComAcabamentos = prazoItemComAcabamentosDias(dias, acabamentos);
+      maiorPrazo = Math.max(maiorPrazo, diasComAcabamentos);
       return {
         productId: produto.id,
         productName: produto.name,
@@ -185,7 +397,9 @@ export class CriarPedidoService extends PedidosBase {
         unitPriceCents: baseUnitPriceCents,
         totalCents: baseUnitPriceCents * item.quantity,
         variationLabel: variacao?.label ?? item.variationLabel ?? '',
-        productionDays: dias,
+        productionDays: diasComAcabamentos,
+        finishesTotalCents: 0,
+        _acabamentos: acabamentos,
         widthMm: null,
         heightMm: null,
         areaM2X10000: null,
@@ -253,8 +467,7 @@ export class CriarPedidoService extends PedidosBase {
         totalCents: linha.totalCents,
         priceTierMinQuantity: faixa && faixa.discountPercentX100 > 0 ? faixa.minQuantity : null,
         priceTierDiscountPercentX100: faixa?.discountPercentX100 ?? 0,
-        priceTierCountedQuantity:
-          faixa && faixa.discountPercentX100 > 0 ? quantidadeContada : null,
+        priceTierCountedQuantity: faixa && faixa.discountPercentX100 > 0 ? quantidadeContada : null,
         priceTierDiscountCents: linha.tierDiscountCents,
       };
     });
@@ -267,7 +480,44 @@ export class CriarPedidoService extends PedidosBase {
       dto.artOption === 'contratar'
         ? somarArteItensCentavos(itensFinais.map((item) => item.artFeeCents))
         : 0;
-    const totalCents = calculado.totalCents + artFeeCents;
+    // Acabamentos (Rodada 8B): somados DEPOIS da faixa e fora do
+    // desconto geral (que só vale sobre a base elegível). O modo
+    // "pedido" repetido em várias linhas cobra uma vez só, pelo maior
+    // preço efetivo, alocado na primeira ocorrência desse preço.
+    const ocorrenciasAcabamentos = itensFinais.flatMap((item, indice) =>
+      item._acabamentos.map((retrato) => ({ ...retrato, _itemIndice: indice })),
+    );
+    const acabamentosAlocados = alocarCobrancaUnicaAcabamentos(ocorrenciasAcabamentos);
+    const acabamentosPorItem: (RetratoAcabamentoPreliminar & { chargedOnce: boolean })[][] =
+      itensFinais.map(() => []);
+    for (const alocado of acabamentosAlocados) {
+      const { _itemIndice, ...retrato } = alocado;
+      acabamentosPorItem[_itemIndice].push(retrato);
+    }
+    itensFinais.forEach((item, indice) => {
+      item.finishesTotalCents = acabamentosPorItem[indice].reduce(
+        (soma, retrato) => soma + retrato.totalCents,
+        0,
+      );
+    });
+    const finishesTotalCents = acabamentosAlocados.reduce(
+      (soma, retrato) => soma + retrato.totalCents,
+      0,
+    );
+    if (
+      acabamentosAlocados.length > 0 &&
+      !this.orders.criarPedidoCompleto &&
+      !this.orders.inserirAcabamentosItens
+    ) {
+      // Sem como gravar o retrato, recusar antes de gravar qualquer
+      // coisa é melhor que registrar pedido sem o acabamento cobrado.
+      throw new BusinessRuleError(
+        'ACABAMENTO_INVALIDO',
+        'Os acabamentos do pedido (campo finishes) não estão disponíveis neste ambiente.',
+      );
+    }
+    // Total: subtotal − desconto (faixas + geral) + acabamentos + arte.
+    const totalCents = calculado.totalCents + finishesTotalCents + artFeeCents;
     // Regra: pedido com valor igual ou menor que zero NÃO registra
     // (produto sem preço, desconto que zera etc.) — vale p/ todos os
     // perfis e é conferido aqui, nunca só na tela.
@@ -488,6 +738,7 @@ export class CriarPedidoService extends PedidosBase {
       pickupPointName,
       artOption: dto.artOption,
       artFeeCents,
+      finishesTotalCents,
       productionDays: maiorPrazo,
       // Equipe registrando com sinal mínimo já confirma o pagamento;
       // cliente registrando, a equipe confirma depois (status
@@ -558,15 +809,24 @@ export class CriarPedidoService extends PedidosBase {
           createdAt: criadoEm,
           endedAt: null,
         }));
+    const itensGravaveis = itensFinais.map(({ _acabamentos: _a, ...item }) => item);
+    const retratosGravaveis: NovoRetratoAcabamento[][] = acabamentosPorItem.map((retratos) =>
+      retratos.map((retrato) => ({
+        ...retrato,
+        chargedOnce: retrato.chargedOnce ? 1 : 0,
+        createdAt: criadoEm,
+      })),
+    );
     let pedido: PedidoRegistro;
     let pagamentosCriados: PagamentoRegistro[];
     if (this.orders.criarPedidoCompleto) {
       try {
         const gravado = await this.orders.criarPedidoCompleto(
           dadosPedido,
-          itensFinais,
+          itensGravaveis,
           pagamentosIniciais,
           responsaveisIniciais,
+          retratosGravaveis,
         );
         pedido = gravado.pedido;
         pagamentosCriados = gravado.pagamentos;
@@ -584,7 +844,21 @@ export class CriarPedidoService extends PedidosBase {
       const codigoLegado = `CG-${String(pedido.id).padStart(4, '0')}`;
       await this.orders.atualizar(pedido.id, { code: codigoLegado });
       pedido = { ...pedido, code: codigoLegado };
-      await this.orders.inserirItens(itensFinais.map((i) => ({ ...i, orderId: pedido.id })));
+      await this.orders.inserirItens(itensGravaveis.map((i) => ({ ...i, orderId: pedido.id })));
+      if (retratosGravaveis.some((retratos) => retratos.length > 0)) {
+        const itensGravados = (await this.orders.itensDosPedidos([pedido.id])).sort(
+          (a, b) => a.id - b.id,
+        );
+        await this.orders.inserirAcabamentosItens?.(
+          retratosGravaveis.flatMap((retratos, indice) =>
+            retratos.map((retrato) => ({
+              ...retrato,
+              orderId: pedido.id,
+              orderItemId: itensGravados[indice].id,
+            })),
+          ),
+        );
+      }
       pagamentosCriados = [];
       for (const [indice, dadosPagamento] of pagamentosIniciais.entries()) {
         const registrado = await this.orders.registrarPagamento?.({
