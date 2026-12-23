@@ -21,6 +21,7 @@ import {
   type AcabamentosItemSalvo,
 } from './utils/carrinho';
 import { aplicarTema, normalizarAparencia, variaveisTema } from './utils/tema';
+import { EVENTO_SESSAO_EXPIRADA } from './utils/sessao-expirada';
 
 /**
  * Componente principal: guarda o estado e a navegação e decide a tela
@@ -119,6 +120,19 @@ export default function App() {
   useEffect(() => {
     aplicarTema(aparenciaEfetiva);
   }, [aparenciaEfetiva]);
+  // Sessão expirada no aparelho: o apiClient limpa o token e avisa
+  // aqui; a tela vai ao login uma vez, sem avisos empilhados e sem a
+  // pessoa ficar presa "logada" numa sessão que o servidor recusou.
+  useEffect(() => {
+    const aoExpirar = () => {
+      setUsuario(null);
+      setPrevia(null);
+      setTelaVisitante('login');
+      window.scrollTo({ top: 0 });
+    };
+    window.addEventListener(EVENTO_SESSAO_EXPIRADA, aoExpirar);
+    return () => window.removeEventListener(EVENTO_SESSAO_EXPIRADA, aoExpirar);
+  }, []);
   // Perfil completo (dados do cliente logado + aceite LGPD registrado).
   useEffect(() => {
     if (!usuario) return;

@@ -1,6 +1,7 @@
 import type { Usuario } from '../types';
 import { retryAfterMsDe } from '../utils/sininho';
 import { podeRepetirLeitura } from '../utils/retryLeitura';
+import { EVENTO_SESSAO_EXPIRADA, ehSessaoExpirada } from '../utils/sessao-expirada';
 
 /**
  * Cliente HTTP da API REST.
@@ -47,7 +48,19 @@ export function sair() {
   localStorage.removeItem(CHAVE_USUARIO);
 }
 
-async function tratarResposta<T>(resposta: Response): Promise<T> {
+/**
+ * Token guardado recusado (401 NAO_AUTENTICADO) = sessão expirada:
+ * limpa a sessão e avisa o App uma única vez (depois de limpar não há
+ * token, então as chamadas seguintes não repetem o aviso) para ir à
+ * tela de login, em vez de empilhar erro vermelho sobre erro vermelho.
+ */
+function tratarSessaoExpirada(codigo: string | undefined, status: number, tinhaToken: boolean) {
+  if (!ehSessaoExpirada(codigo, status, tinhaToken)) return;
+  sair();
+  window.dispatchEvent(new CustomEvent(EVENTO_SESSAO_EXPIRADA));
+}
+
+async function tratarResposta<T>(resposta: Response, tinhaToken = false): Promise<T> {
   const corpo = (await resposta.json().catch(() => ({}))) as {
     data?: T;
     codigo?: string;
@@ -55,6 +68,7 @@ async function tratarResposta<T>(resposta: Response): Promise<T> {
     detalhes?: unknown;
   };
   if (!resposta.ok) {
+    tratarSessaoExpirada(corpo.codigo, resposta.status, tinhaToken);
     throw new ApiError(
       corpo.codigo ?? 'ERRO_INTERNO',
       corpo.mensagem ?? 'Algo deu errado. Tente novamente.',
@@ -114,7 +128,7 @@ export async function api<T>(
         );
         continue;
       }
-      return await tratarResposta<T>(resposta);
+      return await tratarResposta<T>(resposta, Boolean(sessao));
     } catch (erro) {
       if (erro instanceof ApiError) throw erro;
       ultimoErro = new ApiError(
@@ -147,7 +161,7 @@ export async function apiUpload<T>(caminho: string, formulario: FormData): Promi
       0,
     );
   }
-  return tratarResposta<T>(resposta);
+  return tratarResposta<T>(resposta, Boolean(sessao));
 }
 
 /** Baixa um arquivo protegido (gabarito, anexo do pedido) e abre/salva. */
@@ -160,6 +174,7 @@ export async function baixarArquivo(caminho: string, nomeSugerido: string) {
     const corpo = resposta
       ? ((await resposta.json().catch(() => ({}))) as { codigo?: string; mensagem?: string })
       : {};
+    tratarSessaoExpirada(corpo.codigo, resposta?.status ?? 0, Boolean(sessao));
     throw new ApiError(
       corpo.codigo ?? 'ARQUIVO_NAO_ENCONTRADO',
       corpo.mensagem ?? 'Não foi possível baixar o arquivo.',

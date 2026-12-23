@@ -2965,3 +2965,26 @@ Acessibilidade nos três: alvos de toque de pelo menos 44px nos controles
 novos e nos botões/campos compartilhados, foco visível reforçado,
 `radiogroup`/`aria-checked` nas escolhas, rótulos nos −/+ e total com
 `aria-live`. Personalizar intacto; produção intocada.
+
+## 61. Sessão expirada no celular e Sair no menu (22/12/2026, branch dev)
+
+Erro real relatado pela Suelen com print: no celular, com a sessão
+expirada, avisos vermelhos "Não foi possível carregar produtos e
+status / Faça login para continuar / NAO_AUTENTICADO" se repetiam
+empilhados cobrindo a tela, e no menu não aparecia como sair.
+
+- **Causa:** o token guardado no aparelho tinha vencido, mas a tela
+  continuava "logada"; cada chamada à API falhava com 401 e virava um
+  toast novo, sem limite nem duplicidade conferida. O item Sair
+  existia, mas no fim da lista rolável do menu da equipe, fora da
+  vista.
+- **Correção:** 401 `NAO_AUTENTICADO` com token guardado é tratado
+  como sessão expirada no `apiClient` — limpa a sessão uma vez e avisa
+  o App, que leva à tela de login (visitante sem token e senha errada
+  não são expiração). Toast idêntico não duplica e a pilha tem teto
+  de 3 (`utils/sessao-expirada.ts`). No menu do celular, o Sair fica
+  fixo no fim do painel aberto (`.cg-nav-sair`), alcançável em todos
+  os perfis logados.
+- **Teste de regressão:** `sessao-expirada.test.ts` (expiração ×
+  visitante/senha errada, aviso repetido uma vez só, teto da pilha,
+  Sair fixo no menu e App indo ao login).

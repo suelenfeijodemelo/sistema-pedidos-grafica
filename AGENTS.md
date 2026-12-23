@@ -782,3 +782,10 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     carrinho do cliente sem seleção em massa (equipe mantém). Não
     mudar cálculo de preço nesta rodada: combinação × adicional segue
     pendente da dona; 50%/100% não foram removidos.
+
+53. **Sessão expirada / Sair no celular** (manual §61, 22/12/2026,
+    branch dev): 401 `NAO_AUTENTICADO` com token guardado limpa a
+    sessão uma vez no `apiClient` e o App vai ao login — nunca voltar
+    a empilhar toast de erro repetido (dedupe + teto de 3 em
+    `utils/sessao-expirada.ts`) nem esconder o Sair no fim da rolagem
+    do menu mobile (`.cg-nav-sair` fixo no painel).

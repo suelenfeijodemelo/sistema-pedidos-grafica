@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { productsService, statusesService } from '../services/cardgrafService';
 import type { Produto, StatusPersonalizado, Usuario } from '../types';
 import { useToasts } from '../components/Toasts';
+import { ApiError } from '../services/apiClient';
 
 /**
  * Carrega produtos e status personalizados (base de quase todas as telas).
@@ -25,6 +26,9 @@ export function useProdutosEStatus(usuario: Usuario | null) {
         setPersonalizados(respostaStatus.statuses);
       }
     } catch (erro) {
+      // Sessão expirada: o apiClient já limpou a sessão e o App leva
+      // ao login; repetir o aviso aqui só empilhava erro na tela.
+      if (erro instanceof ApiError && erro.codigo === 'NAO_AUTENTICADO') return;
       toasts.erro(erro, 'Não foi possível carregar produtos e status');
     }
   }, [toasts]);

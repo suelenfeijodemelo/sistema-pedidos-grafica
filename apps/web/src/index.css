@@ -871,3 +871,17 @@ summary:focus-visible { outline: 3px solid var(--cg-primaria); outline-offset: 2
 @media (prefers-reduced-motion: reduce) {
   .imagem-expansivel, .imagem-expandida { transition: none; animation: none; }
 }
+
+/* Sair sempre alcançável no menu do celular (22/12/2026): a lista da
+   equipe é longa e o Sair ficava no fim da rolagem, fora da vista.
+   Fixo no fim do painel aberto; em telas maiores segue em linha. */
+@media (max-width: 767px) {
+  .cg-nav-principal .cg-nav-sair {
+    position: sticky;
+    bottom: 0;
+    margin-top: 0.5rem;
+    background: #b91c1c;
+    color: #ffffff;
+    box-shadow: 0 -6px 16px rgb(0 0 0 / 0.35);
+  }
+}

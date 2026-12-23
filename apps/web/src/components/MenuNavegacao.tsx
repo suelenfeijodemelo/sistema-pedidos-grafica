@@ -102,7 +102,7 @@ export function MenuNavegacao({ itens }: { itens: ItemNavegacao[] }) {
               setAberto(false);
               item.aoEscolher();
             }}
-            className={`flex min-h-11 shrink-0 items-center rounded-full px-4 py-2 text-left text-sm font-bold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white md:min-h-10 ${
+            className={`flex min-h-11 shrink-0 items-center rounded-full px-4 py-2 text-left text-sm font-bold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white md:min-h-10 ${item.chave === 'sair' ? 'cg-nav-sair ' : ''}${
               item.ativo ? 'cg-primaria' : 'bg-white/10 text-white'
             }`}
           >

@@ -11,6 +11,15 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ## [Não lançado]
 
+### Corrigido
+
+- **Sessão expirada no celular e Sair no menu (22/12/2026, branch
+  `dev`)**: token vencido não empilha mais avisos vermelhos
+  `NAO_AUTENTICADO` cobrindo a tela — a sessão é limpa uma vez e a
+  tela vai ao login; toast idêntico não duplica (teto de 3) e o Sair
+  fica fixo e alcançável no menu do celular em todos os perfis
+  logados. Manual §61.
+
 ### Adicionado
 
 - **Simplificação da compra (22/12/2026, branch `dev`, publicada só

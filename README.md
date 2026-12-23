@@ -429,6 +429,10 @@ o pedido (não dá para se passar por outro cliente).
   cliente/funcionário remove só a conta de acesso, preservando pedidos
   e ficha (desvinculados), sem `ERRO_INTERNO` de chave estrangeira.
 
+- **Sessão expirada e Sair no celular** (manual §61, 22/12/2026,
+  branch dev): token vencido leva ao login uma vez, sem avisos
+  vermelhos empilhados; Sair fixo no menu do celular.
+
 - **Simplificação da compra** (manual §60, 22/12/2026, branch dev):
   cadastro de produto agrupado por características, configurador do
   produto em botões com total sempre visível e escolhas que sobrevivem

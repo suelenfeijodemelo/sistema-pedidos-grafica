@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
 import { ApiError } from '../services/apiClient';
 import { classeModal, classeModalFundo } from './ui';
+import { adicionarToastSemDuplicar } from '../utils/sessao-expirada';
 
 /**
  * Avisos ao usuário: toast para sucesso/erro comum e modal para erro
@@ -55,7 +56,9 @@ export function ToastsProvider({ children }: { children: ReactNode }) {
   const sucesso = useCallback(
     (mensagem: string) => {
       const id = Date.now() + Math.random();
-      setToasts((atuais) => [...atuais, { id, tipo: 'sucesso', titulo: 'Pronto!', mensagem }]);
+      setToasts((atuais) =>
+        adicionarToastSemDuplicar(atuais, { id, tipo: 'sucesso', titulo: 'Pronto!', mensagem }),
+      );
       setTimeout(() => remover(id), 4000);
     },
     [remover],
@@ -82,7 +85,7 @@ export function ToastsProvider({ children }: { children: ReactNode }) {
       if (toast.codigo && CODIGOS_MODAL.has(toast.codigo)) {
         setModal(toast);
       } else {
-        setToasts((atuais) => [...atuais, toast]);
+        setToasts((atuais) => adicionarToastSemDuplicar(atuais, toast));
         setTimeout(() => remover(toast.id), 6000);
       }
     },
