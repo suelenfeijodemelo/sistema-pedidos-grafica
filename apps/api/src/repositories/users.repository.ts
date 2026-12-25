@@ -1,9 +1,11 @@
-import { asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { schema, type Db } from '../db/client';
 
 export type UsuarioRegistro = typeof schema.users.$inferSelect;
 
 export type EnderecoRegistro = typeof schema.userAddresses.$inferSelect;
+export type PerfilAcessoRegistro = typeof schema.accessProfiles.$inferSelect;
+export type AuditoriaPermissaoRegistro = typeof schema.permissionAuditLog.$inferSelect;
 
 export interface UsersRepository {
   /** Endereços (até 2) de vários usuários em 1 consulta (sem N+1). */
@@ -26,6 +28,35 @@ export interface UsersRepository {
   criar(dados: typeof schema.users.$inferInsert): Promise<UsuarioRegistro>;
   atualizar(id: number, dados: Partial<typeof schema.users.$inferInsert>): Promise<void>;
   excluir(id: number): Promise<void>;
+  // Perfis de acesso/permissões (V22). Opcionais na interface para os
+  // repositórios falsos antigos dos testes unitários continuarem
+  // válidos; o repositório real implementa todos.
+  buscarPerfilAcesso?(id: number): Promise<PerfilAcessoRegistro | undefined>;
+  buscarPerfilAcessoPorChave?(systemKey: string): Promise<PerfilAcessoRegistro | undefined>;
+  listarPerfisAcesso?(): Promise<PerfilAcessoRegistro[]>;
+  permissoesDoPerfil?(profileId: number): Promise<string[]>;
+  permissoesDosPerfis?(
+    profileIds: number[],
+  ): Promise<Array<{ profileId: number; permissionKey: string }>>;
+  excecoesPermissaoUsuario?(
+    userId: number,
+  ): Promise<Array<{ permissionKey: string; allowed: number }>>;
+  excecoesPermissaoUsuarios?(
+    userIds: number[],
+  ): Promise<Array<{ userId: number; permissionKey: string; allowed: number }>>;
+  definirExcecaoPermissao?(userId: number, permissionKey: string, allowed: boolean): Promise<void>;
+  criarPerfilAcesso?(
+    dados: typeof schema.accessProfiles.$inferInsert,
+  ): Promise<PerfilAcessoRegistro>;
+  atualizarPerfilAcesso?(
+    id: number,
+    dados: Partial<typeof schema.accessProfiles.$inferInsert>,
+  ): Promise<void>;
+  substituirPermissoesPerfil?(profileId: number, chaves: string[]): Promise<void>;
+  registrarAuditoriaPermissao?(
+    dados: typeof schema.permissionAuditLog.$inferInsert,
+  ): Promise<void>;
+  listarAuditoriaPermissoes?(limite: number): Promise<AuditoriaPermissaoRegistro[]>;
 }
 
 export class DrizzleUsersRepository implements UsersRepository {
@@ -146,6 +177,13 @@ export class DrizzleUsersRepository implements UsersRepository {
     await this.db
       .delete(schema.loginAttemptCounters)
       .where(eq(schema.loginAttemptCounters.bucketKey, `conta:${id}`));
+    await this.db
+      .delete(schema.userPermissionOverrides)
+      .where(eq(schema.userPermissionOverrides.userId, id));
+    await this.db
+      .update(schema.permissionAuditLog)
+      .set({ actorUserId: null })
+      .where(eq(schema.permissionAuditLog.actorUserId, id));
     await this.db.delete(schema.users).where(eq(schema.users.id, id));
   }
   enderecosDosUsuarios(ids: number[]) {
@@ -175,5 +213,127 @@ export class DrizzleUsersRepository implements UsersRepository {
   }
   async registrarAuditoria(dados: typeof schema.userAuditLog.$inferInsert) {
     await this.db.insert(schema.userAuditLog).values(dados);
+  }
+
+  async buscarPerfilAcesso(id: number) {
+    const [perfil] = await this.db
+      .select()
+      .from(schema.accessProfiles)
+      .where(eq(schema.accessProfiles.id, id))
+      .limit(1);
+    return perfil;
+  }
+  async buscarPerfilAcessoPorChave(systemKey: string) {
+    const [perfil] = await this.db
+      .select()
+      .from(schema.accessProfiles)
+      .where(eq(schema.accessProfiles.systemKey, systemKey))
+      .limit(1);
+    return perfil;
+  }
+  listarPerfisAcesso() {
+    return this.db
+      .select()
+      .from(schema.accessProfiles)
+      .orderBy(asc(schema.accessProfiles.id));
+  }
+  async permissoesDoPerfil(profileId: number) {
+    const linhas = await this.db
+      .select({ permissionKey: schema.accessProfilePermissions.permissionKey })
+      .from(schema.accessProfilePermissions)
+      .where(eq(schema.accessProfilePermissions.profileId, profileId));
+    return linhas.map((l) => l.permissionKey);
+  }
+  permissoesDosPerfis(profileIds: number[]) {
+    if (profileIds.length === 0) return Promise.resolve([]);
+    return this.db
+      .select({
+        profileId: schema.accessProfilePermissions.profileId,
+        permissionKey: schema.accessProfilePermissions.permissionKey,
+      })
+      .from(schema.accessProfilePermissions)
+      .where(inArray(schema.accessProfilePermissions.profileId, profileIds));
+  }
+  excecoesPermissaoUsuario(userId: number) {
+    return this.db
+      .select({
+        permissionKey: schema.userPermissionOverrides.permissionKey,
+        allowed: schema.userPermissionOverrides.allowed,
+      })
+      .from(schema.userPermissionOverrides)
+      .where(eq(schema.userPermissionOverrides.userId, userId));
+  }
+  excecoesPermissaoUsuarios(userIds: number[]) {
+    if (userIds.length === 0) return Promise.resolve([]);
+    return this.db
+      .select({
+        userId: schema.userPermissionOverrides.userId,
+        permissionKey: schema.userPermissionOverrides.permissionKey,
+        allowed: schema.userPermissionOverrides.allowed,
+      })
+      .from(schema.userPermissionOverrides)
+      .where(inArray(schema.userPermissionOverrides.userId, userIds));
+  }
+  async definirExcecaoPermissao(userId: number, permissionKey: string, allowed: boolean) {
+    const existente = await this.db
+      .select()
+      .from(schema.userPermissionOverrides)
+      .where(
+        and(
+          eq(schema.userPermissionOverrides.userId, userId),
+          eq(schema.userPermissionOverrides.permissionKey, permissionKey),
+        ),
+      )
+      .limit(1);
+    if (existente.length > 0) {
+      await this.db
+        .update(schema.userPermissionOverrides)
+        .set({ allowed: allowed ? 1 : 0 })
+        .where(
+          and(
+            eq(schema.userPermissionOverrides.userId, userId),
+            eq(schema.userPermissionOverrides.permissionKey, permissionKey),
+          ),
+        );
+    } else {
+      await this.db.insert(schema.userPermissionOverrides).values({
+        userId,
+        permissionKey,
+        allowed: allowed ? 1 : 0,
+      });
+    }
+  }
+  async criarPerfilAcesso(dados: typeof schema.accessProfiles.$inferInsert) {
+    const [perfil] = await this.db.insert(schema.accessProfiles).values(dados).returning();
+    return perfil;
+  }
+  async atualizarPerfilAcesso(
+    id: number,
+    dados: Partial<typeof schema.accessProfiles.$inferInsert>,
+  ) {
+    await this.db
+      .update(schema.accessProfiles)
+      .set(dados)
+      .where(eq(schema.accessProfiles.id, id));
+  }
+  async substituirPermissoesPerfil(profileId: number, chaves: string[]) {
+    await this.db
+      .delete(schema.accessProfilePermissions)
+      .where(eq(schema.accessProfilePermissions.profileId, profileId));
+    if (chaves.length > 0) {
+      await this.db
+        .insert(schema.accessProfilePermissions)
+        .values(chaves.map((permissionKey) => ({ profileId, permissionKey })));
+    }
+  }
+  async registrarAuditoriaPermissao(dados: typeof schema.permissionAuditLog.$inferInsert) {
+    await this.db.insert(schema.permissionAuditLog).values(dados);
+  }
+  listarAuditoriaPermissoes(limite: number) {
+    return this.db
+      .select()
+      .from(schema.permissionAuditLog)
+      .orderBy(desc(schema.permissionAuditLog.id))
+      .limit(limite);
   }
 }

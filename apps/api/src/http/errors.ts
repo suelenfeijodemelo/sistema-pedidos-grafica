@@ -18,6 +18,7 @@ export const CODIGOS_ERRO = {
   STATUS_NAO_ENCONTRADO: { http: 404, mensagem: 'Status não encontrado.' },
   ARQUIVO_NAO_ENCONTRADO: { http: 404, mensagem: 'Arquivo não encontrado.' },
   CONFLITO: { http: 409, mensagem: 'Esse registro já existe.' },
+  PERFIL_ACESSO_JA_EXISTE: { http: 409, mensagem: 'Já existe um perfil de acesso com esse nome.' },
   USUARIO_JA_EXISTE: { http: 409, mensagem: 'Esse usuário já existe. Escolha outro.' },
   ADMIN_JA_CRIADO: { http: 409, mensagem: 'O administrador já foi criado. Faça login.' },
   EMAIL_JA_CADASTRADO: {

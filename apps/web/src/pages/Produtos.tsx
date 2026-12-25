@@ -1,3 +1,4 @@
+import { temPermissao } from '../utils/permissoes';
 import { useState } from 'react';
 import { Botao, Campo, SeloIndisponivel, classeInput } from '../components/ui';
 import { produtoDisponivel } from '../utils/carrinho';
@@ -950,7 +951,10 @@ export function AbaProdutos({
   produtos: Produto[];
   recarregar: () => void;
 }) {
-  const admin = usuario.role === 'admin';
+  const podeEditarProduto = temPermissao(usuario, 'produtos.criar_editar');
+  const podePrecos = temPermissao(usuario, 'produtos.precos');
+  const podeAcabamentos = temPermissao(usuario, 'produtos.acabamentos');
+  const admin = podeEditarProduto || podePrecos || podeAcabamentos;
   const [editandoId, setEditandoId] = useState<number | null>(null);
   const [novoNome, setNovoNome] = useState('');
   const [novaCategoria, setNovaCategoria] = useState('Geral');
@@ -1080,10 +1084,10 @@ export function AbaProdutos({
         Tabela de preços da CardGraf SG. O cálculo por tamanho, cores, variação e quantidade é
         automático no pedido; banner e adesivo são calculados por m² (largura × altura), com o preço
         do m² editável aqui.
-        {!admin && ' Somente o administrador cadastra e edita produtos.'}
+        {!admin && ' Você pode ver a tabela, sem editar produtos.'}
       </p>
 
-      {admin && <PainelAcabamentosAdmin recarregarProdutos={recarregar} />}
+      {podeAcabamentos && <PainelAcabamentosAdmin recarregarProdutos={recarregar} />}
 
       {produtos.map((produto) => (
         <article
@@ -1275,8 +1279,8 @@ export function AbaProdutos({
               </Botao>
             </div>
           )}
-          {admin && <ArteProdutoRapida produto={produto} recarregar={recarregar} />}
-          {admin && <FaixasProdutoRapida produto={produto} recarregar={recarregar} />}
+          {podePrecos && <ArteProdutoRapida produto={produto} recarregar={recarregar} />}
+          {podePrecos && <FaixasProdutoRapida produto={produto} recarregar={recarregar} />}
           {admin && editandoId === produto.id && (
             <EditorProduto
               produto={produto}
@@ -1287,7 +1291,7 @@ export function AbaProdutos({
         </article>
       ))}
 
-      {admin && (
+      {podeEditarProduto && (
         <form
           onSubmit={criarProduto}
           className="cg-card min-w-0 space-y-3 rounded-3xl p-4 shadow sm:p-5 lg:p-6"

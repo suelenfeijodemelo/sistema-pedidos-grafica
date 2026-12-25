@@ -1,8 +1,9 @@
+import { temPermissao } from '../utils/permissoes';
 import { useState } from 'react';
 import { Botao, Campo, classeInput } from './ui';
 import { useToasts } from './Toasts';
 import { ordersService } from '../services/cardgrafService';
-import type { PagamentoPedido, Pedido } from '../types';
+import type { PagamentoPedido, Pedido, Usuario } from '../types';
 import { FORMAS_PAGAMENTO, dataBR, reais } from '../utils/format';
 
 /**
@@ -33,10 +34,12 @@ function situacao(p: PagamentoPedido): { rotulo: string; cor: string } {
 export function PagamentosPedido({
   pedido,
   equipe,
+  usuario,
   recarregar,
 }: {
   pedido: Pedido;
   equipe: boolean;
+  usuario?: Usuario;
   recarregar: () => void;
 }) {
   const toasts = useToasts();
@@ -48,7 +51,10 @@ export function PagamentosPedido({
   // aguardando confirmação (o servidor confere de novo, em centavos).
   const tetoCents = Math.max(0, faltaCents - pendenteCents);
   const cancelado = pedido.productionStatus === 'cancelado';
-  const podeRegistrar = !cancelado && tetoCents > 0;
+  const podeRegistrar =
+    !cancelado &&
+    tetoCents > 0 &&
+    (!equipe || temPermissao(usuario, 'pedidos.pagamentos_registrar'));
 
   const formas = equipe ? FORMAS_PAGAMENTO : FORMAS_PAGAMENTO.filter((f) => f !== 'A combinar');
   const [valor, setValor] = useState(() => paraTexto(tetoCents));
@@ -282,7 +288,7 @@ export function PagamentosPedido({
                 <div className="mt-2 flex flex-wrap gap-2">
                   <Botao
                     variante="verde"
-                    disabled={ocupado}
+                    disabled={ocupado || !temPermissao(usuario, 'pedidos.pagamentos_confirmar')}
                     onClick={() => void confirmar(p)}
                   >
                     Confirmar pagamento
@@ -290,7 +296,7 @@ export function PagamentosPedido({
                   <Botao
                     variante="claro"
                     className="!text-red-600"
-                    disabled={ocupado}
+                    disabled={ocupado || !temPermissao(usuario, 'pedidos.pagamentos_estornar')}
                     onClick={() => void estornarOuRecusar(p)}
                   >
                     Recusar
@@ -302,7 +308,7 @@ export function PagamentosPedido({
                   <Botao
                     variante="claro"
                     className="!text-red-600"
-                    disabled={ocupado}
+                    disabled={ocupado || !temPermissao(usuario, 'pedidos.pagamentos_estornar')}
                     onClick={() => void estornarOuRecusar(p)}
                   >
                     Estornar

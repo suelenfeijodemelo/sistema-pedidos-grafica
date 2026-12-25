@@ -6,7 +6,7 @@ import {
   ValidationError,
 } from '../http/errors';
 import { metaPaginacao } from '../http/pagination';
-import { ehEquipe, podeAprovarArte, podeExcluirPedido } from '../domain/permissions';
+import { ehEquipe, podeAprovarArte, podeExcluirPedido, temPermissao } from '../domain/permissions';
 import {
   dataPrevistaEntrega,
   montarDuasEntradas,
@@ -40,7 +40,8 @@ import { PedidosBase, agora, formatarReais } from './pedidos-base';
 /** Status e gestão do pedido (Passo 12, Rodada 2): listar/obter, atualizar eixos de produção/pagamento com as travas de arte e sinal, excluir (individual e em lote), clientes e resumo — corpos movidos na íntegra, sem mudar comportamento. */
 export class StatusPedidoService extends PedidosBase {
   async listar(usuario: TokenPayload, query: ListarPedidosQuery) {
-    const equipe = ehEquipe(usuario);
+    const equipe = temPermissao(usuario, 'pedidos.ver_todos');
+    if (ehEquipe(usuario) && !equipe) throw forbidden('Você não tem permissão para ver todos os pedidos.');
     const agoraISO = agora();
     // Filtro por status efetivo resolvido NO BANCO (índices), paginado:
     // nada de buscar 1000 pedidos e filtrar em memória com muita gente.
@@ -82,12 +83,64 @@ export class StatusPedidoService extends PedidosBase {
   }
 
   async obter(usuario: TokenPayload, id: number): Promise<PedidoDto> {
+    if (ehEquipe(usuario) && !temPermissao(usuario, 'pedidos.ver_todos')) {
+      throw forbidden('Você não tem permissão para ver todos os pedidos.');
+    }
     return this.montarUm(await this.buscarAcessivel(usuario, id), undefined, usuario);
   }
 
   async atualizar(usuario: TokenPayload, id: number, dto: AtualizarPedidoDto): Promise<PedidoDto> {
     if (!ehEquipe(usuario)) throw forbidden();
     const pedido = await this.buscarAcessivel(usuario, id);
+    const mexeuGeral =
+      (dto.deliveryType !== undefined && dto.deliveryType !== pedido.deliveryType) ||
+      (dto.pickupPointId !== undefined && dto.pickupPointId !== pedido.pickupPointId) ||
+      (dto.notes !== undefined && dto.notes !== pedido.notes) ||
+      (dto.address !== undefined && dto.address !== pedido.address) ||
+      (dto.cep !== undefined && dto.cep !== pedido.cep) ||
+      (dto.addressNumber !== undefined && dto.addressNumber !== pedido.addressNumber) ||
+      (dto.addressReference !== undefined &&
+        dto.addressReference !== pedido.addressReference) ||
+      (dto.whatsapp !== undefined && dto.whatsapp !== pedido.whatsapp) ||
+      dto.dueDate !== undefined;
+    if (mexeuGeral && !temPermissao(usuario, 'pedidos.editar')) {
+      throw forbidden('Você não tem permissão para editar dados do pedido.');
+    }
+    const mexeuStatus = Boolean(dto.status || dto.productionStatus || dto.paymentStatus);
+    if (mexeuStatus && !temPermissao(usuario, 'pedidos.alterar_status')) {
+      throw forbidden('Você não tem permissão para alterar o status do pedido.');
+    }
+    if (
+      (dto.status === 'arte_aprovada' || dto.productionStatus === 'arte_aprovada') &&
+      !temPermissao(usuario, 'pedidos.aprovar_arte')
+    ) {
+      throw forbidden('Você não tem permissão para aprovar arte.');
+    }
+    const mexeuPagamentoDto =
+      dto.entry1AmountCents !== undefined ||
+      dto.entry2AmountCents !== undefined ||
+      dto.entry1Method ||
+      dto.entry2Method ||
+      dto.entry1Installments ||
+      dto.entry2Installments ||
+      dto.singlePayment !== undefined ||
+      typeof dto.paidOption === 'string' ||
+      dto.paymentMethod ||
+      typeof dto.depositPercent === 'number';
+    if (mexeuPagamentoDto && !temPermissao(usuario, 'pedidos.pagamentos_registrar')) {
+      throw forbidden('Você não tem permissão para registrar pagamentos.');
+    }
+    const reduziuEntrada =
+      (dto.entry1AmountCents !== undefined &&
+        (dto.entry1AmountCents ?? 0) < pedido.entry1AmountCents) ||
+      (dto.entry2AmountCents !== undefined &&
+        (dto.entry2AmountCents ?? 0) < pedido.entry2AmountCents);
+    if (reduziuEntrada && !temPermissao(usuario, 'pedidos.pagamentos_estornar')) {
+      throw forbidden('Você não tem permissão para estornar pagamentos.');
+    }
+    if (!mexeuGeral && !mexeuStatus && !mexeuPagamentoDto && !temPermissao(usuario, 'pedidos.editar')) {
+      throw forbidden('Você não tem permissão para editar dados do pedido.');
+    }
     const alteracoes: Record<string, unknown> = { updatedAt: agora() };
     // Rodada 2: trabalha numa projeção dos pagamentos e só grava
     // depois de todas as validações — PATCH recusado não confirma nem
@@ -97,6 +150,18 @@ export class StatusPedidoService extends PedidosBase {
     const pagamentosProjetados: PagamentoRegistro[] = pagamentosAntes.map((pagamento) => ({
       ...pagamento,
     }));
+    const statusConfirmaPendente = Boolean(
+      dto.status ||
+        dto.productionStatus ||
+        dto.paymentStatus,
+    );
+    if (
+      statusConfirmaPendente &&
+      pagamentosAntes.some((pagamento) => pagamento.status === 'pendente') &&
+      !temPermissao(usuario, 'pedidos.pagamentos_confirmar')
+    ) {
+      throw forbidden('Você não tem permissão para confirmar pagamentos.');
+    }
     let proximoIdTemporario = -1;
     const resumoProjetado = () => resumirPagamentos(pagamentosProjetados, pedido.totalCents);
     const confirmarPendentesProjetados = (limiteCents?: number) => {
@@ -644,7 +709,7 @@ export class StatusPedidoService extends PedidosBase {
   }
 
   async clientes(usuario: TokenPayload) {
-    if (!ehEquipe(usuario)) throw forbidden();
+    if (!temPermissao(usuario, 'clientes.ver')) throw forbidden();
     const agregados = await this.orders.agregacaoPorCliente();
     return agregados.map((a) => ({
       // Ids para a tela abrir os pedidos do cliente ao clicar nele.
@@ -660,7 +725,7 @@ export class StatusPedidoService extends PedidosBase {
   }
 
   async resumo(usuario: TokenPayload) {
-    if (!ehEquipe(usuario)) throw forbidden();
+    if (!temPermissao(usuario, 'resumo.ver')) throw forbidden();
     return this.orders.resumoAgregado(hojeISO());
   }
 }

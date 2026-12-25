@@ -1,6 +1,6 @@
 import { forbidden, notFound, ValidationError } from '../http/errors';
 import { CATALOGO_SIMULADO, type ProductVariation } from '../domain/catalogo';
-import { podeGerenciarProdutos } from '../domain/permissions';
+import { podeGerenciarProdutos, temPermissao } from '../domain/permissions';
 import { RECORTE_EXTRA_PADRAO_CENTAVOS, faixaPrecoVigente } from '@cardgraf/regras/pricing';
 import { VALOR_PADRAO_CRIACAO_ARTE_CENTAVOS } from '@cardgraf/regras/pagamento';
 import type { FaixaPrecoRegistro, ProductsRepository } from '../repositories/products.repository';
@@ -73,7 +73,19 @@ export class ProductsService {
   ) {}
 
   private exigirAdmin(usuario: TokenPayload, acao: string) {
-    if (!podeGerenciarProdutos(usuario)) throw forbidden(`Só o administrador ${acao} produtos.`);
+    if (!podeGerenciarProdutos(usuario)) throw forbidden(`Você não tem permissão para ${acao} produtos.`);
+  }
+
+  private exigirPrecos(usuario: TokenPayload) {
+    if (!temPermissao(usuario, 'produtos.precos')) {
+      throw forbidden('Você não tem permissão para alterar preços, arte, faixas ou área mínima.');
+    }
+  }
+
+  private exigirAcabamentosProduto(usuario: TokenPayload) {
+    if (!temPermissao(usuario, 'produtos.acabamentos')) {
+      throw forbidden('Você não tem permissão para alterar acabamentos do produto.');
+    }
   }
 
   private async faixasDe(productIds: number[]): Promise<FaixaPrecoRegistro[]> {
@@ -94,7 +106,7 @@ export class ProductsService {
     vinculos: VinculoComAcabamentoRegistro[],
     usuario?: TokenPayload,
   ): VinculoComAcabamentoRegistro[] {
-    if (usuario?.role === 'admin') return vinculos;
+    if (usuario && temPermissao(usuario, 'produtos.ver_interno')) return vinculos;
     return vinculos.filter(
       ({ vinculo, acabamento }) => vinculo.active === 1 && acabamento.active === 1,
     );
@@ -381,7 +393,7 @@ export class ProductsService {
     // Só a administradora vê faixa inativa/futura p/ editar. Cliente e
     // equipe veem as vigentes, que são as que valem no preço.
     const visiveis =
-      usuario?.role === 'admin'
+      usuario && temPermissao(usuario, 'produtos.ver_interno')
         ? faixas
         : faixas.filter((f) =>
             faixaPrecoVigente({
@@ -413,7 +425,26 @@ export class ProductsService {
   }
 
   async criar(usuario: TokenPayload, dto: CriarProdutoDto): Promise<ProdutoDto> {
-    this.exigirAdmin(usuario, 'cadastra');
+    this.exigirAdmin(usuario, 'cadastrar');
+    const precoNaoPadrao =
+      dto.basePriceCents > 0 ||
+      (dto.sizes ?? []).some((item) => item.factor !== 1) ||
+      (dto.colorOptions ?? []).some((item) => item.factor !== 1) ||
+      (dto.variations ?? []).some((item) => (item.factor ?? 1) !== 1) ||
+      dto.pricingMode === 'm2' ||
+      (dto.pricePerM2Cents ?? 0) > 0 ||
+      dto.supportsCut ||
+      (dto.cutExtraPerM2Cents !== undefined &&
+        dto.cutExtraPerM2Cents !== RECORTE_EXTRA_PADRAO_CENTAVOS) ||
+      (dto.artFeeCents !== undefined &&
+        dto.artFeeCents !== VALOR_PADRAO_CRIACAO_ARTE_CENTAVOS) ||
+      dto.minAreaM2X10000 ||
+      dto.minWidthMm ||
+      dto.minHeightMm ||
+      dto.globalDiscountWithPriceTiers ||
+      (dto.priceTiers?.length ?? 0) > 0;
+    if (precoNaoPadrao) this.exigirPrecos(usuario);
+    if ((dto.finishes?.length ?? 0) > 0) this.exigirAcabamentosProduto(usuario);
     if (dto.pricingMode === 'm2' && !(dto.pricePerM2Cents && dto.pricePerM2Cents > 0)) {
       throw new ValidationError(
         'Informe o preço por m² do produto (ex.: banner R$ 60,00/m²).',
@@ -460,13 +491,106 @@ export class ProductsService {
     id: number,
     dto: AtualizarProdutoDto,
   ): Promise<ProdutoDto> {
-    this.exigirAdmin(usuario, 'edita');
+    if (
+      !temPermissao(usuario, 'produtos.criar_editar') &&
+      !temPermissao(usuario, 'produtos.precos') &&
+      !temPermissao(usuario, 'produtos.acabamentos')
+    ) {
+      throw forbidden('Você não tem permissão para editar produtos.');
+    }
     const produtoAtual = await this.products.buscarPorId(id);
     if (!produtoAtual) throw notFound('Produto');
     const [faixasExistentes, vinculosExistentes] = await Promise.all([
       this.faixasDe([id]),
       this.vinculosDe([id]),
     ]);
+    const igual = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+    const variacoesAtuais = parseVariations(produtoAtual.variations);
+    const geralMudou =
+      (dto.name !== undefined && dto.name !== produtoAtual.name) ||
+      (dto.category !== undefined && dto.category !== produtoAtual.category) ||
+      (dto.description !== undefined && dto.description !== produtoAtual.description) ||
+      (dto.productionDays !== undefined && dto.productionDays !== produtoAtual.productionDays) ||
+      (dto.active !== undefined && dto.active !== (produtoAtual.active === 1)) ||
+      (dto.variations !== undefined &&
+        !igual(
+          dto.variations.map((v) => [v.id, v.label, v.description ?? '', v.productionDays ?? null]),
+          variacoesAtuais.map((v) => [v.id, v.label, v.description ?? '', v.productionDays ?? null]),
+        ));
+    if (geralMudou && !temPermissao(usuario, 'produtos.criar_editar')) {
+      throw forbidden('Você não tem permissão para editar dados gerais do produto.');
+    }
+    const precoMudou =
+      (dto.basePriceCents !== undefined && dto.basePriceCents !== produtoAtual.basePriceCents) ||
+      (dto.sizes !== undefined && !igual(dto.sizes, JSON.parse(produtoAtual.sizes || '[]'))) ||
+      (dto.colorOptions !== undefined &&
+        !igual(dto.colorOptions, JSON.parse(produtoAtual.colorOptions || '[]'))) ||
+      (dto.variations !== undefined &&
+        !igual(
+          dto.variations.map((v) => [v.id, v.factor ?? 1]),
+          variacoesAtuais.map((v) => [v.id, v.factor ?? 1]),
+        )) ||
+      (dto.pricingMode !== undefined && dto.pricingMode !== produtoAtual.pricingMode) ||
+      (dto.pricePerM2Cents !== undefined &&
+        dto.pricePerM2Cents !== produtoAtual.pricePerM2Cents) ||
+      (dto.supportsCut !== undefined && dto.supportsCut !== (produtoAtual.supportsCut === 1)) ||
+      (dto.cutExtraPerM2Cents !== undefined &&
+        dto.cutExtraPerM2Cents !== produtoAtual.cutExtraPerM2Cents) ||
+      (dto.artFeeCents !== undefined && dto.artFeeCents !== produtoAtual.artFeeCents) ||
+      (dto.minAreaM2X10000 !== undefined &&
+        (dto.minAreaM2X10000 || null) !== produtoAtual.minAreaM2X10000) ||
+      (dto.minWidthMm !== undefined && (dto.minWidthMm || null) !== produtoAtual.minWidthMm) ||
+      (dto.minHeightMm !== undefined &&
+        (dto.minHeightMm || null) !== produtoAtual.minHeightMm) ||
+      (dto.globalDiscountWithPriceTiers !== undefined &&
+        dto.globalDiscountWithPriceTiers !== (produtoAtual.globalDiscountWithPriceTiers === 1)) ||
+      (dto.priceTiers !== undefined &&
+        !igual(
+          dto.priceTiers.map((f) => [
+            f.variationId ?? '',
+            f.minQuantity,
+            f.discountPercentX100,
+            f.active ?? true,
+            f.startsOn ?? null,
+            f.endsOn ?? null,
+          ]).sort(),
+          faixasExistentes.map((f) => [
+            f.variationId,
+            f.minQuantity,
+            f.discountPercentX100,
+            f.active === 1,
+            f.startsOn,
+            f.endsOn,
+          ]).sort(),
+        ));
+    if (precoMudou) this.exigirPrecos(usuario);
+    if (
+      dto.finishes !== undefined &&
+      !igual(
+        dto.finishes.map((f) => [
+          f.finishId,
+          f.variationId ?? '',
+          f.priceOverrideCents ?? null,
+          f.required ?? false,
+          f.selectionMode ?? 'multipla',
+          f.groupKey ?? '',
+          f.active ?? true,
+          f.sortOrder ?? 0,
+        ]).sort(),
+        vinculosExistentes.map(({ vinculo }) => [
+          vinculo.finishId,
+          vinculo.variationId,
+          vinculo.priceOverrideCents,
+          vinculo.required === 1,
+          vinculo.selectionMode,
+          vinculo.groupKey,
+          vinculo.active === 1,
+          vinculo.sortOrder,
+        ]).sort(),
+      )
+    ) {
+      this.exigirAcabamentosProduto(usuario);
+    }
     const variacoesFinais = dto.variations ?? parseVariations(produtoAtual.variations);
     const vinculos = await this.validarVinculos(dto.finishes, variacoesFinais);
     const faixas = this.validarFaixas(
@@ -548,7 +672,7 @@ export class ProductsService {
   }
 
   async excluir(usuario: TokenPayload, id: number): Promise<void> {
-    this.exigirAdmin(usuario, 'exclui');
+    this.exigirAdmin(usuario, 'excluir');
     const produto = await this.products.buscarPorId(id);
     if (!produto) throw notFound('Produto');
     if (produto.photoKey) await this.storage.delete(produto.photoKey);
@@ -562,7 +686,7 @@ export class ProductsService {
     tipo: 'photo' | 'template',
     arquivo: File,
   ): Promise<ProdutoDto> {
-    this.exigirAdmin(usuario, 'altera foto/gabarito de');
+    this.exigirAdmin(usuario, 'alterar foto/gabarito de');
     if (tipo === 'template' && !/\.(cdr|pdf)$/i.test(arquivo.name)) {
       throw new ValidationError(undefined, undefined, 'GABARITO_FORMATO_INVALIDO');
     }
@@ -578,7 +702,7 @@ export class ProductsService {
 
   /** Foto própria de uma variação (cor/tamanho/modelo). */
   async enviarFotoVariacao(usuario: TokenPayload, id: number, variationId: string, arquivo: File) {
-    this.exigirAdmin(usuario, 'altera foto de variação de');
+    this.exigirAdmin(usuario, 'alterar foto de variação de');
     const produto = await this.products.buscarPorId(id);
     if (!produto) throw notFound('Produto');
     const variacoes = parseVariations(produto.variations);
@@ -613,7 +737,7 @@ export class ProductsService {
   }
 
   async baixarGabarito(usuario: TokenPayload, id: number) {
-    if (usuario.role === 'cliente') throw forbidden();
+    if (!temPermissao(usuario, 'produtos.gabarito_baixar')) throw forbidden();
     const produto = await this.products.buscarPorId(id);
     if (!produto?.templateKey) throw notFound('Gabarito');
     const objeto = await this.storage.get(produto.templateKey);

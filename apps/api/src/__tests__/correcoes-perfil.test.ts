@@ -86,7 +86,10 @@ describe('excluir cliente/funcionário com referências (bug ERRO_INTERNO)', () 
     const d1 = new SqliteD1Adapter(':memory:');
     d1.executarScript(`
       PRAGMA foreign_keys = ON;
-      CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, role TEXT, recovery_opt_out_by_id INTEGER REFERENCES users(id));
+      CREATE TABLE access_profiles (id INTEGER PRIMARY KEY, name TEXT, description TEXT DEFAULT '', system_key TEXT, active INTEGER DEFAULT 1, created_at TEXT, updated_at TEXT);
+      CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, role TEXT, recovery_opt_out_by_id INTEGER REFERENCES users(id), access_profile_id INTEGER REFERENCES access_profiles(id), is_primary_admin INTEGER DEFAULT 0);
+      CREATE TABLE user_permission_overrides (user_id INTEGER NOT NULL REFERENCES users(id), permission_key TEXT NOT NULL, allowed INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (user_id, permission_key));
+      CREATE TABLE permission_audit_log (id INTEGER PRIMARY KEY, actor_user_id INTEGER REFERENCES users(id), actor_name TEXT DEFAULT '', action TEXT, target_type TEXT, target_id INTEGER, target_name TEXT DEFAULT '', before_json TEXT DEFAULT '{}', after_json TEXT DEFAULT '{}', created_at TEXT);
       CREATE TABLE orders (
         id INTEGER PRIMARY KEY,
         client_user_id INTEGER REFERENCES users(id),

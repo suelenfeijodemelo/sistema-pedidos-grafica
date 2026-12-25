@@ -1,5 +1,5 @@
 import { BusinessRuleError, forbidden, notFound } from '../http/errors';
-import { ehEquipe, ehFuncionario, podeAcessarPedido, rotuloPerfil } from '../domain/permissions';
+import { ehFuncionario, podeAcessarPedido, rotuloPerfil, temPermissao } from '../domain/permissions';
 import { dataPrevistaEntrega, resumirPagamentos } from '@cardgraf/regras/pagamento';
 import { inicioCicloRecuperacao, pedidoAbandonado } from '@cardgraf/regras/recuperacao';
 import type { ConfigRepository } from '../repositories/config.repository';
@@ -264,7 +264,14 @@ export class PedidosBase {
     usuario?: TokenPayload,
   ): Promise<PedidoDto[]> {
     const ids = pedidos.map((p) => p.id);
-    const equipe = Boolean(usuario && ehEquipe(usuario));
+    const equipe = Boolean(usuario && temPermissao(usuario, 'pedidos.ver_todos'));
+    const verResponsaveis = Boolean(usuario && temPermissao(usuario, 'pedidos.responsaveis'));
+    const verRecuperacao = Boolean(
+      usuario &&
+        (temPermissao(usuario, 'pedidos.recuperar_abandonado') ||
+          temPermissao(usuario, 'pedidos.recuperacao_optout') ||
+          temPermissao(usuario, 'site.recuperacao_automatica')),
+    );
     const [itens, arquivos, pagamentos, emails, responsaveis, retratosAcabamentos, recuperacao] =
       await Promise.all([
         this.orders.itensDosPedidos(ids),
@@ -274,12 +281,12 @@ export class PedidosBase {
         this.orders.pagamentosDosPedidos?.(ids),
         this.emailsDosClientes(pedidos),
         // Responsáveis são internos: só busca/monta p/ equipe.
-        usuario && ehEquipe(usuario)
+        verResponsaveis
           ? this.responsaveisResumidos(pedidos)
           : Promise.resolve(new Map<number, ResponsavelEtapaDto[]>()),
         // Retratos de acabamento em lote (sem N+1); pedido antigo = [].
         this.orders.acabamentosDosPedidos?.(ids) ?? Promise.resolve([]),
-        equipe
+        verRecuperacao
           ? this.dadosRecuperacao(pedidos)
           : Promise.resolve({ contextoPorPedido: new Map(), mensagemPorPedido: new Map() }),
       ]);
@@ -293,18 +300,18 @@ export class PedidosBase {
           pedido.clientUserId != null ? (emails.get(pedido.clientUserId) ?? null) : null,
           retratosAcabamentos.filter((retrato) => retrato.orderId === pedido.id),
         );
-        if (!equipe) return dto;
-        const comResponsaveis = this.comResponsaveis(
-          dto,
-          pedido,
-          responsaveis.get(pedido.id) ?? [],
-        );
-        return this.comRecuperacao(
-          comResponsaveis,
-          pedido,
-          recuperacao.contextoPorPedido.get(pedido.id),
-          recuperacao.mensagemPorPedido.get(pedido.id) ?? null,
-        );
+        if (!equipe && !verResponsaveis && !verRecuperacao) return dto;
+        const comResponsaveis = verResponsaveis
+          ? this.comResponsaveis(dto, pedido, responsaveis.get(pedido.id) ?? [])
+          : dto;
+        return verRecuperacao
+          ? this.comRecuperacao(
+              comResponsaveis,
+              pedido,
+              recuperacao.contextoPorPedido.get(pedido.id),
+              recuperacao.mensagemPorPedido.get(pedido.id) ?? null,
+            )
+          : comResponsaveis;
       }),
     );
   }
@@ -433,7 +440,14 @@ export class PedidosBase {
     pagamentosFornecidos?: PagamentoRegistro[],
     usuario?: TokenPayload,
   ): Promise<PedidoDto> {
-    const equipe = Boolean(usuario && ehEquipe(usuario));
+    const equipe = Boolean(usuario && temPermissao(usuario, 'pedidos.ver_todos'));
+    const verResponsaveis = Boolean(usuario && temPermissao(usuario, 'pedidos.responsaveis'));
+    const verRecuperacao = Boolean(
+      usuario &&
+        (temPermissao(usuario, 'pedidos.recuperar_abandonado') ||
+          temPermissao(usuario, 'pedidos.recuperacao_optout') ||
+          temPermissao(usuario, 'site.recuperacao_automatica')),
+    );
     const [itens, arquivos, pagamentos, emails, responsaveis, retratosAcabamentos, recuperacao] =
       await Promise.all([
         this.orders.itensDosPedidos([pedido.id]),
@@ -442,11 +456,11 @@ export class PedidosBase {
           ? this.pagamentosDoPedido(pedido.id)
           : Promise.resolve(pagamentosFornecidos),
         this.emailsDosClientes([pedido]),
-        usuario && ehEquipe(usuario)
+        verResponsaveis
           ? this.responsaveisResumidos([pedido])
           : Promise.resolve(new Map<number, ResponsavelEtapaDto[]>()),
         this.orders.acabamentosDosPedidos?.([pedido.id]) ?? Promise.resolve([]),
-        equipe
+        verRecuperacao
           ? this.dadosRecuperacao([pedido])
           : Promise.resolve({ contextoPorPedido: new Map(), mensagemPorPedido: new Map() }),
       ]);
@@ -458,13 +472,18 @@ export class PedidosBase {
       pedido.clientUserId != null ? (emails.get(pedido.clientUserId) ?? null) : null,
       retratosAcabamentos,
     );
-    if (!equipe) return dto;
-    return this.comRecuperacao(
-      this.comResponsaveis(dto, pedido, responsaveis.get(pedido.id) ?? []),
-      pedido,
-      recuperacao.contextoPorPedido.get(pedido.id),
-      recuperacao.mensagemPorPedido.get(pedido.id) ?? null,
-    );
+    if (!equipe && !verResponsaveis && !verRecuperacao) return dto;
+    const comResponsaveis = verResponsaveis
+      ? this.comResponsaveis(dto, pedido, responsaveis.get(pedido.id) ?? [])
+      : dto;
+    return verRecuperacao
+      ? this.comRecuperacao(
+          comResponsaveis,
+          pedido,
+          recuperacao.contextoPorPedido.get(pedido.id),
+          recuperacao.mensagemPorPedido.get(pedido.id) ?? null,
+        )
+      : comResponsaveis;
   }
 
   protected async buscarAcessivel(usuario: TokenPayload, id: number): Promise<PedidoRegistro> {

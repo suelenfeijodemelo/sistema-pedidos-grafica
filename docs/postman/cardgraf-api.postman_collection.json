@@ -3405,6 +3405,103 @@
           "response": []
         }
       ]
+    },
+    {
+      "name": "Permissões por perfil (Fase 3, Rodada 3A)",
+      "item": [
+        {
+          "name": "Listar perfis de acesso",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/access-profiles",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "access-profiles"
+              ]
+            },
+            "description": "Requer pessoas.ver_perfis."
+          }
+        },
+        {
+          "name": "Histórico de permissões",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/access-profiles/audit",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "access-profiles",
+                "audit"
+              ]
+            },
+            "description": "Requer pessoas.ver_perfis; sem senha/segredo."
+          }
+        },
+        {
+          "name": "Criar perfil personalizado clonando atendente",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/access-profiles",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "access-profiles"
+              ]
+            },
+            "description": "Requer pessoas.gerenciar_permissoes (sensível, só administradora).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Produção\",\n  \"description\": \"Equipe de produção\",\n  \"cloneFromId\": 2\n}"
+            }
+          }
+        },
+        {
+          "name": "Editar perfil de acesso",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/access-profiles/5",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "access-profiles",
+                "5"
+              ]
+            },
+            "description": "Requer pessoas.gerenciar_permissoes; vale na hora para quem está logado.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Equipe de produção\",\n  \"active\": true,\n  \"permissions\": [\n    \"pedidos.ver_todos\",\n    \"pedidos.alterar_status\"\n  ]\n}"
+            }
+          }
+        }
+      ]
     }
   ]
 }

@@ -1,4 +1,11 @@
 import type { TokenPayload } from '../security/auth';
+import {
+  ehPermissaoSensivel,
+  permissoesLegadas,
+  type PermissaoChave,
+} from '@cardgraf/regras/permissoes';
+
+export type { PermissaoChave };
 export type Role = TokenPayload['role'];
 
 /**
@@ -20,9 +27,23 @@ export const ROTULOS_PERFIL: Record<string, string> = {
 export const rotuloPerfil = (role: string) => ROTULOS_PERFIL[role] ?? role;
 
 /** Regras de permissão validadas pela Suelen — funções puras e testáveis. */
-export const podeGerenciarProdutos = (u: TokenPayload) => u.role === 'admin';
-export const podeExcluirStatus = (u: TokenPayload) => u.role === 'admin';
-export const podeGerenciarPerfis = (u: TokenPayload) => u.role === 'admin';
+export function permissoesEfetivas(u: TokenPayload): PermissaoChave[] {
+  if (u.role === 'cliente') return [];
+  if (u.role === 'admin' && u.isPrimaryAdmin) return permissoesLegadas('admin', true);
+  return u.permissions ?? permissoesLegadas(u.role, u.canDelete);
+}
+
+export function temPermissao(u: TokenPayload, chave: PermissaoChave): boolean {
+  if (u.role === 'cliente') return false;
+  if (ehPermissaoSensivel(chave) && u.role !== 'admin') return false;
+  return permissoesEfetivas(u).includes(chave);
+}
+
+export const podeGerenciarProdutos = (u: TokenPayload) =>
+  temPermissao(u, 'produtos.criar_editar');
+export const podeExcluirStatus = (u: TokenPayload) => temPermissao(u, 'status.excluir');
+export const podeGerenciarPerfis = (u: TokenPayload) =>
+  temPermissao(u, 'pessoas.gerenciar_permissoes');
 export const ehEquipe = (u: TokenPayload) => ehFuncionario(u.role);
 
 /**
@@ -33,10 +54,9 @@ export function podeExcluirPedido(
   usuario: TokenPayload,
   pedido: { status: string; productionStatus?: string | null; customStatusId: number | null },
 ): boolean {
-  if (usuario.role === 'admin') return true;
+  if (temPermissao(usuario, 'pedidos.excluir_qualquer')) return true;
   return (
-    (usuario.role === 'atendente' || usuario.role === 'designer') &&
-    usuario.canDelete &&
+    temPermissao(usuario, 'pedidos.excluir_cancelado') &&
     // Cancelado é do eixo de produção (Passo 8); legado é reserva.
     (pedido.productionStatus || pedido.status) === 'cancelado' &&
     !pedido.customStatusId

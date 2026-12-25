@@ -8,7 +8,7 @@ import {
 } from '@cardgraf/regras/recuperacao';
 import { eixosDoPedido } from '@cardgraf/regras/status';
 import { resumirPagamentos } from '@cardgraf/regras/pagamento';
-import { ehEquipe } from '../domain/permissions';
+import { temPermissao } from '../domain/permissions';
 import { LINK_SISTEMA, reais } from '../domain/notificacoes-externas';
 import { normalizarWhatsappBr } from '../domain/whatsapp';
 import { BusinessRuleError, forbidden, notFound } from '../http/errors';
@@ -51,8 +51,11 @@ export class RecuperacaoPedidosService extends PedidosBase {
     );
   }
 
-  private exigirAdmin(usuario: TokenPayload) {
-    if (usuario.role !== 'admin') throw forbidden();
+  private exigirAdmin(
+    usuario: TokenPayload,
+    chave: 'site.recuperacao_automatica' | 'pedidos.recuperar_abandonado' = 'site.recuperacao_automatica',
+  ) {
+    if (!temPermissao(usuario, chave)) throw forbidden();
   }
 
   /**
@@ -115,7 +118,7 @@ export class RecuperacaoPedidosService extends PedidosBase {
 
   /** Recuperar abandonado: só administradora, reinicia o relógio. */
   async recuperarAbandonado(usuario: TokenPayload, id: number): Promise<PedidoDto> {
-    this.exigirAdmin(usuario);
+    this.exigirAdmin(usuario, 'pedidos.recuperar_abandonado');
     const pedido = await this.orders.buscarPorId(id);
     if (!pedido) throw notFound('Pedido');
     const pagamentos = await this.pagamentosDoPedido(id);
@@ -146,7 +149,7 @@ export class RecuperacaoPedidosService extends PedidosBase {
     id: number,
     dto: OptOutRecuperacaoDto,
   ): Promise<PedidoDto> {
-    if (!ehEquipe(usuario)) throw forbidden();
+    if (!temPermissao(usuario, 'pedidos.recuperacao_optout')) throw forbidden();
     const pedido = await this.orders.buscarPorId(id);
     if (!pedido) throw notFound('Pedido');
     const carimbo = dto.optOut ? agora() : null;

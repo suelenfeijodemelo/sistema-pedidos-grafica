@@ -1,5 +1,5 @@
 import { AppError, BusinessRuleError, forbidden } from '../http/errors';
-import { ehEquipe, ehFuncionario } from '../domain/permissions';
+import { ehFuncionario, temPermissao } from '../domain/permissions';
 import {
   eixosDoPedido,
   ehEtapaResponsavelPedido,
@@ -22,7 +22,7 @@ import { PedidosBase, agora } from './pedidos-base';
  */
 export class ResponsaveisPedidoService extends PedidosBase {
   private exigirEquipe(usuario: TokenPayload): void {
-    if (!ehEquipe(usuario)) {
+    if (!temPermissao(usuario, 'pedidos.responsaveis')) {
       throw forbidden('Só a equipe da CardGraf vê e altera os responsáveis do pedido.');
     }
   }

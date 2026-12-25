@@ -50,6 +50,8 @@ function usuarioBase(extra: Partial<UsuarioRegistro> = {}): UsuarioRegistro {
     passwordHash: 'hash',
     role: 'cliente',
     canDelete: 0,
+    accessProfileId: null,
+    isPrimaryAdmin: 0,
     whatsapp: null,
     document: null,
     address: null,

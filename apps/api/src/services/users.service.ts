@@ -1,7 +1,12 @@
 import { normalizarWhatsappBr } from '../domain/whatsapp';
 import { erroClienteDuplicado, normalizarEmail } from '../domain/duplicidade-cliente';
 import { AppError, badRequest, ConflictError, forbidden, notFound } from '../http/errors';
-import { podeGerenciarPerfis } from '../domain/permissions';
+import { podeGerenciarPerfis, temPermissao } from '../domain/permissions';
+import {
+  CHAVES_PERMISSAO,
+  ehPermissaoSensivel,
+  type PermissaoChave,
+} from '@cardgraf/regras/permissoes';
 import {
   enderecoDto,
   enderecoPrincipalTexto,
@@ -38,6 +43,99 @@ export class UsersService {
 
   private exigirAdmin(usuario: TokenPayload) {
     if (!podeGerenciarPerfis(usuario)) throw forbidden('Só o administrador gerencia perfis.');
+  }
+
+  private exigirVerPerfis(usuario: TokenPayload) {
+    if (!temPermissao(usuario, 'pessoas.ver_perfis')) {
+      throw forbidden('Você não tem permissão para ver perfis de acesso.');
+    }
+  }
+
+  private exigirGerenciarUsuarios(usuario: TokenPayload) {
+    if (!temPermissao(usuario, 'pessoas.gerenciar_usuarios')) {
+      throw forbidden('Você não tem permissão para gerenciar usuários.');
+    }
+  }
+
+  private async resolverPerfilAcesso(role: string, accessProfileId?: number | null) {
+    if (role === 'cliente') {
+      const cliente = await this.users.buscarPerfilAcessoPorChave?.('cliente');
+      return cliente?.id ?? null;
+    }
+    if (accessProfileId) {
+      const perfil = await this.users.buscarPerfilAcesso?.(accessProfileId);
+      if (!perfil || perfil.active !== 1) throw badRequest('Perfil de acesso inválido ou inativo.');
+      if (perfil.systemKey === 'cliente') {
+        throw badRequest('Funcionário não pode usar o perfil fixo de Cliente.');
+      }
+      return perfil.id;
+    }
+    const sistema = await this.users.buscarPerfilAcessoPorChave?.(role);
+    return sistema?.id ?? null;
+  }
+
+  private async enriquecerPerfis(lista: UsuarioRegistro[]): Promise<PerfilDto[]> {
+    const [enderecos, perfis, permissoes, excecoes] = await Promise.all([
+      this.users.enderecosDosUsuarios?.(lista.map((u) => u.id)) ?? Promise.resolve([]),
+      this.users.listarPerfisAcesso?.() ?? Promise.resolve([]),
+      this.users.permissoesDosPerfis?.(
+        [...new Set(lista.map((u) => u.accessProfileId).filter((id): id is number => !!id))],
+      ) ?? Promise.resolve([]),
+      this.users.excecoesPermissaoUsuarios?.(lista.map((u) => u.id)) ?? Promise.resolve([]),
+    ]);
+    return lista.map((u) => {
+      const perfil = perfis.find((item) => item.id === u.accessProfileId);
+      let efetivas: PermissaoChave[] = [];
+      if (u.role === 'admin' && u.isPrimaryAdmin === 1) efetivas = [...CHAVES_PERMISSAO];
+      else if (u.role !== 'cliente' && perfil?.active === 1) {
+        const conjunto = new Set<string>(
+          permissoes.filter((item) => item.profileId === perfil.id).map((item) => item.permissionKey),
+        );
+        for (const excecao of excecoes.filter((item) => item.userId === u.id)) {
+          if (excecao.allowed === 1) conjunto.add(excecao.permissionKey);
+          else conjunto.delete(excecao.permissionKey);
+        }
+        efetivas = CHAVES_PERMISSAO.filter(
+          (chave) =>
+            conjunto.has(chave) && (u.role === 'admin' || !ehPermissaoSensivel(chave)),
+        );
+      }
+      return perfilDto(
+        {
+          ...u,
+          canDelete:
+            efetivas.includes('pedidos.excluir_cancelado') ||
+            efetivas.includes('pedidos.excluir_qualquer')
+              ? 1
+              : u.role === 'cliente'
+                ? 0
+                : u.canDelete,
+          accessProfileName: perfil?.name ?? (u.role === 'cliente' ? 'Cliente' : null),
+          permissions: efetivas,
+        },
+        enderecos.filter((e) => e.userId === u.id).map(enderecoDto),
+      );
+    });
+  }
+
+  private async auditarPermissao(
+    usuario: TokenPayload,
+    alvo: UsuarioRegistro,
+    action: string,
+    before: unknown,
+    after: unknown,
+  ) {
+    await this.users.registrarAuditoriaPermissao?.({
+      actorUserId: usuario.sub,
+      actorName: usuario.name,
+      action,
+      targetType: 'user',
+      targetId: alvo.id,
+      targetName: alvo.name,
+      beforeJson: JSON.stringify(before),
+      afterJson: JSON.stringify(after),
+      createdAt: agora(),
+    });
   }
 
   private validarNascimento(birthDate: string | null | undefined) {
@@ -77,17 +175,16 @@ export class UsersService {
   }
 
   async listar(usuario: TokenPayload): Promise<PerfilDto[]> {
-    this.exigirAdmin(usuario);
-    const lista = await this.users.listar();
-    // Endereços de todos em 1 consulta (sem N+1).
-    const enderecos = await this.users.enderecosDosUsuarios(lista.map((u) => u.id));
-    return lista.map((u) =>
-      perfilDto(u, enderecos.filter((e) => e.userId === u.id).map(enderecoDto)),
-    );
+    this.exigirVerPerfis(usuario);
+    return this.enriquecerPerfis(await this.users.listar());
   }
 
   async criar(usuario: TokenPayload, dto: CriarUsuarioDto): Promise<PerfilDto> {
-    this.exigirAdmin(usuario);
+    this.exigirGerenciarUsuarios(usuario);
+    // Criar conta define a senha inicial de outra pessoa: sensível, só adm.
+    if (!temPermissao(usuario, 'pessoas.redefinir_senha')) {
+      throw forbidden('Só a administradora cria conta definindo a senha inicial.');
+    }
     this.validarNascimento(dto.birthDate);
     if (await this.users.buscarPorUsername(dto.username))
       throw new ConflictError('USUARIO_JA_EXISTE');
@@ -115,6 +212,8 @@ export class UsersService {
       emailVerifiedAt: quando,
       passwordHash: await hashSenha(dto.password),
       role: dto.role,
+      accessProfileId: await this.resolverPerfilAcesso(dto.role, dto.accessProfileId),
+      isPrimaryAdmin: 0,
       // Cliente nunca exclui; admin sempre pode; atendente/designer conforme liberado.
       canDelete:
         dto.role === 'admin'
@@ -142,7 +241,19 @@ export class UsersService {
       enderecosDto = gravados.dtos;
       await this.users.atualizar(novo.id, { address: gravados.principalTexto });
     }
+    if ((dto.role === 'atendente' || dto.role === 'designer') && dto.canDelete) {
+      await this.users.definirExcecaoPermissao?.(
+        novo.id,
+        'pedidos.excluir_cancelado',
+        true,
+      );
+    }
     await this.auditar(usuario, novo.id, ['criacao']);
+    await this.auditarPermissao(usuario, novo, 'criar_usuario', {}, {
+      role: novo.role,
+      accessProfileId: novo.accessProfileId ?? null,
+      canDelete: novo.canDelete === 1,
+    });
     if (novo.role === 'cliente') {
       await this.notifications?.notificarEquipe(usuario, {
         tipo: 'cliente_novo',
@@ -152,7 +263,8 @@ export class UsersService {
       });
     }
     const recarregado = (await this.users.buscarPorId(novo.id)) ?? novo;
-    return perfilDto(recarregado, enderecosDto);
+    const [dtoSaida] = await this.enriquecerPerfis([recarregado]);
+    return { ...dtoSaida, addresses: enderecosDto.length ? enderecosDto : dtoSaida.addresses };
   }
 
   /**
@@ -167,17 +279,38 @@ export class UsersService {
     // não alteram e-mail de ninguém (nem o próprio já cadastrado) e
     // cliente não usa o painel. Adicionar o PRIMEIRO e-mail uma única
     // vez, com código, continua valendo em Meu perfil (não é alterar).
-    if (usuario.role !== 'admin') {
-      if (dto.email !== undefined || dto.emailVerified !== undefined) {
-        throw new AppError(
-          'EMAIL_SOMENTE_ADMIN',
-          'Só a administradora pode alterar e-mail. Fale com a CardGraf.',
-        );
-      }
-      this.exigirAdmin(usuario);
+    if (
+      (dto.email !== undefined || dto.emailVerified !== undefined) &&
+      !temPermissao(usuario, 'pessoas.alterar_email')
+    ) {
+      throw new AppError(
+        'EMAIL_SOMENTE_ADMIN',
+        'Só a administradora pode alterar e-mail. Fale com a CardGraf.',
+      );
     }
+    if (dto.password && !temPermissao(usuario, 'pessoas.redefinir_senha')) {
+      throw forbidden('Só a administradora redefine a senha de outra pessoa.');
+    }
+    this.exigirGerenciarUsuarios(usuario);
     const existente = await this.users.buscarPorId(id);
     if (!existente) throw notFound('Perfil');
+    if (existente.isPrimaryAdmin === 1) {
+      if (dto.role && dto.role !== 'admin') {
+        throw forbidden('A administradora principal não pode ser rebaixada.');
+      }
+      if (
+        dto.accessProfileId !== undefined &&
+        dto.accessProfileId !== existente.accessProfileId
+      ) {
+        throw forbidden('A administradora principal não pode perder o controle do sistema.');
+      }
+    }
+    if (existente.role === 'admin' && dto.role && dto.role !== 'admin') {
+      const admins = (await this.users.listar()).filter((u) => u.role === 'admin');
+      if (admins.length <= 1) {
+        throw badRequest('O sistema precisa manter pelo menos uma administradora.');
+      }
+    }
     this.validarNascimento(dto.birthDate);
     const alteracoes: Record<string, unknown> = {};
     const campos: string[] = [];
@@ -275,6 +408,15 @@ export class UsersService {
               : 0
             : existente.canDelete;
     if (canDeleteFinal !== existente.canDelete) definir('canDelete', canDeleteFinal);
+    if (dto.accessProfileId !== undefined || (dto.role && dto.role !== existente.role)) {
+      const perfilFinal = await this.resolverPerfilAcesso(
+        papelFinal,
+        dto.accessProfileId !== undefined ? dto.accessProfileId : undefined,
+      );
+      if (perfilFinal !== (existente.accessProfileId ?? null)) {
+        definir('accessProfileId', perfilFinal);
+      }
+    }
     if (dto.whatsapp !== undefined && dto.whatsapp !== existente.whatsapp)
       definir('whatsapp', normalizarWhatsappBr(dto.whatsapp));
     if (dto.document !== undefined && dto.document !== existente.document)
@@ -313,13 +455,64 @@ export class UsersService {
     alteracoes.lastEditedBy = usuario.name;
     alteracoes.lastEditedAt = agora();
     await this.users.atualizar(id, alteracoes as Partial<UsuarioRegistro>);
+    if (typeof dto.canDelete === 'boolean' && papelFinal !== 'cliente') {
+      await this.users.definirExcecaoPermissao?.(
+        id,
+        'pedidos.excluir_cancelado',
+        dto.canDelete,
+      );
+    }
+    if (papelFinal === 'cliente') {
+      await this.users.definirExcecaoPermissao?.(id, 'pedidos.excluir_cancelado', false);
+    }
     await this.auditar(usuario, id, campos);
+    if (campos.some((campo) => ['role', 'accessProfileId', 'canDelete'].includes(campo))) {
+      await this.auditarPermissao(
+        usuario,
+        existente,
+        'atualizar_acesso_usuario',
+        {
+          role: existente.role,
+          accessProfileId: existente.accessProfileId ?? null,
+          canDelete: existente.canDelete === 1,
+        },
+        {
+          role: papelFinal,
+          accessProfileId:
+            (alteracoes.accessProfileId as number | null | undefined) ??
+            existente.accessProfileId ??
+            null,
+          canDelete: canDeleteFinal === 1,
+        },
+      );
+    }
   }
 
   async excluir(usuario: TokenPayload, id: number): Promise<void> {
-    this.exigirAdmin(usuario);
+    this.exigirGerenciarUsuarios(usuario);
     if (id === usuario.sub) throw badRequest('Você não pode excluir o próprio perfil.');
-    if (!(await this.users.buscarPorId(id))) throw notFound('Perfil');
+    const existente = await this.users.buscarPorId(id);
+    if (!existente) throw notFound('Perfil');
+    if (existente.isPrimaryAdmin === 1) {
+      throw forbidden('A administradora principal não pode ser excluída.');
+    }
+    if (existente.role === 'admin') {
+      const admins = (await this.users.listar()).filter((u) => u.role === 'admin');
+      if (admins.length <= 1) {
+        throw badRequest('O sistema precisa manter pelo menos uma administradora.');
+      }
+    }
+    await this.auditarPermissao(
+      usuario,
+      existente,
+      'excluir_usuario',
+      {
+        role: existente.role,
+        accessProfileId: existente.accessProfileId ?? null,
+        canDelete: existente.canDelete === 1,
+      },
+      {},
+    );
     await this.users.excluir(id);
   }
 }

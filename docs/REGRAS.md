@@ -272,6 +272,21 @@ personalizado nunca vaza. Migration V21 aditiva só no D1 dev, 4 rotas
 novas (88 no total) e 19 testes novos (13 unitários + 6 de
 integração); produção só com `PUBLICAR`. Detalhe no manual §62.
 
+## Fase 3, Rodada 3A — permissões por perfil personalizado (25/12/2026)
+
+Aprovadas pela Suelen todas as decisões A: perfis personalizados só
+para a equipe clonando os do sistema; atendente/designer nascem
+iguais e podem diferir; sensíveis (gerenciar permissões, redefinir
+senha, alterar e-mail) só administradora, sem delegar no início;
+administradora principal protegida. Tipo-base continua sustentando a
+segurança (cliente só nos próprios pedidos), permissão é relida do
+banco a cada requisição, tela só esconde e servidor trava rota/campo,
+`canDelete` migra individual, anti-lockout e auditoria antes/depois
+sem segredo. Migration V22 aditiva, 4 rotas novas (92 no total) e
+matriz de rotas em teste. Rodada 3B (senha + recibo) aprovada e
+pendente como próxima; produção só com `PUBLICAR`. Detalhe no
+manual §63.
+
 ## Tabelas de regras do negócio (levantadas em 15/12/2026)
 
 > Como ler: estas tabelas descrevem o que o **código faz hoje** na branch

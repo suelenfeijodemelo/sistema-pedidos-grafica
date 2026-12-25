@@ -6,6 +6,13 @@ import {
   UnauthorizedError,
 } from '../http/errors';
 import { tipoPessoaPorDocumento } from '@cardgraf/regras/pagamento';
+import {
+  CHAVES_PERMISSAO,
+  ehChavePermissao,
+  ehPermissaoSensivel,
+  permissoesLegadas,
+  type PermissaoChave,
+} from '@cardgraf/regras/permissoes';
 import { normalizarWhatsappBr } from '../domain/whatsapp';
 import { baseUsuarioDoEmail } from '../domain/usuario';
 import {
@@ -142,18 +149,104 @@ export class AuthService {
     return !(await this.users.existeAdmin());
   }
 
+  /** Permissões efetivas relidas do banco; perfil inválido nega a equipe. */
+  async acessoEfetivo(usuario: UsuarioRegistro): Promise<{
+    permissions: PermissaoChave[];
+    accessProfileId: number | null;
+    accessProfileName: string | null;
+    isPrimaryAdmin: boolean;
+    canDelete: boolean;
+  }> {
+    const isPrimaryAdmin = usuario.role === 'admin' && usuario.isPrimaryAdmin === 1;
+    if (usuario.role === 'cliente') {
+      return {
+        permissions: [],
+        accessProfileId: usuario.accessProfileId ?? null,
+        accessProfileName: 'Cliente',
+        isPrimaryAdmin: false,
+        canDelete: false,
+      };
+    }
+    if (isPrimaryAdmin) {
+      return {
+        permissions: [...CHAVES_PERMISSAO],
+        accessProfileId: usuario.accessProfileId ?? null,
+        accessProfileName: 'Administradora',
+        isPrimaryAdmin: true,
+        canDelete: true,
+      };
+    }
+    // Repositório falso antigo (teste unitário) não conhece V22.
+    if (!this.users.buscarPerfilAcesso || !this.users.permissoesDoPerfil) {
+      const permissions = permissoesLegadas(usuario.role, usuario.canDelete === 1);
+      return {
+        permissions,
+        accessProfileId: usuario.accessProfileId ?? null,
+        accessProfileName: null,
+        isPrimaryAdmin: false,
+        canDelete: permissions.includes('pedidos.excluir_cancelado'),
+      };
+    }
+    const perfil = usuario.accessProfileId
+      ? await this.users.buscarPerfilAcesso(usuario.accessProfileId)
+      : await this.users.buscarPerfilAcessoPorChave?.(usuario.role);
+    if (!perfil || perfil.active !== 1) {
+      return {
+        permissions: [],
+        accessProfileId: usuario.accessProfileId ?? null,
+        accessProfileName: perfil?.name ?? null,
+        isPrimaryAdmin: false,
+        canDelete: false,
+      };
+    }
+    const conjunto = new Set<PermissaoChave>(
+      (await this.users.permissoesDoPerfil(perfil.id)).filter(ehChavePermissao),
+    );
+    for (const excecao of (await this.users.excecoesPermissaoUsuario?.(usuario.id)) ?? []) {
+      if (!ehChavePermissao(excecao.permissionKey)) continue;
+      if (excecao.allowed === 1) conjunto.add(excecao.permissionKey);
+      else conjunto.delete(excecao.permissionKey);
+    }
+    if (usuario.role !== 'admin') {
+      for (const chave of [...conjunto]) if (ehPermissaoSensivel(chave)) conjunto.delete(chave);
+    }
+    const permissions = CHAVES_PERMISSAO.filter((chave) => conjunto.has(chave));
+    return {
+      permissions,
+      accessProfileId: perfil.id,
+      accessProfileName: perfil.name,
+      isPrimaryAdmin: false,
+      canDelete:
+        permissions.includes('pedidos.excluir_cancelado') ||
+        permissions.includes('pedidos.excluir_qualquer'),
+    };
+  }
+
   private async sessao(usuario: UsuarioRegistro) {
+    const acesso = await this.acessoEfetivo(usuario);
     const payload = {
       sub: usuario.id,
       name: usuario.name,
       role: usuario.role as TokenPayload['role'],
-      canDelete: usuario.canDelete === 1,
+      canDelete: acesso.canDelete,
+      permissions: acesso.permissions,
+      accessProfileId: acesso.accessProfileId,
+      accessProfileName: acesso.accessProfileName,
+      isPrimaryAdmin: acesso.isPrimaryAdmin,
       sv: usuario.sessionVersion ?? 0,
     };
     const enderecos = await this.users.enderecosDoUsuario(usuario.id);
     return {
       token: await criarToken(payload, this.jwtSecret),
-      user: usuarioDto({ ...usuario, addresses: enderecos.map(enderecoDto) }) as UsuarioDto,
+      user: usuarioDto({
+        ...usuario,
+        canDelete: acesso.canDelete,
+        accessProfileId: acesso.accessProfileId,
+        accessProfileName: acesso.accessProfileName,
+        isPrimaryAdmin: acesso.isPrimaryAdmin,
+        permissions: acesso.permissions,
+        addresses: enderecos.map(enderecoDto),
+      }) as UsuarioDto,
     };
   }
 
@@ -172,11 +265,16 @@ export class AuthService {
     const registro = await this.users.buscarPorId(payload.sub);
     if (!registro) return null;
     if ((registro.sessionVersion ?? 0) !== (payload.sv ?? 0)) return null;
+    const acesso = await this.acessoEfetivo(registro);
     return {
       ...payload,
       name: registro.name,
       role: registro.role as TokenPayload['role'],
-      canDelete: registro.canDelete === 1,
+      canDelete: acesso.canDelete,
+      permissions: acesso.permissions,
+      accessProfileId: acesso.accessProfileId,
+      accessProfileName: acesso.accessProfileName,
+      isPrimaryAdmin: acesso.isPrimaryAdmin,
     };
   }
 
@@ -280,6 +378,8 @@ export class AuthService {
       passwordHash: await hashSenha(dto.password),
       role: 'admin',
       canDelete: 1,
+      accessProfileId: (await this.users.buscarPerfilAcessoPorChave?.('admin'))?.id ?? null,
+      isPrimaryAdmin: 1,
       lgpdAcceptedAt: dto.lgpdAccepted ? agora() : null,
       lgpdVersion: dto.lgpdAccepted ? VERSAO_LGPD : null,
       createdAt: agora(),
@@ -456,6 +556,8 @@ export class AuthService {
       passwordHash: await hashSenha(dto.password),
       role: 'cliente',
       canDelete: 0,
+      accessProfileId: (await this.users.buscarPerfilAcessoPorChave?.('cliente'))?.id ?? null,
+      isPrimaryAdmin: 0,
       whatsapp: normalizarWhatsappBr(dto.whatsapp),
       // Endereço e CPF/CNPJ não são pedidos no cadastro: entram no
       // pedido ou em Meu perfil, quando fizerem falta.
@@ -668,7 +770,16 @@ export class AuthService {
     const registro = await this.users.buscarPorId(usuario.sub);
     if (!registro) throw new UnauthorizedError();
     const enderecos = await this.users.enderecosDoUsuario(registro.id);
-    return usuarioDto({ ...registro, addresses: enderecos.map(enderecoDto) });
+    const acesso = await this.acessoEfetivo(registro);
+    return usuarioDto({
+      ...registro,
+      canDelete: acesso.canDelete,
+      accessProfileId: acesso.accessProfileId,
+      accessProfileName: acesso.accessProfileName,
+      isPrimaryAdmin: acesso.isPrimaryAdmin,
+      permissions: acesso.permissions,
+      addresses: enderecos.map(enderecoDto),
+    });
   }
 
   /**

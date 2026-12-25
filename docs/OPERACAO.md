@@ -446,3 +446,47 @@ pedidos abandonados e recuperação automática (manual §62).
    simplificado, aba de abandonados, recuperar, opt-out e seção de
    recuperação no Personalizar). Produção intocada; produção só com
    a Suelen escrever `PUBLICAR`.
+
+## Registro da publicação da Fase 3, Rodada 3A no dev (25/12/2026)
+
+Publicado **somente no dev** em 25/12/2026, rodada aprovada pela
+Suelen com todas as recomendações A: permissões por perfil
+personalizado (manual §63). A primeira tentativa parou num cartão
+de aprovação expirado com a implementação já commitada localmente;
+na retomada, com a dona atenta aos cartões, conferiu-se o estado
+real antes de qualquer escrita nova.
+
+1. Testes antes de publicar: `npm run check` com 540/541 na primeira
+   passada (1 timeout de instabilidade no teste de tentativas de
+   login, verde isolado e na rerodada), `npm run test:integracao`
+   verde com **186 testes** em 22 arquivos (92 rotas) e dry-run do
+   dev conferindo `cardgraf-db-dev`, `cardgraf-arquivos-dev`, ASSETS
+   e `APP_NAME = "CardGraf SG (dev)"`.
+2. Migration **V22 já estava aplicada somente no D1 dev**
+   `cardgraf-db-dev` pela tentativa anterior e **não foi
+   reaplicada**. Conferido ao vivo: tabelas `access_profiles`,
+   `access_profile_permissions`, `user_permission_overrides` e
+   `permission_audit_log`, colunas `access_profile_id`/
+   `is_primary_admin`, seed Administradora 40 / Atendente 20 /
+   Designer 20 / Cliente 0 permissões, 1 administradora principal,
+   0 exceções e contagens preservadas (**18 produtos, 5 pedidos,
+   5 itens, 2 usuários, 0 acabamentos**). Nenhuma tabela de staging
+   da tentativa anterior existia.
+3. Worker `cardgraf-sistema-dev` publicado na versão
+   `d57e9df4-d09e-4b24-9c32-b762c6e5c8e5` (versão 43), deployment
+   `89ace1a9-bfe3-4911-bd5b-dcd0125a72dc`, com **100% do tráfego do
+   dev**, preservando D1/R2 do dev, `JWT_SECRET` só pelo nome/binding
+   herdado (`keep_bindings` de segredos), Cron `*/30 * * * *`,
+   observability/logs, assets/`_headers`, SPA (`run_worker_first` só
+   `/api/*`) e canais de e-mail/WhatsApp desligados no dev.
+4. Fumaça verde com **21 conferências** contra
+   https://cardgraf-sistema-dev.cardgraf-sg.workers.dev; bundle ao
+   vivo contém “Perfis de acesso” e `access-profiles`; rotas novas
+   sem login respondem 401 e canais de código seguem desligados.
+5. Tabela temporária de staging `_deploy_staging_3a` (8 partes,
+   pacote conferido por SHA-256) apagada após a publicação e
+   conferida ausente.
+6. Não testado: visual/logada no aparelho da dona (editar perfil
+   personalizado, entrar como equipe e conferir menu/ações e
+   anti-lockout). Produção intocada; produção só com a Suelen
+   escrever `PUBLICAR`. Rodada 3B aprovada segue pendente.

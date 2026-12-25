@@ -1,3 +1,4 @@
+import { temAlgumaPermissao, temPermissao } from './utils/permissoes';
 import { useEffect, useState } from 'react';
 import { CascaLogin } from './components/CascaLogin';
 import { ModaisApp } from './components/ModaisApp';
@@ -182,17 +183,31 @@ export default function App() {
   const equipe = usuario !== null && usuario.role !== 'cliente';
   const abasEquipe = [
     { chave: 'inicio', rotulo: 'Início' },
-    { chave: 'pedidos', rotulo: 'Pedidos' },
-    { chave: 'novo', rotulo: 'Novo pedido' },
-    { chave: 'clientes', rotulo: 'Clientes' },
-    { chave: 'produtos', rotulo: 'Produtos / Tabela' },
-    { chave: 'resumo', rotulo: 'Resumo' },
+    ...(temPermissao(usuario, 'pedidos.ver_todos')
+      ? [{ chave: 'pedidos', rotulo: 'Pedidos' }]
+      : []),
+    ...(temPermissao(usuario, 'pedidos.criar_equipe')
+      ? [{ chave: 'novo', rotulo: 'Novo pedido' }]
+      : []),
+    ...(temPermissao(usuario, 'clientes.ver') ? [{ chave: 'clientes', rotulo: 'Clientes' }] : []),
+    ...(temAlgumaPermissao(usuario, [
+      'produtos.ver_interno',
+      'produtos.criar_editar',
+      'produtos.precos',
+      'produtos.acabamentos',
+    ])
+      ? [{ chave: 'produtos', rotulo: 'Produtos / Tabela' }]
+      : []),
+    ...(temPermissao(usuario, 'resumo.ver') ? [{ chave: 'resumo', rotulo: 'Resumo' }] : []),
     { chave: 'perfil', rotulo: 'Meu perfil' },
-    ...(usuario?.role === 'admin'
-      ? [
-          { chave: 'perfis', rotulo: 'Perfis' },
-          { chave: 'personalizar', rotulo: 'Personalizar' },
-        ]
+    ...(temPermissao(usuario, 'pessoas.ver_perfis') ? [{ chave: 'perfis', rotulo: 'Perfis' }] : []),
+    ...(temAlgumaPermissao(usuario, [
+      'site.personalizar',
+      'site.restaurar_padrao',
+      'site.pontos_retirada',
+      'site.recuperacao_automatica',
+    ])
+      ? [{ chave: 'personalizar', rotulo: 'Personalizar' }]
       : []),
   ];
 
@@ -432,7 +447,7 @@ export default function App() {
                 setAba(item.chave);
               },
             })),
-            ...(usuario.role === 'admin'
+            ...(temPermissao(usuario, 'site.personalizar')
               ? [
                   {
                     chave: 'ver-como-cliente',

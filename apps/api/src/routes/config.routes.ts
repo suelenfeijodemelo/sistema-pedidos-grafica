@@ -1,3 +1,4 @@
+import { temPermissao } from '../domain/permissions';
 import { Hono } from 'hono';
 import {
   aparenciaSchema,
@@ -124,7 +125,10 @@ export function rotasConfig() {
   app.get('/pickup-points', async (c) => {
     // Rota pública (visitante vê os balcões ativos no rodapé): sem login
     // não há user no contexto, e todos=1 só vale para a administradora.
-    const todos = c.req.query('todos') === '1' && c.get('user')?.role === 'admin';
+    const usuarioPontos = c.get('user');
+    const todos =
+      c.req.query('todos') === '1' &&
+      Boolean(usuarioPontos && temPermissao(usuarioPontos, 'site.pontos_retirada'));
     return ok(c, { pickupPoints: await servicosDe(c).config.listarPontosRetirada(!todos) });
   });
   app.post('/pickup-points', async (c) =>

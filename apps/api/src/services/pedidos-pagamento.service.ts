@@ -1,5 +1,5 @@
 import { badRequest, BusinessRuleError, forbidden } from '../http/errors';
-import { ehEquipe } from '../domain/permissions';
+import { ehEquipe, temPermissao } from '../domain/permissions';
 import { resumirPagamentos, simularParcelas, ehCartaoCredito } from '@cardgraf/regras/pagamento';
 import { eixosDoPedido } from '@cardgraf/regras/status';
 import { rotuloStatus } from '../domain/notifications';
@@ -15,6 +15,7 @@ import { PedidosBase, agora, formatarReais } from './pedidos-base';
 export class PagamentoPedidoService extends PedidosBase {
   /** Histórico de pagamentos do pedido (tela da Rodada 3). */
   async listarPagamentos(usuario: TokenPayload, id: number) {
+    if (ehEquipe(usuario) && !temPermissao(usuario, 'pedidos.pagamentos_ver')) throw forbidden();
     const pedido = await this.buscarAcessivel(usuario, id);
     const pagamentos = (await this.pagamentosDoPedido(id)) ?? [];
     const resumo = this.resumoDosPagamentos(pedido, pagamentos);
@@ -33,6 +34,7 @@ export class PagamentoPedidoService extends PedidosBase {
    * registra já CONFIRMADO. Só confirmado abate o falta pagar.
    */
   async registrarPagamento(usuario: TokenPayload, id: number, dto: RegistrarPagamentoDto) {
+    if (ehEquipe(usuario) && !temPermissao(usuario, 'pedidos.pagamentos_registrar')) throw forbidden();
     const pedido = await this.buscarAcessivel(usuario, id);
     const eixosAntes = eixosDoPedido(pedido);
     if (eixosAntes.productionStatus === 'cancelado') {
@@ -102,7 +104,7 @@ export class PagamentoPedidoService extends PedidosBase {
 
   /** Equipe confirma um pagamento informado (pendente -> confirmado). */
   async confirmarPagamento(usuario: TokenPayload, id: number, paymentId: number) {
-    if (!ehEquipe(usuario)) throw forbidden();
+    if (!temPermissao(usuario, 'pedidos.pagamentos_confirmar')) throw forbidden();
     const pedido = await this.buscarAcessivel(usuario, id);
     const eixosAntes = eixosDoPedido(pedido);
     if (eixosAntes.productionStatus === 'cancelado') {
@@ -155,7 +157,7 @@ export class PagamentoPedidoService extends PedidosBase {
     paymentId: number,
     dto: EstornarPagamentoDto,
   ) {
-    if (!ehEquipe(usuario)) throw forbidden();
+    if (!temPermissao(usuario, 'pedidos.pagamentos_estornar')) throw forbidden();
     const pedido = await this.buscarAcessivel(usuario, id);
     const eixosAntes = eixosDoPedido(pedido);
     const pagamento = await this.orders.buscarPagamento?.(id, paymentId);

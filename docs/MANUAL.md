@@ -3086,3 +3086,73 @@ Produção intocada; publicação somente no dev.
    `docs/OPERACAO.md`). Falta o teste visual/logado no aparelho da
    Suelen (Meus pedidos simplificado, aba de abandonados, recuperar,
    opt-out e seção do Personalizar).
+
+
+## 63. Permissões por perfil personalizado (Fase 3, Rodada 3A; 25/12/2026, branch dev)
+
+Rodada aprovada pela Suelen com todas as decisões A recomendadas.
+Produção intocada; publicação somente no dev. A Rodada 3B
+(senha + recibo de retirada) continua aprovada e pendente como
+próxima rodada.
+
+1. **Modelo.** O tipo-base da conta continua sendo administradora,
+   atendente, designer ou cliente, porque ele sustenta regras que não
+   podem ser desligadas por engano — cliente só vê os próprios
+   pedidos e perfil personalizado nunca transforma cliente em equipe.
+   Por cima, a equipe usa perfis de acesso editáveis. Os perfis do
+   sistema nascem iguais ao comportamento anterior: Administradora com
+   as 40 permissões, Atendente e Designer gráfico com as mesmas 20, e
+   Cliente fixo sem permissões de equipe. Depois, atendente e designer
+   podem ficar diferentes.
+2. **Catálogo.** São 40 permissões em português, agrupadas em pedidos,
+   clientes, produtos, status, site, pessoas e resumo. Incluem ver
+   todos os pedidos, criar pela equipe, editar, alterar status,
+   aprovar arte, arquivos, pagamentos (ver/registrar/confirmar/
+   estornar), responsáveis, recuperar abandonado, opt-out, excluir
+   cancelado/qualquer e recibo futuro; clientes; produtos/preços/
+   arte/faixas/área mínima/acabamentos/gabarito; status
+   personalizados; Personalizar/restaurar/pontos/recuperação;
+   usuários e resumo. Exportação não foi inventada: ela só ganha
+   permissão quando a função existir.
+3. **Sensíveis e anti-lockout.** Gerenciar permissões, redefinir senha
+   de outra pessoa e alterar e-mail só funcionam para administradora,
+   mesmo se a chave for gravada num perfil usado por atendente ou
+   designer. A administradora principal não pode ser excluída,
+   rebaixada nem perder o controle; o sistema precisa manter pelo
+   menos uma administradora capaz de gerenciar usuários/permissões.
+   Perfil inválido ou inativo nega as ações da equipe em vez de
+   liberar por engano.
+4. **Servidor manda.** A tela esconde menu e botões sem permissão, mas
+   a trava real fica no servidor, rota por rota e campo a campo onde
+   uma rota mistura assuntos (produto geral × preços × acabamentos;
+   pedido geral × status × pagamentos). As permissões são relidas do
+   banco a cada requisição: tirar uma permissão vale na hora, mesmo
+   com a pessoa já logada. Cliente continua criando o próprio pedido,
+   informando pagamento pendente, enviando layout/comprovante e
+   contratando arte no próprio pedido, sem ganhar permissão de equipe.
+5. **Tela Perfis.** Lista perfis do sistema e personalizados com
+   contagem de pessoas, cria clonando outro perfil, renomeia/descreve,
+   desativa personalizado, edita interruptores grandes por área com
+   explicação, atribui pessoas da equipe, avisa antes de salvar
+   quando a mudança tira acesso de quem usa o perfil e mostra o
+   histórico de alterações. Toda mudança de perfil, permissão ou
+   atribuição grava auditoria com quem mudou, alvo, antes/depois e
+   quando, sem senha ou segredo.
+6. **Migration e rotas.** V22 aditiva no D1 e no Postgres cria
+   `access_profiles`, `access_profile_permissions`,
+   `user_permission_overrides` e `permission_audit_log`, liga o
+   usuário ao perfil e marca a administradora principal mais antiga.
+   O antigo `canDelete` de atendente/designer vira exceção individual
+   de “excluir pedido cancelado”, sem mudar quem podia excluir.
+   Quatro rotas novas (`GET/POST /api/access-profiles`,
+   `GET /api/access-profiles/audit`,
+   `PATCH /api/access-profiles/:id`), totalizando **92 rotas**.
+7. **Testes.** Matriz das 92 rotas com permissão ou regra fixa nomeada
+   (rota nova sem mapa falha), seed/equivalência inicial,
+   `canDelete` individual, perfil personalizado liberando preço e
+   barrando resumo/dados gerais pela API direta, sensível não
+   delegada, tirar permissão com token antigo valendo na requisição
+   seguinte, anti-lockout da principal e auditoria sem senha, em
+   `integracao/fase3-rodada3a.test.ts`. Falta o teste visual/logado no
+   aparelho da Suelen: editar perfil personalizado e entrar como
+   atendente/designer/perfil personalizado conferindo menu e ações.

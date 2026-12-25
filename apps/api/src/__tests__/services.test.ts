@@ -118,6 +118,8 @@ describe('UsersService/AuthService — perfis', () => {
     passwordHash: 'hash',
     role: 'atendente',
     canDelete: 0,
+    accessProfileId: null,
+    isPrimaryAdmin: 0,
     whatsapp: null,
     document: null,
     address: null,

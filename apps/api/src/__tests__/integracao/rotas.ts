@@ -18,6 +18,8 @@
  *   completos em `fase1-rodada8b.test.ts`).
  * - Fase 2, 4.3+4.5+4.6: +4 rotas de abandonados/recuperação (88 no
  *   total; casos completos em `fase2-status-recuperacao.test.ts`).
+ * - Fase 3, Rodada 3A: +4 rotas de perfis de acesso (92 no total;
+ *   casos completos em `fase3-rodada3a.test.ts`).
  */
 export interface RotaApi {
   metodo: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -30,9 +32,10 @@ export interface RotaApi {
     | 'catalogo-pedidos'
     | 'personalizar-notificacoes-cep'
     | 'acabamentos-rodada8b'
-    | 'recuperacao-fase2';
+    | 'recuperacao-fase2'
+    | 'permissoes-fase3';
   /** Rodada em que os casos completos entram. */
-  rodada: 1 | 2 | 3 | 8 | 9;
+  rodada: 1 | 2 | 3 | 8 | 9 | 10;
 }
 
 const conta = (metodo: RotaApi['metodo'], rota: string, publica = false): RotaApi => ({
@@ -72,6 +75,14 @@ const recuperacaoFase2 = (metodo: RotaApi['metodo'], rota: string, publica = fal
   rodada: 9,
 });
 
+const permissoesFase3 = (metodo: RotaApi['metodo'], rota: string): RotaApi => ({
+  metodo,
+  rota,
+  publica: false,
+  cobertura: 'permissoes-fase3',
+  rodada: 10,
+});
+
 export const TODAS_ROTAS_API: RotaApi[] = [
   // Saúde do sistema (app.ts)
   conta('GET', '/api/health', true),
@@ -98,6 +109,10 @@ export const TODAS_ROTAS_API: RotaApi[] = [
   conta('POST', '/api/users'),
   conta('PATCH', '/api/users/:id'),
   conta('DELETE', '/api/users/:id'),
+  permissoesFase3('GET', '/api/access-profiles'),
+  permissoesFase3('GET', '/api/access-profiles/audit'),
+  permissoesFase3('POST', '/api/access-profiles'),
+  permissoesFase3('PATCH', '/api/access-profiles/:id'),
 
   // Catálogo/produtos — products.routes.ts (Rodada 2)
   catalogoPedidos('GET', '/api/products', true),

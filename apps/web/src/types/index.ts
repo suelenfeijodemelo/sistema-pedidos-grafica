@@ -1,3 +1,5 @@
+import type { PermissaoChave } from '@cardgraf/regras/permissoes';
+
 /** Tipos que espelham os DTOs de saída da API (ver apps/api/src/dto). */
 export interface SizeOption {
   label: string;
@@ -414,6 +416,31 @@ export interface EnderecoUsuario {
   principal: boolean;
 }
 
+export interface PerfilAcesso {
+  id: number;
+  name: string;
+  description: string;
+  systemKey: string | null;
+  active: boolean;
+  permissions: PermissaoChave[];
+  userCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AuditoriaPermissao {
+  id: number;
+  actorUserId: number | null;
+  actorName: string;
+  action: string;
+  targetType: string;
+  targetId: number | null;
+  targetName: string;
+  before: unknown;
+  after: unknown;
+  createdAt: string;
+}
+
 export interface Perfil {
   id: number;
   name: string;
@@ -426,6 +453,10 @@ export interface Perfil {
   grupo?: 'funcionario' | 'cliente';
   rotuloPerfil?: string;
   canDelete: boolean;
+  accessProfileId?: number | null;
+  accessProfileName?: string | null;
+  isPrimaryAdmin?: boolean;
+  permissions?: PermissaoChave[];
   whatsapp: string | null;
   document?: string | null;
   address?: string | null;
@@ -453,6 +484,10 @@ export interface Usuario {
   emailVerifiedAt?: string | null;
   role: 'admin' | 'atendente' | 'designer' | 'cliente';
   canDelete: boolean;
+  accessProfileId?: number | null;
+  accessProfileName?: string | null;
+  isPrimaryAdmin?: boolean;
+  permissions?: PermissaoChave[];
   createdAt?: string | null;
   whatsapp?: string | null;
   address?: string | null;

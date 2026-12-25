@@ -12,11 +12,13 @@ import type {
   PontoRetirada,
   Produto,
   StatusCopiaRestauracao,
+  Usuario,
 } from '../types';
 import logoCardGraf from '../assets/logo-cardgraf.svg';
 import { normalizarAparencia, variaveisTema } from '../utils/tema';
 import { preservarInterruptoresAvisos } from '../utils/restauracao-personalizar';
 import { dataBR, reais } from '../utils/format';
+import { temPermissao } from '../utils/permissoes';
 import { comprimirImagemDoAparelho } from '../utils/imagem';
 
 /**
@@ -34,16 +36,22 @@ import { comprimirImagemDoAparelho } from '../utils/imagem';
  * o padrão visual completo; "Desfazer restauração" volta à cópia.
  */
 export function AbaPersonalizar({
+  usuario,
   aparencia,
   aoSalvarAparencia,
   aoVerComoCliente,
 }: {
+  usuario?: Usuario | null;
   aparencia: Aparencia | null;
   aoSalvarAparencia: (a: Aparencia) => void;
   /** Pré-visualiza como cliente usando o formulário atual (mesmo sem salvar). */
   aoVerComoCliente?: (a: Aparencia) => void;
 }) {
   const toasts = useToasts();
+  const podePersonalizar = temPermissao(usuario, 'site.personalizar');
+  const podeRestaurar = temPermissao(usuario, 'site.restaurar_padrao');
+  const podePontos = temPermissao(usuario, 'site.pontos_retirada');
+  const podeRecuperacao = temPermissao(usuario, 'site.recuperacao_automatica');
   const [form, setForm] = useState<Aparencia | null>(() =>
     aparencia ? normalizarAparencia(aparencia) : null,
   );
@@ -65,6 +73,7 @@ export function AbaPersonalizar({
   const [recuperacao, setRecuperacao] = useState<ConfiguracaoRecuperacao | null>(null);
   const [salvandoRecuperacao, setSalvandoRecuperacao] = useState(false);
   useEffect(() => {
+    if (!podeRecuperacao) return;
     configService
       .recuperacao()
       .then((r) => setRecuperacao(r.recovery))
@@ -117,6 +126,7 @@ export function AbaPersonalizar({
   const [modalRestauracao, setModalRestauracao] = useState<'restaurar' | 'desfazer' | null>(null);
   const [processandoRestauracao, setProcessandoRestauracao] = useState(false);
   useEffect(() => {
+    if (!podeRestaurar) return;
     configService
       .statusCopiaRestauracao()
       .then(setCopiaRestauracao)
@@ -409,7 +419,7 @@ export function AbaPersonalizar({
               type="button"
               variante="claro"
               className="min-h-11"
-              disabled={processandoRestauracao || enviandoImagem !== null}
+              disabled={!podeRestaurar || processandoRestauracao || enviandoImagem !== null}
               onClick={() => setModalRestauracao('desfazer')}
             >
               Desfazer restauração
@@ -419,7 +429,7 @@ export function AbaPersonalizar({
             type="button"
             variante="claro"
             className={`min-h-11 ${aoVerComoCliente || copiaRestauracao.backupDisponivel ? '' : 'ml-auto'}`}
-            disabled={processandoRestauracao || enviandoImagem !== null}
+            disabled={!podeRestaurar || processandoRestauracao || enviandoImagem !== null}
             onClick={() => setModalRestauracao('restaurar')}
           >
             Restaurar padrão CardGraf
@@ -519,7 +529,7 @@ export function AbaPersonalizar({
               <Botao
                 type="button"
                 className="mt-3 min-h-11"
-                disabled={salvandoRecuperacao}
+                disabled={!podeRecuperacao || salvandoRecuperacao}
                 onClick={() => void salvarRecuperacao()}
               >
                 {salvandoRecuperacao ? 'Salvando...' : 'Salvar recuperação de pedidos'}
@@ -722,7 +732,7 @@ export function AbaPersonalizar({
             />
           </div>
         </div>
-        <Botao type="submit" className="w-full py-3">
+        <Botao type="submit" className="w-full py-3" disabled={!podePersonalizar}>
           Salvar personalização
         </Botao>
         {modalRestauracao === 'restaurar' && (
@@ -796,6 +806,7 @@ export function AbaPersonalizar({
             </div>
             <Botao
               variante="claro"
+              disabled={!podePontos}
               onClick={() =>
                 setEditandoPonto({
                   id: ponto.id,
@@ -809,6 +820,7 @@ export function AbaPersonalizar({
             </Botao>
             <Botao
               variante="claro"
+              disabled={!podePontos}
               onClick={async () => {
                 await configService.atualizarPontoRetirada(ponto.id, { active: !ponto.active });
                 recarregarPontos();
@@ -819,6 +831,7 @@ export function AbaPersonalizar({
             <Botao
               variante="claro"
               className="!text-red-600"
+              disabled={!podePontos}
               onClick={async () => {
                 if (!confirm(`Excluir o ponto de retirada ${ponto.name}?`)) return;
                 await configService.excluirPontoRetirada(ponto.id);
@@ -860,7 +873,7 @@ export function AbaPersonalizar({
               />
             </Campo>
             <div className="flex items-end gap-2">
-              <Botao type="submit">Salvar edição</Botao>
+              <Botao type="submit" disabled={!podePontos}>Salvar edição</Botao>
               <Botao variante="claro" type="button" onClick={() => setEditandoPonto(null)}>
                 Cancelar
               </Botao>
@@ -894,7 +907,7 @@ export function AbaPersonalizar({
             />
           </Campo>
           <div className="flex items-end">
-            <Botao type="submit">Cadastrar ponto de retirada</Botao>
+            <Botao type="submit" disabled={!podePontos}>Cadastrar ponto de retirada</Botao>
           </div>
         </form>
       </section>

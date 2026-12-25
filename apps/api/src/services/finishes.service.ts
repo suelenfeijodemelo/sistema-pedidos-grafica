@@ -1,5 +1,5 @@
 import { forbidden, notFound, ValidationError } from '../http/errors';
-import { podeGerenciarProdutos } from '../domain/permissions';
+import { temPermissao } from '../domain/permissions';
 import type { FinishesRepository, AcabamentoRegistro } from '../repositories/finishes.repository';
 import type { Storage } from '../repositories/storage';
 import type { TokenPayload } from '../security/auth';
@@ -32,7 +32,7 @@ export class FinishesService {
   ) {}
 
   private exigirAdmin(usuario: TokenPayload, acao: string) {
-    if (!podeGerenciarProdutos(usuario))
+    if (!temPermissao(usuario, 'produtos.acabamentos'))
       throw forbidden(`Só a administradora ${acao} acabamentos.`);
   }
 

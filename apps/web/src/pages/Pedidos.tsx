@@ -1,3 +1,4 @@
+import { temAlgumaPermissao, temPermissao } from '../utils/permissoes';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Botao, CaixaEntrega, Campo, SeloStatus, classeInput } from '../components/ui';
 import { FluxoPedido } from '../components/FluxoPedido';
@@ -408,9 +409,11 @@ function DetalhePedido({
 
       <CaixaEntrega pedido={pedido} />
 
-      <PagamentosPedido pedido={pedido} equipe={equipe} recarregar={recarregar} />
+      {(!equipe || temPermissao(usuario, 'pedidos.pagamentos_ver')) && (
+        <PagamentosPedido pedido={pedido} equipe={equipe} usuario={usuario} recarregar={recarregar} />
+      )}
 
-      {equipe && <ResponsaveisPedido pedido={pedido} usuario={usuario} recarregar={recarregar} />}
+      {equipe && temPermissao(usuario, 'pedidos.responsaveis') && <ResponsaveisPedido pedido={pedido} usuario={usuario} recarregar={recarregar} />}
 
       {equipe && pedido.recovery && (
         <section
@@ -456,7 +459,7 @@ function DetalhePedido({
             </p>
           )}
           <div className="flex flex-wrap gap-2">
-            {pedido.recovery.isAbandoned && usuario.role === 'admin' && (
+            {pedido.recovery.isAbandoned && temPermissao(usuario, 'pedidos.recuperar_abandonado') && (
               <Botao className="min-h-11" onClick={() => void recuperarAbandonado()}>
                 Recuperar pedido
               </Botao>
@@ -464,6 +467,7 @@ function DetalhePedido({
             <Botao
               variante="claro"
               className="min-h-11"
+              disabled={!temPermissao(usuario, 'pedidos.recuperacao_optout')}
               onClick={() => void alternarOptOut('pedido', !pedido.recovery?.orderOptOutAt)}
             >
               {pedido.recovery.orderOptOutAt
@@ -473,6 +477,7 @@ function DetalhePedido({
             <Botao
               variante="claro"
               className="min-h-11"
+              disabled={!temPermissao(usuario, 'pedidos.recuperacao_optout')}
               onClick={() =>
                 void alternarOptOut(
                   'cliente',
@@ -485,8 +490,8 @@ function DetalhePedido({
                 : 'Não enviar recuperação para o cliente'}
             </Botao>
           </div>
-          {pedido.recovery.isAbandoned && usuario.role !== 'admin' && (
-            <p className="cg-descricao">Só a administradora recupera pedido abandonado.</p>
+          {pedido.recovery.isAbandoned && !temPermissao(usuario, 'pedidos.recuperar_abandonado') && (
+            <p className="cg-descricao">Você não tem permissão para recuperar pedido abandonado.</p>
           )}
         </section>
       )}
@@ -513,6 +518,7 @@ function DetalhePedido({
               <select
                 className={classeInput}
                 value={valorProducao}
+                disabled={!temPermissao(usuario, 'pedidos.alterar_status')}
                 onChange={(e) =>
                   e.target.value.startsWith('custom:')
                     ? void mudarStatus(e.target.value)
@@ -535,6 +541,7 @@ function DetalhePedido({
               <select
                 className={classeInput}
                 value={pedido.paymentStatus}
+                disabled={!temPermissao(usuario, 'pedidos.alterar_status')}
                 onChange={(e) => void mudarEixo({ paymentStatus: e.target.value })}
               >
                 {STATUS_PAGAMENTO.map((chave) => (
@@ -572,7 +579,7 @@ function DetalhePedido({
                     ? 'Layout anexado. Se a arte estiver ok, aprove abaixo: o pedido vai para “Arte aprovada”. O prazo de produção conta após a aprovação da arte e confirmação de pagamento. Depois, quando começar a produzir, mude o status para “Em produção”.'
                     : 'Anexe o layout da arte abaixo para poder aprovar. Sem layout anexado, a aprovação fica bloqueada. Ao aprovar, o pedido vai para “Arte aprovada” e o prazo de produção conta após a aprovação da arte e confirmação de pagamento.'}
                 </p>
-                <Botao className="mt-2 min-h-11 w-full" disabled={!temLayout} onClick={aprovarArte}>
+                <Botao className="mt-2 min-h-11 w-full" disabled={!temLayout || !temPermissao(usuario, 'pedidos.aprovar_arte')} onClick={aprovarArte}>
                   Aprovar arte
                 </Botao>
               </div>
@@ -601,6 +608,7 @@ function DetalhePedido({
               <div key={kind} className="rounded-xl border cg-borda p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-sm font-semibold">{rotulo}</span>
+                  {temPermissao(usuario, 'pedidos.arquivos_enviar') && (
                   <label className="cursor-pointer rounded-lg cg-primaria px-3 py-1.5 text-sm font-bold text-white">
                     + Adicionar
                     <input
@@ -614,6 +622,7 @@ function DetalhePedido({
                       onChange={(e) => anexar(kind, e.target.files?.[0] ?? null)}
                     />
                   </label>
+                  )}
                 </div>
                 {kind === 'layout_aprovacao' && (
                   <p className="cg-descricao">JPG, PNG, PDF, CDR e outros</p>
@@ -628,7 +637,8 @@ function DetalhePedido({
                       <span className="min-w-0 truncate">📎 {f.fileName}</span>
                       <span className="flex gap-2">
                         <button
-                          className="font-semibold cg-texto-primaria"
+                          disabled={!temPermissao(usuario, 'pedidos.arquivos_baixar')}
+                          className="font-semibold cg-texto-primaria disabled:opacity-50"
                           onClick={() =>
                             ordersService
                               .baixarArquivo(pedido.id, f.id, f.fileName)
@@ -638,7 +648,8 @@ function DetalhePedido({
                           Baixar
                         </button>
                         <button
-                          className="font-semibold text-red-600"
+                          disabled={!temPermissao(usuario, 'pedidos.arquivos_excluir')}
+                          className="font-semibold text-red-600 disabled:opacity-50"
                           onClick={async () => {
                             await ordersService.excluirArquivo(pedido.id, f.id);
                             recarregar();
@@ -763,15 +774,15 @@ function DetalhePedido({
             E-mail do cliente
           </a>
         )}
-        {equipe && (usuario.role === 'admin' || usuario.canDelete) && (
+        {equipe && temAlgumaPermissao(usuario, ['pedidos.excluir_cancelado', 'pedidos.excluir_qualquer']) && (
           <Botao variante="claro" className="!text-red-600" onClick={excluirPedido}>
             Excluir pedido
           </Botao>
         )}
       </div>
       {equipe &&
-        (usuario.role === 'atendente' || usuario.role === 'designer') &&
-        usuario.canDelete &&
+        temPermissao(usuario, 'pedidos.excluir_cancelado') &&
+        !temPermissao(usuario, 'pedidos.excluir_qualquer') &&
         pedido.productionStatus !== 'cancelado' && (
           <p className="cg-descricao">
             Para excluir, o pedido precisa estar com status “Cancelado”.
@@ -810,9 +821,10 @@ export function ListaPedidos({
   // excluir algum pedido vê as caixinhas; permissão final é do servidor.
   const [selecionados, setSelecionados] = useState<Set<number>>(new Set());
   const [excluindoLote, setExcluindoLote] = useState(false);
-  const podeSelecionar =
-    usuario.role === 'admin' ||
-    ((usuario.role === 'atendente' || usuario.role === 'designer') && usuario.canDelete);
+  const podeSelecionar = temAlgumaPermissao(usuario, [
+    'pedidos.excluir_cancelado',
+    'pedidos.excluir_qualquer',
+  ]);
   const [abertoId, setAbertoId] = useState<number | null>(null);
   const [carregando, setCarregando] = useState(true);
   const toasts = useToasts();

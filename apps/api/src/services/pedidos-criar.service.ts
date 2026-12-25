@@ -1,4 +1,4 @@
-import { badRequest, BusinessRuleError, notFound } from '../http/errors';
+import { badRequest, BusinessRuleError, forbidden, notFound } from '../http/errors';
 import {
   alocarCobrancaUnicaAcabamentos,
   calcularAcabamentoCentavos,
@@ -21,6 +21,7 @@ import {
 import { parseVariations } from '../dto/products.dto';
 import { statusesIniciaisPedido } from '@cardgraf/regras/status';
 import { AVISO_PRAZO_PRODUCAO } from '../domain/rodape';
+import { temPermissao } from '../domain/permissions';
 import { rotuloStatus } from '../domain/notifications';
 import { normalizarWhatsappBr } from '../domain/whatsapp';
 import { erroClienteDuplicado, mesmoNome, mesmoWhatsapp } from '../domain/duplicidade-cliente';
@@ -225,8 +226,16 @@ export class CriarPedidoService extends PedidosBase {
       const existente = await this.orders.buscarPorChaveIdempotencia(chaveIdempotencia);
       if (existente) return this.montarUm(existente, undefined, usuario);
     }
-    await this.semearCatalogo();
     const ehCliente = usuario.role === 'cliente';
+    if (!ehCliente && !temPermissao(usuario, 'pedidos.criar_equipe')) throw forbidden();
+    if (
+      !ehCliente &&
+      (dto.entry1AmountCents || dto.entry2AmountCents || dto.paidOption) &&
+      !temPermissao(usuario, 'pedidos.pagamentos_registrar')
+    ) {
+      throw forbidden('Você não tem permissão para registrar pagamentos.');
+    }
+    await this.semearCatalogo();
     const ids = [...new Set(dto.items.map((i) => i.productId))];
     const produtos = await this.products.buscarPorIds(ids);
     const porId = new Map(produtos.map((p) => [p.id, p]));

@@ -6,6 +6,7 @@ import type { Aparencia, Pedido, Produto, StatusPersonalizado, Usuario } from '.
 import type { AbaCliente, PreviaCliente } from './app-base';
 import { normalizarAparencia } from '../utils/tema';
 import type { AcabamentosItemSalvo } from '../utils/carrinho';
+import { temAlgumaPermissao, temPermissao } from '../utils/permissoes';
 
 // Code splitting: cada aba pesada só é baixada quando a usuária abre a aba,
 // o que deixa a abertura inicial do sistema mais rápida no celular.
@@ -240,7 +241,7 @@ export function TelasApp({
           />
         )}
 
-        {!previa && usuario && equipe && aba === 'pedidos' && (
+        {!previa && usuario && equipe && temPermissao(usuario, 'pedidos.ver_todos') && aba === 'pedidos' && (
           <div className="space-y-3">
             {origemPedido === 'clientes' && (
               <button
@@ -271,7 +272,7 @@ export function TelasApp({
           </div>
         )}
 
-        {!previa && usuario && equipe && aba === 'novo' && (
+        {!previa && usuario && equipe && temPermissao(usuario, 'pedidos.criar_equipe') && aba === 'novo' && (
           <FormularioPedido
             produtos={produtos}
             usuario={usuario}
@@ -283,24 +284,25 @@ export function TelasApp({
           />
         )}
 
-        {!previa && equipe && (aba === 'clientes' || clientesVisitada) && (
+        {!previa && equipe && temPermissao(usuario, 'clientes.ver') && (aba === 'clientes' || clientesVisitada) && (
           <div className={aba === 'clientes' ? '' : 'hidden'}>
             <AbaClientes
               aoAbrirPedido={(id) => abrirPedidoPorId(id, 'clientes')}
-              ehAdmin={usuario?.role === 'admin'}
+              ehAdmin={temPermissao(usuario, 'clientes.reativar')}
             />
           </div>
         )}
         {!previa && usuario && equipe && aba === 'perfil' && (
           <MeuPerfil usuario={usuario} aoAtualizarUsuario={aoAtualizarUsuario} />
         )}
-        {!previa && usuario && equipe && aba === 'produtos' && (
+        {!previa && usuario && equipe && temAlgumaPermissao(usuario, ['produtos.ver_interno', 'produtos.criar_editar', 'produtos.precos', 'produtos.acabamentos']) && aba === 'produtos' && (
           <AbaProdutos usuario={usuario} produtos={produtos} recarregar={recarregar} />
         )}
-        {!previa && equipe && aba === 'resumo' && <AbaResumo personalizados={personalizados} />}
-        {!previa && usuario?.role === 'admin' && aba === 'perfis' && <AbaPerfis />}
-        {!previa && usuario?.role === 'admin' && aba === 'personalizar' && (
+        {!previa && equipe && temPermissao(usuario, 'resumo.ver') && aba === 'resumo' && <AbaResumo personalizados={personalizados} />}
+        {!previa && temPermissao(usuario, 'pessoas.ver_perfis') && aba === 'perfis' && <AbaPerfis usuario={usuario} />}
+        {!previa && temAlgumaPermissao(usuario, ['site.personalizar', 'site.restaurar_padrao', 'site.pontos_retirada', 'site.recuperacao_automatica']) && aba === 'personalizar' && (
           <AbaPersonalizar
+            usuario={usuario}
             aparencia={aparencia}
             aoSalvarAparencia={(a) => setAparencia(normalizarAparencia(a))}
             aoVerComoCliente={(a) => entrarPrevia(a, true)}

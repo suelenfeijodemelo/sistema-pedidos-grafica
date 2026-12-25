@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { PermissaoChave } from '@cardgraf/regras/permissoes';
 import { whatsappBrValido } from '../domain/whatsapp';
 import type { TokenPayload } from '../security/auth';
 import type { EnderecoUsuario } from '../domain/perfil';
@@ -177,6 +178,10 @@ export interface UsuarioDto {
   emailVerifiedAt: string | null;
   role: TokenPayload['role'];
   canDelete: boolean;
+  accessProfileId: number | null;
+  accessProfileName: string | null;
+  isPrimaryAdmin: boolean;
+  permissions: PermissaoChave[];
   whatsapp: string | null;
   address: string | null;
   document: string | null;
@@ -204,6 +209,10 @@ export function usuarioDto(u: {
   emailVerifiedAt?: string | null;
   role: string;
   canDelete: number | boolean;
+  accessProfileId?: number | null;
+  accessProfileName?: string | null;
+  isPrimaryAdmin?: number | boolean;
+  permissions?: PermissaoChave[];
   whatsapp?: string | null;
   address?: string | null;
   document?: string | null;
@@ -228,6 +237,10 @@ export function usuarioDto(u: {
     emailVerifiedAt: u.emailVerifiedAt ?? null,
     role: u.role as TokenPayload['role'],
     canDelete: u.canDelete === true || u.canDelete === 1,
+    accessProfileId: u.accessProfileId ?? null,
+    accessProfileName: u.accessProfileName ?? null,
+    isPrimaryAdmin: u.isPrimaryAdmin === true || u.isPrimaryAdmin === 1,
+    permissions: u.permissions ?? [],
     whatsapp: u.whatsapp ?? null,
     address: u.address ?? null,
     document: u.document ?? null,

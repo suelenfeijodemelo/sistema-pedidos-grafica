@@ -153,11 +153,18 @@ export async function hashBaldeLogin(
   return bytesParaBase64Url(new Uint8Array(assinatura));
 }
 
+import type { PermissaoChave } from '@cardgraf/regras/permissoes';
+
 export interface TokenPayload {
   sub: number; // id do usuário
   name: string;
   role: 'admin' | 'atendente' | 'designer' | 'cliente';
   canDelete: boolean;
+  /** Permissões efetivas relidas do banco a cada requisição (V22). */
+  permissions?: PermissaoChave[];
+  accessProfileId?: number | null;
+  accessProfileName?: string | null;
+  isPrimaryAdmin?: boolean;
   /**
    * Versão da sessão (users.session_version). Trocar/redefinir a senha
    * incrementa a versão no banco e os tokens antigos param de valer.

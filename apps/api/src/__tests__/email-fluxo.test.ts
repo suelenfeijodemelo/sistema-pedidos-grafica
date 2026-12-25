@@ -67,6 +67,8 @@ class UsuariosMemoria implements UsersRepository {
       passwordHash: dados.passwordHash,
       role: dados.role,
       canDelete: dados.canDelete ?? 0,
+      accessProfileId: dados.accessProfileId ?? null,
+      isPrimaryAdmin: dados.isPrimaryAdmin ?? 0,
       whatsapp: dados.whatsapp ?? null,
       document: dados.document ?? null,
       address: dados.address ?? null,

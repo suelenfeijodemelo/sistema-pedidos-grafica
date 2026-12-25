@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { PermissaoChave } from '@cardgraf/regras/permissoes';
 import { whatsappBrValido } from '../domain/whatsapp';
 import { grupoDoPerfil, rotuloPerfil } from '../domain/permissions';
 import {
@@ -25,6 +26,7 @@ export const criarUsuarioSchema = z.object({
   password: z.string().min(6, 'Senha com pelo menos 6 caracteres.'),
   role: z.enum(['admin', 'atendente', 'designer', 'cliente']),
   canDelete: z.boolean().optional(),
+  accessProfileId: z.number().int().positive().nullable().optional(),
   whatsapp: z
     .string()
     .trim()
@@ -67,6 +69,7 @@ export const atualizarUsuarioSchema = z.object({
   emailVerified: z.boolean().optional(),
   role: z.enum(['admin', 'atendente', 'designer', 'cliente']).optional(),
   canDelete: z.boolean().optional(),
+  accessProfileId: z.number().int().positive().nullable().optional(),
   password: z.string().min(6, 'Senha com pelo menos 6 caracteres.').optional(),
   whatsapp: z
     .string()
@@ -108,6 +111,10 @@ export interface PerfilDto {
   grupo: 'funcionario' | 'cliente';
   rotuloPerfil: string;
   canDelete: boolean;
+  accessProfileId: number | null;
+  accessProfileName: string | null;
+  isPrimaryAdmin: boolean;
+  permissions: PermissaoChave[];
   whatsapp: string | null;
   document: string | null;
   address: string | null;
@@ -134,6 +141,10 @@ export function perfilDto(
     emailVerifiedAt?: string | null;
     role: string;
     canDelete: number | boolean;
+    accessProfileId?: number | null;
+    accessProfileName?: string | null;
+    isPrimaryAdmin?: number | boolean;
+    permissions?: PermissaoChave[];
     whatsapp?: string | null;
     document?: string | null;
     address?: string | null;
@@ -162,6 +173,10 @@ export function perfilDto(
     grupo: grupoDoPerfil(u.role),
     rotuloPerfil: rotuloPerfil(u.role),
     canDelete: u.canDelete === true || u.canDelete === 1,
+    accessProfileId: u.accessProfileId ?? null,
+    accessProfileName: u.accessProfileName ?? null,
+    isPrimaryAdmin: u.isPrimaryAdmin === true || u.isPrimaryAdmin === 1,
+    permissions: u.permissions ?? [],
     whatsapp: u.whatsapp ?? null,
     document: u.document ?? null,
     address: u.address ?? null,

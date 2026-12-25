@@ -1,5 +1,5 @@
 import { BusinessRuleError, forbidden, notFound } from '../http/errors';
-import { ehEquipe, podeAprovarArte } from '../domain/permissions';
+import { ehEquipe, podeAprovarArte, temPermissao } from '../domain/permissions';
 import {
   VALOR_PADRAO_CRIACAO_ARTE_CENTAVOS,
   somarArteItensCentavos,
@@ -37,7 +37,7 @@ export class ArtePedidoService extends PedidosBase {
    * confirmação (sem data enganosa). Reaprovar mantém os originais.
    */
   async aprovarArte(usuario: TokenPayload, id: number): Promise<PedidoDto> {
-    if (!ehEquipe(usuario)) throw forbidden();
+    if (!temPermissao(usuario, 'pedidos.aprovar_arte')) throw forbidden();
     const pedido = await this.buscarAcessivel(usuario, id);
     this.exigirPedidoAberto(pedido, 'ter a arte aprovada de novo');
     const temLayout = await this.orders.temArquivoDoTipo(id, 'layout_aprovacao');
@@ -48,6 +48,12 @@ export class ArtePedidoService extends PedidosBase {
     // Aprovar a arte é ato da equipe: confirma pagamentos pendentes
     // até o sinal mínimo. Sem 50% confirmado, prazo não conta.
     const pagamentosAprovacao = await this.pagamentosDoPedido(id);
+    if (
+      pagamentosAprovacao?.some((pagamento) => pagamento.status === 'pendente') &&
+      !temPermissao(usuario, 'pedidos.pagamentos_confirmar')
+    ) {
+      throw forbidden('Você não tem permissão para confirmar pagamentos.');
+    }
     if (pagamentosAprovacao) {
       let confirmado = resumirPagamentos(pagamentosAprovacao, pedido.totalCents).confirmedCents;
       for (const pagamento of pagamentosAprovacao) {
@@ -133,6 +139,7 @@ export class ArtePedidoService extends PedidosBase {
   async anexarArquivo(usuario: TokenPayload, id: number, kind: TipoArquivoPedido, arquivo: File) {
     // Cliente envia a arte (layout) e o comprovante do próprio pedido;
     // arquivo de produção continua sendo só da equipe.
+    if (ehEquipe(usuario) && !temPermissao(usuario, 'pedidos.arquivos_enviar')) throw forbidden();
     if (!ehEquipe(usuario) && kind === 'producao') throw forbidden();
     const pedidoArquivo = await this.buscarAcessivel(usuario, id);
     if (arquivo.size > 25 * 1024 * 1024) {
@@ -168,6 +175,7 @@ export class ArtePedidoService extends PedidosBase {
   }
 
   async baixarArquivo(usuario: TokenPayload, id: number, fileId: number) {
+    if (ehEquipe(usuario) && !temPermissao(usuario, 'pedidos.arquivos_baixar')) throw forbidden();
     await this.buscarAcessivel(usuario, id);
     const arquivo = await this.orders.buscarArquivo(id, fileId);
     if (!arquivo) throw notFound('Arquivo');
@@ -177,7 +185,7 @@ export class ArtePedidoService extends PedidosBase {
   }
 
   async excluirArquivo(usuario: TokenPayload, id: number, fileId: number): Promise<void> {
-    if (!ehEquipe(usuario)) throw forbidden();
+    if (!temPermissao(usuario, 'pedidos.arquivos_excluir')) throw forbidden();
     await this.buscarAcessivel(usuario, id);
     const arquivo = await this.orders.buscarArquivo(id, fileId);
     if (!arquivo) throw notFound('Arquivo');
@@ -192,6 +200,7 @@ export class ArtePedidoService extends PedidosBase {
    * novo: quem distingue é artOption, não o valor.
    */
   async contratarArte(usuario: TokenPayload, id: number): Promise<PedidoDto> {
+    if (ehEquipe(usuario) && !temPermissao(usuario, 'pedidos.editar')) throw forbidden();
     const pedido = await this.buscarAcessivel(usuario, id);
     this.exigirPedidoAberto(pedido, 'contratar criação de arte');
     if (pedido.artOption === 'contratar' || pedido.artFeeCents > 0) return this.montarUm(pedido, undefined, usuario);

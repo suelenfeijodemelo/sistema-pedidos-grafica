@@ -823,3 +823,28 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     (coluna `id` repetida já deslocou valores no adaptador local).
     São **88 rotas**; 19 testes novos (13 unitários + 6 integração).
     Produção só com `PUBLICAR`.
+
+
+55. **Fase 3, Rodada 3A — permissões por perfil personalizado**
+    (manual §63, 25/12/2026, só no dev, migration V22): tipo-base
+    (`users.role`) continua sendo a trava estrutural — cliente só nos
+    próprios pedidos e perfil personalizado nunca vira equipe — e os
+    perfis de acesso editáveis ficam por cima, só para a equipe.
+    Seed exato do comportamento anterior (administradora 40,
+    atendente/designer as mesmas 20, cliente 0); `canDelete` antigo
+    vira exceção individual de excluir cancelado. Catálogo único em
+    `packages/regras/src/permissoes.ts`; tela importa o mesmo catálogo
+    e só esconde — servidor confere rota por rota e campo a campo
+    (produto geral × preços × acabamentos; pedido geral × status ×
+    pagamentos, incluindo efeitos de confirmar pendente em aprovar
+    arte/PATCH). Permissão relida do banco a cada requisição: tirar
+    vale com token antigo. Sensíveis (gerenciar permissões, redefinir
+    senha, alterar e-mail) só funcionam com `role='admin'`, mesmo
+    gravadas em perfil de atendente/designer. Administradora
+    principal protegida contra exclusão/rebaixamento/perda de
+    controle e sempre resta administradora capaz; perfil
+    inválido/inativo nega. Auditoria antes/depois sem senha/segredo.
+    Matriz das **92 rotas** em
+    `integracao/permissoes-rotas.ts`: rota nova sem permissão/regra
+    fixa nomeada faz teste falhar. Rodada 3B aprovada pendente;
+    produção só com `PUBLICAR`.

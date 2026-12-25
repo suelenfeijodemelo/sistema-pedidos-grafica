@@ -11,6 +11,8 @@ import type {
   PagamentoPedido,
   Pedido,
   Perfil,
+  PerfilAcesso,
+  AuditoriaPermissao,
   PontoRetirada,
   Produto,
   ResponsaveisPedido,
@@ -74,6 +76,7 @@ export interface DadosUsuarioAdmin {
   emailVerified?: boolean;
   role?: string;
   canDelete?: boolean;
+  accessProfileId?: number | null;
   whatsapp?: string | null;
   document?: string | null;
   birthDate?: string | null;
@@ -161,6 +164,21 @@ export const usersService = {
   atualizarUsuario: (id: number, dados: DadosUsuarioAdmin) =>
     api<{ user: Perfil }>(`/api/users/${id}`, jsonPatch(dados)),
   excluir: (id: number) => api(`/api/users/${id}`, { method: 'DELETE' }),
+};
+
+export const accessProfilesService = {
+  listar: () => api<{ profiles: PerfilAcesso[] }>('/api/access-profiles'),
+  historico: () => api<{ audit: AuditoriaPermissao[] }>('/api/access-profiles/audit'),
+  criar: (dados: {
+    name: string;
+    description?: string;
+    cloneFromId?: number;
+    permissions?: string[];
+  }) => api<{ profile: PerfilAcesso }>('/api/access-profiles', json(dados)),
+  atualizar: (
+    id: number,
+    dados: { name?: string; description?: string; active?: boolean; permissions?: string[] },
+  ) => api<{ profile: PerfilAcesso }>(`/api/access-profiles/${id}`, jsonPatch(dados)),
 };
 
 export const productsService = {

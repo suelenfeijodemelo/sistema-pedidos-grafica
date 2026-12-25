@@ -1,5 +1,5 @@
 import { forbidden, notFound } from '../http/errors';
-import { ehEquipe, podeExcluirStatus } from '../domain/permissions';
+import { podeExcluirStatus, temPermissao } from '../domain/permissions';
 import type { OrdersRepository } from '../repositories/orders.repository';
 import type { StatusesRepository } from '../repositories/statuses.repository';
 import type { TokenPayload } from '../security/auth';
@@ -19,7 +19,7 @@ export class StatusesService {
   }
 
   async criar(usuario: TokenPayload, dto: CriarStatusDto): Promise<StatusDto> {
-    if (!ehEquipe(usuario)) throw forbidden();
+    if (!temPermissao(usuario, 'status.criar_editar')) throw forbidden();
     return this.statuses.criar({
       name: dto.name,
       color: dto.color || '#7c3aed',
@@ -28,7 +28,7 @@ export class StatusesService {
   }
 
   async atualizar(usuario: TokenPayload, id: number, dto: AtualizarStatusDto): Promise<StatusDto> {
-    if (!ehEquipe(usuario)) throw forbidden();
+    if (!temPermissao(usuario, 'status.criar_editar')) throw forbidden();
     const atualizado = await this.statuses.atualizar(id, dto);
     if (!atualizado) throw notFound('Status');
     return atualizado;

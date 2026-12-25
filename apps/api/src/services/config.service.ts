@@ -1,5 +1,5 @@
 import { AppError, forbidden, notFound } from '../http/errors';
-import { ehEquipe, ehFuncionario } from '../domain/permissions';
+import { ehFuncionario, temPermissao } from '../domain/permissions';
 import type { UsersRepository } from '../repositories/users.repository';
 import { tipoPessoaPorDocumento } from '@cardgraf/regras/pagamento';
 import type { ConfigRepository } from '../repositories/config.repository';
@@ -140,8 +140,12 @@ export class ConfigService {
     }
   }
 
-  private exigirAdminPersonalizar(usuario: TokenPayload, mensagem: string): void {
-    if (usuario.role !== 'admin') throw forbidden(mensagem);
+  private exigirAdminPersonalizar(
+    usuario: TokenPayload,
+    mensagem: string,
+    chave: 'site.personalizar' | 'site.restaurar_padrao' = 'site.personalizar',
+  ): void {
+    if (!temPermissao(usuario, chave)) throw forbidden(mensagem);
   }
 
   /**
@@ -245,6 +249,7 @@ export class ConfigService {
     this.exigirAdminPersonalizar(
       usuario,
       'Só a administradora consulta a cópia de segurança da personalização.',
+      'site.restaurar_padrao',
     );
     const { copia } = await this.lerCopiaRestauracao();
     return {
@@ -281,6 +286,7 @@ export class ConfigService {
     this.exigirAdminPersonalizar(
       usuario,
       'Só a administradora restaura o padrão da personalização.',
+      'site.restaurar_padrao',
     );
     const salva = await this.aparencia();
     const copiada = aparenciaAtual
@@ -324,6 +330,7 @@ export class ConfigService {
     this.exigirAdminPersonalizar(
       usuario,
       'Só a administradora desfaz a restauração da personalização.',
+      'site.restaurar_padrao',
     );
     const { copia } = await this.lerCopiaRestauracao();
     if (!copia) throw new AppError('APARENCIA_SEM_COPIA_RESTAURACAO');
@@ -550,8 +557,8 @@ export class ConfigService {
     destino: DestinoImagemAparencia,
     dataUrl: string,
   ): Promise<{ appearance: AparenciaDto; imageUrl: string }> {
-    if (usuario.role !== 'admin')
-      throw forbidden('Só o administrador troca a logomarca e as imagens da vitrine.');
+    if (!temPermissao(usuario, 'site.personalizar'))
+      throw forbidden('Você não tem permissão para trocar a logomarca e as imagens da vitrine.');
     if (!destinoImagemValido(destino)) throw new AppError('IMAGEM_NAO_ENCONTRADA');
     const imagem = validarImagemAparencia(dataUrl);
     const anterior = await this.lerRegistroImagem(destino);
@@ -603,8 +610,8 @@ export class ConfigService {
     usuario: TokenPayload,
     destino: DestinoImagemAparencia,
   ): Promise<{ appearance: AparenciaDto; imageUrl: string }> {
-    if (usuario.role !== 'admin')
-      throw forbidden('Só o administrador troca a logomarca e as imagens da vitrine.');
+    if (!temPermissao(usuario, 'site.personalizar'))
+      throw forbidden('Você não tem permissão para trocar a logomarca e as imagens da vitrine.');
     if (!destinoImagemValido(destino)) throw new AppError('IMAGEM_NAO_ENCONTRADA');
     const registro = await this.lerRegistroImagem(destino);
     await this.config.gravarConfig(chaveImagem(destino), '');
@@ -665,8 +672,8 @@ export class ConfigService {
   }
 
   private exigirAdminPontos(usuario: TokenPayload) {
-    if (usuario.role !== 'admin')
-      throw forbidden('Só o administrador cadastra pontos de retirada.');
+    if (!temPermissao(usuario, 'site.pontos_retirada'))
+      throw forbidden('Você não tem permissão para cadastrar pontos de retirada.');
   }
 
   async criarPontoRetirada(usuario: TokenPayload, dto: PontoRetiradaDtoInput) {
@@ -710,7 +717,7 @@ export class ConfigService {
    * cliente é quem compra; funcionário fica só no painel de Perfis.
    */
   async clientes(usuario: TokenPayload, opcoes: { somenteSelecionaveis?: boolean } = {}) {
-    if (!ehEquipe(usuario)) throw forbidden();
+    if (!temPermissao(usuario, 'clientes.ver')) throw forbidden();
     const [todosClientes, agregados, usuarios] = await Promise.all([
       this.config.listarClientes(),
       this.orders.agregacaoPorCliente(),
@@ -799,7 +806,7 @@ export class ConfigService {
   }
 
   async criarCliente(usuario: TokenPayload, dto: ClienteInput) {
-    if (!ehEquipe(usuario)) throw forbidden();
+    if (!temPermissao(usuario, 'clientes.criar')) throw forbidden();
     await this.garantirWhatsappSemDuplicidade(dto.whatsapp ?? '');
     const novo = await this.config.criarCliente({
       name: dto.name,
@@ -823,7 +830,7 @@ export class ConfigService {
   }
 
   async atualizarCliente(usuario: TokenPayload, id: number, dto: Partial<ClienteInput>) {
-    if (!ehEquipe(usuario)) throw forbidden();
+    if (!temPermissao(usuario, 'clientes.editar')) throw forbidden();
     const atual = await this.config.buscarCliente(id);
     if (!atual) throw notFound('Cliente');
     // Editar mantendo o próprio WhatsApp (mesmo em outro formato) é
@@ -850,7 +857,7 @@ export class ConfigService {
    * é desfazer uma exclusão.
    */
   async reativarCliente(usuario: TokenPayload, id: number) {
-    if (usuario.role !== 'admin') throw forbidden('Só a administradora reativa cliente excluído.');
+    if (!temPermissao(usuario, 'clientes.reativar')) throw forbidden('Você não tem permissão para reativar cliente excluído.');
     const atual = await this.config.buscarCliente(id);
     if (!atual) throw notFound('Cliente');
     const atualizado = await this.config.atualizarCliente(id, {

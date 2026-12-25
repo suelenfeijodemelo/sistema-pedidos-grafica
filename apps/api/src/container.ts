@@ -18,6 +18,7 @@ import { ProductsService } from './services/products.service';
 import { FinishesService } from './services/finishes.service';
 import { StatusesService } from './services/statuses.service';
 import { UsersService } from './services/users.service';
+import { AccessProfilesService } from './services/access-profiles.service';
 import { NotificationsService } from './services/notifications.service';
 import { CepService } from './services/cep.service';
 import { criarEmailService } from './services/email.service';
@@ -88,6 +89,7 @@ export function criarServicos(
       new DrizzleLoginAttemptsRepository(db),
     ),
     users: new UsersService(usersRepo, notifications, emailService, env.JWT_SECRET),
+    accessProfiles: new AccessProfilesService(usersRepo),
     products,
     finishes: new FinishesService(finishesRepo, storage),
     statuses: new StatusesService(statusesRepo, ordersRepo),

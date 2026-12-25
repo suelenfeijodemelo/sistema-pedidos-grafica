@@ -1,3 +1,4 @@
+import { temPermissao } from '../utils/permissoes';
 import { useState } from 'react';
 import { statusesService } from '../services/cardgrafService';
 import type { StatusPersonalizado, Usuario } from '../types';
@@ -58,7 +59,7 @@ export function GerenciarStatus({
             onChange={(e) => setCor(e.target.value)}
           />
         </Campo>
-        <Botao type="submit">+ Criar</Botao>
+        <Botao type="submit" disabled={!temPermissao(usuario, 'status.criar_editar')}>+ Criar</Botao>
       </form>
       {erro && (
         <p className="rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700">{erro}</p>
@@ -83,7 +84,7 @@ export function GerenciarStatus({
             >
               Editar
             </button>
-            {usuario.role === 'admin' && (
+            {temPermissao(usuario, 'status.excluir') && (
               <button
                 className="text-sm font-semibold text-red-600"
                 onClick={async () => {
@@ -106,8 +107,8 @@ export function GerenciarStatus({
           <p className="cg-descricao">Nenhum status personalizado ainda.</p>
         )}
       </div>
-      {usuario.role !== 'admin' && (
-        <p className="cg-descricao">Somente o administrador exclui status.</p>
+      {!temPermissao(usuario, 'status.excluir') && (
+        <p className="cg-descricao">Você não tem permissão para excluir status.</p>
       )}
     </div>
   );

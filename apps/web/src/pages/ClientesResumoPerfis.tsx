@@ -10,7 +10,9 @@ import type {
   Perfil,
   Resumo,
   StatusPersonalizado,
+  Usuario,
 } from '../types';
+import { PerfisAcesso } from './PerfisAcesso';
 import { STATUS_ROTULOS, dataBR, linkWhatsApp, maiorDeIdade, reais } from '../utils/format';
 
 /** Abas de clientes, resumo de valores e perfis de login. */
@@ -320,7 +322,7 @@ export function AbaResumo({ personalizados }: { personalizados: StatusPersonaliz
   );
 }
 
-export function AbaPerfis() {
+export function AbaPerfis({ usuario }: { usuario?: Usuario | null } = {}) {
   const toasts = useToasts();
   const [perfis, setPerfis] = useState<Perfil[]>([]);
   const [nome, setNome] = useState('');
@@ -606,7 +608,7 @@ export function AbaPerfis() {
         </div>
         <p className="cg-descricao">
           Funcionários (atendente, designer gráfico e administrador) ficam separados dos clientes. O
-          designer gráfico tem as mesmas permissões do atendente.
+          designer gráfico começa com as mesmas permissões do atendente; depois, os perfis de acesso abaixo podem deixar os dois diferentes.
         </p>
         {(perfil === 'atendente' || perfil === 'designer') && (
           <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
@@ -623,6 +625,8 @@ export function AbaPerfis() {
           Criar perfil
         </Botao>
       </form>
+
+      <PerfisAcesso usuario={usuario} usuarios={perfis} aoRecarregarUsuarios={recarregar} />
 
       {(
         [
@@ -658,6 +662,8 @@ export function AbaPerfis() {
                   <p className="font-bold break-words">{p.name}</p>
                   <p className="cg-descricao break-words">
                     @{p.username} • {rotuloPerfil[p.role] ?? p.role}
+                    {p.accessProfileName ? ` • acesso: ${p.accessProfileName}` : ''}
+                    {p.isPrimaryAdmin ? ' • administradora principal' : ''}
                     {p.role === 'atendente' || p.role === 'designer'
                       ? p.canDelete
                         ? ' • pode excluir cancelados'

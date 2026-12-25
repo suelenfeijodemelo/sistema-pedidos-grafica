@@ -29,6 +29,27 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ### Adicionado
 
+- **Fase 3, Rodada 3A — permissões por perfil personalizado
+  (25/12/2026, branch `dev`)**: perfis de acesso editáveis só para a
+  equipe, clonando atendente/designer/administradora; os dois primeiros
+  nascem iguais (20 permissões) e podem diferir depois, cliente e
+  visitante fixos. Catálogo de 40 permissões (pedidos/pagamentos/
+  responsáveis/abandonados/recuperação/excluir/recibo futuro,
+  clientes, produtos/preços/arte/faixas/área/acabamentos/gabarito,
+  status, Personalizar/restaurar/pontos/recuperação, usuários e
+  resumo; sem inventar exportação), tela Perfis com lista/contagem,
+  editor por áreas, clonar/renomear/desativar/atribuir, aviso de
+  impacto e histórico. Servidor confere rota por rota e campo a campo,
+  relê permissões do banco a cada requisição (tirar vale logado),
+  sensíveis só administradora, administradora principal protegida e
+  auditoria antes/depois sem segredo. `canDelete` migra como exceção
+  individual. Migration V22 aditiva (D1/Postgres) e 4 rotas novas
+  (92 no total), com Postman. Manual §63. Publicada só no dev em
+  25/12/2026 (Worker versão `d57e9df4-d09e-4b24-9c32-b762c6e5c8e5`,
+  V22 já aplicada no D1 dev sem reaplicar, 186 de integração e
+  fumaça de 21 conferências verde); falta o teste no aparelho,
+  produção intocada e Rodada 3B aprovada pendente como próxima.
+
 - **Fase 2, 4.3+4.5+4.6 — status do cliente, abandonados e
   recuperação (25/12/2026, branch `dev`, só no dev)**: cliente vê
   Recebido → Arte → Produção → Pronto → Entregue com subtexto e

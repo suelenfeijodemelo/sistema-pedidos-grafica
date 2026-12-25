@@ -18,6 +18,10 @@ export const users = sqliteTable(
     // 'admin' | 'atendente' | 'designer' | 'cliente' (designer = funcionário, permissões de atendente)
     role: text('role').notNull(),
     canDelete: integer('can_delete').notNull().default(0),
+    // Permissões por perfil (V22): role é o tipo-base; este vínculo
+    // escolhe o perfil de acesso editável da equipe.
+    accessProfileId: integer('access_profile_id'),
+    isPrimaryAdmin: integer('is_primary_admin').notNull().default(0),
     whatsapp: text('whatsapp'),
     document: text('document'),
     address: text('address'),
@@ -66,7 +70,11 @@ export const users = sqliteTable(
     recoveryOptOutByName: text('recovery_opt_out_by_name'),
     createdAt: text('created_at').notNull(),
   },
-  (t) => [index('idx_users_role').on(t.role)],
+  (t) => [
+    index('idx_users_role').on(t.role),
+    index('idx_users_access_profile').on(t.accessProfileId),
+    index('idx_users_primary_admin').on(t.isPrimaryAdmin),
+  ],
 );
 
 export const products = sqliteTable(
@@ -656,4 +664,60 @@ export const loginAttemptCounters = sqliteTable(
     expiresAt: text('expires_at').notNull(),
   },
   (t) => [index('idx_login_attempt_counters_expires').on(t.expiresAt)],
+);
+
+
+/** Perfis de acesso editáveis da equipe (V22, Fase 3 Rodada 3A). */
+export const accessProfiles = sqliteTable(
+  'access_profiles',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    name: text('name').notNull(),
+    description: text('description').notNull().default(''),
+    systemKey: text('system_key'),
+    active: integer('active').notNull().default(1),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('idx_access_profiles_system_key').on(t.systemKey),
+    index('idx_access_profiles_active_name').on(t.active, t.name),
+  ],
+);
+
+export const accessProfilePermissions = sqliteTable(
+  'access_profile_permissions',
+  {
+    profileId: integer('profile_id').notNull(),
+    permissionKey: text('permission_key').notNull(),
+  },
+  (t) => [index('idx_access_profile_permissions_key').on(t.permissionKey, t.profileId)],
+);
+
+/** Exceção individual migrada do antigo canDelete (V22). */
+export const userPermissionOverrides = sqliteTable('user_permission_overrides', {
+  userId: integer('user_id').notNull(),
+  permissionKey: text('permission_key').notNull(),
+  allowed: integer('allowed').notNull(),
+});
+
+/** Auditoria antes/depois de perfis/permissões, sem segredo (V22). */
+export const permissionAuditLog = sqliteTable(
+  'permission_audit_log',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    actorUserId: integer('actor_user_id'),
+    actorName: text('actor_name').notNull().default(''),
+    action: text('action').notNull(),
+    targetType: text('target_type').notNull(),
+    targetId: integer('target_id'),
+    targetName: text('target_name').notNull().default(''),
+    beforeJson: text('before_json').notNull().default('{}'),
+    afterJson: text('after_json').notNull().default('{}'),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [
+    index('idx_permission_audit_created').on(t.createdAt, t.id),
+    index('idx_permission_audit_target').on(t.targetType, t.targetId, t.createdAt),
+  ],
 );
