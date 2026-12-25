@@ -708,3 +708,178 @@ export function statusLegadoDosEixos(
     return 'pago';
   return productionStatus;
 }
+
+/**
+ * Status simplificado do cliente (Fase 2, item 4.3): a equipe continua
+ * vendo os eixos detalhados e o status personalizado; o cliente vê só
+ * Recebido -> Arte -> Produção -> Pronto -> Entregue, com o pagamento
+ * em selo separado. O nome de um status personalizado nunca vaza aqui:
+ * vale sempre o eixo de produção que está por baixo dele.
+ */
+export const STATUS_CLIENTE = [
+  'recebido',
+  'arte',
+  'producao',
+  'pronto',
+  'entregue',
+  'cancelado',
+] as const;
+export type StatusClienteChave = (typeof STATUS_CLIENTE)[number];
+
+export const ETAPAS_STATUS_CLIENTE = [
+  { key: 'recebido', label: 'Recebido' },
+  { key: 'arte', label: 'Arte' },
+  { key: 'producao', label: 'Produção' },
+  { key: 'pronto', label: 'Pronto' },
+  { key: 'entregue', label: 'Entregue' },
+] as const;
+
+export type PagamentoClienteChave =
+  'aguardando_pagamento' | 'pagamento_em_conferencia' | 'sinal_confirmado' | 'pago';
+
+export interface StatusCliente {
+  key: StatusClienteChave;
+  label: string;
+  detail: string;
+  steps: Array<{ key: string; label: string }>;
+  currentStep: number | null;
+  paymentKey: PagamentoClienteChave;
+  paymentLabel: string;
+  delayed: boolean;
+}
+
+const MAPA_STATUS_CLIENTE: Record<
+  StatusProducao,
+  { key: StatusClienteChave; label: string; detail: string; currentStep: number | null }
+> = {
+  orcamento_enviado: {
+    key: 'recebido',
+    label: 'Recebido',
+    detail: 'Orçamento enviado',
+    currentStep: 0,
+  },
+  pedido_em_verificacao: {
+    key: 'recebido',
+    label: 'Recebido',
+    detail: 'Em verificação pela equipe',
+    currentStep: 0,
+  },
+  arte_em_criacao: { key: 'arte', label: 'Arte', detail: 'Arte em criação', currentStep: 1 },
+  arte_em_aprovacao: {
+    key: 'arte',
+    label: 'Arte',
+    detail: 'Aguardando sua aprovação',
+    currentStep: 1,
+  },
+  arte_aprovada: {
+    key: 'arte',
+    label: 'Arte',
+    detail: 'Arte aprovada, aguardando produção',
+    currentStep: 1,
+  },
+  em_producao: { key: 'producao', label: 'Produção', detail: 'Em produção', currentStep: 2 },
+  pronto: {
+    key: 'pronto',
+    label: 'Pronto',
+    detail: 'Pronto para retirada/entrega',
+    currentStep: 3,
+  },
+  entregue: { key: 'entregue', label: 'Entregue', detail: 'Entregue', currentStep: 4 },
+  // Cancelado fica fora da linha do tempo (currentStep nulo).
+  cancelado: {
+    key: 'cancelado',
+    label: 'Cancelado',
+    detail: 'Pedido cancelado',
+    currentStep: null,
+  },
+};
+
+/** Grupo simplificado de um status de produção (filtro do cliente). */
+export function statusClienteDaProducao(productionStatus: string): StatusClienteChave | null {
+  return ehStatusProducao(productionStatus) ? MAPA_STATUS_CLIENTE[productionStatus].key : null;
+}
+
+/** Produções que pertencem a um grupo do filtro simplificado. */
+export function producoesDoStatusCliente(key: string): StatusProducao[] {
+  return STATUS_PRODUCAO.filter((producao) => MAPA_STATUS_CLIENTE[producao].key === key);
+}
+
+export const ehStatusCliente = (v: string): v is StatusClienteChave =>
+  (STATUS_CLIENTE as readonly string[]).includes(v);
+
+/**
+ * Selo de pagamento do cliente. Quando as somas reais vêm informadas,
+ * elas mandam: confirmado abaixo de 50% nunca vira "sinal confirmado"
+ * por causa de um eixo legado, e valor pendente é "em conferência".
+ */
+export function pagamentoCliente(pedido: {
+  paymentStatus?: string | null;
+  totalCents?: number;
+  confirmedCents?: number;
+  pendingCents?: number;
+}): { key: PagamentoClienteChave; label: string } {
+  const total = Math.max(0, pedido.totalCents ?? 0);
+  if (pedido.confirmedCents !== undefined || pedido.pendingCents !== undefined) {
+    const confirmado = Math.max(0, pedido.confirmedCents ?? 0);
+    const pendente = Math.max(0, pedido.pendingCents ?? 0);
+    if (total > 0 && confirmado >= total) return { key: 'pago', label: 'Pago' };
+    if (total > 0 && confirmado * 2 >= total)
+      return { key: 'sinal_confirmado', label: 'Sinal de 50% confirmado' };
+    if (confirmado > 0 || pendente > 0 || pedido.paymentStatus === 'pagamento_pendente_aprovacao')
+      return { key: 'pagamento_em_conferencia', label: 'Pagamento em conferência' };
+    return { key: 'aguardando_pagamento', label: 'Aguardando pagamento' };
+  }
+  switch (pedido.paymentStatus) {
+    case 'pago':
+      return { key: 'pago', label: 'Pago' };
+    case 'pago_50':
+      return { key: 'sinal_confirmado', label: 'Sinal de 50% confirmado' };
+    case 'pagamento_pendente_aprovacao':
+      return { key: 'pagamento_em_conferencia', label: 'Pagamento em conferência' };
+    default:
+      return { key: 'aguardando_pagamento', label: 'Aguardando pagamento' };
+  }
+}
+
+/** Status simplificado completo p/ DTO, tela, orçamento e mensagens. */
+export function statusCliente(
+  pedido: {
+    status: string;
+    productionStatus?: string | null;
+    paymentStatus?: string | null;
+    customStatusId?: number | null;
+    dueDate?: string | null;
+    approvedAt?: string | null;
+    paymentConfirmedAt?: string | null;
+    paymentFinalConfirmedAt?: string | null;
+    totalCents?: number;
+    entry1AmountCents?: number;
+    paidOption?: string | null;
+    confirmedCents?: number;
+    pendingCents?: number;
+  },
+  hoje: string = hojeISO(),
+): StatusCliente {
+  const { productionStatus, paymentStatus } = eixosDoPedido(pedido);
+  const base = MAPA_STATUS_CLIENTE[productionStatus];
+  const pagamento = pagamentoCliente({ ...pedido, paymentStatus });
+  // Atrasado é aviso, não etapa: a etapa continua sendo a produção.
+  const delayed =
+    statusEfetivo(
+      {
+        ...pedido,
+        productionStatus,
+        paymentStatus,
+        customStatusId: null,
+        dueDate: pedido.dueDate ?? null,
+      },
+      hoje,
+    ) === 'atrasado';
+  return {
+    ...base,
+    steps: ETAPAS_STATUS_CLIENTE.map((etapa) => ({ ...etapa })),
+    paymentKey: pagamento.key,
+    paymentLabel: pagamento.label,
+    delayed,
+  };
+}

@@ -16,6 +16,8 @@
  * - Passo 8, Rodada 2: +4 rotas de pagamentos (73 no total).
  * - Fase 1, Rodada 8B: +6 rotas de acabamentos (84 no total; casos
  *   completos em `fase1-rodada8b.test.ts`).
+ * - Fase 2, 4.3+4.5+4.6: +4 rotas de abandonados/recuperação (88 no
+ *   total; casos completos em `fase2-status-recuperacao.test.ts`).
  */
 export interface RotaApi {
   metodo: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -27,9 +29,10 @@ export interface RotaApi {
     | 'conta-e-acesso'
     | 'catalogo-pedidos'
     | 'personalizar-notificacoes-cep'
-    | 'acabamentos-rodada8b';
+    | 'acabamentos-rodada8b'
+    | 'recuperacao-fase2';
   /** Rodada em que os casos completos entram. */
-  rodada: 1 | 2 | 3 | 8;
+  rodada: 1 | 2 | 3 | 8 | 9;
 }
 
 const conta = (metodo: RotaApi['metodo'], rota: string, publica = false): RotaApi => ({
@@ -59,6 +62,14 @@ const acabamentos8b = (metodo: RotaApi['metodo'], rota: string, publica = false)
   publica,
   cobertura: 'acabamentos-rodada8b',
   rodada: 8,
+});
+
+const recuperacaoFase2 = (metodo: RotaApi['metodo'], rota: string, publica = false): RotaApi => ({
+  metodo,
+  rota,
+  publica,
+  cobertura: 'recuperacao-fase2',
+  rodada: 9,
 });
 
 export const TODAS_ROTAS_API: RotaApi[] = [
@@ -125,6 +136,10 @@ export const TODAS_ROTAS_API: RotaApi[] = [
   // Responsáveis por etapa (Fase 1, Rodada 7): só equipe.
   catalogoPedidos('GET', '/api/orders/:id/stage-assignments'),
   catalogoPedidos('PUT', '/api/orders/:id/stage-assignments/:stage'),
+  // Abandonados/recuperação (Fase 2, 4.5/4.6): recuperar e
+  // configuração só da administradora; opt-out é da equipe.
+  recuperacaoFase2('POST', '/api/orders/:id/recover-abandoned'),
+  recuperacaoFase2('PATCH', '/api/orders/:id/recovery-opt-out'),
   catalogoPedidos('GET', '/api/storage/status'),
   catalogoPedidos('GET', '/api/clients'),
   catalogoPedidos('GET', '/api/summary'),
@@ -144,6 +159,8 @@ export const TODAS_ROTAS_API: RotaApi[] = [
   rodada3('POST', '/api/pickup-points'),
   rodada3('PATCH', '/api/pickup-points/:id'),
   rodada3('DELETE', '/api/pickup-points/:id'),
+  recuperacaoFase2('GET', '/api/recovery-settings'),
+  recuperacaoFase2('PUT', '/api/recovery-settings'),
   rodada3('GET', '/api/customers'),
   rodada3('POST', '/api/customers/:id/reativar'),
   rodada3('GET', '/api/customers/:id'),

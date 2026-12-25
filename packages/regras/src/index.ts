@@ -13,4 +13,5 @@
 export * from './datas';
 export * from './pagamento';
 export * from './pricing';
+export * from './recuperacao';
 export * from './status';

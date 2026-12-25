@@ -230,7 +230,7 @@ export function ModalOrcamento({ pedido, fechar }: { pedido: Pedido; fechar: () 
           )}
           <p className="font-semibold break-words">{textoPrazoEntrega(pedido)}</p>
           <div className="mt-3">
-            <FluxoPedido pedido={pedido} compacto />
+            <FluxoPedido pedido={pedido} compacto simplificado />
           </div>
           <p>
             {pedido.deliveryType === 'retirada'

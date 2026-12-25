@@ -123,6 +123,16 @@ export const CODIGOS_ERRO = {
     http: 400,
     mensagem: 'Etapa de responsável inválida. Escolha uma das etapas do pedido.',
   },
+  PEDIDO_NAO_ABANDONADO: {
+    http: 422,
+    mensagem:
+      'Este pedido não está abandonado agora (sinal confirmado, pagamento em conferência ou etapa já avançou), então não há o que recuperar.',
+  },
+  RECUPERACAO_CLIENTE_SEM_CADASTRO: {
+    http: 422,
+    mensagem:
+      'Este pedido não tem ficha nem conta de cliente para guardar o opt-out do cliente. Use o opt-out só deste pedido.',
+  },
   PEDIDO_NAO_PODE_EXCLUIR: {
     http: 403,
     mensagem:

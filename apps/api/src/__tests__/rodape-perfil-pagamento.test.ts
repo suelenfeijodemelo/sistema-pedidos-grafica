@@ -80,6 +80,9 @@ function usuarioBase(extra: Partial<UsuarioRegistro> = {}): UsuarioRegistro {
     pendingEmailLastSentAt: null,
     lastEditedBy: null,
     lastEditedAt: null,
+    recoveryOptOutAt: null,
+    recoveryOptOutById: null,
+    recoveryOptOutByName: null,
     createdAt: '2026-12-13T00:00:00Z',
     ...extra,
   };
@@ -263,7 +266,9 @@ describe('perfil: maioridade, edição única e endereços', () => {
   it('cliente com e-mail não altera sozinho; sem e-mail adiciona 1 vez com código', async () => {
     const repo = new UsuariosMemoria();
     const semProvedor = new AuthService(repo, 'segredo-teste', async () => undefined);
-    await expect(semProvedor.solicitarTrocaEmail(cliente, 'nova@exemplo.com')).rejects.toMatchObject({
+    await expect(
+      semProvedor.solicitarTrocaEmail(cliente, 'nova@exemplo.com'),
+    ).rejects.toMatchObject({
       codigo: 'EMAIL_SOMENTE_ADMIN',
     });
     repo.lista[0].email = null;
@@ -404,8 +409,8 @@ describe('fluxo com pagamento confirmado e prazo', () => {
       customStatusId: null,
       subtotalCents: 10000,
       discountCents: 0,
-    tierDiscountCents: 0,
-    globalDiscountCents: 0,
+      tierDiscountCents: 0,
+      globalDiscountCents: 0,
       totalCents: 10000,
       depositPercent: 50,
       paidOption: 'pago_50',
@@ -438,6 +443,13 @@ describe('fluxo com pagamento confirmado e prazo', () => {
       paymentFinalConfirmedAt: null,
       paymentFinalConfirmedBy: null,
       idempotencyKey: null,
+      abandonedAt: null,
+      abandonedRecoveredAt: null,
+      abandonedRecoveredById: null,
+      abandonedRecoveredByName: null,
+      recoveryOptOutAt: null,
+      recoveryOptOutById: null,
+      recoveryOptOutByName: null,
       createdAt: '2026-12-09T00:00:00Z',
       updatedAt: '2026-12-10T00:00:00Z',
       ...extra,

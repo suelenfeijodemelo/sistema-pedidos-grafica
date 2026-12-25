@@ -429,6 +429,20 @@ o pedido (não dá para se passar por outro cliente).
   cliente/funcionário remove só a conta de acesso, preservando pedidos
   e ficha (desvinculados), sem `ERRO_INTERNO` de chave estrangeira.
 
+- **Status do cliente, abandonados e recuperação** (manual §62,
+  Fase 2, 4.3+4.5+4.6, 25/12/2026, só no dev): cliente vê
+  Recebido → Arte → Produção → Pronto → Entregue com pagamento em
+  selo separado e filtros por grupo no servidor, sem status interno
+  ou personalizado; equipe mantém o detalhe. Pedido sem sinal há
+  mais de 5 dias sai da lista principal para a aba “Pedidos
+  abandonados” (contador, só adm recupera registrando quem/quando).
+  Recuperação automática após 1 dia, uma mensagem por ciclo, um
+  canal (WhatsApp se WAHA do sistema ativo, senão Brevo), seg–sáb
+  8h–18h de Recife, só conta LGPD/e-mail verificado e só pedido
+  criado depois de ligar; texto/interruptor no Personalizar e
+  opt-out registrado por pedido/cliente. Migration V21 e 4 rotas
+  novas (88 no total).
+
 - **Sessão expirada e Sair no celular** (manual §61, 22/12/2026,
   branch dev): token vencido leva ao login uma vez, sem avisos
   vermelhos empilhados; Sair no rodapé do painel do menu do
@@ -840,6 +854,7 @@ produção. Nunca se edita migration aplicada; cria-se a próxima.
 | `V18`     | Responsáveis por etapa com histórico (Fase 1, Rodada 7)                  |
 | `V19`     | Faixas de preço, área mínima e retratos (Fase 1, Rodada 8A)               |
 | `V20`     | Acabamentos configuráveis e retrato no item, sem seed (Fase 1, Rodada 8B)  |
+| `V21`     | Abandonados/recuperação: carimbo, recuperação manual e opt-out (Fase 2)    |
 
 
 ```bash
@@ -961,10 +976,10 @@ sem banco. Além deles, os **testes de integração**
 [`docs/TESTES.md`](docs/TESTES.md)) chamam a aplicação Hono de verdade
 sobre **SQLite real** (adaptador local, migrations versionadas, sem mocks
 de repositório): um guarda-chuva falha se existir rota da API sem teste,
-todas as 84 rotas têm casos completos por perfil (conta/acesso,
+todas as 88 rotas têm casos completos por perfil (conta/acesso,
 catálogo/status, pedidos/pagamento/arte/anexos/exclusão/responsáveis
 por etapa, personalização/restaurar padrão/pontos/clientes,
-notificações, CEP e acabamentos), incluindo fluxos
+notificações, CEP, acabamentos e abandonados/recuperação), incluindo fluxos
 ponta a ponta com e sem criação de arte, e o guarda-chuva de cobertura
 falha se rota nova entrar sem teste. Depois de publicar no dev,
 `npm run test:fumaca` confere o link publicado com poucas requisições
@@ -1124,7 +1139,7 @@ Passo a passo completo na seção 9 de [INSTALACAO.md](docs/INSTALACAO.md). Resu
   por código de e-mail existe (manual §21).
 - **Frete não é calculado** (entrega é combinada; retirada usa pontos
   cadastrados).
-- **Testes**: unitários de domínio/services e integração das 84 rotas
+- **Testes**: unitários de domínio/services e integração das 88 rotas
   da API com SQLite real (sem mocks de repositório, `docs/TESTES.md`);
   falta suíte end-to-end no navegador e teste com D1/R2 reais além da
   fumaça pública do ambiente dev.

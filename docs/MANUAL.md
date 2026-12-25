@@ -3026,3 +3026,63 @@ empilhados cobrindo a tela, e no menu não aparecia como sair.
   visitante/senha errada, aviso repetido uma vez só, teto da pilha,
   geometria do painel com topo alto e celular deitado cabendo na
   viewport, Sair fora da área que rola e App indo ao login).
+
+## 62. Status do cliente, abandonados e recuperação (Fase 2, 4.3+4.5+4.6; 25/12/2026, branch dev)
+
+Rodada aprovada pela Suelen com todas as decisões A recomendadas.
+Produção intocada; publicação somente no dev.
+
+1. **Status simplificado do cliente (4.3).** O cliente vê cinco etapas —
+   Recebido → Arte → Produção → Pronto → Entregue — com subtexto
+   (orçamento enviado, em verificação, arte em criação, aguardando sua
+   aprovação, arte aprovada) e selo de pagamento separado (aguardando,
+   em conferência, sinal de 50% confirmado ou pago, pelas somas reais).
+   Cancelado fica fora da linha do tempo e prazo vencido é aviso, não
+   etapa. Status personalizado interno nunca vaza para cliente,
+   orçamento, PDF, e-mail ou WhatsApp. Filtros do cliente são por grupo
+   no servidor (`clientStatus`); a equipe continua com os eixos
+   detalhados, responsáveis e ações de arte visíveis.
+2. **Pedidos abandonados (4.5).** É abandonado o pedido em orçamento,
+   verificação ou arte, sem sinal de 50% confirmado e sem pagamento
+   pendente em conferência, com ciclo (criação ou última recuperação)
+   há mais de 5 dias corridos. Confirmado abaixo de 50% continua
+   elegível; sinal confirmado, pendente, produção/pronto/entregue e
+   cancelado saem. A equipe vê a aba “Pedidos abandonados” com
+   contador, fora da lista principal “Todos”, com busca/ordenação/
+   paginação do servidor; só a administradora recupera, registrando
+   quem/quando e reiniciando o relógio. O Cron de 30 minutos carimba
+   uma vez e avisa a equipe no sininho com dedupe. O cliente continua
+   vendo o próprio pedido normalmente, sem bloco nem contador.
+3. **Recuperação automática (4.6).** Após 1 dia do ciclo, uma única
+   mensagem por ciclo, segunda a sábado das 8h às 18h de Recife, em um
+   canal só: WhatsApp quando o WAHA do sistema estiver ativo, senão
+   e-mail Brevo. Só recebe quem tem conta com aceite LGPD (e-mail só
+   verificado); balcão sem conta fica no bloco para contato manual.
+   Mensagem automática só para pedido criado depois de ligar o recurso
+   (marco de estreia gravado pelo servidor; religar reinicia o marco e
+   pedido antigo entra no bloco sem mensagem). Texto editável em
+   Personalizar → “Recuperação de pedidos”, com interruptor geral e
+   variáveis `{nome}`, `{codigo}`, `{valor}` e `{link}`, em chave
+   própria (`recuperacao_pedidos_v1`) que restaurar o visual não apaga.
+   A equipe pode registrar “não enviar recuperação” por pedido ou por
+   cliente, com desfazer; resposta automática “SAIR” só quando existir
+   entrada de mensagens do WAHA no sistema. Antes de enviar, a fila
+   revalida tudo (sinal, cancelado, pendente, opt-out, horário, canal e
+   destino); fora do horário adia, o resto registra `nao_enviado` sem
+   fingir envio. O detalhe da equipe mostra ciclo, carimbo, recuperação
+   manual, opt-outs e a última mensagem.
+4. **Migration e rotas.** V21 aditiva no D1 e no Postgres (carimbo/
+   recuperação/opt-out em pedidos, ficha e conta), sem backfill
+   inventado, aplicada somente no D1 dev. Quatro rotas novas
+   (`GET/PUT /api/recovery-settings`,
+   `POST /api/orders/:id/recover-abandoned`,
+   `PATCH /api/orders/:id/recovery-opt-out`), totalizando **88 rotas**.
+5. **Testes.** 13 unitários de mapa/bordas/parcial/pendente/texto e 6 de
+   integração (filtros/DTO sem vazamento, bloco/recuperar/permissões,
+   configuração/marco/restaurar visual, opt-out, Cron com dedupe/canal
+   desligado e revalidação antes do envio), com canais desligados e
+   nenhuma mensagem real. Publicada só no dev em 25/12/2026 (V21 só no D1 dev, versão
+   `8c309bf9-3dce-4898-bd36-3191c2c2f06a`, fumaça verde; ver
+   `docs/OPERACAO.md`). Falta o teste visual/logado no aparelho da
+   Suelen (Meus pedidos simplificado, aba de abandonados, recuperar,
+   opt-out e seção do Personalizar).

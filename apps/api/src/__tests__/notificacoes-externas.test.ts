@@ -168,7 +168,7 @@ describe('PDF do orçamento', () => {
     expect(registro.texto).toContain('85,50');
     expect(registro.texto).not.toContain('99658-7414');
     expect(registro.texto).toContain('Fale conosco no WhatsApp: https://wa.me/');
-    const status = mensagemStatusAlterado(pedido({ status: 'pronto' }), 'em_producao');
+    const status = mensagemStatusAlterado(pedido({ status: 'pronto', productionStatus: 'pronto' }), 'em_producao');
     expect(status.assunto).toContain('Pronto');
     expect(status.whatsapp).toContain('Falta pagar');
   });

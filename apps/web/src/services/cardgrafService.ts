@@ -3,6 +3,7 @@ import type {
   Aparencia,
   ClienteCadastrado,
   ClienteResumo,
+  ConfiguracaoRecuperacao,
   ModoCobrancaAcabamento,
   ModoSelecaoAcabamento,
   EnderecoCep,
@@ -289,6 +290,8 @@ export const ordersService = {
       ordenar?: string;
       meusPedidos?: boolean;
       semResponsavel?: boolean;
+      clientStatus?: string;
+      abandonados?: boolean;
     },
   ) => {
     const params = new URLSearchParams({
@@ -302,9 +305,12 @@ export const ordersService = {
     if (filtros?.ordenar) params.set('ordenar', filtros.ordenar);
     if (filtros?.meusPedidos) params.set('meusPedidos', '1');
     if (filtros?.semResponsavel) params.set('semResponsavel', '1');
-    return api<{ orders: Pedido[] }>(`/api/orders?${params.toString()}`);
+    if (filtros?.clientStatus) params.set('clientStatus', filtros.clientStatus);
+    if (filtros?.abandonados) params.set('abandonados', '1');
+    return api<{ orders: Pedido[]; abandonadosTotal?: number }>(`/api/orders?${params.toString()}`);
   },
   criar: (dados: NovoPedido) => api<{ order: Pedido }>('/api/orders', json(dados)),
+  obter: (id: number) => api<{ order: Pedido }>(`/api/orders/${id}`),
   atualizarStatus: (id: number, status: string) => api(`/api/orders/${id}`, jsonPatch({ status })),
   atualizarEixos: (
     id: number,
@@ -362,6 +368,10 @@ export const ordersService = {
       `/api/orders/${id}/stage-assignments/${etapa}`,
       { method: 'PUT', body: JSON.stringify({ responsibleUserId }) },
     ),
+  recuperarAbandonado: (id: number) =>
+    api<{ order: Pedido }>(`/api/orders/${id}/recover-abandoned`, json({})),
+  optOutRecuperacao: (id: number, scope: 'pedido' | 'cliente', optOut: boolean) =>
+    api<{ order: Pedido }>(`/api/orders/${id}/recovery-opt-out`, jsonPatch({ scope, optOut })),
   statusArmazenamento: () => api<{ disponivel: boolean }>('/api/storage/status'),
   /** Busca o endereço pelo CEP (8 dígitos); erro vem com código/mensagem. */
   // O envelope { data } já é aberto pelo apiClient: volta o endereço direto.
@@ -404,6 +414,12 @@ export const configService = {
   /** Desfaz a restauração usando a cópia guardada no servidor. */
   desfazerRestauracaoPersonalizar: () =>
     api<ResultadoRestauracaoPersonalizar>('/api/appearance/restore-backup', json({})),
+  recuperacao: () => api<{ recovery: ConfiguracaoRecuperacao }>('/api/recovery-settings'),
+  salvarRecuperacao: (dados: { enabled: boolean; text: string }) =>
+    api<{ recovery: ConfiguracaoRecuperacao }>('/api/recovery-settings', {
+      method: 'PUT',
+      body: JSON.stringify(dados),
+    }),
   pontosRetirada: (todos = false) =>
     api<{ pickupPoints: PontoRetirada[] }>(`/api/pickup-points${todos ? '?todos=1' : ''}`),
   criarPontoRetirada: (dados: unknown) => api('/api/pickup-points', json(dados)),

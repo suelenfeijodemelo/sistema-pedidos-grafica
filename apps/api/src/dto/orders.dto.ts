@@ -3,9 +3,11 @@ import type { orderFiles, orderItemFinishes, orderItems, orders, payments } from
 import { orderItemFinishDto, type OrderItemFinishDto } from './finishes.dto';
 
 export type { OrderItemFinishDto } from './finishes.dto';
+export type { StatusCliente } from '@cardgraf/regras/status';
 import { formatarCep, normalizarCep } from '../domain/cep';
 import {
   ETAPAS_RESPONSAVEL_PEDIDO,
+  STATUS_CLIENTE,
   STATUS_PAGAMENTO,
   STATUS_PRODUCAO,
   type EtapaResponsavelPedido,
@@ -14,7 +16,9 @@ import {
   fluxoPedido,
   pagamentoConfirmado,
   rotuloStatusFixo,
+  statusCliente,
   statusEfetivo,
+  type StatusCliente,
   type EstadoPrazo,
   type FluxoPedido,
 } from '@cardgraf/regras/status';
@@ -211,6 +215,13 @@ export const listarPedidosQuerySchema = paginacaoSchema.extend({
     (v) => v === true || v === '1' || v === 'true',
     z.boolean().optional().default(false),
   ),
+  // Status simplificado do cliente (4.3): grupo resolvido no servidor.
+  clientStatus: z.enum(STATUS_CLIENTE).optional().or(z.literal('')),
+  // Aba de abandonados (4.5), só equipe: fora da lista principal.
+  abandonados: z.preprocess(
+    (v) => v === true || v === '1' || v === 'true',
+    z.boolean().optional().default(false),
+  ),
 });
 /** Atribuir/trocar/remover responsável de uma etapa (Rodada 7). */
 export const atribuirResponsavelSchema = z.object({
@@ -218,6 +229,14 @@ export const atribuirResponsavelSchema = z.object({
   responsibleUserId: z.number().int().positive().nullable(),
 });
 export type AtribuirResponsavelDto = z.infer<typeof atribuirResponsavelSchema>;
+/** Opt-out de recuperação (4.6): só este pedido ou o cliente inteiro. */
+export const optOutRecuperacaoSchema = z.object({
+  scope: z.enum(['pedido', 'cliente'], {
+    message: 'Escolha se o opt-out vale só para este pedido ou para o cliente.',
+  }),
+  optOut: z.boolean({ message: 'Informe se é para não enviar (true) ou voltar a enviar (false).' }),
+});
+export type OptOutRecuperacaoDto = z.infer<typeof optOutRecuperacaoSchema>;
 export { ETAPAS_RESPONSAVEL_PEDIDO, type EtapaResponsavelPedido };
 export type CriarPedidoDto = z.infer<typeof criarPedidoSchema>;
 export type AtualizarPedidoDto = z.infer<typeof atualizarPedidoSchema>;
@@ -225,11 +244,12 @@ export type OrdenacaoPedidos = 'data_desc' | 'data_asc' | 'nome_asc' | 'nome_des
 // ordenar é opcional p/ quem chama o service direto (a rota já aplica o padrão).
 export type ListarPedidosQuery = Omit<
   z.infer<typeof listarPedidosQuerySchema>,
-  'ordenar' | 'meusPedidos' | 'semResponsavel'
+  'ordenar' | 'meusPedidos' | 'semResponsavel' | 'abandonados'
 > & {
   ordenar?: OrdenacaoPedidos;
   meusPedidos?: boolean;
   semResponsavel?: boolean;
+  abandonados?: boolean;
 };
 
 /**
@@ -377,7 +397,51 @@ export interface ResponsaveisPedidoDto {
   employees: FuncionarioResponsavelDto[];
 }
 
-export interface PedidoDto extends Omit<typeof orders.$inferSelect, 'dueDate'> {
+/** Registro da mensagem de recuperação (só equipe, detalhe do pedido). */
+export interface MensagemRecuperacaoDto {
+  channel: string;
+  status: string;
+  reason: string | null;
+  attempts: number;
+  createdAt: string;
+  sentAt: string | null;
+  nextAttemptAt: string | null;
+}
+/**
+ * Abandonado/recuperação (4.5/4.6) — SÓ equipe. Cliente nunca recebe
+ * carimbo, opt-out nem registro de mensagem; ele vê o pedido normal.
+ */
+export interface RecuperacaoPedidoDto {
+  isAbandoned: boolean;
+  abandonedAt: string | null;
+  cycleStartedAt: string;
+  recoveredAt: string | null;
+  recoveredByName: string | null;
+  orderOptOutAt: string | null;
+  orderOptOutByName: string | null;
+  customerOptOutAt: string | null;
+  customerOptOutByName: string | null;
+  accountOptOutAt: string | null;
+  accountOptOutByName: string | null;
+  message: MensagemRecuperacaoDto | null;
+}
+
+export interface PedidoDto extends Omit<
+  typeof orders.$inferSelect,
+  | 'dueDate'
+  | 'idempotencyKey'
+  | 'abandonedAt'
+  | 'abandonedRecoveredAt'
+  | 'abandonedRecoveredById'
+  | 'abandonedRecoveredByName'
+  | 'recoveryOptOutAt'
+  | 'recoveryOptOutById'
+  | 'recoveryOptOutByName'
+> {
+  /** Status simplificado do cliente (4.3), sempre presente. */
+  clientStatus: StatusCliente;
+  /** Interno da equipe (4.5/4.6); ausente p/ cliente/visitante. */
+  recovery?: RecuperacaoPedidoDto;
   /**
    * Internos da equipe (Rodada 7): presentes só quando quem vê é
    * admin/atendente/designer. Cliente/visitante e mensagens externas
@@ -471,8 +535,25 @@ export function pedidoDto(
           ],
           pedido.totalCents,
         );
+  const {
+    idempotencyKey: _chaveInterna,
+    abandonedAt: _abandonadoInterno,
+    abandonedRecoveredAt: _recuperadoInterno,
+    abandonedRecoveredById: _recuperadoPorInterno,
+    abandonedRecoveredByName: _recuperadoNomeInterno,
+    recoveryOptOutAt: _optOutInterno,
+    recoveryOptOutById: _optOutPorInterno,
+    recoveryOptOutByName: _optOutNomeInterno,
+    ...pedidoPublico
+  } = comEixos;
   return {
-    ...comEixos,
+    ...pedidoPublico,
+    clientStatus: statusCliente({
+      ...comEixos,
+      totalCents: pedido.totalCents,
+      confirmedCents: resumoPagamentos.confirmedCents,
+      pendingCents: resumoPagamentos.pendingCents,
+    }),
     // Pedido antigo/fixture sem a separação: desconto era só o geral.
     tierDiscountCents: pedido.tierDiscountCents ?? 0,
     globalDiscountCents: pedido.globalDiscountCents ?? pedido.discountCents,

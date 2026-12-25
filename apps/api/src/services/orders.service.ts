@@ -16,6 +16,7 @@ import type {
   ListarPedidosQuery,
   PedidoDto,
   AtribuirResponsavelDto,
+  OptOutRecuperacaoDto,
   RegistrarPagamentoDto,
   TipoArquivoPedido,
 } from '../dto/orders.dto';
@@ -24,6 +25,7 @@ import { StatusPedidoService } from './pedidos-status.service';
 import { ArtePedidoService } from './pedidos-arte.service';
 import { PagamentoPedidoService } from './pedidos-pagamento.service';
 import { ResponsaveisPedidoService } from './pedidos-responsaveis.service';
+import { RecuperacaoPedidosService } from './pedidos-recuperacao.service';
 
 /**
  * Fachada dos pedidos (Passo 12, Rodada 2): mantém a API pública de
@@ -39,6 +41,7 @@ export class OrdersService {
   private artePedido: ArtePedidoService;
   private pagamentoPedido: PagamentoPedidoService;
   private responsaveisPedido: ResponsaveisPedidoService;
+  readonly recuperacao: RecuperacaoPedidosService;
 
   constructor(
     orders: OrdersRepository,
@@ -69,6 +72,8 @@ export class OrdersService {
     this.artePedido = new ArtePedidoService(...deps);
     this.pagamentoPedido = new PagamentoPedidoService(...deps);
     this.responsaveisPedido = new ResponsaveisPedidoService(...deps);
+    this.recuperacao = new RecuperacaoPedidosService(...deps);
+    this.recuperacao.ligarValidador();
   }
 
   listar(usuario: TokenPayload, query: ListarPedidosQuery) {
@@ -147,6 +152,14 @@ export class OrdersService {
     dto: AtribuirResponsavelDto,
   ) {
     return this.responsaveisPedido.atribuirResponsavel(usuario, id, etapa, dto);
+  }
+
+  recuperarAbandonado(usuario: TokenPayload, id: number): Promise<PedidoDto> {
+    return this.recuperacao.recuperarAbandonado(usuario, id);
+  }
+
+  optOutRecuperacao(usuario: TokenPayload, id: number, dto: OptOutRecuperacaoDto) {
+    return this.recuperacao.optOutRecuperacao(usuario, id, dto);
   }
 
   clientes(usuario: TokenPayload) {

@@ -5,6 +5,7 @@ import {
   criarPedidoSchema,
   estornarPagamentoSchema,
   excluirPedidosLoteSchema,
+  optOutRecuperacaoSchema,
   registrarPagamentoSchema,
   listarPedidosQuerySchema,
   TIPOS_ARQUIVO_PEDIDO,
@@ -21,11 +22,11 @@ export function rotasOrders() {
   const app = new Hono<AppEnv>();
 
   app.get('/orders', async (c) => {
-    const { pedidos, meta } = await servicosDe(c).orders.listar(
+    const { pedidos, meta, abandonadosTotal } = await servicosDe(c).orders.listar(
       c.get('user'),
       validarQuery(c, listarPedidosQuerySchema),
     );
-    return ok(c, { orders: pedidos }, 200, meta);
+    return ok(c, { orders: pedidos, abandonadosTotal }, 200, meta);
   });
   app.post('/orders', async (c) => {
     const dto = await validarCorpo(c, criarPedidoSchema);
@@ -163,6 +164,20 @@ export function rotasOrders() {
         await validarCorpo(c, estornarPagamentoSchema),
       ),
     ),
+  );
+  // Abandonados/recuperação (4.5/4.6): recuperar só administradora;
+  // opt-out é da equipe. Permissões conferidas no service.
+  app.post('/orders/:id/recover-abandoned', async (c) =>
+    ok(c, { order: await servicosDe(c).orders.recuperarAbandonado(c.get('user'), idDaRota(c)) }),
+  );
+  app.patch('/orders/:id/recovery-opt-out', async (c) =>
+    ok(c, {
+      order: await servicosDe(c).orders.optOutRecuperacao(
+        c.get('user'),
+        idDaRota(c),
+        await validarCorpo(c, optOutRecuperacaoSchema),
+      ),
+    }),
   );
   app.post('/orders/:id/art-service', async (c) =>
     ok(c, { order: await servicosDe(c).orders.contratarArte(c.get('user'), idDaRota(c)) }),

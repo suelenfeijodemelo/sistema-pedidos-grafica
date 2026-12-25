@@ -109,6 +109,24 @@ export class DrizzleUsersRepository implements UsersRepository {
       .update(schema.orderStageAssignments)
       .set({ assignedById: null })
       .where(eq(schema.orderStageAssignments.assignedById, id));
+    // Opt-out/recuperação (V21): desvincula quem registrou e preserva
+    // o nome retratado, p/ a FK não travar a exclusão da conta.
+    await this.db
+      .update(schema.orders)
+      .set({ abandonedRecoveredById: null })
+      .where(eq(schema.orders.abandonedRecoveredById, id));
+    await this.db
+      .update(schema.orders)
+      .set({ recoveryOptOutById: null })
+      .where(eq(schema.orders.recoveryOptOutById, id));
+    await this.db
+      .update(schema.customers)
+      .set({ recoveryOptOutById: null })
+      .where(eq(schema.customers.recoveryOptOutById, id));
+    await this.db
+      .update(schema.users)
+      .set({ recoveryOptOutById: null })
+      .where(eq(schema.users.recoveryOptOutById, id));
     await this.db
       .update(schema.customers)
       .set({ userId: null, archivedAt: new Date().toISOString() })

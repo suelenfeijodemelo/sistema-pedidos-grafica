@@ -1,4 +1,4 @@
-import { rotuloStatusFixo } from '@cardgraf/regras/status';
+import { statusCliente, type StatusCliente } from '@cardgraf/regras/status';
 
 /**
  * Notificações externas ao cliente (e-mail Brevo + WhatsApp WAHA).
@@ -70,6 +70,10 @@ export interface PedidoExterno {
   productionStatusLabel?: string;
   paymentStatusLabel?: string;
   customStatusId: number | null;
+  /** Status simplificado do cliente (4.3); derivado se ausente. */
+  clientStatus?: StatusCliente;
+  paidCents?: number;
+  pendingPaymentCents?: number;
   artOption: string;
   subtotalCents: number;
   discountCents: number;
@@ -211,13 +215,27 @@ export function textoFaltaPagarExterno(pedido: PedidoExterno): string {
   );
 }
 
-/** Etapa atual do fluxo em texto ("etapa X de Y: Rótulo"). */
+/** Status do cliente em linguagem simples (4.3), sem status interno. */
+export function statusClienteExterno(pedido: PedidoExterno): StatusCliente {
+  return (
+    pedido.clientStatus ??
+    statusCliente({
+      status: pedido.status,
+      productionStatus: pedido.productionStatus,
+      paymentStatus: pedido.paymentStatus,
+      customStatusId: pedido.customStatusId,
+      totalCents: pedido.totalCents,
+      confirmedCents: pedido.paidCents ?? Math.max(0, pedido.totalCents - pedido.remainingCents),
+      pendingCents: pedido.pendingPaymentCents ?? 0,
+      dueDate: pedido.dueDate,
+    })
+  );
+}
+
 export function textoEtapaAtual(pedido: PedidoExterno): string {
-  const { steps, currentStep } = pedido.flow;
-  if (currentStep == null || !steps[currentStep]) {
-    return `Status atual: ${rotuloStatusFixo(pedido.status)}.`;
-  }
-  return `Etapa atual do fluxo: ${steps[currentStep].label} (etapa ${currentStep + 1} de ${steps.length}).`;
+  const cliente = statusClienteExterno(pedido);
+  const atraso = cliente.delayed ? ' (prazo vencido — estamos cuidando disso)' : '';
+  return `Status: ${cliente.label} — ${cliente.detail}${atraso}. Pagamento: ${cliente.paymentLabel}.`;
 }
 
 /** Próximo passo em palavras simples, conforme o status. */
@@ -310,12 +328,6 @@ function linhasResumo(pedido: PedidoExterno): string[] {
   );
   if (pedido.dueDate) linhas.push(`Previsão de entrega: ${pedido.dueDate}`);
   linhas.push(textoEtapaAtual(pedido));
-  if (pedido.productionStatusLabel || pedido.paymentStatusLabel) {
-    linhas.push(
-      `Produção: ${pedido.productionStatusLabel ?? rotuloStatusFixo(pedido.productionStatus ?? pedido.status)} · ` +
-        `Pagamento: ${pedido.paymentStatusLabel ?? rotuloStatusFixo(pedido.paymentStatus ?? pedido.status)}`,
-    );
-  }
   return linhas;
 }
 
@@ -326,7 +338,9 @@ export function linhasOrcamentoPdf(pedido: PedidoExterno): string[] {
     `ORÇAMENTO ${pedido.code}`,
     ...linhasResumo(pedido).slice(1),
     '',
-    `Fluxo do pedido: ${pedido.flow.steps.map((e) => e.label).join(' -> ')}`,
+    `Fluxo do pedido: ${statusClienteExterno(pedido)
+      .steps.map((e) => e.label)
+      .join(' -> ')}`,
     'O prazo de produção conta após a aprovação da arte e a confirmação de pagamento.',
     'Instagram: @cardgrafsg',
   ];
@@ -388,12 +402,15 @@ export function mensagemStatusAlterado(
   rotuloNovo?: string,
 ): MensagemExterna {
   const nome = primeiroNome(pedido.clientName);
-  const rotulo = rotuloNovo || rotuloStatusFixo(pedido.status);
+  void statusAnterior;
+  void rotuloNovo;
+  const cliente = statusClienteExterno(pedido);
+  const rotulo = cliente.label;
   const linhas = [
     `Olá, ${nome}! O status do seu pedido ${pedido.code} mudou.`,
     '',
-    `De: ${rotuloStatusFixo(statusAnterior)}`,
-    `Para: ${rotulo}`,
+    `Agora: ${cliente.label} — ${cliente.detail}`,
+    `Pagamento: ${cliente.paymentLabel}`,
     textoEtapaAtual(pedido),
     `Total do pedido: ${reais(pedido.totalCents)}`,
     textoFaltaPagarExterno(pedido),

@@ -9,19 +9,20 @@ teste de fumaça do ambiente dev e registrou a decisão da dona sobre o
 status inicial do valor manual (seção 8, item 10). O Passo 8 separou
 produção/pagamento (Rodada 1), criou a tabela de pagamentos com 4 rotas
 novas (Rodada 2) e a tela "Registrar pagamento" sobre essa API
-(Rodada 3, com recusa do informado). **Todas as 84 rotas têm casos completos.** Serve para ninguém esquecer uma rota e para o
+(Rodada 3, com recusa do informado). **Todas as 88 rotas têm casos completos.** Serve para ninguém esquecer uma rota e para o
 resultado esperado de cada teste vir da **regra combinada**, não do
 comportamento atual do código.
 
-> **Contagem conferida no código em 23/12/2026:** são **84 rotas** `/api`.
+> **Contagem conferida no código em 25/12/2026:** são **88 rotas** `/api`.
 > Eram 69 até o Passo 8, Rodada 2, que acrescentou as 4 rotas de
 > pagamentos do pedido; a Fase 1, Rodada 6 acrescentou as 3 rotas de
 > restaurar padrão/cópia/desfazer do Personalizar, a Rodada 7 as 2 de
-> responsáveis por etapa e a Rodada 8B as 6 de acabamentos
-> (`finishes`). `orders.routes.ts` tem **20** rotas (inclui
+> responsáveis por etapa, a Rodada 8B as 6 de acabamentos
+> (`finishes`) e a Fase 2 (4.3+4.5+4.6) as 4 de
+> abandonados/recuperação. `orders.routes.ts` tem **22** rotas (inclui
 > `GET /api/storage/status`, `GET /api/clients`, `GET /api/summary`, as
 > 4 de `payments` e as 2 de `stage-assignments`). Este documento lista
-> as 84.
+> as 88.
 >
 > **Fase 1, Rodada 1 (20/12/2026):** contato obrigatório no pedido,
 > e-mail do cliente no DTO e mostrar/ocultar senha (manual §51), sem
@@ -292,7 +293,7 @@ Onde fica cada peça (Rodada 1, sem dependência nova — custo zero,
   pela API. E-mail/WhatsApp desligados, igual ao ambiente dev; quando o
   fluxo precisa do código de 6 dígitos, o teste grava o **hash** do
   código direto no banco real, como o envio faria.
-- `apps/api/src/__tests__/integracao/rotas.ts` — inventário das 84 rotas
+- `apps/api/src/__tests__/integracao/rotas.ts` — inventário das 88 rotas
   com cobertura/rodada de cada uma.
 - `apps/api/src/__tests__/integracao/cobertura-rotas.test.ts` — o
   guarda-chuva da seção 6 + varredura sem login de todas as rotas.
@@ -475,13 +476,13 @@ Implementado na Rodada 1 em `cobertura-rotas.test.ts`:
   neste documento e ganhar casos).
 - Este documento também é conferido: toda rota do inventário precisa
   aparecer nas tabelas da seção 7, senão o teste falha.
-- **Varredura sem login de todas as 84 rotas:** rota protegida sem login
+- **Varredura sem login de todas as 88 rotas:** rota protegida sem login
   responde 401 `NAO_AUTENTICADO`; rota pública não barra o visitante.
   É o caso mínimo de cada rota; os casos completos (sucesso, 403 por
   perfil, inválido, inexistente, dado de outro) entraram por rodada —
   conta/acesso na Rodada 1, catálogo/pedidos na 2 e
   personalização/pontos/clientes/notificações/CEP na 3 e pagamentos
-  do Passo 8 na Rodada 2 e acabamentos na Fase 1, Rodada 8B. Todas as 84 rotas estão cobertas; rota nova sem casos completos deve ser barrada
+  do Passo 8 na Rodada 2 e acabamentos na Fase 1, Rodada 8B. Todas as 88 rotas estão cobertas; rota nova sem casos completos deve ser barrada
   na revisão, além do guarda-chuva.
 - Fora da conta, de propósito: o curinga `ALL /api/*` (404 de rota
   inexistente) e o curinga `ALL *` que serve o frontend (não é API).
@@ -495,12 +496,12 @@ públicas são só as de `middleware/auth.ts` (método + caminho exato);
 todas as outras exigem login antes de qualquer permissão.
 
 **Status de cobertura:** Rodadas 1–3, Passo 8 (Rodadas 1–2) e Fase 1
-(até a Rodada 8B) — **todas as 84 rotas** com casos completos:
+(até a Fase 2, 4.3+4.5+4.6) — **todas as 88 rotas** com casos completos:
 conta/acesso (auth + users + health),
 catálogo/status/pedidos/pagamentos (products + statuses + orders +
 payments), personalização/pontos/clientes (config), notificações,
 CEP e acabamentos (finishes), mais fluxos ponta a ponta e a
-varredura sem login das 84 rotas.
+varredura sem login das 88 rotas.
 
 ### 7.1 Conta e acesso — `auth.routes.ts` (15 rotas) · Rodada 1
 
@@ -646,6 +647,25 @@ base/faixa → acabamentos fora da faixa/desconto geral → arte,
 `chargedOnce` na cobrança por pedido repetida e prazo pelo maior
 adicional), cobertos nos casos dessas rotas e em
 `integracao/fase1-rodada8b.test.ts`.
+
+
+### 7.11 Abandonados e recuperação — Fase 2, 4.5/4.6 (4 rotas)
+
+| Método | Rota | Perfis permitidos | Regra (referência) | Casos | Status |
+| ------ | ---- | ----------------- | ------------------ | ----- | ------ |
+| GET | `/api/recovery-settings` | admin | Configuração da recuperação no Personalizar, chave própria com marco de estreia; manual §62 | S lê interruptor/texto/marco; 401 visitante; 403 atendente/designer/cliente | Fase 2 |
+| PUT | `/api/recovery-settings` | admin | Editar texto preserva o marco; desligar preserva e religar reinicia; só variáveis `{nome}`/`{codigo}`/`{valor}`/`{link}` | S salva e relê; 401; 403 demais perfis; 400 variável desconhecida nomeando o campo; restaurar visual não apaga | Fase 2 |
+| POST | `/api/orders/:id/recover-abandoned` | admin | Recuperar abandonado registra quem/quando e reinicia o relógio; manual §62 | S volta à lista principal; 401; 403 atendente/designer/cliente; 422 `PEDIDO_NAO_ABANDONADO` se não estiver abandonado | Fase 2 |
+| PATCH | `/api/orders/:id/recovery-opt-out` | equipe | Não enviar recuperação por pedido ou por cliente (ficha+conta), registrado e reversível | S registra/desfaz nos dois escopos; 401 visitante; 403 cliente | Fase 2 |
+
+A listagem `GET /api/orders` também cobre `clientStatus`
+(Recebido/Arte/Produção/Pronto/Entregue/Cancelado no servidor) e
+`abandonados=1` (bloco da equipe com `abandonadosTotal`, fora da lista
+principal), nos casos de `integracao/fase2-status-recuperacao.test.ts`
+(6 de integração + 13 unitários em `fase2-status-recuperacao.test.ts`:
+filtro/DTO sem vazamento, bloco/recuperar/permissões, configuração/
+marco/restaurar visual, opt-out, Cron com dedupe/canal desligado sem
+mensagem real e revalidação antes do envio).
 
 ## 8. Erros conhecidos (`it.fails`)
 

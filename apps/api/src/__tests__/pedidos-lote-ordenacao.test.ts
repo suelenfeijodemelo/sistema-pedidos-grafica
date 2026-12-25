@@ -1,9 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { OrdersService } from '../services/orders.service';
-import {
-  excluirPedidosLoteSchema,
-  listarPedidosQuerySchema,
-} from '../dto/orders.dto';
+import { excluirPedidosLoteSchema, listarPedidosQuerySchema } from '../dto/orders.dto';
 import type { OrdersRepository, PedidoRegistro } from '../repositories/orders.repository';
 import type { ProductsRepository } from '../repositories/products.repository';
 import type { Storage } from '../repositories/storage';
@@ -24,7 +21,13 @@ const designerSemPermissao: TokenPayload = {
   canDelete: false,
   exp: 0,
 };
-const cliente: TokenPayload = { sub: 9, name: 'Cliente', role: 'cliente', canDelete: false, exp: 0 };
+const cliente: TokenPayload = {
+  sub: 9,
+  name: 'Cliente',
+  role: 'cliente',
+  canDelete: false,
+  exp: 0,
+};
 
 function pedido(id: number, status: string, extra: Partial<PedidoRegistro> = {}): PedidoRegistro {
   return {
@@ -79,6 +82,13 @@ function pedido(id: number, status: string, extra: Partial<PedidoRegistro> = {})
     paymentFinalConfirmedAt: null,
     paymentFinalConfirmedBy: null,
     idempotencyKey: null,
+    abandonedAt: null,
+    abandonedRecoveredAt: null,
+    abandonedRecoveredById: null,
+    abandonedRecoveredByName: null,
+    recoveryOptOutAt: null,
+    recoveryOptOutById: null,
+    recoveryOptOutByName: null,
     createdAt: '2026-12-13T00:00:00Z',
     updatedAt: '2026-12-13T00:00:00Z',
     ...extra,

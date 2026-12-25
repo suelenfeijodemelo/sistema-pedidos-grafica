@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "CardGraf SG — Sistema de Pedidos (API REST)",
-    "description": "Coleção da API do Sistema de Pedidos CardGraf. Use o ambiente Local ou Produção, faça login (o token é salvo automaticamente na variável token) e teste as rotas. Sucesso: { data }. Erro: { codigo, mensagem, detalhes? }. Banner/adesivo por m²: veja o grupo 'Banner e adesivo por m²' (widthMeters/heightMeters em metros; recorte soma o adicional POR m²). Passo 10 (limites do plano gratuito, manual §45): nenhuma rota nova; medições no dev e propostas de cota sem aplicar correções. Fase 1, Rodada 8B (manual §59): acabamentos configuráveis no grupo 'Acabamentos (Rodada 8B)' — 6 rotas novas de finishes (84 no total), estrutura vazia sem seed (6A), preço obrigatório do painel sem grátis inventado (7A) e prazo pelo maior adicional (8A).",
+    "description": "Coleção da API do Sistema de Pedidos CardGraf. Use o ambiente Local ou Produção, faça login (o token é salvo automaticamente na variável token) e teste as rotas. Sucesso: { data }. Erro: { codigo, mensagem, detalhes? }. Banner/adesivo por m²: veja o grupo 'Banner e adesivo por m²' (widthMeters/heightMeters em metros; recorte soma o adicional POR m²). Passo 10 (limites do plano gratuito, manual §45): nenhuma rota nova; medições no dev e propostas de cota sem aplicar correções. Fase 1, Rodada 8B (manual §59): acabamentos configuráveis no grupo 'Acabamentos (Rodada 8B)' — 6 rotas novas de finishes (84 no total), estrutura vazia sem seed (6A), preço obrigatório do painel sem grátis inventado (7A) e prazo pelo maior adicional (8A). Fase 2, 4.3+4.5+4.6 (manual §62): status simplificado do cliente (clientStatus/abandonados em GET /api/orders), abandonados e recuperação no grupo 'Abandonados e recuperação (Fase 2)' — 4 rotas novas (88 no total), só adm configura/recupera e opt-out é da equipe.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -3160,6 +3160,249 @@
               }
             }
           }
+        }
+      ]
+    },
+    {
+      "name": "Abandonados e recuperação (Fase 2)",
+      "description": "Manual §62. Cliente filtra por clientStatus; equipe usa abandonados=1 p/ o bloco fora da lista principal. Configuração e recuperar só da administradora; opt-out é da equipe.",
+      "item": [
+        {
+          "name": "Listar pedidos do cliente por status simples",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/orders?clientStatus=arte",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders"
+              ],
+              "query": [
+                {
+                  "key": "clientStatus",
+                  "value": "arte"
+                }
+              ]
+            },
+            "description": "Filtro por grupo no servidor: recebido, arte, producao, pronto, entregue, cancelado."
+          },
+          "response": []
+        },
+        {
+          "name": "Listar pedidos abandonados (equipe)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/orders?abandonados=1&limit=50",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders"
+              ],
+              "query": [
+                {
+                  "key": "abandonados",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "50"
+                }
+              ]
+            },
+            "description": "Bloco fora da lista principal, com abandonadosTotal na resposta."
+          },
+          "response": []
+        },
+        {
+          "name": "Ler configuração de recuperação (adm)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/recovery-settings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "recovery-settings"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Salvar configuração de recuperação (adm)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/recovery-settings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "recovery-settings"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"enabled\": true,\n  \"text\": \"Olá, {nome}! Seu pedido {codigo} continua disponível. Falta pagar {valor}. Acompanhe: {link}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Recuperar pedido abandonado (adm)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/{{orderId}}/recover-abandoned",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "{{orderId}}",
+                "recover-abandoned"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Não enviar recuperação neste pedido (equipe)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/{{orderId}}/recovery-opt-out",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "{{orderId}}",
+                "recovery-opt-out"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"scope\": \"pedido\",\n  \"optOut\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Não enviar recuperação para o cliente (equipe)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/{{orderId}}/recovery-opt-out",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "{{orderId}}",
+                "recovery-opt-out"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"scope\": \"cliente\",\n  \"optOut\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
         }
       ]
     }

@@ -326,7 +326,9 @@ describe('CEP + endereço estruturado no DTO do pedido', () => {
 
     const semEndereco = criarPedidoSchema.parse({ whatsapp: '81999990000', items: [item] });
     expect(semEndereco).toMatchObject({ cep: '', addressNumber: '', addressReference: '' });
-    expect(criarPedidoSchema.parse({ whatsapp: '81999990000', items: [item], cep: '' }).cep).toBe('');
+    expect(criarPedidoSchema.parse({ whatsapp: '81999990000', items: [item], cep: '' }).cep).toBe(
+      '',
+    );
 
     expect(criarPedidoSchema.safeParse({ items: [item], cep: '5000-000' }).success).toBe(false);
     expect(criarPedidoSchema.safeParse({ items: [item], cep: 'abcdefgh' }).success).toBe(false);
@@ -512,7 +514,11 @@ describe('pedido: CEP gravado e sinal do cliente', () => {
 
   it('cliente sem opção cai no 50% travado; valor manual é recusado (só equipe)', async () => {
     const { service } = montarOrders();
-    const base = { whatsapp: '81999990000', items: [{ productId: 1, quantity: 100 }], artOption: 'enviar' as const };
+    const base = {
+      whatsapp: '81999990000',
+      items: [{ productId: 1, quantity: 100 }],
+      artOption: 'enviar' as const,
+    };
     // Total: 100 × R$ 1,00 − 5% = R$ 95,00.
     const travado = await service.criar(
       cliente,
@@ -554,8 +560,8 @@ describe('pedido: CEP gravado e sinal do cliente', () => {
       customStatusId: null,
       subtotalCents: 10000,
       discountCents: 0,
-    tierDiscountCents: 0,
-    globalDiscountCents: 0,
+      tierDiscountCents: 0,
+      globalDiscountCents: 0,
       totalCents: 10000,
       depositPercent: 50,
       paidOption: '',
@@ -588,6 +594,13 @@ describe('pedido: CEP gravado e sinal do cliente', () => {
       paymentFinalConfirmedAt: null,
       paymentFinalConfirmedBy: null,
       idempotencyKey: null,
+      abandonedAt: null,
+      abandonedRecoveredAt: null,
+      abandonedRecoveredById: null,
+      abandonedRecoveredByName: null,
+      recoveryOptOutAt: null,
+      recoveryOptOutById: null,
+      recoveryOptOutByName: null,
       createdAt: '2026-12-13T00:00:00Z',
       updatedAt: '2026-12-13T00:00:00Z',
     };

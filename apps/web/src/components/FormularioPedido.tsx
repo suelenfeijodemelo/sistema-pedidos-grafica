@@ -57,16 +57,24 @@ import { FormularioPedidoPagamento } from './FormularioPedidoPagamento';
  * envio continuam neste arquivo.
  */
 
-
 /** Aplica escolhas do configurador só se ainda existirem no produto. */
-function aplicarConfiguracao(linha: LinhaItem, produto: Produto, config?: import('../utils/carrinho').ConfiguracaoItemSalvo): LinhaItem {
+function aplicarConfiguracao(
+  linha: LinhaItem,
+  produto: Produto,
+  config?: import('../utils/carrinho').ConfiguracaoItemSalvo,
+): LinhaItem {
   if (!config) return linha;
   return {
     ...linha,
     size: produto.sizes.some((t) => t.label === config.size) ? config.size! : linha.size,
-    colors: produto.colorOptions.some((c) => c.colors === config.colors) ? config.colors! : linha.colors,
-    quantity: config.quantity && config.quantity > 0 ? Math.min(100000, config.quantity) : linha.quantity,
-    variationId: produto.variations.some((v) => v.id === config.variationId) ? config.variationId! : linha.variationId,
+    colors: produto.colorOptions.some((c) => c.colors === config.colors)
+      ? config.colors!
+      : linha.colors,
+    quantity:
+      config.quantity && config.quantity > 0 ? Math.min(100000, config.quantity) : linha.quantity,
+    variationId: produto.variations.some((v) => v.id === config.variationId)
+      ? config.variationId!
+      : linha.variationId,
     largura: config.largura || linha.largura,
     altura: config.altura || linha.altura,
     comRecorte: typeof config.comRecorte === 'boolean' ? config.comRecorte : linha.comRecorte,
@@ -95,7 +103,11 @@ export function FormularioPedido({
   /** Escolhas de acabamento salvas, alinhadas a produtosIniciais. */
   acabamentosIniciais?: AcabamentosItemSalvo[];
   /** Novo item vindo do catálogo, sem desmontar o formulário. */
-  adicaoCarrinho?: { produtoId: number; nonce: number; config?: import('../utils/carrinho').ConfiguracaoItemSalvo } | null;
+  adicaoCarrinho?: {
+    produtoId: number;
+    nonce: number;
+    config?: import('../utils/carrinho').ConfiguracaoItemSalvo;
+  } | null;
   /** Cliente: volta ao catálogo mantendo o carrinho (form segue montado). */
   aoContinuarEscolhendo?: () => void;
   aoMudarItens?: (quantidade: number) => void;
@@ -225,8 +237,12 @@ export function FormularioPedido({
         productId: i.productId,
         finishes: i.finishes,
         config: {
-          size: i.size, colors: i.colors, quantity: i.quantity,
-          variationId: i.variationId, largura: i.largura, altura: i.altura,
+          size: i.size,
+          colors: i.colors,
+          quantity: i.quantity,
+          variationId: i.variationId,
+          largura: i.largura,
+          altura: i.altura,
           comRecorte: i.comRecorte,
         },
       })),
@@ -850,6 +866,7 @@ export function FormularioPedido({
         dados={{ artOption: arteOpcao }}
         titulo="Como seu pedido vai andar"
         antesDoRegistro
+        simplificado={ehCliente}
       />
       <p className="cg-descricao -mt-1 break-words">
         O fluxo começa após registrar o pedido: aí a etapa atual passa a ser marcada conforme

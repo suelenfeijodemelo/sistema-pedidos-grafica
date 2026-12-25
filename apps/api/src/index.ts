@@ -24,7 +24,12 @@ export default {
     const servicos = criarServicos(env);
     ctx.waitUntil(
       Promise.all([
-        servicos.notificacoesExternas.processarPendentes(10),
+        // Recuperação antes da fila: enfileira e já tenta enviar no
+        // mesmo Cron quando está dentro da janela seg–sáb 8h–18h.
+        servicos.recuperacao
+          .processarCron()
+          .catch((erro) => console.error('Falha no Cron de recuperação', erro))
+          .then(() => servicos.notificacoesExternas.processarPendentes(10)),
         servicos.notifications.gerarAtrasados(),
         // Rodada D: contadores de falha de login expirados saem da
         // tabela (não cresce sem limite).

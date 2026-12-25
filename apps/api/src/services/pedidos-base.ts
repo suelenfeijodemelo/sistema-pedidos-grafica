@@ -1,6 +1,7 @@
 import { BusinessRuleError, forbidden, notFound } from '../http/errors';
 import { ehEquipe, ehFuncionario, podeAcessarPedido, rotuloPerfil } from '../domain/permissions';
 import { dataPrevistaEntrega, resumirPagamentos } from '@cardgraf/regras/pagamento';
+import { inicioCicloRecuperacao, pedidoAbandonado } from '@cardgraf/regras/recuperacao';
 import type { ConfigRepository } from '../repositories/config.repository';
 import type { StatusesRepository } from '../repositories/statuses.repository';
 import type { UsersRepository } from '../repositories/users.repository';
@@ -32,6 +33,7 @@ import {
   type FuncionarioResponsavelDto,
   type HistoricoResponsavelDto,
   type PedidoDto,
+  type RecuperacaoPedidoDto,
   type ResponsavelEtapaDto,
 } from '../dto/orders.dto';
 
@@ -190,13 +192,80 @@ export class PedidosBase {
     };
   }
 
+  /**
+   * Anexa abandonado/recuperação (só equipe): carimbo, ciclo, opt-outs
+   * de pedido/ficha/conta e última mensagem registrada. Cliente nunca
+   * recebe este bloco — ele vê o pedido normalmente.
+   */
+  protected async comRecuperacao(
+    dto: PedidoDto,
+    pedido: PedidoRegistro,
+    contexto?: Awaited<ReturnType<NonNullable<OrdersRepository['contextosRecuperacao']>>>[number],
+    mensagem?: RecuperacaoPedidoDto['message'],
+  ): Promise<PedidoDto> {
+    const eixos = eixosDoPedido(pedido);
+    return {
+      ...dto,
+      recovery: {
+        isAbandoned: pedidoAbandonado({
+          productionStatus: eixos.productionStatus,
+          totalCents: pedido.totalCents,
+          confirmedCents: dto.paidCents,
+          pendingCents: dto.pendingPaymentCents,
+          createdAt: pedido.createdAt,
+          abandonedRecoveredAt: pedido.abandonedRecoveredAt,
+        }),
+        abandonedAt: pedido.abandonedAt ?? null,
+        cycleStartedAt: inicioCicloRecuperacao(pedido),
+        recoveredAt: pedido.abandonedRecoveredAt ?? null,
+        recoveredByName: pedido.abandonedRecoveredByName ?? null,
+        orderOptOutAt: pedido.recoveryOptOutAt ?? null,
+        orderOptOutByName: pedido.recoveryOptOutByName ?? null,
+        customerOptOutAt: contexto?.customerOptOutAt ?? null,
+        customerOptOutByName: contexto?.customerOptOutByName ?? null,
+        accountOptOutAt: contexto?.userOptOutAt ?? null,
+        accountOptOutByName: contexto?.userOptOutByName ?? null,
+        message: mensagem ?? null,
+      },
+    };
+  }
+
+  /** Contextos + últimas mensagens de recuperação em lote (equipe). */
+  protected async dadosRecuperacao(pedidos: PedidoRegistro[]) {
+    const ids = pedidos.map((p) => p.id);
+    const [contextos, mensagens] = await Promise.all([
+      this.orders.contextosRecuperacao?.(ids) ?? Promise.resolve([]),
+      this.externas?.ultimasRecuperacao(ids) ?? Promise.resolve([]),
+    ]);
+    return {
+      contextoPorPedido: new Map(contextos.map((c) => [c.orderId, c])),
+      mensagemPorPedido: new Map(
+        mensagens
+          .filter((m, indice) => mensagens.findIndex((x) => x.orderId === m.orderId) === indice)
+          .map((m) => [
+            m.orderId,
+            {
+              channel: m.channel,
+              status: m.status,
+              reason: m.lastError,
+              attempts: m.attempts,
+              createdAt: m.createdAt,
+              sentAt: m.sentAt,
+              nextAttemptAt: m.nextAttemptAt,
+            },
+          ]),
+      ),
+    };
+  }
+
   /** Monta DTOs de vários pedidos com consultas em lote (sem N+1). */
   protected async montarVarios(
     pedidos: PedidoRegistro[],
     usuario?: TokenPayload,
   ): Promise<PedidoDto[]> {
     const ids = pedidos.map((p) => p.id);
-    const [itens, arquivos, pagamentos, emails, responsaveis, retratosAcabamentos] =
+    const equipe = Boolean(usuario && ehEquipe(usuario));
+    const [itens, arquivos, pagamentos, emails, responsaveis, retratosAcabamentos, recuperacao] =
       await Promise.all([
         this.orders.itensDosPedidos(ids),
         this.orders.arquivosDosPedidos(ids),
@@ -210,20 +279,34 @@ export class PedidosBase {
           : Promise.resolve(new Map<number, ResponsavelEtapaDto[]>()),
         // Retratos de acabamento em lote (sem N+1); pedido antigo = [].
         this.orders.acabamentosDosPedidos?.(ids) ?? Promise.resolve([]),
+        equipe
+          ? this.dadosRecuperacao(pedidos)
+          : Promise.resolve({ contextoPorPedido: new Map(), mensagemPorPedido: new Map() }),
       ]);
-    return pedidos.map((pedido) => {
-      const dto = pedidoDto(
-        pedido,
-        itens.filter((i) => i.orderId === pedido.id),
-        arquivos.filter((a) => a.orderId === pedido.id),
-        pagamentos?.filter((pagamento) => pagamento.orderId === pedido.id),
-        pedido.clientUserId != null ? (emails.get(pedido.clientUserId) ?? null) : null,
-        retratosAcabamentos.filter((retrato) => retrato.orderId === pedido.id),
-      );
-      return usuario && ehEquipe(usuario)
-        ? this.comResponsaveis(dto, pedido, responsaveis.get(pedido.id) ?? [])
-        : dto;
-    });
+    return Promise.all(
+      pedidos.map(async (pedido) => {
+        const dto = pedidoDto(
+          pedido,
+          itens.filter((i) => i.orderId === pedido.id),
+          arquivos.filter((a) => a.orderId === pedido.id),
+          pagamentos?.filter((pagamento) => pagamento.orderId === pedido.id),
+          pedido.clientUserId != null ? (emails.get(pedido.clientUserId) ?? null) : null,
+          retratosAcabamentos.filter((retrato) => retrato.orderId === pedido.id),
+        );
+        if (!equipe) return dto;
+        const comResponsaveis = this.comResponsaveis(
+          dto,
+          pedido,
+          responsaveis.get(pedido.id) ?? [],
+        );
+        return this.comRecuperacao(
+          comResponsaveis,
+          pedido,
+          recuperacao.contextoPorPedido.get(pedido.id),
+          recuperacao.mensagemPorPedido.get(pedido.id) ?? null,
+        );
+      }),
+    );
   }
 
   /** Pagamentos gravados do pedido ([] em repositório falso antigo). */
@@ -324,6 +407,8 @@ export class PedidosBase {
       updatedAt: carimbo,
     };
     if (opcoes.totalCents !== undefined) alteracoes.totalCents = totalCents;
+    // Sinal confirmado ou pendente em conferência tira do abandono.
+    if (sinalConfirmado || resumo.pendingCents > 0) alteracoes.abandonedAt = null;
     alteracoes.status =
       opcoes.statusLegado ?? statusLegadoDosEixos(eixos.productionStatus, paymentStatus);
     // Prazo nasce/recalcula quando arte aprovada + sinal confirmado
@@ -348,7 +433,8 @@ export class PedidosBase {
     pagamentosFornecidos?: PagamentoRegistro[],
     usuario?: TokenPayload,
   ): Promise<PedidoDto> {
-    const [itens, arquivos, pagamentos, emails, responsaveis, retratosAcabamentos] =
+    const equipe = Boolean(usuario && ehEquipe(usuario));
+    const [itens, arquivos, pagamentos, emails, responsaveis, retratosAcabamentos, recuperacao] =
       await Promise.all([
         this.orders.itensDosPedidos([pedido.id]),
         this.orders.arquivosDosPedidos([pedido.id]),
@@ -360,6 +446,9 @@ export class PedidosBase {
           ? this.responsaveisResumidos([pedido])
           : Promise.resolve(new Map<number, ResponsavelEtapaDto[]>()),
         this.orders.acabamentosDosPedidos?.([pedido.id]) ?? Promise.resolve([]),
+        equipe
+          ? this.dadosRecuperacao([pedido])
+          : Promise.resolve({ contextoPorPedido: new Map(), mensagemPorPedido: new Map() }),
       ]);
     const dto = pedidoDto(
       pedido,
@@ -369,9 +458,13 @@ export class PedidosBase {
       pedido.clientUserId != null ? (emails.get(pedido.clientUserId) ?? null) : null,
       retratosAcabamentos,
     );
-    return usuario && ehEquipe(usuario)
-      ? this.comResponsaveis(dto, pedido, responsaveis.get(pedido.id) ?? [])
-      : dto;
+    if (!equipe) return dto;
+    return this.comRecuperacao(
+      this.comResponsaveis(dto, pedido, responsaveis.get(pedido.id) ?? []),
+      pedido,
+      recuperacao.contextoPorPedido.get(pedido.id),
+      recuperacao.mensagemPorPedido.get(pedido.id) ?? null,
+    );
   }
 
   protected async buscarAcessivel(usuario: TokenPayload, id: number): Promise<PedidoRegistro> {

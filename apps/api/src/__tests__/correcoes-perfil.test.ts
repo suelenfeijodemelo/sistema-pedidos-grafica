@@ -86,15 +86,17 @@ describe('excluir cliente/funcionário com referências (bug ERRO_INTERNO)', () 
     const d1 = new SqliteD1Adapter(':memory:');
     d1.executarScript(`
       PRAGMA foreign_keys = ON;
-      CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, role TEXT);
+      CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, role TEXT, recovery_opt_out_by_id INTEGER REFERENCES users(id));
       CREATE TABLE orders (
         id INTEGER PRIMARY KEY,
         client_user_id INTEGER REFERENCES users(id),
         attendant_id INTEGER REFERENCES users(id),
         client_name TEXT NOT NULL DEFAULT '',
-        attendant_name TEXT NOT NULL DEFAULT ''
+        attendant_name TEXT NOT NULL DEFAULT '',
+        abandoned_recovered_by_id INTEGER REFERENCES users(id),
+        recovery_opt_out_by_id INTEGER REFERENCES users(id)
       );
-      CREATE TABLE customers (id INTEGER PRIMARY KEY, user_id INTEGER UNIQUE REFERENCES users(id), name TEXT, archived_at TEXT);
+      CREATE TABLE customers (id INTEGER PRIMARY KEY, user_id INTEGER UNIQUE REFERENCES users(id), name TEXT, archived_at TEXT, recovery_opt_out_by_id INTEGER REFERENCES users(id));
       CREATE TABLE lgpd_acceptances (id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users(id), version TEXT, accepted_at TEXT);
       CREATE TABLE notifications (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, type TEXT, title TEXT, message TEXT, order_id INTEGER, actor_name TEXT DEFAULT '', dedupe_key TEXT, is_read INTEGER DEFAULT 0, created_at TEXT, read_at TEXT);
       CREATE TABLE user_addresses (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, label TEXT DEFAULT '', address TEXT DEFAULT '', cep TEXT DEFAULT '', number TEXT DEFAULT '', reference TEXT DEFAULT '', is_primary INTEGER DEFAULT 0, created_at TEXT, updated_at TEXT);
@@ -109,7 +111,7 @@ describe('excluir cliente/funcionário com referências (bug ERRO_INTERNO)', () 
         created_at TEXT NOT NULL, ended_at TEXT
       );
       CREATE TABLE login_attempt_counters (bucket_key TEXT PRIMARY KEY, failure_count INTEGER NOT NULL DEFAULT 0, window_started_at TEXT NOT NULL, last_failure_at TEXT NOT NULL, next_allowed_at TEXT, expires_at TEXT NOT NULL);
-      INSERT INTO users VALUES (1, 'Adm', 'admin'), (2, 'Maria Cliente', 'cliente'), (3, 'Ana Atendente', 'atendente');
+      INSERT INTO users (id, name, role) VALUES (1, 'Adm', 'admin'), (2, 'Maria Cliente', 'cliente'), (3, 'Ana Atendente', 'atendente');
       INSERT INTO customers (user_id, name) VALUES (2, 'Maria Cliente');
       INSERT INTO orders (client_user_id, attendant_id, client_name, attendant_name)
         VALUES (2, 3, 'Maria Cliente', 'Ana Atendente');

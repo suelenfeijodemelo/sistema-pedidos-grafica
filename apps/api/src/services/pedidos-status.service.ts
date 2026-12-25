@@ -19,6 +19,7 @@ import {
   ehStatusProducao,
   estadoPrazo,
   hojeISO,
+  producoesDoStatusCliente,
   rotuloStatusFixo,
   statusLegadoDosEixos,
   statusPagamentoPorConfirmado,
@@ -39,6 +40,8 @@ import { PedidosBase, agora, formatarReais } from './pedidos-base';
 /** Status e gestão do pedido (Passo 12, Rodada 2): listar/obter, atualizar eixos de produção/pagamento com as travas de arte e sinal, excluir (individual e em lote), clientes e resumo — corpos movidos na íntegra, sem mudar comportamento. */
 export class StatusPedidoService extends PedidosBase {
   async listar(usuario: TokenPayload, query: ListarPedidosQuery) {
+    const equipe = ehEquipe(usuario);
+    const agoraISO = agora();
     // Filtro por status efetivo resolvido NO BANCO (índices), paginado:
     // nada de buscar 1000 pedidos e filtrar em memória com muita gente.
     const { pedidos, total } = await this.orders.listar({
@@ -53,15 +56,29 @@ export class StatusPedidoService extends PedidosBase {
       // Responsáveis (Rodada 7): filtros internos da equipe. "Meus
       // pedidos" = etapa atual de produção minha OU pagamento ainda
       // pendente meu, sem duplicar. Cliente nunca filtra por isso.
-      responsavelAtualUsuarioId:
-        ehEquipe(usuario) && query.meusPedidos ? usuario.sub : undefined,
-      semResponsavel: ehEquipe(usuario) && query.semResponsavel ? true : undefined,
+      responsavelAtualUsuarioId: equipe && query.meusPedidos ? usuario.sub : undefined,
+      semResponsavel: equipe && query.semResponsavel ? true : undefined,
+      // 4.3: grupo simplificado resolvido no servidor (cliente e equipe).
+      clientStatusProductions: query.clientStatus
+        ? producoesDoStatusCliente(query.clientStatus)
+        : undefined,
+      // 4.5: abandonado atual sai da lista principal da equipe e só
+      // aparece na aba própria; cliente vê os pedidos dele normalmente.
+      abandonados: equipe ? (query.abandonados ? 'somente' : 'excluir') : undefined,
+      agoraISO,
       ordenar: query.ordenar,
       hoje: hojeISO(),
       limit: query.limit,
       offset: (query.page - 1) * query.limit,
     });
-    return { pedidos: await this.montarVarios(pedidos, usuario), meta: metaPaginacao(query, total) };
+    return {
+      pedidos: await this.montarVarios(pedidos, usuario),
+      meta: metaPaginacao(query, total),
+      // Contador da aba (só equipe; cliente não recebe bloco interno).
+      abandonadosTotal: equipe
+        ? ((await this.orders.contarAbandonados?.(agoraISO)) ?? 0)
+        : undefined,
+    };
   }
 
   async obter(usuario: TokenPayload, id: number): Promise<PedidoDto> {

@@ -29,6 +29,28 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ### Adicionado
 
+- **Fase 2, 4.3+4.5+4.6 — status do cliente, abandonados e
+  recuperação (25/12/2026, branch `dev`, só no dev)**: cliente vê
+  Recebido → Arte → Produção → Pronto → Entregue com subtexto e
+  pagamento em selo separado, filtros por grupo no servidor e
+  orçamento/PDF/e-mail/WhatsApp em linguagem simples, sem vazar
+  status interno/personalizado; equipe detalhada intacta. Pedido em
+  etapa inicial sem sinal confirmado há mais de 5 dias (parcial
+  entra; pendente em conferência pausa; sinal sai) vai para a aba
+  “Pedidos abandonados” com contador, fora da lista principal; Cron
+  carimba uma vez com sininho dedupe e só a administradora recupera
+  registrando quem/quando. Recuperação após 1 dia, uma mensagem por
+  ciclo e um canal (WhatsApp se WAHA do sistema ativo, senão Brevo),
+  seg–sáb 8h–18h de Recife, só conta LGPD/e-mail verificado, só
+  pedido criado depois de ligar (marco gravado; antigo só no bloco),
+  texto editável com variáveis e interruptor no Personalizar em
+  chave própria, opt-out registrado por pedido/cliente e
+  revalidação completa antes do envio. Migration V21 aditiva
+  (D1/Postgres, só D1 dev) e 4 rotas novas (88 no total), com
+  exemplos no Postman. Testes novos: 19 (13 unitários + 6 de
+  integração), canais desligados e nenhuma mensagem real; falta o
+  teste visual/logado no aparelho. Manual §62; produção intocada.
+
 - **Simplificação da compra (22/12/2026, branch `dev`, publicada só
   no dev)**: cadastro de produto agrupado por
   características com seções recolhíveis (m² sem tamanhos/cores),

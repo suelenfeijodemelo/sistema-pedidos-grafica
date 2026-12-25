@@ -8,6 +8,7 @@
     "./datas": "./src/datas.ts",
     "./pagamento": "./src/pagamento.ts",
     "./pricing": "./src/pricing.ts",
+    "./recuperacao": "./src/recuperacao.ts",
     "./status": "./src/status.ts"
   },
   "name": "@cardgraf/regras",

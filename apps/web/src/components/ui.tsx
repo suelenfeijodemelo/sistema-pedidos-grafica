@@ -6,6 +6,7 @@ import {
   arteJaAprovada,
   dataBR,
   hojeRecife,
+  statusClientePedido,
   textoPrazoEntrega,
 } from '../utils/format';
 
@@ -153,10 +154,45 @@ export function ModalConfirmacao(props: {
 export function SeloStatus({
   pedido,
   personalizados,
+  simplificado = false,
 }: {
   pedido: Pedido;
   personalizados: StatusPersonalizado[];
+  /** Cliente: status simples + pagamento separado, sem interno (4.3). */
+  simplificado?: boolean;
 }) {
+  if (simplificado) {
+    const cliente = statusClientePedido(pedido);
+    const cores: Record<string, string> = {
+      recebido: '#2563eb',
+      arte: '#9333ea',
+      producao: '#ff2e88',
+      pronto: '#7c3aed',
+      entregue: '#15803d',
+      cancelado: '#6b7280',
+    };
+    const coresPagamento: Record<string, string> = {
+      aguardando_pagamento: '#ca8a04',
+      pagamento_em_conferencia: '#a16207',
+      sinal_confirmado: '#0891b2',
+      pago: '#16a34a',
+    };
+    const seloSimples = (rotulo: string, cor: string) => (
+      <span
+        className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold text-white"
+        style={{ background: cor }}
+      >
+        ● {rotulo}
+      </span>
+    );
+    return (
+      <span className="inline-flex flex-wrap gap-1.5">
+        {seloSimples(cliente.label, cores[cliente.key] ?? '#666')}
+        {seloSimples(cliente.paymentLabel, coresPagamento[cliente.paymentKey] ?? '#666')}
+        {cliente.delayed && seloSimples('Prazo vencido', '#dc2626')}
+      </span>
+    );
+  }
   // Passo 8: dois selos, produção e pagamento, sem um esconder o outro.
   // Atrasado substitui o selo de produção; personalizado é o rótulo da
   // produção definido pela equipe.

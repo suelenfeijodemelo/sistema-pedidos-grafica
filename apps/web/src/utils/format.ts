@@ -16,8 +16,16 @@ import {
   precoUnitarioCentavos,
   simularParcelas,
   somarDiasUteis,
+  statusCliente,
 } from '@cardgraf/regras';
-import type { AcabamentoItemPedido, FluxoPedidoInfo, ItemPedido, Pedido, Produto } from '../types';
+import type {
+  AcabamentoItemPedido,
+  FluxoPedidoInfo,
+  ItemPedido,
+  Pedido,
+  Produto,
+  StatusClientePedido,
+} from '../types';
 
 // Passo 12, Rodada 1: as regras puras abaixo têm fonte única em
 // @cardgraf/regras (a mesma do servidor) e são só re-exportadas aqui
@@ -143,6 +151,11 @@ export interface DadosFluxoPedido {
   paymentFinalConfirmedAt?: string | null;
   deadlineState?: string | null;
   flow?: FluxoPedidoInfo | null;
+  clientStatus?: StatusClientePedido;
+  totalCents?: number;
+  paidCents?: number;
+  pendingPaymentCents?: number;
+  dueDate?: string | null;
 }
 
 /**
@@ -771,13 +784,10 @@ export function textoOrcamento(pedido: Pedido): string {
   if (pedido.interestCents > 0)
     linhas.push(`Total com juros do cartão: ${reais(pedido.amountDueCents)}`);
   linhas.push(textoPrazoEntrega(pedido));
-  const fluxo = derivarFluxoPedido(pedido);
-  linhas.push(
-    `Fluxo do pedido: ${fluxo.steps.map((e) => e.label).join(' → ')}` +
-      (fluxo.currentStep != null && fluxo.steps[fluxo.currentStep]
-        ? ` (etapa atual: ${fluxo.steps[fluxo.currentStep].label})`
-        : ''),
-  );
+  const cliente = statusClientePedido(pedido);
+  linhas.push(`Status: ${cliente.label} — ${cliente.detail}`);
+  linhas.push(`Pagamento: ${cliente.paymentLabel}`);
+  linhas.push(`Fluxo do pedido: ${cliente.steps.map((e) => e.label).join(' → ')}`);
   if (pedido.deliveryType === 'retirada')
     linhas.push(`Retirada: ${pedido.pickupPointName || 'ponto a combinar'}`);
   else if (pedido.address) linhas.push(`Entrega no endereço: ${pedido.address}`);
@@ -914,4 +924,21 @@ export function whatsappBrValido(valor: string): boolean {
   if (!d) return true;
   const nacional = d.startsWith('55') && d.length >= 12 ? d.slice(2) : d;
   return nacional.length === 11 && nacional[2] === '9';
+}
+
+/** Status simplificado do cliente (4.3), mesma regra do servidor. */
+export function statusClientePedido(dados: DadosFluxoPedido): StatusClientePedido {
+  if (dados.clientStatus) return dados.clientStatus;
+  return statusCliente({
+    status: dados.status ?? 'orcamento_enviado',
+    productionStatus: dados.productionStatus,
+    paymentStatus: dados.paymentStatus,
+    totalCents: dados.totalCents,
+    confirmedCents: dados.paidCents,
+    pendingCents: dados.pendingPaymentCents,
+    dueDate: dados.dueDate,
+    approvedAt: dados.approvedAt,
+    paymentConfirmedAt: dados.paymentConfirmedAt,
+    paymentFinalConfirmedAt: dados.paymentFinalConfirmedAt,
+  });
 }

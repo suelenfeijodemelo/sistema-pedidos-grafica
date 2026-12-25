@@ -409,3 +409,40 @@ rodapé fora da rolagem). Sem migration nova.
 5. Não testado: reteste visual/logada no aparelho da dona (Sair
    visível sem rolar no menu do celular). Produção intocada;
    produção só com a Suelen escrever `PUBLICAR`.
+
+## Registro da publicação da Fase 2 4.3+4.5+4.6 no dev (25/12/2026)
+
+Publicado **somente no dev** em 25/12/2026, rodada aprovada pela
+Suelen com todas as decisões A: status simplificado do cliente,
+pedidos abandonados e recuperação automática (manual §62).
+
+1. Testes antes de publicar: `npm run check` verde (typecheck, lint,
+   **537 testes** e build), `npm run test:integracao` verde com
+   **182 testes** em 21 arquivos (88 rotas) e dry-run do dev
+   conferindo `cardgraf-db-dev`, `cardgraf-arquivos-dev`, ASSETS e
+   `APP_NAME = "CardGraf SG (dev)"`.
+2. Migration **V21 aplicada somente no D1 dev** `cardgraf-db-dev`,
+   aditiva e sem backfill. Contagens antes/depois preservadas:
+   **18 produtos, 5 pedidos, 5 itens, 2 usuários, 0 acabamentos**;
+   nenhum pedido carimbado como abandonado e nenhuma configuração de
+   recuperação gravada ainda (o marco de estreia nasce na primeira
+   leitura/Cron, sem mensagem para pedido antigo).
+3. Worker `cardgraf-sistema-dev` publicado na versão
+   `8c309bf9-3dce-4898-bd36-3191c2c2f06a`, deployment
+   `bcc11ba5-4a2c-4f5e-8c5a-fcbb1e9edf69`, com **100% do tráfego do
+   dev**, preservando D1/R2 do dev, `JWT_SECRET` só pelo nome/binding
+   herdado (`inherit` com conferência estrita), Cron `*/30 * * * *`,
+   observability/logs, assets/`_headers`, SPA (`run_worker_first` só
+   `/api/*`) e canais de e-mail/WhatsApp desligados no dev — nenhuma
+   mensagem real foi enviada.
+4. Fumaça verde com **21 conferências** contra
+   https://cardgraf-sistema-dev.cardgraf-sg.workers.dev; bundle ao
+   vivo contém “Pedidos abandonados” e “Recuperação de pedidos”; as
+   4 rotas novas sem login respondem 401.
+5. Tabela temporária de staging `_deploy_staging_fase2` (8 partes,
+   pacote conferido por SHA-256) apagada após a publicação e
+   conferida ausente.
+6. Não testado: visual/logada no aparelho da dona (Meus pedidos
+   simplificado, aba de abandonados, recuperar, opt-out e seção de
+   recuperação no Personalizar). Produção intocada; produção só com
+   a Suelen escrever `PUBLICAR`.

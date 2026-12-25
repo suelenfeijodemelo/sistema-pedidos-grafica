@@ -19,6 +19,7 @@ import {
   linkWhatsApp,
   pagamentoJaConfirmado,
   reais,
+  statusClientePedido,
   textoPrazoEntrega,
   temPixComValor,
   textoEntrada,
@@ -150,13 +151,48 @@ function DetalhePedido({
     }
   }
 
+  async function recuperarAbandonado() {
+    if (
+      !confirm(
+        `Recuperar o pedido ${pedido.code}? Ele volta para a lista principal e o relógio de abandono recomeça.`,
+      )
+    )
+      return;
+    try {
+      await ordersService.recuperarAbandonado(pedido.id);
+      setAviso('Pedido recuperado: voltou para a lista principal.');
+      recarregar();
+    } catch (err) {
+      toasts.erro(err);
+    }
+  }
+
+  async function alternarOptOut(scope: 'pedido' | 'cliente', optOut: boolean) {
+    const alvo = scope === 'pedido' ? 'só neste pedido' : 'para este cliente';
+    if (
+      !confirm(
+        optOut
+          ? `Não enviar recuperação ${alvo}? Fica registrado quem pediu.`
+          : `Voltar a enviar recuperação ${alvo}?`,
+      )
+    )
+      return;
+    try {
+      await ordersService.optOutRecuperacao(pedido.id, scope, optOut);
+      setAviso(optOut ? 'Recuperação desligada e registrada.' : 'Recuperação religada.');
+      recarregar();
+    } catch (err) {
+      toasts.erro(err);
+    }
+  }
+
   const valorProducao = pedido.customStatusId
     ? `custom:${pedido.customStatusId}`
     : pedido.productionStatus;
 
   return (
     <div className="mt-3 space-y-3 border-t cg-borda pt-3">
-      <FluxoPedido pedido={pedido} />
+      <FluxoPedido pedido={pedido} simplificado={!equipe} />
       <dl className="grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2 xl:grid-cols-3">
         {[
           { rotulo: 'Pedido', valor: pedido.code },
@@ -216,8 +252,18 @@ function DetalhePedido({
                 },
               ]
             : []),
-          { rotulo: 'Produção', valor: pedido.productionStatusLabel },
-          { rotulo: 'Pagamento', valor: pedido.paymentStatusLabel },
+          ...(equipe
+            ? [
+                { rotulo: 'Produção', valor: pedido.productionStatusLabel },
+                { rotulo: 'Pagamento', valor: pedido.paymentStatusLabel },
+              ]
+            : [
+                {
+                  rotulo: 'Status',
+                  valor: `${statusClientePedido(pedido).label} — ${statusClientePedido(pedido).detail}`,
+                },
+                { rotulo: 'Pagamento', valor: statusClientePedido(pedido).paymentLabel },
+              ]),
           { rotulo: 'Atendente', valor: pedido.attendantName || '—' },
         ].map((item) => (
           <div key={item.rotulo} className="min-w-0">
@@ -364,8 +410,85 @@ function DetalhePedido({
 
       <PagamentosPedido pedido={pedido} equipe={equipe} recarregar={recarregar} />
 
-      {equipe && (
-        <ResponsaveisPedido pedido={pedido} usuario={usuario} recarregar={recarregar} />
+      {equipe && <ResponsaveisPedido pedido={pedido} usuario={usuario} recarregar={recarregar} />}
+
+      {equipe && pedido.recovery && (
+        <section
+          aria-label="Abandono e recuperação"
+          className={`space-y-2 rounded-2xl border-2 p-3 ${
+            pedido.recovery.isAbandoned
+              ? 'border-red-300 bg-red-50 text-red-950'
+              : 'cg-borda cg-painel'
+          }`}
+        >
+          <p className="font-bold">
+            {pedido.recovery.isAbandoned
+              ? 'Pedido abandonado (sem sinal confirmado há mais de 5 dias)'
+              : 'Abandono e recuperação'}
+          </p>
+          <p className="text-sm break-words">
+            Ciclo atual desde {dataBR(pedido.recovery.cycleStartedAt)}
+            {pedido.recovery.abandonedAt
+              ? ` • carimbado como abandonado em ${dataBR(pedido.recovery.abandonedAt)}`
+              : ''}
+            {pedido.recovery.recoveredAt
+              ? ` • recuperado em ${dataBR(pedido.recovery.recoveredAt)}${pedido.recovery.recoveredByName ? ` por ${pedido.recovery.recoveredByName}` : ''}`
+              : ''}
+            .
+          </p>
+          <p className="text-sm break-words">
+            {pedido.recovery.message
+              ? `Mensagem de recuperação: ${pedido.recovery.message.channel === 'whatsapp' ? 'WhatsApp' : 'e-mail'} • ${pedido.recovery.message.status}${pedido.recovery.message.reason ? ` (${pedido.recovery.message.reason})` : ''} • registrada em ${dataBR(pedido.recovery.message.createdAt)}${pedido.recovery.message.sentAt ? ` • enviada em ${dataBR(pedido.recovery.message.sentAt)}` : ''}.`
+              : 'Nenhuma mensagem automática de recuperação registrada neste ciclo.'}
+          </p>
+          {(pedido.recovery.orderOptOutAt ||
+            pedido.recovery.customerOptOutAt ||
+            pedido.recovery.accountOptOutAt) && (
+            <p className="text-sm font-semibold break-words">
+              Não enviar recuperação
+              {pedido.recovery.orderOptOutAt
+                ? ` neste pedido (registrado${pedido.recovery.orderOptOutByName ? ` por ${pedido.recovery.orderOptOutByName}` : ''})`
+                : ''}
+              {pedido.recovery.customerOptOutAt || pedido.recovery.accountOptOutAt
+                ? ' para este cliente'
+                : ''}
+              .
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            {pedido.recovery.isAbandoned && usuario.role === 'admin' && (
+              <Botao className="min-h-11" onClick={() => void recuperarAbandonado()}>
+                Recuperar pedido
+              </Botao>
+            )}
+            <Botao
+              variante="claro"
+              className="min-h-11"
+              onClick={() => void alternarOptOut('pedido', !pedido.recovery?.orderOptOutAt)}
+            >
+              {pedido.recovery.orderOptOutAt
+                ? 'Voltar a enviar neste pedido'
+                : 'Não enviar recuperação neste pedido'}
+            </Botao>
+            <Botao
+              variante="claro"
+              className="min-h-11"
+              onClick={() =>
+                void alternarOptOut(
+                  'cliente',
+                  !(pedido.recovery?.customerOptOutAt || pedido.recovery?.accountOptOutAt),
+                )
+              }
+            >
+              {pedido.recovery.customerOptOutAt || pedido.recovery.accountOptOutAt
+                ? 'Voltar a enviar para o cliente'
+                : 'Não enviar recuperação para o cliente'}
+            </Botao>
+          </div>
+          {pedido.recovery.isAbandoned && usuario.role !== 'admin' && (
+            <p className="cg-descricao">Só a administradora recupera pedido abandonado.</p>
+          )}
+        </section>
       )}
 
       {pedido.approvedBy && (
@@ -680,6 +803,8 @@ export function ListaPedidos({
   // Responsáveis (Rodada 7), só equipe e combináveis com o resto.
   const [meusPedidos, setMeusPedidos] = useState(false);
   const [semResponsavel, setSemResponsavel] = useState(false);
+  const [abandonados, setAbandonados] = useState(false);
+  const [abandonadosTotal, setAbandonadosTotal] = useState(0);
   const equipe = usuario.role !== 'cliente';
   // Seleção em massa (excluir vários de uma vez): só equipe que pode
   // excluir algum pedido vê as caixinhas; permissão final é do servidor.
@@ -696,19 +821,22 @@ export function ListaPedidos({
   // disparar uma segunda listagem concorrendo com a da abertura.
   const suprimirRecargaRef = useRef(false);
   const recarregar = useCallback(async () => {
-    const resposta = await ordersService.listar(busca, filtro, {
+    const resposta = await ordersService.listar(busca, equipe ? filtro : '', {
       ordenar,
       meusPedidos: equipe && meusPedidos,
       semResponsavel: equipe && semResponsavel,
+      clientStatus: !equipe && filtro ? filtro : undefined,
+      abandonados: equipe && abandonados,
     });
     setPedidos(resposta.orders);
+    if (resposta.abandonadosTotal != null) setAbandonadosTotal(resposta.abandonadosTotal);
     setCarregando(false);
     // Seleção só vale p/ pedidos ainda na lista (filtro/busca mudou).
     setSelecionados((atuais) => {
       const visiveis = new Set(resposta.orders.map((o) => o.id));
       return new Set([...atuais].filter((id) => visiveis.has(id)));
     });
-  }, [busca, filtro, ordenar, equipe, meusPedidos, semResponsavel]);
+  }, [busca, filtro, ordenar, equipe, meusPedidos, semResponsavel, abandonados]);
 
   useEffect(() => {
     if (suprimirRecargaRef.current) {
@@ -725,24 +853,36 @@ export function ListaPedidos({
   // pedido aparecer, abre o detalhe e rola até ele.
   useEffect(() => {
     if (!abrirPedidoId) return;
-    if (busca || filtro || meusPedidos || semResponsavel) suprimirRecargaRef.current = true;
+    if (busca || filtro || meusPedidos || semResponsavel || abandonados)
+      suprimirRecargaRef.current = true;
     setBusca('');
     setFiltro('');
     setMeusPedidos(false);
     setSemResponsavel(false);
+    setAbandonados(false);
     setAbertoId(abrirPedidoId);
     setCarregando(true);
     ordersService
       .listar('', '', { limit: 100 })
-      .then((resposta) => {
-        setPedidos(resposta.orders);
-        setCarregando(false);
-        if (!resposta.orders.some((p) => p.id === abrirPedidoId)) {
-          toasts.erro(
-            new Error('Não encontramos esse pedido na lista. Ele pode ter sido excluído.'),
-            'Pedido não encontrado',
-          );
+      .then(async (resposta) => {
+        if (resposta.abandonadosTotal != null) setAbandonadosTotal(resposta.abandonadosTotal);
+        if (resposta.orders.some((p) => p.id === abrirPedidoId)) {
+          setPedidos(resposta.orders);
+        } else {
+          // Abandonado fica fora da lista principal: busca direto pelo
+          // id p/ o clique da notificação continuar abrindo o detalhe.
+          try {
+            const { order } = await ordersService.obter(abrirPedidoId);
+            setPedidos([order, ...resposta.orders]);
+          } catch {
+            setPedidos(resposta.orders);
+            toasts.erro(
+              new Error('Não encontramos esse pedido na lista. Ele pode ter sido excluído.'),
+              'Pedido não encontrado',
+            );
+          }
         }
+        setCarregando(false);
         requestAnimationFrame(() => {
           document
             .getElementById(`pedido-${abrirPedidoId}`)
@@ -758,17 +898,9 @@ export function ListaPedidos({
   // Cliente vê só estes filtros; equipe vê todos + personalizados.
   const filtrosCliente = [
     { valor: '', rotulo: 'Todos' },
-    { valor: 'pedido_em_verificacao', rotulo: 'Pedido em verificação' },
-    { valor: 'arte_em_criacao', rotulo: 'Arte em processo de criação' },
-    { valor: 'pagamento_pendente_aprovacao', rotulo: 'Pagamento pendente de aprovação' },
-    { valor: 'pago_50', rotulo: 'Pago 50%' },
-    { valor: 'pagamento_confirmado', rotulo: 'Pagamento confirmado' },
-    { valor: 'pago', rotulo: 'Pago' },
-    { valor: 'pagamento_confirmado_final', rotulo: 'Pagamento confirmado (final)' },
-    { valor: 'aguardando_pagamento', rotulo: 'Aguardando pagamento' },
-    { valor: 'arte_em_aprovacao', rotulo: 'Arte em aprovação' },
-    { valor: 'arte_aprovada', rotulo: 'Arte aprovada' },
-    { valor: 'em_producao', rotulo: 'Em produção' },
+    { valor: 'recebido', rotulo: 'Recebido' },
+    { valor: 'arte', rotulo: 'Arte' },
+    { valor: 'producao', rotulo: 'Produção' },
     { valor: 'pronto', rotulo: 'Pronto' },
     { valor: 'entregue', rotulo: 'Entregue' },
     { valor: 'cancelado', rotulo: 'Cancelado' },
@@ -888,6 +1020,16 @@ export function ListaPedidos({
             >
               Sem responsável
             </button>
+            <button
+              type="button"
+              aria-pressed={abandonados}
+              onClick={() => setAbandonados((v) => !v)}
+              className={`min-h-11 shrink-0 rounded-full px-3 py-1.5 text-sm font-semibold whitespace-nowrap ${
+                abandonados ? 'bg-red-600 text-white' : 'cg-card border cg-borda'
+              }`}
+            >
+              Pedidos abandonados ({abandonadosTotal})
+            </button>
           </>
         )}
         {podeSelecionar && pedidos.length > 0 && (
@@ -979,16 +1121,23 @@ export function ListaPedidos({
                     </div>
                   </div>
                   <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                    <SeloStatus pedido={pedido} personalizados={personalizados} />
+                    <SeloStatus
+                      pedido={pedido}
+                      personalizados={personalizados}
+                      simplificado={!equipe}
+                    />
+                    {equipe && pedido.recovery?.isAbandoned && (
+                      <span className="inline-flex items-center rounded-full bg-red-600 px-2.5 py-1 text-xs font-bold text-white">
+                        Abandonado
+                      </span>
+                    )}
                     <span className="cg-descricao">{dataBR(pedido.createdAt)}</span>
                     <span className="ml-auto cg-descricao">{aberto ? '▲' : '▼'}</span>
                   </div>
                   {equipe && pedido.currentStageResponsible && (
                     <p
                       className={`mt-1.5 text-sm break-words ${
-                        pedido.needsResponsible
-                          ? 'font-bold text-red-700'
-                          : 'cg-descricao'
+                        pedido.needsResponsible ? 'font-bold text-red-700' : 'cg-descricao'
                       }`}
                     >
                       Responsável ({pedido.currentStageResponsible.label}):{' '}

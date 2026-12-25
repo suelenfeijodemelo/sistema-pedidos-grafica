@@ -7,6 +7,7 @@ import {
   atualizarPontoRetiradaSchema,
   imagemAparenciaSchema,
   pontoRetiradaSchema,
+  recuperacaoPedidosSchema,
   restaurarPadraoAparenciaSchema,
 } from '../dto/config.dto';
 import { AppError } from '../http/errors';
@@ -104,6 +105,20 @@ export function rotasConfig() {
         destinoDaRota(c.req.param('destino')),
       ),
     ),
+  );
+
+  // Recuperação de pedidos (4.6): seção própria do Personalizar,
+  // só administradora; chave separada da aparência no servidor.
+  app.get('/recovery-settings', async (c) =>
+    ok(c, { recovery: await servicosDe(c).recuperacao.obterConfiguracao(c.get('user')) }),
+  );
+  app.put('/recovery-settings', async (c) =>
+    ok(c, {
+      recovery: await servicosDe(c).recuperacao.salvarConfiguracao(
+        c.get('user'),
+        await validarCorpo(c, recuperacaoPedidosSchema),
+      ),
+    }),
   );
 
   app.get('/pickup-points', async (c) => {

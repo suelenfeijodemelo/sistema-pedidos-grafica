@@ -97,6 +97,9 @@ class UsuariosMemoria implements UsersRepository {
       pendingEmailLastSentAt: dados.pendingEmailLastSentAt ?? null,
       lastEditedBy: dados.lastEditedBy ?? null,
       lastEditedAt: dados.lastEditedAt ?? null,
+      recoveryOptOutAt: null,
+      recoveryOptOutById: null,
+      recoveryOptOutByName: null,
       createdAt: dados.createdAt,
     };
     this.lista.push(registro);
@@ -709,8 +712,8 @@ describe('fluxo do pedido e prazo após aprovação', () => {
       customStatusId: null,
       subtotalCents: 10000,
       discountCents: 0,
-    tierDiscountCents: 0,
-    globalDiscountCents: 0,
+      tierDiscountCents: 0,
+      globalDiscountCents: 0,
       totalCents: 10000,
       depositPercent: 50,
       paidOption: '',
@@ -743,6 +746,13 @@ describe('fluxo do pedido e prazo após aprovação', () => {
       paymentFinalConfirmedAt: null,
       paymentFinalConfirmedBy: null,
       idempotencyKey: null,
+      abandonedAt: null,
+      abandonedRecoveredAt: null,
+      abandonedRecoveredById: null,
+      abandonedRecoveredByName: null,
+      recoveryOptOutAt: null,
+      recoveryOptOutById: null,
+      recoveryOptOutByName: null,
       createdAt: '2026-12-13T00:00:00Z',
       updatedAt: '2026-12-13T00:00:00Z',
       ...extra,
@@ -759,15 +769,27 @@ describe('fluxo do pedido e prazo após aprovação', () => {
     expect(dto.flow.steps).toHaveLength(12);
 
     const entregue = pedidoDto(
-      pedidoBase({ status: 'entregue', productionStatus: 'entregue', paymentStatus: 'pago_50', approvedAt: '2026-12-01T00:00:00Z', dueDate: '2026-12-10' }),
+      pedidoBase({
+        status: 'entregue',
+        productionStatus: 'entregue',
+        paymentStatus: 'pago_50',
+        approvedAt: '2026-12-01T00:00:00Z',
+        dueDate: '2026-12-10',
+      }),
       [],
       [],
     );
     expect(entregue.deadlineState).toBe('entregue');
     expect(entregue.dueDate).toBe('2026-12-10');
     expect(entregue.flow.currentStep).toBe(11);
-    expect(pedidoDto(pedidoBase({ status: 'cancelado', productionStatus: 'cancelado' }), [], []).deadlineState).toBe('cancelado');
-    expect(pedidoDto(pedidoBase({ status: 'cancelado', productionStatus: 'cancelado' }), [], []).flow.currentStep).toBeNull();
+    expect(
+      pedidoDto(pedidoBase({ status: 'cancelado', productionStatus: 'cancelado' }), [], [])
+        .deadlineState,
+    ).toBe('cancelado');
+    expect(
+      pedidoDto(pedidoBase({ status: 'cancelado', productionStatus: 'cancelado' }), [], []).flow
+        .currentStep,
+    ).toBeNull();
   });
 
   function montarOrders(pedidoInicial: PedidoRegistro, temLayout: boolean) {
@@ -810,7 +832,14 @@ describe('fluxo do pedido e prazo após aprovação', () => {
   }
 
   it('PATCH arte_aprovada exige layout; com layout nasce o prazo e voltar mantém o original', async () => {
-    const semLayout = montarOrders(pedidoBase({ status: 'arte_em_aprovacao', productionStatus: 'arte_em_aprovacao', paymentStatus: 'pagamento_pendente_aprovacao' }), false);
+    const semLayout = montarOrders(
+      pedidoBase({
+        status: 'arte_em_aprovacao',
+        productionStatus: 'arte_em_aprovacao',
+        paymentStatus: 'pagamento_pendente_aprovacao',
+      }),
+      false,
+    );
     await expect(
       semLayout.service.atualizar(
         admin,
@@ -819,7 +848,12 @@ describe('fluxo do pedido e prazo após aprovação', () => {
       ),
     ).rejects.toMatchObject({ codigo: 'ARTE_SEM_LAYOUT' });
 
-    const pedido = pedidoBase({ status: 'arte_em_aprovacao', productionStatus: 'arte_em_aprovacao', paymentStatus: 'pago_50', entry1AmountCents: 5000 });
+    const pedido = pedidoBase({
+      status: 'arte_em_aprovacao',
+      productionStatus: 'arte_em_aprovacao',
+      paymentStatus: 'pago_50',
+      entry1AmountCents: 5000,
+    });
     const { service, eventos } = montarOrders(pedido, true);
     const dto = await service.atualizar(
       admin,
@@ -864,7 +898,10 @@ describe('fluxo do pedido e prazo após aprovação', () => {
   });
 
   it('mudança de status (inclusive personalizado) notifica com o evento certo', async () => {
-    const { service, eventos } = montarOrders(pedidoBase({ status: 'pronto', productionStatus: 'pronto', paymentStatus: 'pago_50' }), true);
+    const { service, eventos } = montarOrders(
+      pedidoBase({ status: 'pronto', productionStatus: 'pronto', paymentStatus: 'pago_50' }),
+      true,
+    );
     await service.atualizar(admin, 1, atualizarPedidoSchema.parse({ status: 'entregue' }));
     await service.atualizar(admin, 1, atualizarPedidoSchema.parse({ status: 'custom:9' }));
     expect(eventos.map((e) => e.tipo)).toEqual(['status_alterado', 'status_alterado']);

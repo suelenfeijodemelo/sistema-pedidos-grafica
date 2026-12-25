@@ -198,6 +198,45 @@ export interface EtapaFluxoPedido {
   status: string;
   label: string;
 }
+export interface StatusClientePedido {
+  key: 'recebido' | 'arte' | 'producao' | 'pronto' | 'entregue' | 'cancelado' | string;
+  label: string;
+  detail: string;
+  steps: { key: string; label: string }[];
+  currentStep: number | null;
+  paymentKey: string;
+  paymentLabel: string;
+  delayed: boolean;
+}
+export interface MensagemRecuperacao {
+  channel: string;
+  status: string;
+  reason: string | null;
+  attempts: number;
+  createdAt: string;
+  sentAt: string | null;
+  nextAttemptAt: string | null;
+}
+/** Abandonado/recuperação — só equipe recebe (4.5/4.6). */
+export interface RecuperacaoPedido {
+  isAbandoned: boolean;
+  abandonedAt: string | null;
+  cycleStartedAt: string;
+  recoveredAt: string | null;
+  recoveredByName: string | null;
+  orderOptOutAt: string | null;
+  orderOptOutByName: string | null;
+  customerOptOutAt: string | null;
+  customerOptOutByName: string | null;
+  accountOptOutAt: string | null;
+  accountOptOutByName: string | null;
+  message: MensagemRecuperacao | null;
+}
+export interface ConfiguracaoRecuperacao {
+  enabled: boolean;
+  text: string;
+  enabledSince: string | null;
+}
 export interface FluxoPedidoInfo {
   comCriacaoArte: boolean;
   steps: EtapaFluxoPedido[];
@@ -327,6 +366,8 @@ export interface Pedido {
   currentStageResponsible?: ResponsavelEtapa | null;
   paymentStageResponsible?: ResponsavelEtapa | null;
   needsResponsible?: boolean;
+  clientStatus?: StatusClientePedido;
+  recovery?: RecuperacaoPedido;
   /** Arte contratada: previsão de envio da arte para aprovação. */
   artApprovalDueDate: string | null;
   /** Arte contratada: previsão do contato do designer no WhatsApp. */

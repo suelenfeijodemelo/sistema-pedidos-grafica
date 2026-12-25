@@ -148,6 +148,9 @@ describe('UsersService/AuthService — perfis', () => {
     pendingEmailLastSentAt: null,
     lastEditedBy: null,
     lastEditedAt: null,
+    recoveryOptOutAt: null,
+    recoveryOptOutById: null,
+    recoveryOptOutByName: null,
     createdAt: 'x',
     ...extra,
   });

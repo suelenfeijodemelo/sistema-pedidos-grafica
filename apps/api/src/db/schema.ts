@@ -59,6 +59,11 @@ export const users = sqliteTable(
     pendingEmailLastSentAt: text('pending_email_last_sent_at'),
     lastEditedBy: text('last_edited_by'),
     lastEditedAt: text('last_edited_at'),
+    // Opt-out da recuperação de pedidos (V21): registrado pela equipe
+    // a pedido da pessoa; nunca sai em DTO público/de cliente.
+    recoveryOptOutAt: text('recovery_opt_out_at'),
+    recoveryOptOutById: integer('recovery_opt_out_by_id'),
+    recoveryOptOutByName: text('recovery_opt_out_by_name'),
     createdAt: text('created_at').notNull(),
   },
   (t) => [index('idx_users_role').on(t.role)],
@@ -190,6 +195,17 @@ export const orders = sqliteTable(
     // parcial no banco: reenvio da mesma tentativa devolve o pedido já
     // criado em vez de duplicar. Nunca sai em DTO.
     idempotencyKey: text('idempotency_key'),
+    // Abandonados/recuperação (V21, Fase 2 4.5/4.6): carimbo uma vez
+    // pelo Cron, recuperação manual da administradora reinicia o
+    // relógio e opt-out pode ser só deste pedido. Campos internos da
+    // equipe; o DTO do cliente nunca os expõe.
+    abandonedAt: text('abandoned_at'),
+    abandonedRecoveredAt: text('abandoned_recovered_at'),
+    abandonedRecoveredById: integer('abandoned_recovered_by_id'),
+    abandonedRecoveredByName: text('abandoned_recovered_by_name'),
+    recoveryOptOutAt: text('recovery_opt_out_at'),
+    recoveryOptOutById: integer('recovery_opt_out_by_id'),
+    recoveryOptOutByName: text('recovery_opt_out_by_name'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
@@ -204,6 +220,8 @@ export const orders = sqliteTable(
     index('idx_orders_production_status').on(t.productionStatus),
     index('idx_orders_payment_status').on(t.paymentStatus),
     index('idx_orders_production_payment').on(t.productionStatus, t.paymentStatus),
+    index('idx_orders_abandoned_recovery').on(t.abandonedAt, t.productionStatus, t.createdAt),
+    index('idx_orders_recovery_candidates').on(t.productionStatus, t.paymentStatus, t.createdAt),
   ],
 );
 
@@ -508,6 +526,10 @@ export const customers = sqliteTable('customers', {
   // Ficha arquivada = conta excluída (histórico preservado, fora das
   // listas de seleção p/ novo pedido — manual §32). Nulo = ativa.
   archivedAt: text('archived_at'),
+  // Opt-out da recuperação nesta ficha (V21), mesmo sem conta.
+  recoveryOptOutAt: text('recovery_opt_out_at'),
+  recoveryOptOutById: integer('recovery_opt_out_by_id'),
+  recoveryOptOutByName: text('recovery_opt_out_by_name'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 });

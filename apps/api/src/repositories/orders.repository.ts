@@ -27,11 +27,36 @@ export interface FiltroPedidos {
   responsavelAtualUsuarioId?: number;
   /** Rodada 7: etapa atual ou pagamento pendente sem responsável válido. */
   semResponsavel?: boolean;
+  /** 4.3: produções do grupo simplificado do cliente. */
+  clientStatusProductions?: string[];
+  /** 4.5: 'somente' = aba abandonados; 'excluir' = lista principal da equipe. */
+  abandonados?: 'somente' | 'excluir';
+  /** Instante de referência da elegibilidade de abandono (ISO). */
+  agoraISO?: string;
   /** Ordenação no SQL: data/nome, crescente/decrescente. */
   ordenar?: 'data_desc' | 'data_asc' | 'nome_asc' | 'nome_desc';
   hoje?: string;
   limit: number;
   offset: number;
+}
+
+/** Ficha/conta efetiva do pedido p/ recuperação (4.6), sem N+1. */
+export interface ContextoRecuperacaoRegistro {
+  orderId: number;
+  customerId: number | null;
+  customerUserId: number | null;
+  customerArchivedAt: string | null;
+  customerOptOutAt: string | null;
+  customerOptOutByName: string | null;
+  effectiveUserId: number | null;
+  userRole: string | null;
+  userName: string | null;
+  userWhatsapp: string | null;
+  userEmail: string | null;
+  userEmailVerifiedAt: string | null;
+  userLgpdAcceptedAt: string | null;
+  userOptOutAt: string | null;
+  userOptOutByName: string | null;
 }
 
 export interface AgregacaoCliente {
@@ -134,9 +159,44 @@ export interface OrdersRepository {
   registrarArquivo(dados: typeof schema.orderFiles.$inferInsert): Promise<ArquivoRegistro>;
   buscarArquivo(orderId: number, fileId: number): Promise<ArquivoRegistro | undefined>;
   excluirArquivo(fileId: number): Promise<void>;
+  /**
+   * Abandonados/recuperação (4.5/4.6). Opcionais só p/ fakes antigos;
+   * a implementação real sempre tem. Elegibilidade resolvida no SQL
+   * com as somas confirmada/pendente da tabela payments.
+   */
+  contarAbandonados?(agoraISO: string): Promise<number>;
+  candidatosAbandono?(agoraISO: string, limite: number): Promise<PedidoRegistro[]>;
+  candidatosRecuperacao?(
+    agoraISO: string,
+    enabledSinceISO: string,
+    limite: number,
+  ): Promise<PedidoRegistro[]>;
+  carimbarAbandonado?(id: number, agoraISO: string): Promise<boolean>;
+  limparCarimbosAbandonoInvalidos?(agoraISO: string): Promise<void>;
+  contextosRecuperacao?(orderIds: number[]): Promise<ContextoRecuperacaoRegistro[]>;
   /** Ao excluir um status personalizado, a produção volta p/ orçamento enviado (pagamento não muda). */
   liberarStatusPersonalizado(customStatusId: number, agora: string): Promise<void>;
 }
+
+/** Início do ciclo (criação ou recuperação), normalizado p/ comparar. */
+const cicloRecuperacaoSql = sql`replace(CASE
+  WHEN orders.abandoned_recovered_at IS NOT NULL
+   AND replace(orders.abandoned_recovered_at, ' ', 'T') > replace(orders.created_at, ' ', 'T')
+  THEN orders.abandoned_recovered_at ELSE orders.created_at END, ' ', 'T')`;
+const somaPagamentoSql = (status: string) =>
+  sql`COALESCE((SELECT SUM(p.amount_cents) FROM payments p WHERE p.order_id = orders.id AND p.status = ${status}), 0)`;
+/** Base de elegibilidade: etapa inicial, sem sinal, sem pendente. */
+const condicaoBaseRecuperacao = () => sql`(
+  orders.production_status IN ('orcamento_enviado','pedido_em_verificacao','arte_em_criacao','arte_em_aprovacao','arte_aprovada')
+  AND orders.total_cents > 0
+  AND ${somaPagamentoSql('confirmado')} * 2 < orders.total_cents
+  AND ${somaPagamentoSql('pendente')} = 0
+)`;
+/** Abandonado atual: base + ciclo com mais de 5 dias corridos. */
+const condicaoAbandonadoAtual = (agoraISO: string) => {
+  const corte = new Date(new Date(agoraISO).getTime() - 5 * 24 * 3600_000).toISOString();
+  return sql`(${condicaoBaseRecuperacao()} AND ${cicloRecuperacaoSql} < ${corte})`;
+};
 
 export class DrizzleOrdersRepository implements OrdersRepository {
   constructor(private db: Db) {}
@@ -278,6 +338,13 @@ export class DrizzleOrdersRepository implements OrdersRepository {
           (orders.payment_status <> 'pago' AND NOT ${existeResponsavelValido('pagamento')})
         )`,
       );
+    }
+    if (filtro.clientStatusProductions?.length) {
+      condicoes.push(inArray(schema.orders.productionStatus, filtro.clientStatusProductions));
+    }
+    if (filtro.abandonados) {
+      const elegivel = condicaoAbandonadoAtual(filtro.agoraISO ?? new Date().toISOString());
+      condicoes.push(filtro.abandonados === 'somente' ? elegivel : sql`NOT (${elegivel})`);
     }
     const where = condicoes.length ? and(...condicoes) : undefined;
     const [totalLinha] = await this.db
@@ -724,6 +791,116 @@ export class DrizzleOrdersRepository implements OrdersRepository {
       .where(and(eq(schema.payments.id, paymentId), eq(schema.payments.orderId, orderId)))
       .limit(1);
     return p;
+  }
+  async contarAbandonados(agoraISO: string) {
+    const [linha] = await this.db
+      .select({ total: sql<number>`count(*)` })
+      .from(schema.orders)
+      .where(condicaoAbandonadoAtual(agoraISO));
+    return linha?.total ?? 0;
+  }
+  candidatosAbandono(agoraISO: string, limite: number) {
+    return this.db
+      .select()
+      .from(schema.orders)
+      .where(and(condicaoAbandonadoAtual(agoraISO), isNull(schema.orders.abandonedAt)))
+      .orderBy(asc(schema.orders.createdAt), asc(schema.orders.id))
+      .limit(limite);
+  }
+  candidatosRecuperacao(agoraISO: string, enabledSinceISO: string, limite: number) {
+    const corteUmDia = new Date(new Date(agoraISO).getTime() - 24 * 3600_000).toISOString();
+    return this.db
+      .select()
+      .from(schema.orders)
+      .where(
+        sql`(${condicaoBaseRecuperacao()}
+          AND ${cicloRecuperacaoSql} <= ${corteUmDia}
+          AND replace(orders.created_at, ' ', 'T') > ${enabledSinceISO}
+          AND NOT EXISTS (
+            SELECT 1 FROM external_notifications en
+            WHERE en.order_id = orders.id
+              AND en.event_type = 'recuperacao_pagamento'
+              AND en.dedupe_key LIKE 'recuperacao:' || orders.id || ':' || ${cicloRecuperacaoSql} || ':%'
+          ))`,
+      )
+      .orderBy(asc(schema.orders.createdAt), asc(schema.orders.id))
+      .limit(limite);
+  }
+  async carimbarAbandonado(id: number, agoraISO: string) {
+    // UPDATE condicional: dois Crons simultâneos carimbam uma vez só.
+    const alteradas = await this.db
+      .update(schema.orders)
+      .set({ abandonedAt: agoraISO })
+      .where(and(eq(schema.orders.id, id), isNull(schema.orders.abandonedAt)))
+      .returning();
+    return alteradas.length > 0;
+  }
+  async limparCarimbosAbandonoInvalidos(agoraISO: string) {
+    // Sinal confirmado, pendente em conferência ou etapa avançada:
+    // o carimbo sai e o pedido volta p/ a lista principal sozinho.
+    await this.db
+      .update(schema.orders)
+      .set({ abandonedAt: null })
+      .where(sql`(orders.abandoned_at IS NOT NULL AND NOT ${condicaoAbandonadoAtual(agoraISO)})`);
+  }
+  async contextosRecuperacao(orderIds: number[]): Promise<ContextoRecuperacaoRegistro[]> {
+    if (!orderIds.length) return [];
+    // Três consultas em lote, sem JOIN: o mapeamento de colunas com o
+    // mesmo nome (id) entre orders/customers/users já deslocou valores
+    // no adaptador local — montar o contexto aqui é determinístico.
+    const pedidos = await this.db
+      .select({
+        id: schema.orders.id,
+        customerId: schema.orders.customerId,
+        clientUserId: schema.orders.clientUserId,
+      })
+      .from(schema.orders)
+      .where(inArray(schema.orders.id, orderIds));
+    const customerIds = [
+      ...new Set(pedidos.map((p) => p.customerId).filter((id): id is number => id != null)),
+    ];
+    const fichas = customerIds.length
+      ? await this.db
+          .select()
+          .from(schema.customers)
+          .where(inArray(schema.customers.id, customerIds))
+      : [];
+    const fichaPorId = new Map(fichas.map((f) => [f.id, f]));
+    const userIds = [
+      ...new Set(
+        pedidos
+          .map(
+            (p) => p.clientUserId ?? (p.customerId ? fichaPorId.get(p.customerId)?.userId : null),
+          )
+          .filter((id): id is number => id != null),
+      ),
+    ];
+    const contas = userIds.length
+      ? await this.db.select().from(schema.users).where(inArray(schema.users.id, userIds))
+      : [];
+    const contaPorId = new Map(contas.map((u) => [u.id, u]));
+    return pedidos.map((pedido) => {
+      const ficha = pedido.customerId ? fichaPorId.get(pedido.customerId) : undefined;
+      const effectiveUserId = pedido.clientUserId ?? ficha?.userId ?? null;
+      const conta = effectiveUserId ? contaPorId.get(effectiveUserId) : undefined;
+      return {
+        orderId: pedido.id,
+        customerId: ficha?.id ?? null,
+        customerUserId: ficha?.userId ?? null,
+        customerArchivedAt: ficha?.archivedAt ?? null,
+        customerOptOutAt: ficha?.recoveryOptOutAt ?? null,
+        customerOptOutByName: ficha?.recoveryOptOutByName ?? null,
+        effectiveUserId: conta?.id ?? null,
+        userRole: conta?.role ?? null,
+        userName: conta?.name ?? null,
+        userWhatsapp: conta?.whatsapp ?? null,
+        userEmail: conta?.email ?? null,
+        userEmailVerifiedAt: conta?.emailVerifiedAt ?? null,
+        userLgpdAcceptedAt: conta?.lgpdAcceptedAt ?? null,
+        userOptOutAt: conta?.recoveryOptOutAt ?? null,
+        userOptOutByName: conta?.recoveryOptOutByName ?? null,
+      };
+    });
   }
   async liberarStatusPersonalizado(customStatusId: number, agora: string) {
     await this.db

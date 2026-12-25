@@ -794,3 +794,32 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     sticky no fim da lista já falhou no aparelho (reteste 22/12/2026
     21:11) porque o painel passava do fim da viewport; teste de menu
     precisa medir geometria, não procurar palavra no CSS.
+
+
+54. **Fase 2, 4.3+4.5+4.6 — status do cliente, abandonados e
+    recuperação** (manual §62, 25/12/2026, só no dev, migration V21):
+    cliente vê Recebido/Arte/Produção/Pronto/Entregue com subtexto e
+    pagamento separado pelas somas reais (`statusCliente` em
+    `packages/regras/src/status.ts`); cancelado fora da timeline,
+    atrasado é aviso e personalizado/interno nunca vaza p/ cliente,
+    orçamento, PDF, e-mail ou WhatsApp; filtro `clientStatus` no SQL
+    e equipe detalhada intacta. Abandonado = etapa inicial
+    (orçamento/verificação/arte), sem sinal ≥50% confirmado, sem
+    pendente em conferência e ciclo (criação/recuperação) >5 dias
+    corridos; aba própria com contador fora da lista principal,
+    Cron carimba uma vez + sininho `pedido_abandonado` com dedupe,
+    só adm recupera (quem/quando, relógio reinicia) e cliente vê o
+    pedido normal. Recuperação após 1 dia, 1 mensagem/ciclo, 1 canal
+    (WhatsApp se WAHA do sistema ativo, senão Brevo), seg–sáb 8h–18h
+    Recife, só conta LGPD (e-mail verificado p/ e-mail) e só pedido
+    criado depois do marco de estreia gravado em
+    `settings.recuperacao_pedidos_v1` (chave própria: restaurar visual
+    não apaga; religar reinicia o marco); texto editável no
+    Personalizar com `{nome}`/`{codigo}`/`{valor}`/`{link}`,
+    interruptor geral, opt-out registrado por pedido/ficha/conta e
+    revalidação completa antes do envio (fora do horário adia; sinal/
+    cancelado/pendente/opt-out/canal registram `nao_enviado` sem
+    fingir). Contexto ficha/conta monta em consultas em lote sem JOIN
+    (coluna `id` repetida já deslocou valores no adaptador local).
+    São **88 rotas**; 19 testes novos (13 unitários + 6 integração).
+    Produção só com `PUBLICAR`.

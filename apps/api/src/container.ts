@@ -61,6 +61,16 @@ export function criarServicos(
     usersRepo,
     ordersRepo,
   );
+  const orders = new OrdersService(
+    ordersRepo,
+    productsRepo,
+    storage,
+    () => products.semearCatalogoSeVazio(),
+    { config: configRepo, users: usersRepo, statuses: statusesRepo },
+    notifications,
+    notificacoesExternas,
+    finishesRepo,
+  );
   return {
     auth: new AuthService(
       usersRepo,
@@ -87,16 +97,10 @@ export function criarServicos(
     notifications,
     notificacoesExternas,
     armazenamentoDisponivel: Boolean(env.FILES),
-    orders: new OrdersService(
-      ordersRepo,
-      productsRepo,
-      storage,
-      () => products.semearCatalogoSeVazio(),
-      { config: configRepo, users: usersRepo, statuses: statusesRepo },
-      notifications,
-      notificacoesExternas,
-      finishesRepo,
-    ),
+    orders,
+    // Abandonados/recuperação (4.5/4.6): mesmo serviço da fachada,
+    // exposto p/ Cron e configuração no Personalizar.
+    recuperacao: orders.recuperacao,
   };
 }
 export type Servicos = ReturnType<typeof criarServicos>;

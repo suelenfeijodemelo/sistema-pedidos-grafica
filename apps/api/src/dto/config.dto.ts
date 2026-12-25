@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { whatsappBrValido } from '../domain/whatsapp';
+import { TEXTO_PADRAO_RECUPERACAO, VARIAVEIS_RECUPERACAO } from '@cardgraf/regras/recuperacao';
 import { LIMITES_RODAPE, rodapePadrao, type RodapeConfig } from '../domain/rodape';
 import {
   ANIMACOES_VITRINE,
@@ -443,3 +444,35 @@ export function clienteDto(c: {
     updatedAt: c.updatedAt,
   };
 }
+
+/**
+ * Recuperação de pedidos (Fase 2, item 4.6): configuração própria,
+ * fora da aparência — restaurar o visual do Personalizar nunca apaga
+ * nem desliga a recuperação. O marco `enabledSince` é do servidor:
+ * mensagem automática só para pedido criado depois de ligar.
+ */
+export const recuperacaoPedidosSchema = z.object({
+  enabled: z.boolean(),
+  text: z
+    .string()
+    .trim()
+    .min(20, 'Escreva a mensagem de recuperação (pelo menos 20 caracteres).')
+    .max(1000, 'A mensagem de recuperação ficou longa demais (máximo 1000 caracteres).')
+    .refine(
+      (texto) =>
+        [...texto.matchAll(/\{([^{}]+)\}/g)].every((m) =>
+          (VARIAVEIS_RECUPERACAO as readonly string[]).includes(m[1].trim()),
+        ),
+      'Use só as variáveis {nome}, {codigo}, {valor} e {link} na mensagem de recuperação.',
+    ),
+});
+export type RecuperacaoPedidosInput = z.infer<typeof recuperacaoPedidosSchema>;
+export interface RecuperacaoPedidosDto extends RecuperacaoPedidosInput {
+  /** Marco de estreia/religada registrado pelo servidor (null = nunca ligou). */
+  enabledSince: string | null;
+}
+export const RECUPERACAO_PADRAO: RecuperacaoPedidosDto = {
+  enabled: true,
+  text: TEXTO_PADRAO_RECUPERACAO,
+  enabledSince: null,
+};

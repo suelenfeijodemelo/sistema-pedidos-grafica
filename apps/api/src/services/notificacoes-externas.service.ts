@@ -51,7 +51,30 @@ interface PayloadExterno {
   /** Retrato p/ regenerar o PDF no retry (só pedido registrado). */
   pedido?: PedidoExterno;
   comPdf?: boolean;
+  /** Recuperação (4.6): ciclo e destinatário p/ revalidar antes de enviar. */
+  recuperacao?: { cycleStartedAt: string; recipientUserId: number };
 }
+
+export interface PedidoRecuperacaoExterno {
+  orderId: number;
+  code: string;
+  clientName: string;
+  cycleStartedAt: string;
+  recipientUserId: number;
+  email: string | null;
+  whatsapp: string | null;
+  mensagem: MensagemExterna;
+}
+
+export type ResultadoValidacaoRecuperacao =
+  | { acao: 'enviar'; destinoAtualizado?: string }
+  | { acao: 'adiar'; proximoEm: string; motivo: string }
+  | { acao: 'nao_enviado'; motivo: string };
+
+export type ValidadorRecuperacao = (
+  linha: NotificacaoExternaRegistro,
+  cycleStartedAt: string,
+) => Promise<ResultadoValidacaoRecuperacao>;
 
 interface Destinatario {
   userId: number | null;
@@ -74,6 +97,18 @@ export class NotificacoesExternasService {
      */
     private agendarPosResposta?: (tarefa: Promise<void>) => void,
   ) {}
+
+  private validadorRecuperacao?: ValidadorRecuperacao;
+
+  /** Liga a revalidação da recuperação (evita dependência circular). */
+  definirValidadorRecuperacao(validador: ValidadorRecuperacao) {
+    this.validadorRecuperacao = validador;
+  }
+
+  /** Últimas mensagens de recuperação p/ o detalhe da equipe. */
+  async ultimasRecuperacao(orderIds: number[]) {
+    return (await this.fila.ultimasRecuperacao?.(orderIds)) ?? [];
+  }
 
   /**
    * Roda o aviso sem travar a resposta quando há waitUntil: a tarefa
@@ -134,7 +169,68 @@ export class NotificacoesExternasService {
     });
   }
 
+  /**
+   * Recuperação (4.6): UM canal por ciclo — WhatsApp se o WAHA do
+   * sistema estiver ativo e houver número, senão e-mail Brevo. Sem
+   * canal viável, registra uma linha 'nao_enviado' com o motivo (o
+   * ciclo é consumido sem fingir envio). Dedupe pedido+ciclo+canal.
+   */
+  async enfileirarRecuperacao(dados: PedidoRecuperacaoExterno): Promise<boolean> {
+    const ativos = await this.canaisAtivos();
+    const whatsappViavel = Boolean(ativos.whatsapp && this.whatsapp.configurado && dados.whatsapp);
+    const emailViavel = Boolean(ativos.email && this.email.configurado && dados.email);
+    let channel: 'email' | 'whatsapp';
+    let destination = '';
+    let motivo: string | null = null;
+    if (whatsappViavel) {
+      channel = 'whatsapp';
+      destination = dados.whatsapp!;
+    } else if (emailViavel) {
+      channel = 'email';
+      destination = dados.email!;
+    } else if (dados.whatsapp) {
+      channel = 'whatsapp';
+      destination = dados.whatsapp;
+      motivo = !ativos.whatsapp ? 'DESLIGADO_NO_PERSONALIZAR' : 'WHATSAPP_NAO_CONFIGURADO';
+    } else if (dados.email) {
+      channel = 'email';
+      destination = dados.email;
+      motivo = !ativos.email ? 'DESLIGADO_NO_PERSONALIZAR' : 'EMAIL_NAO_CONFIGURADO';
+    } else {
+      channel = 'email';
+      motivo = 'SEM_CANAL_VALIDO';
+    }
+    const linha = await this.fila.reservar({
+      orderId: dados.orderId,
+      channel,
+      eventType: 'recuperacao_pagamento',
+      dedupeKey: `recuperacao:${dados.orderId}:${dados.cycleStartedAt}:${channel}`,
+      recipientUserId: dados.recipientUserId,
+      destination,
+      status: motivo ? 'nao_enviado' : 'pendente',
+      attempts: 0,
+      lastError: motivo,
+      nextAttemptAt: motivo ? null : agora(),
+      payload: JSON.stringify({
+        mensagem: dados.mensagem,
+        recuperacao: {
+          cycleStartedAt: dados.cycleStartedAt,
+          recipientUserId: dados.recipientUserId,
+        },
+      } satisfies PayloadExterno),
+      createdAt: agora(),
+      updatedAt: agora(),
+      sentAt: null,
+    });
+    return linha !== null;
+  }
+
   /** Interruptores do Personalizar (JSON da aparência; ausente = ligado). */
+  /** Interruptores atuais (recuperação revalida antes de enviar). */
+  async canaisRecuperacaoAtivos() {
+    return this.canaisAtivos();
+  }
+
   private async canaisAtivos(): Promise<{ email: boolean; whatsapp: boolean }> {
     try {
       const bruto = await this.config?.lerConfig('aparencia_fase2');
@@ -256,6 +352,32 @@ export class NotificacoesExternasService {
 
   private async enviarLinha(linha: NotificacaoExternaRegistro): Promise<void> {
     const payload = JSON.parse(linha.payload) as PayloadExterno;
+    // Recuperação revalida TUDO antes de enviar: pagou/cancelou/
+    // pendente/opt-out/horário/canal podem ter mudado desde a fila.
+    if (linha.eventType === 'recuperacao_pagamento' && this.validadorRecuperacao) {
+      const resultado = await this.validadorRecuperacao(
+        linha,
+        payload.recuperacao?.cycleStartedAt ?? '',
+      );
+      if (resultado.acao === 'adiar') {
+        await this.fila.atualizar(linha.id, {
+          status: 'pendente',
+          attempts: linha.attempts,
+          lastError: resultado.motivo,
+          nextAttemptAt: resultado.proximoEm,
+          updatedAt: agora(),
+        });
+        return;
+      }
+      if (resultado.acao === 'nao_enviado') return this.marcarNaoEnviado(linha, resultado.motivo);
+      if (resultado.destinoAtualizado && resultado.destinoAtualizado !== linha.destination) {
+        linha = { ...linha, destination: resultado.destinoAtualizado };
+        await this.fila.atualizar(linha.id, {
+          destination: resultado.destinoAtualizado,
+          updatedAt: agora(),
+        });
+      }
+    }
     const tentativas = linha.attempts + 1;
     try {
       if (linha.channel === 'email') {

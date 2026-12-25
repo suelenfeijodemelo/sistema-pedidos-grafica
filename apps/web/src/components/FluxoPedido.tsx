@@ -1,5 +1,5 @@
 import type { Pedido } from '../types';
-import { derivarFluxoPedido, type DadosFluxoPedido } from '../utils/format';
+import { derivarFluxoPedido, statusClientePedido, type DadosFluxoPedido } from '../utils/format';
 
 /**
  * Fluxo visual do pedido (linha do tempo/stepper do próprio sistema,
@@ -20,6 +20,7 @@ export function FluxoPedido({
   titulo = 'Fluxo do pedido',
   compacto = false,
   antesDoRegistro = false,
+  simplificado = false,
 }: {
   pedido?: Pedido | null;
   /** Alternativa ao pedido (ex.: prévia no registro, antes de salvar). */
@@ -28,11 +29,24 @@ export function FluxoPedido({
   compacto?: boolean;
   /** Prévia do carrinho/registro: fluxo do zero, sem etapa marcada. */
   antesDoRegistro?: boolean;
+  /** Cliente/orçamento: 5 etapas simples + pagamento separado (4.3). */
+  simplificado?: boolean;
 }) {
-  const derivado = derivarFluxoPedido(pedido ?? dados ?? {});
+  const cliente = simplificado ? statusClientePedido(pedido ?? dados ?? {}) : null;
+  const derivado = cliente
+    ? {
+        comCriacaoArte: false,
+        steps: cliente.steps.map((e) => ({ status: e.key, label: e.label })),
+        currentStep: cliente.currentStep,
+      }
+    : derivarFluxoPedido(pedido ?? dados ?? {});
   const fluxo = antesDoRegistro ? { ...derivado, currentStep: null } : derivado;
   const cancelado =
-    !antesDoRegistro && (pedido?.productionStatus === 'cancelado' || pedido?.status === 'cancelado' || dados?.status === 'cancelado');
+    !antesDoRegistro &&
+    (cliente?.key === 'cancelado' ||
+      pedido?.productionStatus === 'cancelado' ||
+      pedido?.status === 'cancelado' ||
+      dados?.status === 'cancelado');
   const etapaAtual = fluxo.currentStep != null ? fluxo.steps[fluxo.currentStep] : undefined;
 
   return (
@@ -49,7 +63,13 @@ export function FluxoPedido({
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
         <p className="font-bold">{titulo}</p>
         <p className="cg-descricao">
-          {fluxo.comCriacaoArte ? 'Com criação de arte' : 'Sem criação de arte'}
+          {cliente
+            ? antesDoRegistro
+              ? 'Recebido → Arte → Produção → Pronto → Entregue'
+              : `${cliente.detail} • Pagamento: ${cliente.paymentLabel}${cliente.delayed ? ' • prazo vencido' : ''}`
+            : fluxo.comCriacaoArte
+              ? 'Com criação de arte'
+              : 'Sem criação de arte'}
           {antesDoRegistro ? (
             ' • o fluxo começa após registrar o pedido'
           ) : etapaAtual ? (

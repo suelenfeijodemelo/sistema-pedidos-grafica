@@ -23,6 +23,8 @@ export interface EventoPedido {
   /** Chave anti-duplicação (ex.: `status:12:em_producao:2026-...`). */
   dedupe: string;
   incluirAtor?: boolean;
+  /** Pedido ligado ao aviso da equipe (clique abre o detalhe). */
+  orderId?: number | null;
 }
 
 /**
@@ -115,7 +117,7 @@ export class NotificationsService {
           type: evento.tipo,
           title: evento.titulo,
           message: evento.mensagem,
-          orderId: null,
+          orderId: evento.orderId ?? null,
           actorName: ator.name,
           dedupeKey: evento.dedupe,
           isRead: 0,

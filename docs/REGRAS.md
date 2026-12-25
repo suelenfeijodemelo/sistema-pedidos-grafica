@@ -251,6 +251,27 @@ no dev em 22/12/2026 junto da simplificação (registro em
 `docs/OPERACAO.md`); produção só com `PUBLICAR`. Detalhe no manual
 §59.
 
+
+## Fase 2, 4.3+4.5+4.6 — status do cliente, abandonados e recuperação (25/12/2026)
+
+Aprovadas pela Suelen todas as decisões A: um canal por ciclo
+(WhatsApp se o WAHA do sistema estiver ativo, senão Brevo); dias
+corridos da criação/recuperação em America/Recife; mensagem só para
+pedido criado depois de ligar o recurso (marco gravado pelo servidor,
+antigo entra no bloco sem mensagem); confirmado abaixo de 50%
+elegível, pendente em conferência pausa envio e abandono, sinal de
+50% confirmado sai de tudo; aba de abandonados com contador fora da
+lista principal, equipe vê e só a administradora recupera; automático
+só para conta com LGPD (e-mail verificado para e-mail), balcão manual;
+interruptor geral + opt-out da equipe por pedido/cliente registrado
+(“SAIR” automático só com entrada do WAHA no sistema); uma mensagem
+por ciclo, seg–sáb 8h–18h de Recife. Cliente vê
+Recebido/Arte/Produção/Pronto/Entregue com subtexto e pagamento
+separado; cancelado fora da linha do tempo, atrasado é aviso e status
+personalizado nunca vaza. Migration V21 aditiva só no D1 dev, 4 rotas
+novas (88 no total) e 19 testes novos (13 unitários + 6 de
+integração); produção só com `PUBLICAR`. Detalhe no manual §62.
+
 ## Tabelas de regras do negócio (levantadas em 15/12/2026)
 
 > Como ler: estas tabelas descrevem o que o **código faz hoje** na branch

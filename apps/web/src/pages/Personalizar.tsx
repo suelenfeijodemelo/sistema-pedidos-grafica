@@ -6,11 +6,17 @@ import { Rodape } from '../components/Rodape';
 import { Botao, Campo, ModalConfirmacao, classeInput } from '../components/ui';
 import { useToasts } from '../components/Toasts';
 import { configService, productsService } from '../services/cardgrafService';
-import type { Aparencia, PontoRetirada, Produto, StatusCopiaRestauracao } from '../types';
+import type {
+  Aparencia,
+  ConfiguracaoRecuperacao,
+  PontoRetirada,
+  Produto,
+  StatusCopiaRestauracao,
+} from '../types';
 import logoCardGraf from '../assets/logo-cardgraf.svg';
 import { normalizarAparencia, variaveisTema } from '../utils/tema';
 import { preservarInterruptoresAvisos } from '../utils/restauracao-personalizar';
-import { reais } from '../utils/format';
+import { dataBR, reais } from '../utils/format';
 import { comprimirImagemDoAparelho } from '../utils/imagem';
 
 /**
@@ -54,6 +60,34 @@ export function AbaPersonalizar({
   // Produtos só para o editor da vitrine (marcar nas seções e listar as
   // categorias reais). É a mesma listagem pública do catálogo, sem rota nova.
   const [produtos, setProdutos] = useState<Produto[]>([]);
+  // Recuperação de pedidos (4.6): seção própria, chave separada da
+  // aparência — restaurar o visual não apaga esta configuração.
+  const [recuperacao, setRecuperacao] = useState<ConfiguracaoRecuperacao | null>(null);
+  const [salvandoRecuperacao, setSalvandoRecuperacao] = useState(false);
+  useEffect(() => {
+    configService
+      .recuperacao()
+      .then((r) => setRecuperacao(r.recovery))
+      .catch((erro) =>
+        toasts.erro(erro, 'Erro ao carregar a recuperação de pedidos (o resto continua)'),
+      );
+  }, []);
+  async function salvarRecuperacao() {
+    if (!recuperacao) return;
+    setSalvandoRecuperacao(true);
+    try {
+      const r = await configService.salvarRecuperacao({
+        enabled: recuperacao.enabled,
+        text: recuperacao.text,
+      });
+      setRecuperacao(r.recovery);
+      toasts.sucesso('Recuperação de pedidos salva.');
+    } catch (erro) {
+      toasts.erro(erro, 'Não foi possível salvar a recuperação de pedidos');
+    } finally {
+      setSalvandoRecuperacao(false);
+    }
+  }
   useEffect(() => {
     productsService
       .listar()
@@ -440,6 +474,62 @@ export function AbaPersonalizar({
           </label>
         </section>
 
+        <section className="cg-card rounded-3xl border p-4">
+          <h3 className="cg-titulo">Recuperação de pedidos</h3>
+          <p className="cg-descricao">
+            Um dia depois do pedido sem sinal confirmado, o sistema envia uma única mensagem por
+            ciclo (segunda a sábado, das 8h às 18h), no WhatsApp se ele estiver ativo ou no e-mail.
+            Só recebe quem tem conta, aceitou os termos e — no e-mail — tem o endereço verificado;
+            pedido de balcão sem conta fica no bloco “Pedidos abandonados” para contato manual.
+            Pedidos antigos, de antes de ligar este recurso, não recebem mensagem automática.
+            Restaurar o padrão visual não apaga esta configuração.
+          </p>
+          {recuperacao ? (
+            <>
+              <label className="mt-3 flex min-h-11 items-center gap-2 font-semibold">
+                <input
+                  type="checkbox"
+                  className="h-5 w-5"
+                  checked={recuperacao.enabled}
+                  onChange={(e) => setRecuperacao({ ...recuperacao, enabled: e.target.checked })}
+                />
+                Enviar mensagem automática de recuperação
+              </label>
+              {recuperacao.enabledSince && (
+                <p className="cg-descricao">
+                  Ligado desde {dataBR(recuperacao.enabledSince)} — só pedidos criados depois dessa
+                  data entram na mensagem automática.
+                </p>
+              )}
+              <Campo rotulo="Texto da mensagem">
+                <textarea
+                  className={classeInput}
+                  rows={5}
+                  maxLength={1000}
+                  value={recuperacao.text}
+                  onChange={(e) => setRecuperacao({ ...recuperacao, text: e.target.value })}
+                />
+              </Campo>
+              <p className="cg-descricao">
+                Variáveis que o sistema troca sozinho: {'{nome}'} (primeiro nome), {'{codigo}'}{' '}
+                (código do pedido), {'{valor}'} (valor que falta pagar) e {'{link}'} (link do
+                sistema). Se faltar código, valor ou link no texto, o sistema acrescenta essas
+                informações no fim da mensagem.
+              </p>
+              <Botao
+                type="button"
+                className="mt-3 min-h-11"
+                disabled={salvandoRecuperacao}
+                onClick={() => void salvarRecuperacao()}
+              >
+                {salvandoRecuperacao ? 'Salvando...' : 'Salvar recuperação de pedidos'}
+              </Botao>
+            </>
+          ) : (
+            <p className="cg-descricao">Carregando recuperação de pedidos...</p>
+          )}
+        </section>
+
         <EditorRodape form={form} setForm={setForm} />
 
         <Campo rotulo="Aviso para todos (aparece no topo; vazio = sem aviso)">
@@ -660,8 +750,9 @@ export function AbaPersonalizar({
               </p>
             )}
             <p className="cg-descricao">
-              Não mudam: interruptores de avisos por e-mail/WhatsApp, pontos de retirada, produtos,
-              preços, valores de arte, pedidos, clientes, usuários e pagamentos.
+              Não mudam: interruptores de avisos por e-mail/WhatsApp, recuperação de pedidos, pontos
+              de retirada, produtos, preços, valores de arte, pedidos, clientes, usuários e
+              pagamentos.
             </p>
           </ModalConfirmacao>
         )}

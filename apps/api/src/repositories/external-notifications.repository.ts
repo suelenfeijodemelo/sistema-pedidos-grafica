@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, lte, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, lte, or, sql } from 'drizzle-orm';
 import { schema, type Db } from '../db/client';
 
 /**
@@ -22,6 +22,8 @@ export interface ExternalNotificationsRepository {
   reivindicarPendentes(agoraISO: string, limite: number): Promise<NotificacaoExternaRegistro[]>;
   /** Quantos e-mails já saíram desde o instante dado (teto diário Brevo). */
   contarEnviadosDesde(canal: string, desdeISO: string): Promise<number>;
+  /** Últimas linhas de recuperação dos pedidos (registro p/ equipe). */
+  ultimasRecuperacao?(orderIds: number[]): Promise<NotificacaoExternaRegistro[]>;
 }
 
 export class DrizzleExternalNotificationsRepository implements ExternalNotificationsRepository {
@@ -92,6 +94,21 @@ export class DrizzleExternalNotificationsRepository implements ExternalNotificat
       if (alteradas[0]) reivindicadas.push(alteradas[0]);
     }
     return reivindicadas;
+  }
+
+  ultimasRecuperacao(orderIds: number[]) {
+    return orderIds.length
+      ? this.db
+          .select()
+          .from(schema.externalNotifications)
+          .where(
+            and(
+              inArray(schema.externalNotifications.orderId, orderIds),
+              eq(schema.externalNotifications.eventType, 'recuperacao_pagamento'),
+            ),
+          )
+          .orderBy(desc(schema.externalNotifications.id))
+      : Promise.resolve([]);
   }
 
   async contarEnviadosDesde(canal: string, desdeISO: string): Promise<number> {
