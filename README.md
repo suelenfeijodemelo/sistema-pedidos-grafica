@@ -431,7 +431,8 @@ o pedido (não dá para se passar por outro cliente).
 
 - **Sessão expirada e Sair no celular** (manual §61, 22/12/2026,
   branch dev): token vencido leva ao login uma vez, sem avisos
-  vermelhos empilhados; Sair fixo no menu do celular.
+  vermelhos empilhados; Sair no rodapé do painel do menu do
+  celular, medido contra a viewport e visível sem rolar.
 
 - **Simplificação da compra** (manual §60, 22/12/2026, branch dev):
   cadastro de produto agrupado por características, configurador do
@@ -986,12 +987,25 @@ consulta de CEP é substituída por resposta falsa); a validação visual
 continua manual no link publicado, com a fumaça conferindo que ele
 responde.
 
+Na rodada agendada de testes de **23/12/2026**, o guarda-chuva
+confirmou as mesmas **84 rotas** (nenhuma nova ou alterada desde a
+Rodada 8B), sem erro conhecido novo: integração com **176 testes**
+em 20 arquivos, `npm run check` com **518 testes** e fumaça verde no
+dev (21 conferências, só leitura). A fumaça prova o dev publicado
+(Rodada 8B + simplificação + primeira correção do Sair); a segunda
+correção do Sair (manual §61) segue só na branch `dev`, aguardando
+cartões para publicar só no dev. Foi só teste e documentação;
+nenhum código mudou, nada foi publicado e produção não foi tocada.
+Em **25/12/2026**, a segunda correção do Sair foi publicada só no
+dev (518 testes, 176 de integração, fumaça de 21 conferências verde);
+falta o reteste no aparelho e produção segue intocada.
+
 Na **Rodada 8B da Fase 1** (acabamentos configuráveis, manual §59),
 foram preparados 28 testes novos (16 unitários + 12 de integração) e
-6 rotas novas de `finishes` (84 no total); a expectativa após a
-documentação é de **511 testes** no total e **176 de integração**.
-Até rodar e registrar, não se afirma `npm run check` verde, publicação
-no dev nem fumaça dessa rodada; produção intocada.
+6 rotas novas de `finishes` (84 no total), com suíte de **511 testes**
+no total e **176 de integração**; publicada só no dev em 22/12/2026
+junto da simplificação da compra (migration V20 só no D1 dev, fumaça
+verde); produção intocada.
 
 Em **22/12/2026**, com nova autorização da dona, a Rodada 7 da Fase 1
 (responsáveis por etapa, manual §57) foi publicada só no dev, sem

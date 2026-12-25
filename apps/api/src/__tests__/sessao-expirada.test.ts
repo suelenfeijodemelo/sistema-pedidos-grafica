@@ -4,6 +4,7 @@ import {
   adicionarToastSemDuplicar,
   ehSessaoExpirada,
 } from '../../../web/src/utils/sessao-expirada';
+import { calcularPainelMenuMobile } from '../../../web/src/utils/menu-mobile';
 
 // Raiz do repositório (sem a classe URL: conflita nos tipos do projeto).
 const raiz = `${decodeURIComponent(import.meta.url.replace('file://', '')).split('/apps/api/src/__tests__/')[0]}/`;
@@ -43,12 +44,43 @@ describe('sessão expirada não empilha aviso nem prende a pessoa', () => {
     expect(pilha.length).toBeLessThanOrEqual(3);
   });
 
-  it('menu do celular mantém o Sair visível (fixo no fim do painel)', () => {
+  // Reteste da Suelen (22/12/2026, print das 21:11): o Sair "sticky"
+  // continuou fora da vista. A checagem anterior só procurava a
+  // palavra sticky no CSS — não media a viewport. O painel abria
+  // abaixo de um topo alto com teto de 100dvh - 7rem, então o fim
+  // dele (e o Sair) nascia abaixo da tela. Agora a regressão mede a
+  // geometria com menu mais alto que a viewport.
+  it('painel do menu cabe na viewport mesmo abaixo de topo alto', () => {
+    // Print dela: viewport de celular ~740px, topo (perfil + busca +
+    // categorias) terminando por volta de 300px, lista da equipe com
+    // 10 itens de 44px + respiros = bem mais que o espaço restante.
+    const alturaViewport = 740;
+    const painel = calcularPainelMenuMobile(300, alturaViewport);
+    expect(painel.topo).toBeGreaterThanOrEqual(300);
+    expect(painel.topo + painel.alturaMaxima).toBeLessThanOrEqual(alturaViewport);
+    // Sobra espaço para itens rolando + rodapé do Sair (44px).
+    expect(painel.alturaMaxima).toBeGreaterThan(44);
+  });
+
+  it('painel sobrepõe em vez de nascer fora da tela (celular deitado)', () => {
+    const painel = calcularPainelMenuMobile(380, 400);
+    expect(painel.topo + painel.alturaMaxima).toBeLessThanOrEqual(400);
+    expect(painel.alturaMaxima).toBeGreaterThanOrEqual(160);
+  });
+
+  it('Sair fica fora da área que rola, no rodapé do painel medido', () => {
     const menu = ler('apps/web/src/components/MenuNavegacao.tsx');
     const css = ler('apps/web/src/index.css');
-    expect(menu).toContain("item.chave === 'sair'");
-    expect(css).toContain('.cg-nav-sair');
-    expect(css).toMatch(/\.cg-nav-sair\s*\{[^}]*position:\s*sticky/);
+    // Estrutura: itens roláveis separados; Sair renderizado depois,
+    // fora de .cg-nav-itens.
+    expect(menu).toContain('cg-nav-itens');
+    expect(menu.indexOf('cg-nav-sair')).toBeGreaterThan(menu.indexOf('cg-nav-itens'));
+    expect(menu).toContain('calcularPainelMenuMobile');
+    // Painel fixo na viewport com rolagem só nos itens; nada de
+    // sticky no fim da lista (foi o que falhou no aparelho).
+    expect(css).toMatch(/\.cg-nav-principal\.cg-nav-aberta\s*\{[^}]*position:\s*fixed/);
+    expect(css).toMatch(/\.cg-nav-itens\s*\{[^}]*overflow-y:\s*auto/);
+    expect(css).not.toMatch(/\.cg-nav-sair\s*\{[^}]*position:\s*sticky/);
   });
 
   it('App ouve a expiração e leva à tela de login', () => {

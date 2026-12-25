@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { calcularPainelMenuMobile, type PainelMenuMobile } from '../utils/menu-mobile';
 
 export interface ItemNavegacao {
   chave: string;
@@ -16,14 +17,44 @@ export interface ItemNavegacao {
  * Acessível: aria-label/expanded/controls no botão, fecha ao escolher
  * item, ao tocar fora e com Esc (devolvendo o foco ao botão); ao abrir,
  * o foco vai para o primeiro item.
+ * No celular o painel é medido contra a viewport real
+ * (utils/menu-mobile.ts) e o Sair fica no rodapé do painel, FORA da
+ * área que rola: lista mais alta que a tela rola só nos itens, e o
+ * Sair aparece sem rolar em todos os perfis logados. (A tentativa
+ * anterior, Sair sticky no fim da lista, nasceu fora da tela porque
+ * o painel passava do fim da viewport — reteste de 22/12/2026.)
  * O sino fica fora daqui, no canto do topo; o contato ("Fale por
  * WhatsApp") fica no rodapé, um único por tela.
  */
 export function MenuNavegacao({ itens }: { itens: ItemNavegacao[] }) {
   const [aberto, setAberto] = useState(false);
+  const [painel, setPainel] = useState<PainelMenuMobile | null>(null);
   const idMenu = useId();
   const botaoRef = useRef<HTMLButtonElement>(null);
   const navRef = useRef<HTMLElement>(null);
+
+  // Mede o fim real do topo e limita o painel ao que cabe na
+  // viewport; em telas >=768px a linha volta ao fluxo (sem medida).
+  const medirPainel = useCallback(() => {
+    if (window.innerWidth >= 768) {
+      setPainel(null);
+      return;
+    }
+    const topo = botaoRef.current?.closest('header');
+    const fimDoTopo = topo ? topo.getBoundingClientRect().bottom : 0;
+    setPainel(calcularPainelMenuMobile(fimDoTopo, window.innerHeight));
+  }, []);
+
+  useEffect(() => {
+    if (!aberto) return;
+    medirPainel();
+    window.addEventListener('resize', medirPainel);
+    window.addEventListener('orientationchange', medirPainel);
+    return () => {
+      window.removeEventListener('resize', medirPainel);
+      window.removeEventListener('orientationchange', medirPainel);
+    };
+  }, [aberto, medirPainel]);
 
   // Fecha com Esc (foco volta ao botão) e ao tocar/clicar fora.
   useEffect(() => {
@@ -90,25 +121,52 @@ export function MenuNavegacao({ itens }: { itens: ItemNavegacao[] }) {
         id={idMenu}
         aria-label="Navegação principal"
         // basis-full: no desktop os itens ocupam a linha de baixo do topo;
-        // no celular o painel aberto é absoluto (ver index.css).
+        // no celular o painel aberto é fixo e medido (ver index.css e
+        // utils/menu-mobile.ts) para caber inteiro na viewport.
+        style={
+          aberto && painel ? { top: painel.topo, maxHeight: painel.alturaMaxima } : undefined
+        }
         className={`cg-nav-principal cg-abas basis-full gap-2 pb-1 ${aberto ? 'cg-nav-aberta' : ''}`}
       >
-        {itens.map((item) => (
-          <button
-            key={item.chave}
-            type="button"
-            aria-current={item.ativo ? 'page' : undefined}
-            onClick={() => {
-              setAberto(false);
-              item.aoEscolher();
-            }}
-            className={`flex min-h-11 shrink-0 items-center rounded-full px-4 py-2 text-left text-sm font-bold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white md:min-h-10 ${item.chave === 'sair' ? 'cg-nav-sair ' : ''}${
-              item.ativo ? 'cg-primaria' : 'bg-white/10 text-white'
-            }`}
-          >
-            {item.rotulo}
-          </button>
-        ))}
+        {/* Itens que rolam (só eles): lista mais alta que a tela não
+            empurra o Sair para fora da vista. */}
+        <div className="cg-nav-itens">
+          {itens
+            .filter((item) => item.chave !== 'sair')
+            .map((item) => (
+              <button
+                key={item.chave}
+                type="button"
+                aria-current={item.ativo ? 'page' : undefined}
+                onClick={() => {
+                  setAberto(false);
+                  item.aoEscolher();
+                }}
+                className={`flex min-h-11 shrink-0 items-center rounded-full px-4 py-2 text-left text-sm font-bold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white md:min-h-10 ${
+                  item.ativo ? 'cg-primaria' : 'bg-white/10 text-white'
+                }`}
+              >
+                {item.rotulo}
+              </button>
+            ))}
+        </div>
+        {/* Sair no rodapé do painel, fora da área que rola: visível
+            sem rolar ao abrir o menu, em todos os perfis logados. */}
+        {itens
+          .filter((item) => item.chave === 'sair')
+          .map((item) => (
+            <button
+              key={item.chave}
+              type="button"
+              onClick={() => {
+                setAberto(false);
+                item.aoEscolher();
+              }}
+              className="cg-nav-sair flex min-h-11 shrink-0 items-center rounded-full bg-white/10 px-4 py-2 text-left text-sm font-bold whitespace-nowrap text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white md:min-h-10"
+            >
+              {item.rotulo}
+            </button>
+          ))}
       </nav>
     </>
   );

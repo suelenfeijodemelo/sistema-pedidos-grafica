@@ -207,11 +207,15 @@ video {
 .cg-nav-principal.cg-nav-aberta {
   display: flex;
   flex-direction: column;
-  position: absolute;
+  /* Fixo na viewport e medido no componente (topo/alturaMaxima de
+     utils/menu-mobile.ts): o painel inteiro cabe na tela, mesmo
+     abrindo abaixo de um topo alto. Sem a medida (primeiro quadro),
+     o teto abaixo já mantém o fim do painel dentro da viewport. */
+  position: fixed;
   inset-inline: 0.75rem;
-  top: calc(100% + 0.5rem);
-  max-height: calc(100dvh - 7rem);
-  overflow-y: auto;
+  top: 0.75rem;
+  max-height: calc(100dvh - 1.5rem);
+  overflow: hidden;
   overscroll-behavior: contain;
   padding: 0.75rem;
   border-radius: 1.25rem;
@@ -219,6 +223,15 @@ video {
   color: #ffffff;
   box-shadow: 0 18px 40px rgb(0 0 0 / 0.35);
   z-index: 50;
+}
+/* Só os itens rolam; o Sair fica no rodapé do painel, sempre visível. */
+.cg-nav-principal .cg-nav-itens {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 @media (min-width: 768px) {
   .cg-nav-principal,
@@ -234,6 +247,9 @@ video {
     border-radius: 0;
     background: transparent;
     box-shadow: none;
+  }
+  .cg-nav-principal .cg-nav-itens {
+    display: contents;
   }
 }
 /*
@@ -872,13 +888,15 @@ summary:focus-visible { outline: 3px solid var(--cg-primaria); outline-offset: 2
   .imagem-expansivel, .imagem-expandida { transition: none; animation: none; }
 }
 
-/* Sair sempre alcançável no menu do celular (22/12/2026): a lista da
-   equipe é longa e o Sair ficava no fim da rolagem, fora da vista.
-   Fixo no fim do painel aberto; em telas maiores segue em linha. */
+/* Sair sempre visível no menu do celular (22/12/2026; reteste das
+   21:11): a tentativa anterior (sticky no fim da lista rolável)
+   nasceu fora da tela porque o painel passava do fim da viewport.
+   Agora o Sair é o rodapé do painel medido, fora da área que rola
+   (.cg-nav-itens): aparece sem rolar, mesmo com a lista da equipe
+   mais alta que a tela. Em telas maiores segue em linha. */
 @media (max-width: 767px) {
   .cg-nav-principal .cg-nav-sair {
-    position: sticky;
-    bottom: 0;
+    flex: none;
     margin-top: 0.5rem;
     background: #b91c1c;
     color: #ffffff;

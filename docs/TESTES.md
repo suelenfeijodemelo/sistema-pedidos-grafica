@@ -13,7 +13,7 @@ novas (Rodada 2) e a tela "Registrar pagamento" sobre essa API
 resultado esperado de cada teste vir da **regra combinada**, não do
 comportamento atual do código.
 
-> **Contagem conferida no código em 22/12/2026:** são **84 rotas** `/api`.
+> **Contagem conferida no código em 23/12/2026:** são **84 rotas** `/api`.
 > Eram 69 até o Passo 8, Rodada 2, que acrescentou as 4 rotas de
 > pagamentos do pedido; a Fase 1, Rodada 6 acrescentou as 3 rotas de
 > restaurar padrão/cópia/desfazer do Personalizar, a Rodada 7 as 2 de
@@ -161,10 +161,38 @@ comportamento atual do código.
 > obrigatório/grupo única e recusas (duplicado, outro produto,
 > inativo, quantidade fora) sem gravar, retrato imutável após
 > mudar/desativar cadastro e vínculo e pedido antigo preservado.
-> Expectativa após esta documentação: **511 testes** no total e **176
-> de integração**. Publicação no dev, migration V20 no D1 dev,
-> `npm run check` e fumaça da Rodada 8B **ainda não são afirmados**
-> (registro pendente em `docs/OPERACAO.md`); produção intocada.
+> Suíte da rodada: **511 testes** no total e **176 de integração**.
+> Publicada só no dev em 22/12/2026 junto da simplificação da compra
+> (migration V20 só no D1 dev, versão
+> `14d28844-f098-41d1-8378-b440d4409403`, fumaça verde; registro em
+> `docs/OPERACAO.md`); produção intocada.
+>
+> **Rodada agendada de 23/12/2026:** as rotas do dia continuam as
+> **84** (nenhuma rota nova ou alterada desde a Rodada 8B; o
+> guarda-chuva de cobertura conferiu código × inventário × este
+> documento) e nenhum erro conhecido novo apareceu (nenhum
+> `it.fails` ativo). `npm run test:integracao` passou com **176
+> testes** em 20 arquivos; `npm run check` passou com typecheck,
+> lint, **518 testes** em 54 arquivos e build (os 7 testes a mais
+> desde os 511 são da simplificação da compra e da correção
+> sessão expirada/Sair no celular, manual §60–§61);
+> `npm run test:fumaca` passou no ambiente dev, só leitura (21
+> conferências, canais de e-mail/WhatsApp desligados e
+> `/api/orders` sem login 401). A fumaça prova o dev publicado
+> (Rodada 8B + simplificação + primeira correção do Sair); a
+> segunda correção do Sair (painel medido na viewport, manual
+> §61) está só na branch `dev`, aguardando a Suelen confirmar
+> atenção aos cartões para publicar só no dev — por isso o JS no
+> ar ainda não é o da branch. Nesta rodada só documentação foi
+> atualizada (registro da rodada e correção do estado de
+> publicação da Rodada 8B, que estava como pendente); nenhum
+> código mudou, nada foi publicado e produção não foi tocada.
+> Em 25/12/2026 a segunda correção do Sair foi publicada só no dev
+> (check com 518 testes, integração com 176 e fumaça de 21
+> conferências verdes; bundle ao vivo com `cg-nav-itens`).
+> Continuam fora desta prova a leitura visual/logada no aparelho,
+> D1/R2 reais além da fumaça pública do dev, consulta real de CEP
+> e envio real de e-mail/WhatsApp.
 
 > **Rodada agendada de 21/12/2026:** as rotas do dia são as **78**
 > (5 novas desde 19/12: 3 da Rodada 6 e 2 da Rodada 7, já com casos

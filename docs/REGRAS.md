@@ -246,8 +246,8 @@ Retrato em `order_item_finishes` e totais de acabamentos por
 item/pedido em orçamento/WhatsApp/PDF/e-mail; pedido antigo
 preservado. Migration V20 (D1/Postgres) sem seed, 6 rotas novas de
 `finishes` (84 no total) e 28 testes novos (16 unitários + 12 de
-integração; expectativa de 511 no total/176 de integração, sem afirmar
-check/deploy/fumaça ainda). Publicação no dev pendente (registro em
+integração; suíte de 511 no total/176 de integração). Publicada só
+no dev em 22/12/2026 junto da simplificação (registro em
 `docs/OPERACAO.md`); produção só com `PUBLICAR`. Detalhe no manual
 §59.
 

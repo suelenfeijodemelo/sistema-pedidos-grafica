@@ -747,7 +747,7 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     pendente.
 
 51. **Fase 1, Rodada 8B — acabamentos configuráveis** (manual §59,
-    22/12/2026, publicação no dev pendente, migration V20): decisões
+    22/12/2026, publicada só no dev, migration V20): decisões
     6A/7A/8A — estrutura vazia sem seed, preços só do painel da
     administradora (nenhum grátis inventado; zero só explícito, no
     cadastro ou no vínculo) e prazo pelo maior adicional. Área
@@ -770,9 +770,9 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     orçamento/WhatsApp/PDF/e-mail; antigo preservado. V20 D1/Postgres
     sem seed; 6 rotas novas de `finishes` (só a foto é pública), são
     **84 rotas**. 28 testes novos (16 unitários + 12 integração;
-    expectativa 511 total/176 integração, sem afirmar
-    check/deploy/fumaça ainda). Decisão 10 (cartão) pendente; produção
-    só com `PUBLICAR`.
+    suíte de 511 total/176 integração, publicada só no dev em
+    22/12/2026 com fumaça verde). Decisão 10 (cartão) pendente;
+    produção só com `PUBLICAR`.
 
 52. **Simplificação da compra** (manual §60, 22/12/2026, branch dev):
     cadastro agrupado por características (m² sem tamanhos/cores na
@@ -787,5 +787,10 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     branch dev): 401 `NAO_AUTENTICADO` com token guardado limpa a
     sessão uma vez no `apiClient` e o App vai ao login — nunca voltar
     a empilhar toast de erro repetido (dedupe + teto de 3 em
-    `utils/sessao-expirada.ts`) nem esconder o Sair no fim da rolagem
-    do menu mobile (`.cg-nav-sair` fixo no painel).
+    `utils/sessao-expirada.ts`) nem esconder o Sair no menu mobile:
+    painel fixo **medido** contra a viewport (`utils/menu-mobile.ts`,
+    começa abaixo do topo real e cabe inteiro na tela), só os itens
+    rolam (`.cg-nav-itens`) e o Sair é o rodapé fora da rolagem —
+    sticky no fim da lista já falhou no aparelho (reteste 22/12/2026
+    21:11) porque o painel passava do fim da viewport; teste de menu
+    precisa medir geometria, não procurar palavra no CSS.

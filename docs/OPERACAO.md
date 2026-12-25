@@ -378,3 +378,34 @@ acabamentos configuráveis (manual §59), juntas na branch `dev`.
 6. Não testado: visual/logada no aparelho da dona (cadastro agrupado,
    configurador, carrinho limpo e acabamentos). Produção intocada;
    produção só com a Suelen escrever `PUBLICAR`.
+
+## Registro da publicação da segunda correção do Sair no dev (25/12/2026)
+
+Publicado **somente no dev** em 25/12/2026, com a Suelen atenta aos
+cartões: segunda correção do Sair no menu do celular (manual §61,
+painel medido na viewport, `.cg-nav-itens` rolando e Sair como
+rodapé fora da rolagem). Sem migration nova.
+
+1. Testes antes de publicar: `npm run check` verde (typecheck, lint,
+   **518 testes** e build), `npm run test:integracao` verde com
+   **176 testes** em 20 arquivos e dry-run do dev conferindo
+   `cardgraf-db-dev`, `cardgraf-arquivos-dev`, ASSETS e
+   `APP_NAME = "CardGraf SG (dev)"`.
+2. Worker `cardgraf-sistema-dev` publicado na versão
+   `9cb963ef-74c8-4e4d-83c2-18fb91d57d14`, deployment
+   `c402d91d-9a75-4d22-9452-164d8ead73d4`, com **100% do tráfego do
+   dev**, preservando D1/R2 do dev, `JWT_SECRET` só pelo nome/binding
+   (`inherit`), Cron `*/30 * * * *`, observability/logs,
+   assets/`_headers`, SPA (`run_worker_first` só `/api/*`) e canais
+   de e-mail/WhatsApp desligados no dev. Contagens do D1 dev
+   preservadas: 18 produtos, 5 pedidos, 2 usuários e 0 acabamentos.
+3. Fumaça verde com **21 conferências** contra
+   https://cardgraf-sistema-dev.cardgraf-sg.workers.dev; bundle ao
+   vivo contém `cg-nav-itens` e o `.cg-nav-sair` sem `sticky`;
+   `GET /api/finishes` sem login responde 401.
+4. Tabela temporária de staging `_deploy_staging_sair2` (12 partes,
+   pacote conferido por tamanho e SHA-256) apagada após a
+   publicação e conferida ausente.
+5. Não testado: reteste visual/logada no aparelho da dona (Sair
+   visível sem rolar no menu do celular). Produção intocada;
+   produção só com a Suelen escrever `PUBLICAR`.

@@ -17,8 +17,15 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
   `dev`)**: token vencido não empilha mais avisos vermelhos
   `NAO_AUTENTICADO` cobrindo a tela — a sessão é limpa uma vez e a
   tela vai ao login; toast idêntico não duplica (teto de 3) e o Sair
-  fica fixo e alcançável no menu do celular em todos os perfis
-  logados. Manual §61.
+  fica no rodapé do painel do menu do celular, fora da área que
+  rola e visível sem rolar em todos os perfis logados (a primeira
+  tentativa, sticky no fim da lista, nasceu fora da tela no reteste
+  da Suelen — painel agora é medido contra a viewport). Manual §61.
+  A segunda correção foi publicada só no dev em 25/12/2026 (Worker
+  versão `9cb963ef-74c8-4e4d-83c2-18fb91d57d14`, 518 testes, 176 de
+  integração, fumaça de 21 conferências verde e bundle ao vivo com
+  `cg-nav-itens`); falta o reteste no aparelho da Suelen e produção
+  segue intocada.
 
 ### Adicionado
 
@@ -327,6 +334,22 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ### Testado
 
+- **Rodada agendada de testes de integração (23/12/2026, branch `dev`)**:
+  conferência das rotas do dia confirmou as mesmas **84 rotas**
+  (nenhuma nova ou alterada desde a Rodada 8B), sem erro conhecido
+  novo. `npm run test:integracao` passou com **176 testes** em 20
+  arquivos; `npm run check` passou com typecheck, lint, **518
+  testes** em 54 arquivos e build; `npm run test:fumaca` passou no
+  ambiente dev, só leitura (21 conferências), provando o dev
+  publicado (Rodada 8B + simplificação + primeira correção do
+  Sair) — a segunda correção do Sair (manual §61) segue só na
+  branch `dev`, aguardando cartões para publicar só no dev. Só
+  documentação foi atualizada (registro da rodada e estado de
+  publicação da Rodada 8B); nenhum código mudou, nada foi
+  publicado e produção não foi tocada. Não foram testados leitura
+  visual/logada no aparelho, D1/R2 reais além da fumaça pública do
+  dev, consulta real de CEP nem envio real de e-mail/WhatsApp.
+  Manual §39 e `docs/TESTES.md`.
 - **Rodada agendada de testes de integração (21/12/2026, branch `dev`)**:
   conferência das rotas do dia confirmou **78 rotas** (5 novas desde
   19/12: 3 da Rodada 6 e 2 da Rodada 7, já com casos completos), sem

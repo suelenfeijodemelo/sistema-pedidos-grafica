@@ -1697,6 +1697,24 @@ há teste com D1/R2 reais da Cloudflare, consulta de CEP real
 Nenhuma dependência nova foi instalada (custo zero) e produção não foi
 tocada: é só teste e documentação, na branch `dev`.
 
+**Rodada agendada de 23/12/2026:** a conferência das rotas do dia
+confirmou as mesmas **84 rotas** (nenhuma nova ou alterada desde a
+Rodada 8B da Fase 1), sem erro conhecido novo. Rodaram de verdade:
+`npm run test:integracao` (**176 testes** em 20 arquivos),
+`npm run check` (typecheck, lint, **518 testes** em 54 arquivos e
+build) e `npm run test:fumaca` no link dev, só leitura (21
+conferências), com canais de e-mail/WhatsApp desligados e rota
+protegida barrando visitante. A fumaça prova o dev publicado
+(Rodada 8B + simplificação + primeira correção do Sair); a segunda
+correção do Sair (painel medido na viewport, §61) está só na branch
+`dev`, aguardando a Suelen confirmar atenção aos cartões para
+publicar só no dev. Só documentação foi atualizada nesta rodada
+(registro da rodada e estado de publicação da Rodada 8B); nenhum
+código mudou, nada foi publicado e produção não foi tocada. Não
+foram testados nesta rodada: leitura visual/logada no aparelho,
+D1/R2 reais além da fumaça pública do dev, consulta real de CEP e
+envio real de e-mail/WhatsApp.
+
 **Rodada agendada de 21/12/2026:** a conferência das rotas do dia
 confirmou **78 rotas** (5 novas desde 19/12: 3 da Rodada 6 e 2 da
 Rodada 7 da Fase 1, já com casos completos e no inventário), sem erro
@@ -2983,8 +3001,28 @@ empilhados cobrindo a tela, e no menu não aparecia como sair.
   o App, que leva à tela de login (visitante sem token e senha errada
   não são expiração). Toast idêntico não duplica e a pilha tem teto
   de 3 (`utils/sessao-expirada.ts`). No menu do celular, o Sair fica
-  fixo no fim do painel aberto (`.cg-nav-sair`), alcançável em todos
+  no rodapé do painel aberto (`.cg-nav-sair`), alcançável em todos
   os perfis logados.
+- **Reteste que falhou (print das 21:11, mesma noite):** a primeira
+  correção pôs o Sair com `position: sticky` no fim da lista
+  rolável e limitou o painel a `100dvh - 7rem` — mas o painel abre
+  abaixo de um topo alto (perfil, busca e categorias, bem mais que
+  7rem), então o fim do painel e o Sair nasciam fora da tela. A
+  checagem anterior só procurava a palavra "sticky" no CSS e não
+  media a viewport: teste verde não provou a tela. Correção de
+  verdade: o painel é fixo e **medido** contra a viewport real
+  (`utils/menu-mobile.ts` — começa logo abaixo do topo medido e a
+  altura máxima é o que sobra até o fim da tela), só os itens rolam
+  (`.cg-nav-itens`) e o Sair é o rodapé do painel, fora da área que
+  rola: visível sem rolar mesmo com a lista da equipe mais alta que
+  a tela, em todos os perfis logados.
+- **Publicação:** a segunda correção entrou só no dev em
+  25/12/2026 (Worker versão
+  `9cb963ef-74c8-4e4d-83c2-18fb91d57d14`, fumaça de 21 conferências
+  verde, bundle ao vivo com `cg-nav-itens` e `.cg-nav-sair` sem
+  `sticky`); falta o reteste da Suelen no aparelho e produção segue
+  intocada.
 - **Teste de regressão:** `sessao-expirada.test.ts` (expiração ×
   visitante/senha errada, aviso repetido uma vez só, teto da pilha,
-  Sair fixo no menu e App indo ao login).
+  geometria do painel com topo alto e celular deitado cabendo na
+  viewport, Sair fora da área que rola e App indo ao login).
