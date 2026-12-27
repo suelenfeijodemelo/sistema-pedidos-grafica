@@ -11,6 +11,18 @@ máximo de 3 itens por rodada, branch/ambiente dev e produção somente
 quando ela escrever `PUBLICAR`. Se um pedido contradisser
 `docs/REGRAS.md`, avise antes de executar.
 
+## Como conduzir a rodada
+
+1. Confirme o pedido, os limites e a autorização com Suelen. Leia a
+   [governança](docs/REGRAS.md#governança-da-rodada) e as 18 regras de trabalho.
+2. Confira o checkout, a referência remota de `dev` e os commits paralelos.
+   Registre o SHA inicial. Preserve o trabalho alheio e comunique sobreposições.
+3. Consulte as regras abaixo pelo identificador. A regra 18 é de concorrência.
+   A antiga segunda regra 18 agora é 18B, sobre visitantes. Os números 19–66
+   permanecem estáveis. Contagens e publicações datadas descrevem cada rodada.
+4. Compare a validação com a [baseline](docs/TESTES.md#baseline-cloud-da-rodada-01).
+   Registre pendências no [roadmap](README.md#roadmap) e relate a entrega pela regra 15.
+
 ## O projeto em uma frase
 
 Pedidos e orçamentos de uma gráfica online (Recife/PE): registra o pedido,
@@ -22,7 +34,7 @@ permissões e visão do cliente com catálogo. Produção: **Cloudflare gratuita
 ## Comandos (rode antes de entregar qualquer mudança)
 
 ```bash
-npm install            # dependências (workspaces apps/api e apps/web)
+npm ci                 # instalação pelo lockfile em checkout novo
 npm run typecheck      # TypeScript backend + frontend
 npm run lint           # ESLint
 npm test               # unitários + integração (Vitest) — regras críticas
@@ -30,13 +42,66 @@ npm run test:integracao # só integração: Hono real + SQLite real (docs/TESTES
 npm run test:fumaca    # fumaça só leitura do link dev (nunca produção)
 npm run test:coverage  # cobertura (domínio deve ficar perto de 100%)
 npm run build          # compila o frontend e confere o backend
-npm run check          # tudo acima, em sequência
-npm run format         # Prettier
+npm run check          # typecheck, lint, test e build, nessa ordem
+npm run format:check   # Prettier em modo de leitura
+npm run format         # reescreve arquivos, só no escopo autorizado
 ```
 
 Rodar local: `npm run db:migrate:local`, `npm run dev:api` (8787) e
 `npm run dev` (5173) — ou `docker compose up --build`. Detalhes em
 `docs/INSTALACAO.md`.
+
+## Nunca faça
+
+- Colocar segredo no código (`JWT_SECRET`, senhas, tokens). Segredos ficam
+  em `.dev.vars` (local), `.env` (Docker) e `wrangler secret` (produção) —
+  todos fora do Git.
+- Editar migration já aplicada (`apps/api/migrations/V<N>__*.sql` é
+  imutável): crie a próxima com `npm run db:migration:nova -- descricao`.
+- Enfraquecer permissão/autenticação "para facilitar o teste".
+- Trocar a hospedagem de produção sem combinar: é Cloudflare gratuita.
+- Remover/renomear rota, campo de DTO ou código de erro sem atualizar
+  frontend, testes, coleção do Postman (`docs/postman/`) e manual.
+
+## Convenção de commits no GitHub (pedido da Suelen)
+
+Cada parte pedida vira **um commit separado por tema**, com mensagem clara em
+pt-BR no estilo convencional — nada de commit gigante genérico:
+
+```
+feat: parcelas e duas entradas de pagamento
+feat: catálogo do cliente com busca e categorias
+fix: editar produto não zera mais o preço
+docs: manual Windows e Linux Mint
+test: regras de sinal de 50% e arte de R$ 40
+chore: migration V3 da Fase 2
+```
+
+- Prefixos: `feat` (novidade), `fix` (correção), `docs` (documentação),
+  `test` (testes), `chore` (manutenção/migration/configuração).
+- A descrição diz **o que mudou**; quando ajudar, uma segunda linha explica
+  **por quê**. Ex.: `feat: cliente só finaliza pagando 50% de sinal`.
+- Vale para esta rodada e para as próximas: ao entregar uma alteração,
+  separe os commits por tema (pagamento, catálogo, clientes, personalização,
+  LGPD, docs, testes...) na ordem em que foram feitos.
+
+## Checklist de revisão (para o assistente e para a Suelen)
+
+- [ ] `npm run check` verde (typecheck + lint + testes + build)
+- [ ] Regra nova/alterada tem teste unitário (domínio ou service com mock)
+- [ ] Rota nova/alterada entra no inventário de integração (`__tests__/integracao/rotas.ts`) e no `docs/TESTES.md` — o guarda-chuva falha sem isso; erro conhecido = `it.fails` listado, nunca ajustar o teste
+- [ ] Entrada nova tem DTO com Zod; saída nova não vaza campo interno
+- [ ] Erro novo tem código no catálogo + mensagem pt-BR + toast/modal na tela
+- [ ] Listagem nova é paginada e sem N+1; filtro novo tem índice (migration)
+- [ ] Mudança de banco veio como nova migration `V<N>__...sql` + schema Drizzle
+- [ ] README/manual/Postman atualizados se rota, comando ou fluxo mudou
+- [ ] Nenhum segredo, dado de cliente real ou arquivo `.env`/`.dev.vars` no diff
+
+## Como pedir uma revisão ao assistente
+
+Exemplo de prompt: "Leia o AGENTS.md e o README. Revise meu diff procurando
+quebra das regras de negócio, vazamento em DTO, erro sem código/toast e
+N+1. Rode `npm run check` e corrija o que falhar, explicando em pt-BR."
 
 ## Arquitetura e onde mexer
 
@@ -83,6 +148,11 @@ Abas pesadas são carregadas com `React.lazy` (code splitting).
   explicando o porquê (a dona está aprendendo com o código).
 
 ## Regras de negócio que NÃO podem quebrar
+
+Aplique as decisões posteriores ao ler o histórico. Para prazos, veja o
+manual §23.3 e a regra 35. Para permissões personalizadas, veja a regra 55.
+Os contatos da regra 9 descrevem a CardGraf. Outras instalações usam a
+identidade configurada na regra 62, sem embutir a marca no código.
 
 1. Só o **administrador** cadastra/edita/exclui produtos e exclui status.
 2. Admin exclui pedido em qualquer status; atendente **com** permissão só
@@ -142,7 +212,7 @@ Abas pesadas são carregadas com `React.lazy` (code splitting).
 
 15. **Notificações** (migration V5): geração no servidor, uma linha por
     destinatário, visibilidade por perfil em `domain/notifications.ts`
-    (admin e todos os atendentes nos eventos de pedido; cliente só
+    (admin, atendentes e designers nos eventos de pedido; cliente só
     os próprios — ver rodada fluxo/e-mail abaixo). `dedupe_key` único por usuário — polling/retry nunca
     duplica. Falha ao notificar **não** derruba a ação principal.
     Polling da tela (Passo 10, Rodada A): ~60s equipe / ~120s cliente
@@ -180,65 +250,20 @@ Abas pesadas são carregadas com `React.lazy` (code splitting).
     Retry no cliente só em GET; escrita nunca repete sozinha.
     `npm run test:carga` valida 10/20/50/100 usuários locais.
 
-## Nunca faça
+### 18B. Visitante só conclui logado
 
-- Colocar segredo no código (`JWT_SECRET`, senhas, tokens). Segredos ficam
-  em `.dev.vars` (local), `.env` (Docker) e `wrangler secret` (produção) —
-  todos fora do Git.
-- Editar migration já aplicada (`apps/api/migrations/V<N>__*.sql` é
-  imutável): crie a próxima com `npm run db:migration:nova -- descricao`.
-- Enfraquecer permissão/autenticação "para facilitar o teste".
-- Trocar a hospedagem de produção sem combinar: é Cloudflare gratuita.
-- Remover/renomear rota, campo de DTO ou código de erro sem atualizar
-  frontend, testes, coleção do Postman (`docs/postman/`) e manual.
-
-## Convenção de commits no GitHub (pedido da Suelen)
-
-Cada parte pedida vira **um commit separado por tema**, com mensagem clara em
-pt-BR no estilo convencional — nada de commit gigante genérico:
-
-```
-feat: parcelas e duas entradas de pagamento
-feat: catálogo do cliente com busca e categorias
-fix: editar produto não zera mais o preço
-docs: manual Windows e Linux Mint
-test: regras de sinal de 50% e arte de R$ 40
-chore: migration V3 da Fase 2
-```
-
-- Prefixos: `feat` (novidade), `fix` (correção), `docs` (documentação),
-  `test` (testes), `chore` (manutenção/migration/configuração).
-- A descrição diz **o que mudou**; quando ajudar, uma segunda linha explica
-  **por quê**. Ex.: `feat: cliente só finaliza pagando 50% de sinal`.
-- Vale para esta rodada e para as próximas: ao entregar uma alteração,
-  separe os commits por tema (pagamento, catálogo, clientes, personalização,
-  LGPD, docs, testes...) na ordem em que foram feitos.
-
-## Checklist de revisão (para o assistente e para a Suelen)
-
-- [ ] `npm run check` verde (typecheck + lint + testes + build)
-- [ ] Regra nova/alterada tem teste unitário (domínio ou service com mock)
-- [ ] Rota nova/alterada entra no inventário de integração (`__tests__/integracao/rotas.ts`) e no `docs/TESTES.md` — o guarda-chuva falha sem isso; erro conhecido = `it.fails` listado, nunca ajustar o teste
-- [ ] Entrada nova tem DTO com Zod; saída nova não vaza campo interno
-- [ ] Erro novo tem código no catálogo + mensagem pt-BR + toast/modal na tela
-- [ ] Listagem nova é paginada e sem N+1; filtro novo tem índice (migration)
-- [ ] Mudança de banco veio como nova migration `V<N>__...sql` + schema Drizzle
-- [ ] README/manual/Postman atualizados se rota, comando ou fluxo mudou
-- [ ] Nenhum segredo, dado de cliente real ou arquivo `.env`/`.dev.vars` no diff
-
-## Como pedir uma revisão ao assistente
-
-Exemplo de prompt: "Leia o AGENTS.md e o README. Revise meu diff procurando
-quebra das regras de negócio, vazamento em DTO, erro sem código/toast e
-N+1. Rode `npm run check` e corrija o que falhar, explicando em pt-BR." 18. **Visitante só conclui logado**: boas-vindas + carrossel + catálogo
+Boas-vindas + carrossel + catálogo
 públicos (somente leitura, DTO público sem gabarito/campos internos,
 rotas por método+caminho exato em `middleware/auth.ts`); carrinho do
 visitante persiste no aparelho e é restaurado após login do cliente.
 Criar pedido sem login = 401 sempre. Sino de notificações é SVG
 branco no canto direito do topo. **Todo** pop-up/modal usa a classe
 compartilhada `.cg-modal*` (largura/altura máximas em vw/dvh, rolagem
-interna) — nunca `fixed inset-0` solto sem limite de altura. 19. **Ver como cliente / imagem do aparelho / banner / hambúrguer**: prévia
-da adm nunca cria pedido nem toca o carrinho real (ações bloqueadas com
+interna) — nunca `fixed inset-0` solto sem limite de altura.
+
+### 19. Ver como cliente / imagem do aparelho / banner / hambúrguer
+
+A prévia da adm nunca cria pedido nem toca o carrinho real (ações bloqueadas com
 pop-up). Imagem de logo/banner do aparelho é comprimida no cliente e
 gravada no R2 (binding `FILES`, chave `aparencia/<destino>/<versão>`)
 com ponteiro em `settings`, teto de 180 KiB e validação por conteúdo
@@ -251,6 +276,8 @@ externa continua válida. Tamanho do banner (`bannerAlturaPx` 0=auto ou
 120–560, `bannerLarguraPercentual` 60–100) sempre com tetos relativos à
 tela. Logo clicável volta ao início do perfil. Navegação é um único
 conjunto de itens: hambúrguer <768px, linha visível ≥768px.
+
+## Interface e vitrine
 
 20. **Correções de teste real (manual §19)**: CEP com fallback BrasilAPI no
     servidor + ViaCEP direto no navegador e botão Buscar; itens gravados em
@@ -298,17 +325,17 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     respeita. Vitrine não cria CTA novo: **um único botão de contato por
     tela**, sem exibir número (regra 9).
 
-## Rodada fluxo/e-mail/perfil (não quebrar)
+### Rodada fluxo/e-mail/perfil (não quebrar)
 
 - **Fluxo do pedido e prazo após a arte**: dois fluxos oficiais em
   `packages/regras/src/status.ts` (sem/com criação de arte, com `arte_aprovada`);
   linha do tempo visual no registro/detalhe/orçamento. `dueDate` nasce
-  `null` e **só conta após `arte_aprovada`** (layout anexado, quem/quando,
-  dias úteis a partir da aprovação); antes disso DTO expõe `dueDate=null`,
-  `deadlineState='aguardando_aprovacao_arte'` e nada fica "atrasado".
+  `null` e exige **arte aprovada e pagamento confirmado** (layout anexado, quem/quando,
+  dias úteis a partir da segunda confirmação, manual §23.3); antes disso DTO expõe `dueDate=null`,
+  o estado indica o que falta (`aguardando_aprovacao_arte` se falta a arte) e nada fica "atrasado".
   Status inicial: valor manual zerado/parcial abaixo de 50% →
   `pagamento_pendente_aprovacao` (decisão da Suelen em 14/12/2026).
-- **Notificações**: pedido novo de cliente → admin + **todos** atendentes;
+- **Notificações**: pedido novo de cliente → admin + atendentes e designers;
   mudança de status → equipe + cliente dono, sem autonotificar; clique
   abre o pedido (`orderId`/`link` no DTO).
 - **E-mail verificado**: cadastro público exige e-mail único + código de
@@ -329,6 +356,8 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
   número como único CTA de contato por tela, links reais por perfil,
   políticas = termos existentes, balcões = pontos ativos (GET público só
   leitura). Não copiar dados de empresa de foto de referência.
+
+## Perfis, pedidos e notificações
 
 23. **Rodapé editável / perfil / pagamento confirmado** (manual §23,
     migration V9): rodapé é JSON na aparência (`Aparencia.rodape`,
@@ -454,11 +483,13 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     arquivado. Cliente de balcão sem conta e sem carimbo continua
     selecionável normalmente.
 
+## Operação, testes e arquitetura
+
 33. **Regras de trabalho e ambiente dev** (`docs/REGRAS.md`, manual §34):
     custo zero e nenhuma dependência/serviço pago sem OK da Suelen;
     Personalizar sempre funcionando; no máximo 3 itens por rodada, só o
-    pedido; repetir o entendimento antes de começar; trabalhar na branch
-    `dev` e publicar só no ambiente dev (`cardgraf-sistema-dev`, D1
+    pedido; repetir o entendimento antes de começar; usar `dev` como base de integração
+    (branches autorizadas conforme regra de trabalho 5) e publicar só no ambiente dev (`cardgraf-sistema-dev`, D1
     `cardgraf-db-dev`, R2 `cardgraf-arquivos-dev`, segredo próprio, sem
     e-mail/WhatsApp e sem dados de clientes); produção (`main` /
     `cardgraf-sistema`) só quando a Suelen escrever `PUBLICAR`; nunca
@@ -469,7 +500,7 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     não foi testado.
 
 34. **Testes de integração completos e fumaça do dev** (manual §39,
-    `docs/TESTES.md`): as 84 rotas têm casos completos de integração
+    `docs/TESTES.md`): as 84 rotas daquela etapa têm casos completos de integração
     (Hono real + SQLite real, sem mocks de repositório; Rodadas 1–3) e o
     guarda-chuva falha se existir rota sem teste. Esperado vem das
     regras, não do código: divergência é `it.fails` listado no
@@ -627,6 +658,8 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     Tela/casca nova nasce no arquivo do assunto, sem voltar a inchar o
     `App.tsx`. Passo 12 fechado (manual §47–§50); as 4 prévias
     divergentes do §47 seguem sem unificar até a dona decidir.
+
+## Fase 1 e experiência de compra
 
 43. **Fase 1, Rodada 1 — contato e acesso básico** (manual §51,
     20/12/2026, só no dev): pedido sem WhatsApp/telefone válido
@@ -794,6 +827,8 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     21:11) porque o painel passava do fim da viewport; teste de menu
     precisa medir geometria, não procurar palavra no CSS.
 
+## Fases 2 e 3
+
 54. **Fase 2, 4.3+4.5+4.6 — status do cliente, abandonados e
     recuperação** (manual §62, 25/12/2026, só no dev, migration V21):
     cliente vê Recebido/Arte/Produção/Pronto/Entregue com subtexto e
@@ -889,6 +924,8 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     (`packages/regras/src/recibo.ts`) e botão de reenviar
     desabilitado com o motivo quando não há destino. Produção só
     com `PUBLICAR`.
+## Fase 4
+
 58. **Editor visual do Personalizar (Fase 4, Rodada 4A, manual
     §66, só no dev, migration V25 só no D1 dev)**: publicado continua
     em `settings.aparencia_fase2`; rascunho único e últimas 20
@@ -947,6 +984,8 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     inventado; descrição só com fatos do cadastro (tag sem vínculo
     não anuncia acabamento). Não prometer API/publicação automática
     na OLX. São **124 rotas**; só no dev, produção só com `PUBLICAR`.
+
+## Fase 5
 
 62. **Identidade da instalação e nascimento neutro (Fase 5, Rodada
     5A; manual §70).** Nome/contatos/cidade/fuso/prefixo/dados legais
