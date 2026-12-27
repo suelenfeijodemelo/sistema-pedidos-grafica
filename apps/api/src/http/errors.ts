@@ -40,6 +40,12 @@ export const CODIGOS_ERRO = {
     mensagem:
       'Outra primeira configuração está em andamento nesta instalação. Aguarde alguns minutos e tente de novo.',
   },
+  LICENCA_INVALIDA: { http: 422, mensagem: 'Licença inválida: confira se colou o token completo.' },
+  LICENCA_ASSINATURA_INVALIDA: { http: 422, mensagem: 'A assinatura desta licença não conferiu.' },
+  LICENCA_OUTRA_INSTALACAO: { http: 422, mensagem: 'Esta licença foi emitida para outra instalação.' },
+  LICENCA_CHAVE_PUBLICA_AUSENTE: { http: 503, mensagem: 'A chave pública de licenças ainda não foi configurada neste ambiente.' },
+  PLANO_RECURSO_NAO_INCLUIDO: { http: 403, mensagem: 'Este recurso novo não está incluído no plano efetivo atual.' },
+  PLANO_LIMITE_EQUIPE: { http: 403, mensagem: 'Limite de usuários de equipe do plano efetivo atual atingido.' },
   IDENTIDADE_INVALIDA: {
     http: 422,
     mensagem: 'Confira os dados da identidade da gráfica e tente de novo.',

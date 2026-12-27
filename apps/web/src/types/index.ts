@@ -1009,3 +1009,22 @@ export interface ChaveApiIntegracao {
   createdByName: string;
   createdAt: string;
 }
+
+/** Plano e licença local (Fase 5, Rodada 5C). */
+export interface LimitesPlanoLicenca { teamUsers: number|null; ordersPerMonth: number|null; storageBytes: number|null; integrations: number|null }
+export interface DefinicaoPlanoLicenca { plano: string; rotulo: string; recursos: string[]; limites: LimitesPlanoLicenca; suporte: string; descricao: string }
+export interface StatusLicenca {
+  license: {
+    installationId: string; baseMode: string; hasLicense: boolean; signatureValid: boolean|null;
+    publicKeyConfigured: boolean; licenseId: string|null; plan: string|null; startsAt: string|null;
+    expiresAt: string|null; graceDays: number; graceEndsAt: string|null; importedAt: string|null;
+    importedByName: string|null; state: string; contractedPlan: string; effectivePlan: string;
+    effectivePlanLabel: string; effectiveFeatures: string[]; effectiveLimits: LimitesPlanoLicenca;
+    support: string; daysToExpire: number|null; daysInGraceLeft: number|null; warnings: string[];
+    readingAllowed: boolean; exportAllowed: boolean; existingOrdersAllowed: boolean; loginAllowed: boolean;
+    renewal: { mode: string; instructions: string; exportPath: string };
+  };
+  plans: DefinicaoPlanoLicenca[];
+  usage: { period: string; teamUsers: number; ordersThisMonth: number; ordersTotal: number; storageBytesApprox: number; integrations: number; products: number; approximate: boolean };
+  history: { id: number; licenseId: string|null; plan: string|null; action: string; actorName: string; createdAt: string }[];
+}

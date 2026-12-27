@@ -32,6 +32,8 @@
  *   completos em `fase4-rodada4d.test.ts`).
  * - Fase 5, Rodada 5A: +5 rotas de identidade (129 no total; casos
  *   completos em `fase5-rodada5a.test.ts`).
+ * - Fase 5, Rodada 5C: +2 rotas de licença (131 no total; casos
+ *   completos em `fase5-rodada5c.test.ts`).
  */
 export interface RotaApi {
   metodo: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -52,7 +54,8 @@ export interface RotaApi {
     | 'editor-visual-fase4'
     | 'dados-fase4'
     | 'integracoes-fase4'
-    | 'identidade-fase5';
+    | 'identidade-fase5'
+    | 'licenca-fase5';
   /** Rodada em que os casos completos entram. */
   rodada: 1 | 2 | 3 | 8 | 9 | 10 | 11 | 12;
 }
@@ -145,6 +148,14 @@ const identidadeFase5 = (metodo: RotaApi['metodo'], rota: string, publica = fals
   rota,
   publica,
   cobertura: 'identidade-fase5',
+  rodada: 12,
+});
+
+const licencaFase5 = (metodo: RotaApi['metodo'], rota: string): RotaApi => ({
+  metodo,
+  rota,
+  publica: false,
+  cobertura: 'licenca-fase5',
   rodada: 12,
 });
 
@@ -316,6 +327,8 @@ export const TODAS_ROTAS_API: RotaApi[] = [
   identidadeFase5('PUT', '/api/installation'),
   identidadeFase5('GET', '/api/installation/icon.svg', true),
   identidadeFase5('GET', '/api/installation/manifest.webmanifest', true),
+  licencaFase5('GET', '/api/license'),
+  licencaFase5('POST', '/api/license/import'),
 ];
 
 /** Troca os parâmetros por valores concretos para a varredura sem login. */

@@ -976,3 +976,16 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     antes de migration, piloto primeiro, aditiva preferida,
     conferência e registro só de metadados; rollback aditivo volta só
     o Worker. **129 rotas**; só no dev, produção só com `PUBLICAR`.
+
+64. **Planos e licença local sem trancar (Fase 5, Rodada 5C; manual
+    §72).** Token Ed25519 conferido localmente com
+    `LICENSE_PUBLIC_KEY`; privada nunca na instalação/repo/chat,
+    nenhuma chave real gerada nesta rodada e nenhuma consulta
+    central no login/pedido. Atual sem licença = legado sem trava;
+    nova sem licença = gratuito. Carência de 30 dias; depois só
+    recurso novo pago pausa (nova integração/chave, equipe acima do
+    gratuito). Login, leitura, pedidos, cliente novo e exportação
+    sempre; volume/armazenamento só avisam e nada é apagado.
+    `site.licenca` sensível só da administradora, V29 aditiva,
+    **131 rotas**; só no dev, sem piloto/cobrança, produção só com
+    `PUBLICAR`.

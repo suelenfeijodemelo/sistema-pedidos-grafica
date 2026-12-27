@@ -49,6 +49,7 @@ export const PERMISSOES = [
   { chave: 'site.personalizar', area: 'Site e configurações', rotulo: 'Personalizar aparência, vitrine e rodapé', descricao: 'Altera visual, banner, logo, vitrine e rodapé do site.' },
   { chave: 'site.restaurar_padrao', area: 'Site e configurações', rotulo: 'Restaurar padrão/desfazer restauração', descricao: 'Restaura o visual padrão da instalação ou desfaz com a cópia guardada.' },
   { chave: 'site.pontos_retirada', area: 'Site e configurações', rotulo: 'Gerenciar pontos de retirada', descricao: 'Cadastra, edita e exclui balcões/pontos de retirada.' },
+  { chave: 'site.licenca', area: 'Site e configurações', rotulo: 'Gerenciar plano e licença', descricao: 'Sensível: ver plano/uso e importar licença assinada. Só administradora, sem delegar nesta rodada.' },
   { chave: 'site.identidade', area: 'Site e configurações', rotulo: 'Gerenciar identidade da instalação', descricao: 'Sensível: nome, contatos, cidade/fuso, prefixo do pedido e dados de termos/recibo/orçamento. Só administradora, sem delegar nesta rodada.' },
   { chave: 'site.recuperacao_automatica', area: 'Site e configurações', rotulo: 'Gerenciar recuperação automática', descricao: 'Altera interruptor, texto e horário da recuperação de pedidos.' },
 
@@ -85,6 +86,7 @@ export const PERMISSOES_SENSIVEIS: PermissaoChave[] = [
   'pessoas.gerenciar_permissoes',
   'integracoes.gerenciar',
   'site.identidade',
+  'site.licenca',
 ];
 export const ehPermissaoSensivel = (chave: string) =>
   (PERMISSOES_SENSIVEIS as string[]).includes(chave);

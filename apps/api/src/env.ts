@@ -30,4 +30,8 @@ export interface Bindings {
   // Nunca no wrangler.toml/código; depois do setup ele é recusado.
   SETUP_TOKEN?: string;
   SETUP_TOKEN_EXPIRES_AT?: string;
+  // Licença local (5C): chave PÚBLICA Ed25519 (JWK JSON ou 32 bytes
+  // base64url). Não é segredo, mas só muda por ambiente/build — nunca
+  // pela tela. A privada nunca entra na instalação.
+  LICENSE_PUBLIC_KEY?: string;
 }

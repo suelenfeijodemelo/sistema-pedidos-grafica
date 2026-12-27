@@ -265,6 +265,7 @@ export default function App() {
     ...(temPermissao(usuario, 'integracoes.gerenciar')
       ? [{ chave: 'integracoes', rotulo: 'Integrações' }]
       : []),
+    ...(temPermissao(usuario, 'site.licenca') ? [{ chave: 'plano', rotulo: 'Plano e licença' }] : []),
     ...(temAlgumaPermissao(usuario, [
       'site.personalizar',
       'site.restaurar_padrao',

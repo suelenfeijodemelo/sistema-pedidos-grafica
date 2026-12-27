@@ -143,4 +143,6 @@ export const PERMISSAO_POR_ROTA: Record<string, RegraRota> = {
   'PUT /api/installation': 'site.identidade',
   'GET /api/installation/icon.svg': 'publica',
   'GET /api/installation/manifest.webmanifest': 'publica',
+  'GET /api/license': 'site.licenca',
+  'POST /api/license/import': 'site.licenca',
 };

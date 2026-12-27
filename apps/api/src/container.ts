@@ -14,6 +14,7 @@ import { DrizzleReceiptsRepository } from './repositories/receipts.repository';
 import { DrizzleDadosRepository } from './repositories/dados.repository';
 import { DrizzleIntegracoesRepository } from './repositories/integracoes.repository';
 import { DrizzleInstallationRepository } from './repositories/installation.repository';
+import { DrizzleLicenseRepository } from './repositories/license.repository';
 import { NotificacoesExternasService } from './services/notificacoes-externas.service';
 import { ConfigService } from './services/config.service';
 import { AuthService } from './services/auth.service';
@@ -30,6 +31,7 @@ import { IntegracoesService } from './services/integracoes.service';
 import { criarEmailService } from './services/email.service';
 import { criarWhatsappCodigoService } from './services/whatsapp-codigo.service';
 import { InstallationService } from './services/installation.service';
+import { LicenseService } from './services/license.service';
 
 /**
  * Injeção de dependências simples: monta repositories -> services.
@@ -56,6 +58,7 @@ export function criarServicos(
     expiresAt: env.SETUP_TOKEN_EXPIRES_AT,
     appName: env.APP_NAME,
   });
+  const licenca = new LicenseService(new DrizzleLicenseRepository(db), instalacao, env.LICENSE_PUBLIC_KEY);
   const products = new ProductsService(productsRepo, storage, finishesRepo, instalacao);
   // Canais externos compartilhados: códigos (auth) e avisos ao cliente
   // (pedido registrado/status) usam o mesmo Brevo/WAHA configurado.
@@ -85,6 +88,7 @@ export function criarServicos(
     agendarPosResposta,
     undefined,
     env.WEBHOOKS_DESATIVADOS === '1',
+    licenca,
   );
   notificacoesExternas.definirFonteRecibo(storage, receiptsRepo);
   const orders = new OrdersService(
@@ -102,6 +106,7 @@ export function criarServicos(
   );
   return {
     instalacao,
+    licenca,
     auth: new AuthService(
       usersRepo,
       env.JWT_SECRET,
@@ -117,6 +122,7 @@ export function criarServicos(
       // Contador persistente de falhas de login (Rodada D, V16).
       new DrizzleLoginAttemptsRepository(db),
       instalacao,
+      licenca,
     ),
     users: new UsersService(
       usersRepo,
@@ -124,6 +130,7 @@ export function criarServicos(
       emailService,
       env.JWT_SECRET,
       whatsappService,
+      licenca,
     ),
     accessProfiles: new AccessProfilesService(usersRepo),
     products,

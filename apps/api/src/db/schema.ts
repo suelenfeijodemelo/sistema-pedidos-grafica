@@ -987,3 +987,50 @@ export const installationIdentity = sqliteTable('installation_identity', {
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 });
+
+/** Planos/licença local (V29, Rodada 5C): token assinado reconferível. */
+export const installationLicense = sqliteTable('installation_license', {
+  id: integer('id').primaryKey(),
+  baseMode: text('base_mode').notNull().default('gratuito'),
+  licenseId: text('license_id'),
+  plan: text('plan'),
+  payloadJson: text('payload_json'),
+  token: text('token'),
+  issuedAt: text('issued_at'),
+  startsAt: text('starts_at'),
+  expiresAt: text('expires_at'),
+  graceDays: integer('grace_days').notNull().default(30),
+  importedAt: text('imported_at'),
+  importedById: integer('imported_by_id'),
+  importedByName: text('imported_by_name').notNull().default(''),
+  lastSeenAt: text('last_seen_at'),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});
+
+export const licenseHistory = sqliteTable(
+  'license_history',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    licenseId: text('license_id'),
+    plan: text('plan'),
+    action: text('action').notNull(),
+    payloadHash: text('payload_hash').notNull().default(''),
+    actorId: integer('actor_id'),
+    actorName: text('actor_name').notNull().default(''),
+    detailsJson: text('details_json').notNull().default('{}'),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [index('idx_license_history_created').on(t.createdAt, t.id)],
+);
+
+export const usageCounters = sqliteTable('usage_counters', {
+  periodKey: text('period_key').primaryKey(),
+  teamUsers: integer('team_users').notNull().default(0),
+  ordersThisMonth: integer('orders_this_month').notNull().default(0),
+  ordersTotal: integer('orders_total').notNull().default(0),
+  storageBytesApprox: integer('storage_bytes_approx').notNull().default(0),
+  integrations: integer('integrations').notNull().default(0),
+  products: integer('products').notNull().default(0),
+  updatedAt: text('updated_at').notNull(),
+});

@@ -54,7 +54,7 @@ Uma etapa por vez, conferindo a saída antes da próxima:
    nome/slug livres, termo do piloto aceito (seção 4).
 2. **Criar D1** `grafica-<slug>-db`; anotar o ID fora do Git.
 3. **Criar R2** `grafica-<slug>-arquivos`.
-4. **Migrations** V1–V28 somente nesse D1; conferir tabelas e
+4. **Migrations** V1–V29 somente nesse D1; conferir tabelas e
    contagens zeradas (sem usuário/produto de outra gráfica).
 5. **Segredos** por `secret put`: `JWT_SECRET` próprio e
    `SETUP_TOKEN` temporário com expiração curta.
@@ -126,3 +126,14 @@ rollback), health com versão/schema, duas instalações locais isoladas
 (SQLite + R2 mock), backup/restauração em temporário e atualização
 V27 → V28 preservando dados. **Não testado:** criar recurso real na
 Cloudflare — de propósito, nenhum piloto foi criado.
+
+
+## Licença do piloto (5C)
+
+Instalação nova sem licença vale o gratuito após o setup. Para
+teste/pago, emitir token assinado para o `installationId` dela com a
+ferramenta local (`scripts/emitir-licenca.mjs`) e configurar só a
+chave pública em `LICENSE_PUBLIC_KEY`; a privada fica fora da
+instalação/repositório/chat. Vencimento tem 30 dias de carência e
+depois só pausa recurso novo pago — login, pedidos e exportação
+continuam. Nenhuma chave real foi gerada na Rodada 5C.

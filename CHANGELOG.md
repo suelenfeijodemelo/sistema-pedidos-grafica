@@ -13,6 +13,19 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ### Adicionado
 
+- **Fase 5, Rodada 5C (branch dev, 27/12/2026): planos e licença
+  local** (manual §72). Token Ed25519 conferido localmente com chave
+  pública do ambiente, sem consulta central; ferramenta local de
+  emissão recusa chave privada no repo e nenhuma chave real foi
+  gerada. Teste completo pelo período assinado, gratuito com limites
+  claros e pago por equipe/volume/armazenamento/integrações/suporte;
+  instalação atual sem licença não é trancada, nova sem licença vale
+  o gratuito. Carência de 30 dias; depois só recurso novo pago pausa,
+  com login/leitura/pedidos/exportação sempre e nenhum dado apagado.
+  Tela **Plano e licença** só da administradora, migration V29
+  aditiva e duas rotas novas (**131 rotas**). Sem piloto/cobrança;
+  produção só com `PUBLICAR`.
+
 
 - **Fase 5, Rodada 5B (branch dev, 27/12/2026): piloto isolado
   repetível** (manual §71, `docs/PILOTOS.md`). Roteiro manual assistido

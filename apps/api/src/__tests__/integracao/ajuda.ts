@@ -130,6 +130,7 @@ export function criarAmbiente(
     semArmazenamento?: boolean;
     setupToken?: string;
     setupTokenExpiresAt?: string;
+    licensePublicKey?: string;
   } = {},
 ): AmbienteTeste {
   contadorAmbiente += 1;
@@ -147,6 +148,7 @@ export function criarAmbiente(
     SETUP_TOKEN_EXPIRES_AT:
       opcoesAmbiente.setupTokenExpiresAt ?? new Date(Date.now() + 3600_000).toISOString(),
     WEBHOOKS_DESATIVADOS: '1',
+    LICENSE_PUBLIC_KEY: opcoesAmbiente.licensePublicKey,
     // Sem EMAIL_*/WAHA_*: canal desligado, nada é fingido (igual ao dev).
   };
 
@@ -251,6 +253,8 @@ export function criarAmbiente(
       // A suíte histórica representa a instalação que já existia:
       // exemplos do setup viram o catálogo antigo ativo/desmarcado.
       // Testes da 5A usam chamar('/api/setup') direto, sem este atalho.
+      // Instalação histórica sem licença = legado sem trava (5C).
+      db.executarScript("UPDATE installation_license SET base_mode='legado' WHERE id=1;");
       db.executarScript(
         "UPDATE products SET active = 1, simulated = 0, name = REPLACE(name, 'Exemplo — ', ''), description = REPLACE(description, 'Produto de exemplo: revise o preço antes de ativar. ', '') WHERE simulated = 1;",
       );

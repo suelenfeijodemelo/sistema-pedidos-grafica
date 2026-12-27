@@ -70,7 +70,7 @@ describe('Fase 5 Rodada 5B — piloto isolado repetível (simulação)', () => {
     const amb = criarAmbiente();
     const r = await amb.chamar('GET', '/api/health');
     expect(r.status).toBe(200);
-    expect(dados(r)).toMatchObject({ ok: true, systemVersion: '1.0.0', schemaVersion: 28 });
+    expect(dados(r)).toMatchObject({ ok: true, systemVersion: '1.0.0', schemaVersion: 29 });
     expect(JSON.stringify(dados(r))).not.toMatch(/secret|token|password/i);
   });
 

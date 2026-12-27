@@ -13,7 +13,8 @@
     "./permissoes": "./src/permissoes.ts",
     "./recibo": "./src/recibo.ts",
     "./aparencia-editor": "./src/aparencia-editor.ts",
-    "./identidade": "./src/identidade.ts"
+    "./identidade": "./src/identidade.ts",
+    "./licenca": "./src/licenca.ts"
   },
   "name": "@cardgraf/regras",
   "private": true,

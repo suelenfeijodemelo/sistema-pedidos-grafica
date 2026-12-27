@@ -36,6 +36,9 @@ const AbaDados = lazy(() => import('../pages/Dados').then((m) => ({ default: m.A
 const AbaIntegracoes = lazy(() =>
   import('../pages/Integracoes').then((m) => ({ default: m.AbaIntegracoes })),
 );
+const AbaPlanoLicenca = lazy(() =>
+  import('../pages/PlanoLicenca').then((m) => ({ default: m.AbaPlanoLicenca })),
+);
 
 interface Props {
   mostrarBannerTopo: boolean;
@@ -311,6 +314,9 @@ export function TelasApp({
         )}
         {!previa && usuario && temPermissao(usuario, 'integracoes.gerenciar') && aba === 'integracoes' && (
           <AbaIntegracoes />
+        )}
+        {!previa && usuario && temPermissao(usuario, 'site.licenca') && aba === 'plano' && (
+          <AbaPlanoLicenca />
         )}
         {!previa && temAlgumaPermissao(usuario, ['site.personalizar', 'site.restaurar_padrao', 'site.pontos_retirada', 'site.recuperacao_automatica', 'site.identidade']) && aba === 'personalizar' && (
           <AbaPersonalizar

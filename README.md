@@ -888,6 +888,7 @@ produção. Nunca se edita migration aplicada; cria-se a próxima.
 | `V26`     | Registro de exportação/importação e permissões de dados (Fase 4, Rodada 4B) |
 | `V27`     | Webhooks, entregas e chaves de API somente leitura (Fase 4, Rodada 4C) |
 | `V28`     | Identidade da instalação, versão e setup com token (Fase 5, Rodada 5A) |
+| `V29`     | Planos, licença assinada local, histórico e uso (Fase 5, Rodada 5C) |
 
 ```bash
 npm run db:migrate:local          # aplicar no banco local
@@ -1182,7 +1183,7 @@ Passo a passo completo na seção 9 de [INSTALACAO.md](docs/INSTALACAO.md). Resu
 - **Frete não é calculado** (entrega é combinada; retirada usa pontos
   cadastrados).
 - **Pilotos (5B)**: roteiro manual assistido + simulação/pré-voo em [`docs/PILOTOS.md`](docs/PILOTOS.md); nenhum piloto real criado, health expõe versão/schema.
-- **Testes**: unitários de domínio/services e integração das 129 rotas
+- **Testes**: unitários de domínio/services e integração das 131 rotas
   da API com SQLite real (sem mocks de repositório, `docs/TESTES.md`);
   falta suíte end-to-end no navegador e teste com D1/R2 reais além da
   fumaça pública do ambiente dev.

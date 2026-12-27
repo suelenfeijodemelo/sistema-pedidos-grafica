@@ -3641,3 +3641,44 @@ Worker. Testes em `integracao/fase5-rodada5b.test.ts`: simulação
 repetida, recusas, isolamento de duas instalações locais, restauração
 temporária e V27 → V28. Criar piloto real continua exigindo decisão
 posterior da dona; produção só com `PUBLICAR`.
+
+## 72. Planos e licença local (Fase 5, Rodada 5C; 27/12/2026, branch dev)
+
+Licença é token assinado `lic1.<payload>.<assinatura>` (Ed25519),
+conferido **localmente** com a chave pública configurada no ambiente
+(`LICENSE_PUBLIC_KEY`, JWK ou 32 bytes base64url). Não há consulta a
+servidor central no login/pedido: central fora do ar não derruba a
+gráfica. A chave privada nunca entra na instalação, no repositório
+nem no chat; emissão é pela ferramenta local
+`scripts/emitir-licenca.mjs`, que recusa chave dentro do repo e não
+sobrescreve arquivo. **Nenhuma chave real foi gerada nesta rodada** —
+testes usam par descartável em memória. Sem chave pública
+configurada, importar avisa honestamente e nada é trancado.
+
+Payload assinado: instalação, plano (`teste` completo pelo período
+configurado, `gratuito`, `pago`), recursos, limites configuráveis
+(equipe, pedidos/mês, armazenamento, integrações), suporte, início,
+vencimento e carência de **30 dias**. Padrões: gratuito 2 de equipe,
+100 pedidos/mês de referência, 200 MB e sem novas integrações;
+teste/pago 20 de equipe, 5.000 pedidos/mês, 10 GB, integrações e
+suporte prioritário. Preço comercial não é definido no código.
+
+Instalação que já existia migra sem licença no modo legado e **não é
+trancada**. Instalação nova após setup, sem licença, vale o
+gratuito. Vencida entra em carência com tudo funcionando; depois da
+carência só recurso **novo** pago pausa (nova integração/chave e novo
+usuário de equipe acima do gratuito). Login, leitura, pedidos
+existentes/novos, cliente novo e exportação continuam; volume e
+armazenamento acima da referência só avisam e nenhum dado é apagado.
+Relógio voltando não estende licença (`last_seen_at` nunca anda para
+trás). Tela **Plano e licença**, só com `site.licenca` (sensível,
+45 permissões), mostra situação, vencimento/carência, recursos, uso
+aproximado, planos, ID da instalação, importação e caminho de
+renovação externa/exportação. Migration **V29** aditiva D1+Postgres
+(`installation_license`, `license_history`, `usage_counters`), duas
+rotas novas (**131 rotas**): `GET /api/license` e
+`POST /api/license/import`. Testes em
+`integracao/fase5-rodada5c.test.ts`: legado sem trava, permissão,
+assinada/adulterada/outra instalação, carência, vencida com
+login/pedido/exportação, gratuito sem perder dado, relógio e sem
+chave pública. Produção só com `PUBLICAR`; sem piloto/cobrança.

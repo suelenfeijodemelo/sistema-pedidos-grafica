@@ -30,6 +30,7 @@ import type {
   WebhookEntregaRegistro,
 } from '../repositories/integracoes.repository';
 import type { TokenPayload } from '../security/auth';
+import type { LicenseService } from './license.service';
 
 const agora = () => new Date().toISOString();
 type FetchWebhook = (url: string, init: RequestInit) => Promise<Response>;
@@ -99,6 +100,7 @@ export class IntegracoesService {
     private fetchWebhook: FetchWebhook = (url, init) => fetch(url, init),
     /** Só testes locais: enfileira sem chamar endereço externo real. */
     private desativado = false,
+    private licenca?: LicenseService,
   ) {}
 
   exigirAdmin(usuario: TokenPayload) {
@@ -122,6 +124,7 @@ export class IntegracoesService {
 
   async criarWebhook(usuario: TokenPayload, dto: CriarWebhookDto) {
     this.exigirAdmin(usuario);
+    await this.licenca?.exigirRecursoNovo('integracoes', 'Criar webhook');
     let url: string;
     try {
       url = validarUrlWebhook(dto.url).url;
@@ -198,6 +201,7 @@ export class IntegracoesService {
 
   async criarChave(usuario: TokenPayload, dto: CriarChaveApiDto) {
     this.exigirAdmin(usuario);
+    await this.licenca?.exigirRecursoNovo('integracoes', 'Criar chave de API');
     const prefixo = segredoAleatorio('gk_', 6);
     const chaveCompleta = `${prefixo}.${segredoAleatorio('', 32)}`;
     const carimbo = agora();

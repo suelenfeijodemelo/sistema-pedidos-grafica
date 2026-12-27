@@ -19,6 +19,7 @@ import { gerarCodigo6Digitos, hashCodigo, hashSenha, type TokenPayload } from '.
 import { EmailService } from './email.service';
 import { WhatsappCodigoService } from './whatsapp-codigo.service';
 import type { NotificationsService } from './notifications.service';
+import type { LicenseService } from './license.service';
 import {
   CODIGO_RECUPERACAO_LIMPO,
   CODIGOS_LIMPOS,
@@ -48,6 +49,7 @@ export class UsersService {
     email?: EmailService,
     private jwtSecret = '',
     whatsapp?: WhatsappCodigoService,
+    private licenca?: LicenseService,
   ) {
     this.email = email ?? new EmailService();
     // Sem serviço injetado = WhatsApp não configurado (aviso honesto
@@ -200,6 +202,7 @@ export class UsersService {
     if (!temPermissao(usuario, 'pessoas.redefinir_senha')) {
       throw forbidden('Só a administradora cria conta definindo a senha inicial.');
     }
+    if (dto.role !== 'cliente') await this.licenca?.exigirNovoUsuarioEquipe();
     this.validarNascimento(dto.birthDate);
     if (await this.users.buscarPorUsername(dto.username))
       throw new ConflictError('USUARIO_JA_EXISTE');

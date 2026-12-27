@@ -725,3 +725,17 @@ produção só com `PUBLICAR`. Detalhe no manual §66.
     primeiro, migration aditiva preferida, conferência e registro só
     de metadados; rollback aditivo volta só o Worker. São **129
     rotas** (sem rota nova); só no dev, produção só com `PUBLICAR`.
+
+64. **Planos e licença local sem trancar (Fase 5, Rodada 5C; manual
+    §72).** Licença Ed25519 conferida localmente com chave pública do
+    ambiente; privada nunca na instalação/repo/chat e nenhuma chave
+    real gerada sem decisão da dona. Sem consulta central. Atual sem
+    licença = legado sem trava; nova sem licença = gratuito. Teste
+    completo pelo período assinado, gratuito com limites claros,
+    pago por equipe/volume/armazenamento/integrações/suporte, limites
+    configuráveis na licença. Carência de 30 dias com tudo; depois
+    só recurso novo pago pausa. Login, leitura, pedidos, cliente novo
+    e exportação sempre; volume/armazenamento só avisam, nada apaga.
+    Relógio para trás não estende. `site.licenca` sensível só da
+    administradora; V29 aditiva; **131 rotas**; só dev, sem
+    piloto/cobrança, produção só com `PUBLICAR`.

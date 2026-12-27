@@ -842,3 +842,47 @@ produção intocada.
    publicação.
 4. Não testado: criar piloto real na Cloudflare (de propósito) e
    visual/logada no aparelho da dona. Produção só com `PUBLICAR`.
+
+## Registro da publicação da Rodada 5C no dev (27/12/2026)
+
+Publicado **somente no dev** (manual §72): planos teste/gratuito/pago
+e licença assinada local (Ed25519, carência de 30 dias), tela **Plano
+e licença** só da administradora e ferramenta local de emissão
+(`scripts/emitir-licenca.mjs`). **Nenhuma chave real foi gerada**,
+nenhum piloto criado, nada cobrado e produção intocada. Sem
+`LICENSE_PUBLIC_KEY` configurada no dev, importar licença é recusado
+com aviso honesto e a instalação atual segue sem trava (`legado`).
+
+1. `npm run check` verde (**605 testes**, 70 arquivos, build),
+   integração verde (**236 testes**, 30 arquivos, **131 rotas**) e
+   dry-run do dev conferindo `cardgraf-db-dev`,
+   `cardgraf-arquivos-dev`, ASSETS e `APP_NAME` de dev.
+2. Migration **V29** aditiva (D1 + Postgres) aplicada **somente no
+   D1 dev** e registrada em `d1_migrations`: `installation_license`
+   (base `legado` no dev existente), `license_history`,
+   `usage_counters` e permissão `site.licenca` só no perfil
+   Administradora. Contagens preservadas antes/depois: 18 produtos,
+   6 pedidos, 6 itens, 2 usuários, 1 acabamento, 0 webhooks e
+   0 chaves de API.
+3. Worker `cardgraf-sistema-dev` publicado (deployment
+   `b28d468cb709499385faa0d0593c9d36`) preservando D1
+   `cardgraf-db-dev`, R2 `cardgraf-arquivos-dev`, binding `ASSETS`,
+   `APP_NAME = "CardGraf SG (dev)"`, `JWT_SECRET` herdado só pelo
+   binding (`keep_bindings` de segredos, valor nunca lido), Cron
+   `*/30 * * * *`, observability/logs, assets com tipos corretos,
+   `_headers` em `assets.config._headers` (fora do manifest), SPA
+   com `run_worker_first` só `/api/*` e canais de e-mail/WhatsApp
+   desligados — nenhuma mensagem real foi enviada.
+4. Fumaça verde com **20 conferências** contra
+   https://cardgraf-sistema-dev.cardgraf-sg.workers.dev;
+   `/api/health` com `schemaVersion 29`, `GET /api/license` e
+   `POST /api/license/import` sem login em 401, bundle da tela Plano
+   e licença ao vivo, catálogo com 18 produtos e canais desligados.
+   Staging temporário `_deploy_staging_5c` (14 partes, pacote
+   conferido por SHA-256) apagado após a publicação e conferido
+   ausente, sem nenhuma `_deploy_staging*` restante.
+5. Não testado: visual/logada no aparelho da dona (abrir Plano e
+   licença como administradora e conferir situação/uso/avisos).
+   Importar licença real só quando houver chave pública configurada
+   e token emitido para o ID da instalação. Produção só com a
+   Suelen escrever `PUBLICAR`.

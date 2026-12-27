@@ -42,6 +42,7 @@ import type {
   IdentidadeInstalacao,
   IdentidadePublica,
   ModoCatalogoInstalacao,
+  StatusLicenca,
 } from '../types';
 import { api, apiUpload, baixarArquivo } from './apiClient';
 import { slugIdentidade } from '@cardgraf/regras/identidade';
@@ -683,4 +684,10 @@ export const integracoesService = {
     api<{ apiKey: ChaveApiIntegracao; key: string }>('/api/integrations/api-keys', json(dados)),
   revogarChave: (id: number) =>
     api<{ ok: boolean }>(`/api/integrations/api-keys/${id}`, { method: 'DELETE' }),
+};
+
+/** Plano e licença local (5C): só administradora. */
+export const licencaService = {
+  status: () => api<StatusLicenca>('/api/license'),
+  importar: (token: string) => api<StatusLicenca>('/api/license/import', json({ token })),
 };

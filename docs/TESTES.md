@@ -9,11 +9,11 @@ teste de fumaça do ambiente dev e registrou a decisão da dona sobre o
 status inicial do valor manual (seção 8, item 10). O Passo 8 separou
 produção/pagamento (Rodada 1), criou a tabela de pagamentos com 4 rotas
 novas (Rodada 2) e a tela "Registrar pagamento" sobre essa API
-(Rodada 3, com recusa do informado). **Todas as 129 rotas têm casos completos.** Serve para ninguém esquecer uma rota e para o
+(Rodada 3, com recusa do informado). **Todas as 131 rotas têm casos completos.** Serve para ninguém esquecer uma rota e para o
 resultado esperado de cada teste vir da **regra combinada**, não do
 comportamento atual do código.
 
-> **Contagem conferida no código em 27/12/2026:** são **129 rotas** `/api`.
+> **Contagem conferida no código em 27/12/2026:** são **131 rotas** `/api`.
 > Eram 69 até o Passo 8, Rodada 2, que acrescentou as 4 rotas de
 > pagamentos do pedido; a Fase 1, Rodada 6 acrescentou as 3 rotas de
 > restaurar padrão/cópia/desfazer do Personalizar, a Rodada 7 as 2 de
@@ -23,7 +23,7 @@ comportamento atual do código.
 > e a Rodada 3B as 6 de senha/recibo e a Fase 4 Rodada 4A as 7 do editor visual do Personalizar e a Rodada 4B as 6 de exportação/importação de dados e a Rodada 4C as 10 de integrações (webhooks/chaves) e a Rodada 4D as 3 do feed OLX e a Fase 5 Rodada 5A as 5 de identidade da instalação; a Rodada 5B não acrescenta rota (piloto em simulação, health com versão/schema, `integracao/fase5-rodada5b.test.ts`). `orders.routes.ts` tem **27**
 > rotas (inclui `GET /api/storage/status`, `GET /api/clients`,
 > `GET /api/summary`, as 4 de `payments`, as 2 de `stage-assignments`
-> e as 5 de entrega/recibo). Este documento lista as 129.
+> e as 5 de entrega/recibo). Este documento lista as 131.
 >
 > **Fase 1, Rodada 1 (20/12/2026):** contato obrigatório no pedido,
 > e-mail do cliente no DTO e mostrar/ocultar senha (manual §51), sem
@@ -860,3 +860,15 @@ comportamento como certo:
    (`docs/REGRAS.md` regra 18, `AGENTS.md` regra 4, manual §19.4/§21.1,
    Postman) e testes ajustados para o esperado decidido; o código foi
    corrigido na Rodada 4 de correções (erro conhecido nº 10, seção 8).
+
+
+## Fase 5 Rodada 5C — licença local
+
+`integracao/fase5-rodada5c.test.ts` (6 casos): legado sem licença sem
+trava e permissão 401/403; licença assinada com chave descartável,
+adulterada e de outra instalação recusadas; carência mantendo
+recurso pago; vencida pausando só integração nova com login, pedido
+e exportação funcionando sem central; gratuito limitando equipe nova
+sem bloquear cliente/pedido/exportação; relógio para trás sem
+estender; sem chave pública sem trancar. Inventário: **131 rotas**.
+Rotas novas: `GET /api/license` e `POST /api/license/import`.

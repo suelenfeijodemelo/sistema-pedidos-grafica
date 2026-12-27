@@ -19,3 +19,4 @@ export * from './pricing';
 export * from './recibo';
 export * from './recuperacao';
 export * from './status';
+export * from './licenca';

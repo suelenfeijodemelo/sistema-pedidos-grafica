@@ -4795,6 +4795,77 @@
           }
         }
       ]
+    },
+    {
+      "name": "Plano e licença local (Fase 5, Rodada 5C)",
+      "item": [
+        {
+          "name": "Status do plano e licença",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/license",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "license"
+              ]
+            },
+            "description": "Só site.licenca; uso aproximado, vencimento/carência e avisos. Sem consulta central.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Importar licença assinada",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/license/import",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "license",
+                "import"
+              ]
+            },
+            "description": "Token lic1 assinado para esta instalação. Nunca cole chave privada.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"lic1.<payload>.<assinatura>\"\n}"
+            }
+          }
+        }
+      ]
     }
   ]
 }

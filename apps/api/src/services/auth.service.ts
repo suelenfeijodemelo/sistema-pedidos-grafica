@@ -28,6 +28,7 @@ import type { NotificationsService } from './notifications.service';
 import { EmailService } from './email.service';
 import { WhatsappCodigoService } from './whatsapp-codigo.service';
 import type { InstallationService } from './installation.service';
+import type { LicenseService } from './license.service';
 import type { ModoCatalogoInstalacao } from '@cardgraf/regras/identidade';
 import type { UsersRepository, UsuarioRegistro } from '../repositories/users.repository';
 import type { LoginAttemptsRepository } from '../repositories/login-attempts.repository';
@@ -127,6 +128,7 @@ export class AuthService {
     // continua valendo na rota).
     private tentativasLogin?: LoginAttemptsRepository,
     private instalacao?: InstallationService,
+    private licenca?: LicenseService,
   ) {
     // Sem serviço injetado = provedor não configurado (não finge envio).
     this.email = email ?? new EmailService();
@@ -457,6 +459,9 @@ export class AuthService {
       const identidade = claimId
         ? await this.instalacao!.concluirSetup(claimId, dto.identity ?? {}, (dto.catalogMode ?? 'vazio'))
         : null;
+      // Instalação nova sem licença nasce no gratuito (5C); a atual
+      // migrada como legado não passa por setup e não é trancada.
+      await this.licenca?.marcarGratuitoSeSemLicenca().catch(() => undefined);
       const instalacaoPublica = identidade
         ? await this.instalacao!.publica()
         : undefined;
