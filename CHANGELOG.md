@@ -13,6 +13,22 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ### Adicionado
 
+- **Fase 4, Rodada 4D (branch dev, 27/12/2026): feed de produtos
+  para a OLX** (manual §69). Na tela **Dados**, arquivo CSV/JSON do
+  cadastro real com nome, categoria, descrição sem inventar
+  especificação, foto, prazo e o mesmo preço “a partir de” do
+  catálogo (unidade/m², faixa vigente; conta compartilhada
+  tela × servidor × feed). Seleção de produtos e ajuste percentual
+  opcional definidos pela dona, sem quantidade mínima e sem taxa de
+  plataforma inventada; conferência prévia entra/fora com motivo
+  (não selecionado, inativo, sem foto, sem preço), download só do
+  arquivo conferido (hash), protegido por `dados.exportar`,
+  registrado no histórico da 4B, com data de geração e
+  disponibilidade por produto ativo + prazo, sem estoque inventado
+  e sem prometer API da OLX. Sem migration nova (configuração em
+  `settings`). Três rotas novas, **124 rotas** no total. Com isso a
+  **Fase 4 fica completa no dev**; produção só com `PUBLICAR`.
+
 - **Fase 4, Rodada 4C (branch dev, 27/12/2026): integrações —
   webhooks e chaves de API** (manual §68). Tela **Integrações** só
   da administradora (permissão sensível `integracoes.gerenciar`, sem

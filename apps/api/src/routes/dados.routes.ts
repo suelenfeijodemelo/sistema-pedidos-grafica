@@ -3,6 +3,8 @@ import {
   confirmarImportacaoProdutosSchema,
   exportacaoPeriodoQuerySchema,
   exportacaoProdutosQuerySchema,
+  feedOlxConfigSchema,
+  feedOlxExportSchema,
   importarProdutosSchema,
 } from '../dto/dados.dto';
 import { ok } from '../http/responses';
@@ -11,7 +13,7 @@ import type { AppEnv } from '../middleware/auth';
 import type { ArquivoExportado } from '../services/dados.service';
 
 /**
- * Exportação/importação (Fase 4, Rodada 4B). Download protegido:
+ * Exportação/importação e feed OLX (Fase 4, Rodadas 4B/4D). Download protegido:
  * sem login 401, sem `dados.exportar` 403 — nenhum link público.
  * Importação exige `dados.importar` e confirmação do mesmo arquivo.
  */
@@ -42,6 +44,32 @@ export function rotasDados() {
     const query = validarQuery(c, exportacaoPeriodoQuerySchema);
     return baixar(await servicosDe(c).dados.exportarClientes(c.get('user'), query));
   });
+  app.get('/data/marketplace/olx/preview', async (c) =>
+    ok(c, {
+      preview: await servicosDe(c).dados.previaFeedOlx(
+        c.get('user'),
+        new URL(c.req.url).origin,
+      ),
+    }),
+  );
+  app.put('/data/marketplace/olx/config', async (c) =>
+    ok(c, {
+      preview: await servicosDe(c).dados.salvarConfigFeedOlx(
+        c.get('user'),
+        await validarCorpo(c, feedOlxConfigSchema),
+        new URL(c.req.url).origin,
+      ),
+    }),
+  );
+  app.post('/data/marketplace/olx/export', async (c) =>
+    baixar(
+      await servicosDe(c).dados.exportarFeedOlx(
+        c.get('user'),
+        await validarCorpo(c, feedOlxExportSchema),
+        new URL(c.req.url).origin,
+      ),
+    ),
+  );
   app.get('/data/history', async (c) =>
     ok(c, { history: await servicosDe(c).dados.historico(c.get('user')) }),
   );

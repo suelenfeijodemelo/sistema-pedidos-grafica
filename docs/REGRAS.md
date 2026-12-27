@@ -681,3 +681,17 @@ produção só com `PUBLICAR`. Detalhe no manual §66.
     banco guarda prefixo+hash, limite de 60/min por chave, último uso
     registrado e revogação imediata; nenhuma escrita com chave. São
     **121 rotas**; só no dev, produção só com `PUBLICAR`.
+
+61. **Feed OLX é arquivo conferido, não integração (Fase 4, Rodada
+    4D; manual §69).** Preço do feed é o mesmo “a partir de” do
+    catálogo pela conta compartilhada `menorPrecoProdutoCentavos`
+    (unidade/m², só faixa vigente), com ajuste percentual opcional da
+    dona; taxa de plataforma não se inventa e quantidade mínima não
+    se menciona. Seleção/ajuste ficam em `settings`, sem migration.
+    Download CSV/JSON só com `dados.exportar`, depois da conferência
+    entra/fora com motivo e amarrado ao hash dela (mudou catálogo ou
+    regra = 409, conferir de novo); registro no histórico da 4B sem
+    conteúdo. Disponibilidade é produto ativo + prazo, sem estoque
+    inventado; descrição só com fatos do cadastro (tag sem vínculo
+    não anuncia acabamento). Não prometer API/publicação automática
+    na OLX. São **124 rotas**; só no dev, produção só com `PUBLICAR`.

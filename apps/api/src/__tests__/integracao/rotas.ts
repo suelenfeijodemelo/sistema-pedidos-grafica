@@ -25,9 +25,11 @@
  *   casos completos em `fase4-rodada4a.test.ts`).
  * - Fase 4, Rodada 4B: +6 rotas de dados (111 no total; casos
  *   completos em `fase4-rodada4b.test.ts`).
+ *   casos completos em `fase3-rodada3b.test.ts`).
  * - Fase 4, Rodada 4C: +10 rotas de integrações (121 no total;
- *   casos completos em `fase4-rodada4c.test.ts`). casos
- *   completos em `fase3-rodada3b.test.ts`).
+ *   casos completos em `fase4-rodada4c.test.ts`).
+ * - Fase 4, Rodada 4D: +3 rotas do feed OLX (124 no total; casos
+ *   completos em `fase4-rodada4d.test.ts`).
  */
 export interface RotaApi {
   metodo: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -278,6 +280,9 @@ export const TODAS_ROTAS_API: RotaApi[] = [
   dadosFase4('GET', '/api/data/history'),
   dadosFase4('POST', '/api/data/imports/products/preview'),
   dadosFase4('POST', '/api/data/imports/products/confirm'),
+  dadosFase4('GET', '/api/data/marketplace/olx/preview'),
+  dadosFase4('PUT', '/api/data/marketplace/olx/config'),
+  dadosFase4('POST', '/api/data/marketplace/olx/export'),
 
   // Integrações — integracoes.routes.ts (Fase 4, Rodada 4C): gestão
   // só administradora; leituras /data só com X-Api-Key + escopo.

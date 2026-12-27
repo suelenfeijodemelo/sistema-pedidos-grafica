@@ -3,6 +3,7 @@ import { Botao, Campo, classeInput } from '../components/ui';
 import { useToasts } from '../components/Toasts';
 import { dadosService } from '../services/cardgrafService';
 import type {
+  PreviaFeedOlx,
   PreviaImportacaoProdutos,
   RegistroTransferenciaDados,
   Usuario,
@@ -95,6 +96,10 @@ export function AbaDados(props: { usuario: Usuario; recarregar: () => Promise<vo
   const [arquivo, setArquivo] = useState<{ nome: string; formato: 'csv' | 'json'; conteudo: string } | null>(null);
   const [previa, setPrevia] = useState<PreviaImportacaoProdutos | null>(null);
   const [confirmarPrecos, setConfirmarPrecos] = useState(false);
+  const [feed, setFeed] = useState<PreviaFeedOlx | null>(null);
+  const [feedSelecionados, setFeedSelecionados] = useState<number[]>([]);
+  const [feedAjuste, setFeedAjuste] = useState('0');
+  const [feedAlterado, setFeedAlterado] = useState(false);
   const [historico, setHistorico] = useState<RegistroTransferenciaDados[]>([]);
   const [ocupado, setOcupado] = useState(false);
 
@@ -108,6 +113,22 @@ export function AbaDados(props: { usuario: Usuario; recarregar: () => Promise<vo
   useEffect(() => {
     void carregarHistorico();
   }, [carregarHistorico]);
+
+  const aplicarPreviaFeed = useCallback((previa: PreviaFeedOlx) => {
+    setFeed(previa);
+    setFeedSelecionados(previa.config.includedProductIds);
+    setFeedAjuste(String(previa.config.adjustmentPercentX100 / 100).replace('.', ','));
+    setFeedAlterado(false);
+  }, []);
+  useEffect(() => {
+    if (!podeExportar) return;
+    dadosService
+      .previaFeedOlx()
+      .then((resposta) => aplicarPreviaFeed(resposta.preview))
+      .catch(() => {
+        // A conferência pode ser refeita pelo botão; não trava a tela.
+      });
+  }, [aplicarPreviaFeed, podeExportar]);
 
   const executar = async (acao: () => Promise<void>, sucesso?: string) => {
     setOcupado(true);
@@ -166,6 +187,21 @@ export function AbaDados(props: { usuario: Usuario; recarregar: () => Promise<vo
         `Importação concluída: ${resposta.result.criados} criado(s) inativo(s) e ${resposta.result.atualizados} atualizado(s).`,
       );
     });
+
+  const reaisFeed = (centavos: number) =>
+    (centavos / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  const salvarFeed = () =>
+    executar(async () => {
+      const ajuste = Number(feedAjuste.replace(',', '.'));
+      if (!Number.isFinite(ajuste) || ajuste < -90 || ajuste > 1000) {
+        throw new Error('Informe um ajuste do feed entre -90% e 1.000%.');
+      }
+      const resposta = await dadosService.salvarConfigFeedOlx({
+        adjustmentPercentX100: Math.round(ajuste * 100),
+        includedProductIds: feedSelecionados,
+      });
+      aplicarPreviaFeed(resposta.preview);
+    }, 'Regras do feed salvas e conferência atualizada.');
 
   return (
     <section className="space-y-4" aria-label="Dados: exportação e importação">
@@ -280,6 +316,144 @@ export function AbaDados(props: { usuario: Usuario; recarregar: () => Promise<vo
           </div>
         </div>
       )}
+
+      {podeExportar && (
+        <div className="cg-card space-y-4 rounded-2xl border cg-borda p-4">
+          <div>
+            <h3 className="text-lg font-bold">Feed de produtos para a OLX</h3>
+            <p className="cg-descricao">
+              Arquivo CSV ou JSON montado do cadastro real, com o mesmo preço “a partir de” do
+              catálogo. Não é integração automática com a OLX e não informa estoque: a
+              disponibilidade é produto ativo + prazo de produção. Taxa da plataforma não entra
+              no cálculo; use o ajuste percentual se quiser definir um valor seu.
+            </p>
+          </div>
+          <Campo rotulo="Ajuste percentual sobre o preço do site (%)">
+            <input
+              className={classeInput}
+              inputMode="decimal"
+              value={feedAjuste}
+              onChange={(e) => {
+                setFeedAjuste(e.target.value);
+                setFeedAlterado(true);
+              }}
+              aria-describedby="feed-ajuste-ajuda"
+            />
+          </Campo>
+          <p id="feed-ajuste-ajuda" className="cg-descricao">
+            0 mantém o preço do site. Exemplo: 10 aumenta 10%; -5 reduz 5%.
+          </p>
+
+          {feed ? (
+            <>
+              <p aria-live="polite">
+                Conferência de {new Date(feed.generatedAt).toLocaleString('pt-BR')}:{' '}
+                <strong>{feed.totals.included}</strong> produto(s) entram e{' '}
+                <strong>{feed.totals.excluded}</strong> ficam fora.
+              </p>
+              <div className="max-h-[32rem] overflow-auto rounded-xl border cg-borda">
+                <table className="w-full min-w-[42rem] text-left">
+                  <thead>
+                    <tr>
+                      <th className="p-2">Entrar</th>
+                      <th className="p-2">Produto</th>
+                      <th className="p-2">Preço do feed</th>
+                      <th className="p-2">Prazo</th>
+                      <th className="p-2">Conferência</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {feed.items.map((item) => (
+                      <tr key={item.productId} className="border-t cg-borda align-top">
+                        <td className="p-2">
+                          <label className="flex min-h-11 items-center gap-2">
+                            <input
+                              type="checkbox"
+                              className="h-5 w-5 shrink-0"
+                              checked={feedSelecionados.includes(item.productId)}
+                              onChange={(e) => {
+                                setFeedSelecionados((atuais) =>
+                                  e.target.checked
+                                    ? [...atuais, item.productId]
+                                    : atuais.filter((id) => id !== item.productId),
+                                );
+                                setFeedAlterado(true);
+                              }}
+                              aria-label={`Selecionar ${item.title} para o feed`}
+                            />
+                          </label>
+                        </td>
+                        <td className="p-2">
+                          <strong>{item.title}</strong>
+                          <span className="block cg-descricao">{item.category}</span>
+                          {item.photoUrl ? (
+                            <a className="underline" href={item.photoUrl} target="_blank" rel="noreferrer">
+                              Ver foto
+                            </a>
+                          ) : (
+                            <span className="block">Sem foto</span>
+                          )}
+                        </td>
+                        <td className="p-2">
+                          a partir de {reaisFeed(item.feedPriceFromCents)}/{item.priceUnit}
+                          <span className="block cg-descricao">
+                            catálogo {reaisFeed(item.catalogPriceFromCents)}/{item.priceUnit}
+                          </span>
+                        </td>
+                        <td className="p-2">{item.productionDays} dia(s) úteis</td>
+                        <td className="p-2">
+                          {item.included && !feedAlterado
+                            ? 'Entra no arquivo'
+                            : item.reasons.join(' ') || 'Salve as regras para conferir de novo.'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          ) : (
+            <p className="cg-descricao">Carregando a conferência do feed…</p>
+          )}
+
+          <div className="flex flex-wrap gap-2">
+            <Botao disabled={ocupado} onClick={() => void salvarFeed()}>
+              Salvar regras e conferir
+            </Botao>
+            <Botao
+              disabled={ocupado || !feed || feedAlterado || feed.totals.included === 0}
+              onClick={() =>
+                feed &&
+                void executar(
+                  () => dadosService.exportarFeedOlx('csv', feed.previewHash),
+                  'Feed OLX exportado em CSV.',
+                )
+              }
+            >
+              Baixar feed CSV
+            </Botao>
+            <Botao
+              disabled={ocupado || !feed || feedAlterado || feed.totals.included === 0}
+              onClick={() =>
+                feed &&
+                void executar(
+                  () => dadosService.exportarFeedOlx('json', feed.previewHash),
+                  'Feed OLX exportado em JSON.',
+                )
+              }
+            >
+              Baixar feed JSON
+            </Botao>
+          </div>
+          {feedAlterado && (
+            <p role="note">
+              Você alterou seleção ou ajuste. Salve as regras e confira antes de baixar, para o
+              arquivo ser exatamente o conferido.
+            </p>
+          )}
+        </div>
+      )}
+
 
       {podeImportar && (
         <div className="cg-card space-y-3 rounded-2xl border cg-borda p-4">

@@ -43,6 +43,22 @@ export class DrizzleDadosRepository {
       .orderBy(asc(schema.users.id));
   }
 
+  async lerConfig(chave: string): Promise<string | null> {
+    const [linha] = await this.db
+      .select()
+      .from(schema.settings)
+      .where(eq(schema.settings.key, chave))
+      .limit(1);
+    return linha?.value ?? null;
+  }
+
+  async gravarConfig(chave: string, valor: string) {
+    await this.db
+      .insert(schema.settings)
+      .values({ key: chave, value: valor })
+      .onConflictDoUpdate({ target: schema.settings.key, set: { value: valor } });
+  }
+
   async registrar(dados: typeof schema.dataTransferLog.$inferInsert) {
     const [linha] = await this.db.insert(schema.dataTransferLog).values(dados).returning();
     return linha;

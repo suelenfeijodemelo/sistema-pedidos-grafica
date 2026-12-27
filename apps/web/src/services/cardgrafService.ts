@@ -25,6 +25,7 @@ import type {
   ResultadoEditorAparencia,
   ResultadoRestauracaoPersonalizar,
   VersaoAparencia,
+  PreviaFeedOlx,
   PreviaImportacaoProdutos,
   ResultadoImportacaoProdutos,
   RegistroTransferenciaDados,
@@ -600,6 +601,20 @@ export const dadosService = {
     if (filtros.columns.length) params.set('columns', filtros.columns.join(','));
     return baixarArquivo(`/api/data/exports/customers?${params}`, 'cardgraf-clientes.csv');
   },
+  previaFeedOlx: () => api<{ preview: PreviaFeedOlx }>('/api/data/marketplace/olx/preview'),
+  salvarConfigFeedOlx: (dados: {
+    adjustmentPercentX100: number;
+    includedProductIds: number[];
+  }) =>
+    api<{ preview: PreviaFeedOlx }>('/api/data/marketplace/olx/config', {
+      method: 'PUT',
+      body: JSON.stringify(dados),
+    }),
+  exportarFeedOlx: (format: 'csv' | 'json', previewHash: string) =>
+    baixarArquivo(`/api/data/marketplace/olx/export`, `cardgraf-feed-olx.${format}`, {
+      method: 'POST',
+      body: JSON.stringify({ format, previewHash }),
+    }),
   historico: () => api<{ history: RegistroTransferenciaDados[] }>('/api/data/history'),
   previaImportacaoProdutos: (dados: { format: 'csv' | 'json'; fileName: string; content: string }) =>
     api<{ preview: PreviaImportacaoProdutos }>('/api/data/imports/products/preview', json(dados)),

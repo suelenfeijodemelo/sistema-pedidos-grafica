@@ -6,12 +6,12 @@ import {
   STATUS_PRODUCAO,
   TAXA_JUROS_CARTAO_MENSAL,
   VALOR_PADRAO_CRIACAO_ARTE_CENTAVOS,
-  aplicarFaixaPrecoCentavos,
   calcularPrecoPorM2,
   descontoPorQuantidade,
   ehFeriadoNacional,
   faixasPrecoAplicaveis,
   hojeNaLoja,
+  menorPrecoProdutoCentavos as menorPrecoProdutoCentavosCompartilhado,
   precoM2AplicadoCentavos,
   precoUnitarioCentavos,
   simularParcelas,
@@ -526,41 +526,12 @@ export function seloFaixaProduto(produto: Produto): string | null {
 }
 
 /**
- * Menor unitário realmente alcançável no catálogo: combina tamanho,
- * cores e variação mais baratos com o maior percentual de faixa do
- * escopo correspondente. Em m², é o menor preço por m² alcançável.
+ * Menor unitário realmente alcançável no catálogo. A conta mora em
+ * @cardgraf/regras/pricing (fonte única tela × servidor × feed OLX,
+ * Rodada 4D); aqui só adapta o tipo da tela.
  */
 export function menorPrecoProdutoCentavos(produto: Produto): number {
-  const variacoes = produto.variations.length
-    ? produto.variations
-    : [{ id: '', label: '', description: '', photoUrl: null, productionDays: null, factor: 1 }];
-  const candidatos = variacoes.map((variacao) => {
-    const maiorPercentual = Math.max(
-      0,
-      ...faixasDoProduto(produto, variacao.id).map((f) => f.discountPercentX100),
-    );
-    if (ehPorM2(produto)) {
-      return aplicarFaixaPrecoCentavos(
-        Math.round(produto.pricePerM2Cents * (variacao.factor ?? 1)),
-        maiorPercentual,
-      );
-    }
-    const tamanhos = produto.sizes.length ? produto.sizes : [{ label: '', factor: 1 }];
-    const cores = produto.colorOptions.length ? produto.colorOptions : [{ colors: 1, factor: 1 }];
-    return Math.min(
-      ...tamanhos.flatMap((tamanho) =>
-        cores.map((cor) =>
-          aplicarFaixaPrecoCentavos(
-            Math.round(
-              precoUnitarioCentavos(produto, tamanho.label, cor.colors) * (variacao.factor ?? 1),
-            ),
-            maiorPercentual,
-          ),
-        ),
-      ),
-    );
-  });
-  return Math.min(...candidatos);
+  return menorPrecoProdutoCentavosCompartilhado(produto);
 }
 
 /** Número em pt-BR com 2 a 4 casas, sem zeros desnecessários (0,96 / 1,20). */

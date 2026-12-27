@@ -911,6 +911,37 @@ export interface ResultadoImportacaoProdutos {
   atualizados: number;
   recusados: number;
 }
+export interface ItemFeedOlx {
+  productId: number;
+  title: string;
+  category: string;
+  description: string;
+  selected: boolean;
+  active: boolean;
+  included: boolean;
+  reasons: string[];
+  catalogPriceFromCents: number;
+  feedPriceFromCents: number;
+  priceUnit: string;
+  photoUrl: string | null;
+  productionDays: number;
+  availability: string;
+}
+export interface PreviaFeedOlx {
+  marketplace: string;
+  generatedAt: string;
+  previewHash: string;
+  config: {
+    adjustmentPercentX100: number;
+    includedProductIds: number[];
+    configured: boolean;
+  };
+  totals: { products: number; included: number; excluded: number };
+  items: ItemFeedOlx[];
+  includedItems: ItemFeedOlx[];
+  excludedItems: ItemFeedOlx[];
+  note: string;
+}
 export interface RegistroTransferenciaDados {
   id: number;
   direction: 'exportacao' | 'importacao' | string;

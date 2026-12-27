@@ -1179,7 +1179,7 @@ Passo a passo completo na seção 9 de [INSTALACAO.md](docs/INSTALACAO.md). Resu
   por código de e-mail existe (manual §21).
 - **Frete não é calculado** (entrega é combinada; retirada usa pontos
   cadastrados).
-- **Testes**: unitários de domínio/services e integração das 121 rotas
+- **Testes**: unitários de domínio/services e integração das 124 rotas
   da API com SQLite real (sem mocks de repositório, `docs/TESTES.md`);
   falta suíte end-to-end no navegador e teste com D1/R2 reais além da
   fumaça pública do ambiente dev.

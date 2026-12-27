@@ -712,3 +712,49 @@ Integrações só da administradora.
    leitura por escopo, revogar e conferir que atendente/designer não
    acessam). Produção intocada; produção só com a Suelen escrever
    `PUBLICAR`.
+
+## Registro da publicação da Rodada 4D no dev (27/12/2026)
+
+Publicado **somente no dev** em 27/12/2026, com as recomendações A da
+Fase 4 aprovadas pela Suelen (manual §69): arquivo de produtos para a
+OLX gerado do cadastro real, com seleção de produtos, ajuste
+percentual opcional definido pela dona e conferência entra/fora com
+motivo antes de baixar CSV/JSON. Não é integração automática com a
+OLX, não informa estoque e não inventa taxa da plataforma. Com esta
+rodada, a **Fase 4 fica completa no dev** (4A editor visual, 4B
+exportação/importação, 4C webhooks/chaves e 4D feed OLX).
+
+1. Testes antes de publicar: `npm run check` verde (typecheck, lint,
+   **584 testes** em 67 arquivos e build), `npm run test:integracao`
+   verde com **214 testes** em 27 arquivos (**124 rotas**) e dry-run
+   do dev conferindo `cardgraf-db-dev`, `cardgraf-arquivos-dev`,
+   ASSETS e `APP_NAME = "CardGraf SG (dev)"` (o aviso de vars de
+   e-mail ausentes no dev é o esperado: canais desligados).
+2. **Sem migration nova**: seleção/ajuste do feed ficam em `settings`
+   (`feed_olx_config_v1`) e o download é registrado no histórico da
+   4B (`data_transfer_log`) sem guardar o conteúdo. Contagens do D1
+   dev preservadas antes/depois: **18 produtos, 7 pedidos, 7 itens,
+   2 usuários, 1 acabamento, 0 webhooks e 0 chaves**.
+3. Worker `cardgraf-sistema-dev` publicado na versão 51
+   (`da8abdf4-9ca0-4b05-a83f-203b38c45eaf`), deployment
+   `56a47b52-5041-406d-837a-7de8b5dd225d`, com **100% do tráfego do
+   dev**, preservando D1/R2 do dev, `JWT_SECRET` só pelo nome/binding
+   herdado (`keep_bindings` de segredos), Cron `*/30 * * * *`,
+   observability/logs, assets com tipos corretos e `_headers` em
+   `assets.config._headers` (fora do manifest), SPA
+   (`run_worker_first` só `/api/*`) e canais de e-mail/WhatsApp
+   desligados — nenhuma mensagem real foi enviada.
+4. Fumaça verde com **21 conferências** contra
+   https://cardgraf-sistema-dev.cardgraf-sg.workers.dev (a primeira
+   leitura pegou propagação/cache antigo do JS principal e repetida
+   ficou verde); bundle da tela Dados ao vivo idêntico ao build local
+   por SHA-256, com a seção do feed OLX; as 3 rotas novas
+   (`GET/PUT/POST /api/data/marketplace/olx/*`) sem login em 401;
+   canais desligados e catálogo com 18 produtos.
+5. Tabela temporária de staging `_deploy_staging_4d` (11 partes,
+   pacote conferido por SHA-256) apagada após a publicação e
+   conferida ausente, sem nenhuma `_deploy_staging*` restante.
+6. Não testado: visual/logada no aparelho da dona (abrir a aba Dados,
+   selecionar produtos do feed, ajustar o percentual, conferir
+   incluídos/excluídos e baixar CSV/JSON). Produção intocada;
+   produção só com a Suelen escrever `PUBLICAR`.

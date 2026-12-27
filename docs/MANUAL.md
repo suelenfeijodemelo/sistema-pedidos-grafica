@@ -3478,3 +3478,73 @@ Integrações só da administradora.
    abrir Integrações logada, cadastrar um webhook dela se quiser,
    guardar o segredo, ver entregas e reenviar, criar chave, testar a
    leitura por escopo e revogar.
+
+
+## 69. Feed de produtos para a OLX (Fase 4, Rodada 4D; 27/12/2026, branch dev)
+
+Decisões A da Suelen: arquivo estruturado para a OLX primeiro, preço
+igual ao site com ajuste percentual opcional definido por ela e
+conferência entra/fora antes de gerar.
+
+1. **Onde fica.** Na aba **Dados**, seção **Feed de produtos para a
+   OLX**, para quem tem `dados.exportar` (nasce só da administradora;
+   servidor confere em cada rota: sem login = 401, sem permissão =
+   403). É um **arquivo** CSV ou JSON para conferência/uso manual onde
+   a plataforma aceitar — **não** é integração automática com a OLX e
+   não promete publicação pela API da plataforma.
+2. **Preço igual ao catálogo.** O preço anunciado é o mesmo “a partir
+   de” do card: menor tamanho/cor/variação realmente alcançável com a
+   maior faixa **vigente** do escopo (faixa de variação substitui a do
+   produto; faixa futura/inativa não anuncia). Unidade sai por
+   unidade; m² sai por m², sem somar recorte (o adicional do recorte
+   vai descrito quando o produto tem recorte). A conta é uma só em
+   `@cardgraf/regras/pricing` (`menorPrecoProdutoCentavos`), usada
+   pela tela, pelo servidor e pelo feed.
+3. **Regras da dona.** Ela marca quais produtos entram e pode definir
+   um **ajuste percentual** sobre o preço do site (0 = mesmo preço;
+   positivo aumenta, negativo reduz, entre -90% e +1.000%). Taxa ou
+   comissão da plataforma **não** é inventada nem entra no cálculo: se
+   ela quiser cobrir algum custo, usa o ajuste com o percentual dela.
+   Sem regra salva, todos os produtos nascem selecionados e o ajuste
+   é 0. A configuração fica em `settings` (`feed_olx_config_v1`), sem
+   migration nova.
+4. **Conferência antes de baixar.** A prévia lista todos os produtos
+   com foto, categoria, preço do catálogo × preço do feed, prazo e o
+   motivo de quem fica fora: não selecionado, produto
+   inativo/indisponível, sem foto do produto/variação, sem preço
+   válido, sem nome ou sem categoria. Alterar seleção/ajuste exige
+   **Salvar regras e conferir** de novo; o download amarra o
+   `previewHash` da conferência e, se catálogo/regras mudarem depois,
+   recusa com 409 pedindo nova conferência — o arquivo baixado é
+   exatamente o conferido. Sem nenhum produto dentro, não baixa.
+5. **Descrição sem inventar.** Sai a descrição cadastrada mais fatos
+   do cadastro: preço a partir de, recorte, faixa vigente como
+   “preço cai a partir de N un.” (nunca quantidade mínima),
+   variações, tamanhos, cores, acabamentos vinculados ativos, arte
+   (valor ou grátis) e prazo de produção em dias úteis após arte
+   aprovada e pagamento confirmado. Produto sem acabamento vinculado
+   (ex.: tag) não anuncia cordinha/ilhós nem outro acabamento.
+6. **Disponibilidade sem estoque.** O arquivo informa produto ativo
+   (`sob_encomenda`) + prazo de produção. O sistema não controla
+   estoque e o feed não inventa quantidade disponível.
+7. **Arquivo e registro.** CSV Excel BR (BOM, ponto e vírgula,
+   fórmula neutralizada) ou JSON, com data/hora de geração, preço em
+   centavos e reais, preço do catálogo, ajuste, unidade do preço,
+   URL absoluta da foto (sem chave interna do R2), faixas vigentes,
+   variações e acabamentos. Download só logado com `dados.exportar`,
+   `no-store`, sem link público, registrado no histórico da Rodada 4B
+   (`data_transfer_log`, entidade produtos, filtros com feed/ajuste/
+   hash) sem guardar o conteúdo.
+8. **Rotas.** Três novas, totalizando **124 rotas**:
+   `GET /api/data/marketplace/olx/preview`,
+   `PUT /api/data/marketplace/olx/config` e
+   `POST /api/data/marketplace/olx/export`, com exemplos no Postman.
+9. **Testes.** Unitário `feed-olx-preco.test.ts` (unidade/m², faixa
+   vigente × futura, ajuste) e integração
+   `integracao/fase4-rodada4d.test.ts`: preço igual ao catálogo com
+   faixa vigente, m², inativo/sem foto/sem preço fora com motivo,
+   seleção e ajuste persistidos, CSV/JSON só com quem entra, hash
+   desatualizado recusado, registro sem conteúdo e permissão
+   401/403. Falta o teste no aparelho da Suelen: abrir a seção no
+   celular, selecionar produtos, ajustar o percentual, conferir
+   incluídos/excluídos e baixar CSV/JSON.

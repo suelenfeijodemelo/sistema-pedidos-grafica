@@ -4215,6 +4215,102 @@
       ]
     },
     {
+      "name": "Feed OLX (Fase 4, Rodada 4D)",
+      "item": [
+        {
+          "name": "Conferir feed OLX (entra/fora e motivos)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/data/marketplace/olx/preview",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "data",
+                "marketplace",
+                "olx",
+                "preview"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Salvar seleção e ajuste do feed",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/data/marketplace/olx/config",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "data",
+                "marketplace",
+                "olx",
+                "config"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"adjustmentPercentX100\": 0,\n  \"includedProductIds\": [\n    1\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "Baixar feed conferido (CSV/JSON)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/data/marketplace/olx/export",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "data",
+                "marketplace",
+                "olx",
+                "export"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"format\": \"csv\",\n  \"previewHash\": \"{{previewHash}}\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "Integrações — webhooks e chaves (Fase 4, Rodada 4C)",
       "description": "Gestão só administradora (Bearer). Segredo do webhook e chave completa só voltam na criação: guarde fora do Postman/GitHub. Leituras /data/* usam X-Api-Key com escopo, somente leitura.",
       "item": [

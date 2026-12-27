@@ -1,6 +1,6 @@
 import { lerCsv, montarCsv, normalizarNomeDados, type CelulaCsv } from '../domain/dados';
 import { temPermissao } from '../domain/permissions';
-import { AppError, ValidationError, forbidden } from '../http/errors';
+import { AppError, ConflictError, ValidationError, forbidden } from '../http/errors';
 import type { TokenPayload } from '../security/auth';
 import type { DrizzleDadosRepository } from '../repositories/dados.repository';
 import type { ProductsRepository, ProdutoRegistro } from '../repositories/products.repository';
@@ -13,8 +13,15 @@ import {
 import type {
   ConfirmarImportacaoProdutosDto,
   ExportacaoPeriodoQuery,
+  FeedOlxConfigDto,
+  FeedOlxExportDto,
   ImportarProdutosDto,
 } from '../dto/dados.dto';
+import {
+  aplicarAjustePercentualCentavos,
+  faixaPrecoVigente,
+  menorPrecoProdutoCentavos,
+} from '@cardgraf/regras/pricing';
 
 /**
  * Exportação/importação (Fase 4, Rodada 4B — decisões A).
@@ -25,6 +32,9 @@ import type {
  * - Pedidos/clientes saem em CSV com período e colunas escolhidas;
  *   contém dado pessoal, então exige `dados.exportar` (nasce só da
  *   administradora), registra quem/quando e não guarda o conteúdo.
+ * - Feed OLX (4D) reaproveita o cadastro e o "a partir de" do
+ *   catálogo, com seleção/ajuste da dona e conferência antes do
+ *   download; não promete API da plataforma nem estoque.
  * - Importação é só de produtos, com prévia (entra/atualiza/recusa
  *   nomeando linha e campo) e nada grava antes da confirmação do
  *   MESMO arquivo (hash da prévia). Produto novo nasce INATIVO;
@@ -307,6 +317,7 @@ export class DadosService {
         .map(({ vinculo, acabamento }) => ({
           finishId: vinculo.finishId,
           finishName: acabamento.name,
+          finishActive: acabamento.active === 1,
           variationId: vinculo.variationId,
           priceOverrideCents: vinculo.priceOverrideCents,
           required: vinculo.required === 1,
@@ -497,6 +508,335 @@ export class DadosService {
       arquivo: nome,
     });
     return { nome, tipo: 'text/csv; charset=utf-8', conteudo: montarCsv(colunas, linhas), linhas: linhas.length };
+  }
+
+
+  // ---------- Feed de produtos para a OLX (Rodada 4D) ----------
+
+  private async configFeedOlx(produtos: { id: number }[]) {
+    const bruto = await this.dados.lerConfig('feed_olx_config_v1');
+    if (!bruto) {
+      return {
+        adjustmentPercentX100: 0,
+        includedProductIds: produtos.map((p) => p.id),
+        configured: false,
+      };
+    }
+    try {
+      const parsed = JSON.parse(bruto) as {
+        adjustmentPercentX100?: unknown;
+        includedProductIds?: unknown;
+      };
+      const ajuste = Number(parsed.adjustmentPercentX100);
+      const ids = Array.isArray(parsed.includedProductIds)
+        ? parsed.includedProductIds.map(Number).filter((id) => Number.isInteger(id) && id > 0)
+        : produtos.map((p) => p.id);
+      return {
+        adjustmentPercentX100:
+          Number.isInteger(ajuste) && ajuste >= -9000 && ajuste <= 100_000 ? ajuste : 0,
+        includedProductIds: [...new Set(ids)],
+        configured: true,
+      };
+    } catch {
+      // Configuração ilegível não derruba a tela: volta ao padrão
+      // (todos selecionados, sem ajuste) e a dona salva de novo.
+      return {
+        adjustmentPercentX100: 0,
+        includedProductIds: produtos.map((p) => p.id),
+        configured: false,
+      };
+    }
+  }
+
+  private origemSegura(origem: string) {
+    try {
+      const url = new URL(origem);
+      if (url.protocol !== 'https:' && url.protocol !== 'http:') return '';
+      return url.origin;
+    } catch {
+      return '';
+    }
+  }
+
+  private async montarFeedOlx(origemBruta: string) {
+    const origem = this.origemSegura(origemBruta);
+    const produtos = await this.produtosCompletos();
+    const config = await this.configFeedOlx(produtos);
+    const selecionados = new Set(config.includedProductIds);
+    const geradoEm = agora();
+    const percentual = (x100: number) =>
+      `${(x100 / 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`;
+    const reais = (centavos: number) =>
+      (centavos / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+    const itens = produtos.map((p) => {
+      const sizes = p.sizes as { label: string; factor: number }[];
+      const colorOptions = p.colorOptions as { colors: number; factor: number }[];
+      const faixasVigentes = p.priceTiers.filter((f) =>
+        faixaPrecoVigente({
+          minQuantity: f.minQuantity,
+          discountPercentX100: f.discountPercentX100,
+          active: f.active,
+          startsOn: f.startsOn,
+          endsOn: f.endsOn,
+        }),
+      );
+      const precoCatalogoCents = menorPrecoProdutoCentavos({
+        pricingMode: p.pricingMode,
+        basePriceCents: p.basePriceCents,
+        pricePerM2Cents: p.pricePerM2Cents,
+        sizes,
+        colorOptions,
+        variations: p.variations,
+        priceTiers: p.priceTiers,
+      });
+      const precoFeedCents = aplicarAjustePercentualCentavos(
+        precoCatalogoCents,
+        config.adjustmentPercentX100,
+      );
+      const fotoRelativa =
+        p.photoUrl ?? p.variations.find((v) => v.photoUrl)?.photoUrl ?? null;
+      const fotoUrl = fotoRelativa ? `${origem}${fotoRelativa}` : null;
+      const acabamentos = [
+        ...new Set(
+          p.finishes
+            .filter((f) => f.active && f.finishActive)
+            .map((f) => f.finishName),
+        ),
+      ];
+      const variacoes = p.variations.map((v) => v.label).filter(Boolean);
+      const tamanhos = sizes.map((t) => t.label).filter(Boolean);
+      const cores = colorOptions.map((c) => `${c.colors} cor(es)`);
+      const unidadePreco = p.pricingMode === 'm2' ? 'm²' : 'unidade';
+      const linhasDescricao = [
+        p.description.trim(),
+        `Preço a partir de ${reais(precoFeedCents)} por ${unidadePreco}.`,
+        p.pricingMode === 'm2' && p.supportsCut
+          ? `Com recorte, o adicional é de ${reais(p.cutExtraPerM2Cents)} por m² sobre o preço do m².`
+          : '',
+        ...faixasVigentes
+          .filter((f) => f.discountPercentX100 > 0)
+          .map(
+            (f) =>
+              `Preço cai a partir de ${f.minQuantity} un. (${percentual(f.discountPercentX100)} de desconto na faixa vigente).`,
+          ),
+        variacoes.length ? `Variações: ${variacoes.join(', ')}.` : '',
+        tamanhos.length ? `Tamanhos: ${tamanhos.join(', ')}.` : '',
+        cores.length ? `Impressão: ${cores.join(', ')}.` : '',
+        acabamentos.length ? `Acabamentos disponíveis: ${acabamentos.join(', ')}.` : '',
+        p.artFeeCents > 0
+          ? `Criação de arte: ${reais(p.artFeeCents)} por item do pedido, quando contratada.`
+          : 'Criação de arte grátis neste produto, quando contratada.',
+        `Prazo de produção: ${p.productionDays} dia(s) úteis após a aprovação da arte e a confirmação do pagamento.`,
+        'Produto feito sob encomenda; disponibilidade conforme o prazo de produção informado.',
+      ].filter(Boolean);
+
+      const motivos: string[] = [];
+      if (!selecionados.has(p.id)) motivos.push('Não selecionado para o feed.');
+      if (!p.active) motivos.push('Produto inativo/indisponível no catálogo.');
+      if (!fotoUrl) motivos.push('Sem foto do produto ou de uma variação.');
+      if (!(precoCatalogoCents > 0) || !(precoFeedCents > 0)) {
+        motivos.push('Sem preço válido no catálogo para anunciar.');
+      }
+      if (!p.name.trim()) motivos.push('Sem nome/título.');
+      if (!p.category.trim()) motivos.push('Sem categoria.');
+
+      return {
+        productId: p.id,
+        title: p.name,
+        category: p.category,
+        description: linhasDescricao.join('\n'),
+        selected: selecionados.has(p.id),
+        active: p.active,
+        included: motivos.length === 0,
+        reasons: motivos,
+        catalogPriceFromCents: precoCatalogoCents,
+        feedPriceFromCents: precoFeedCents,
+        priceUnit: unidadePreco,
+        photoUrl: fotoUrl,
+        productionDays: p.productionDays,
+        availability: p.active ? 'sob_encomenda' : 'indisponivel',
+        priceTiers: faixasVigentes,
+        variations: p.variations.map((v) => ({
+          id: v.id,
+          label: v.label,
+          description: v.description,
+          productionDays: v.productionDays,
+          photoUrl: v.photoUrl ? `${origem}${v.photoUrl}` : null,
+        })),
+        finishes: acabamentos,
+      };
+    });
+
+    const incluidos = itens.filter((i) => i.included);
+    const excluidos = itens.filter((i) => !i.included);
+    const previewHash = await hashTexto(
+      JSON.stringify({ config, origem, itens }),
+    );
+    return {
+      marketplace: 'OLX',
+      generatedAt: geradoEm,
+      previewHash,
+      config,
+      totals: {
+        products: itens.length,
+        included: incluidos.length,
+        excluded: excluidos.length,
+      },
+      items: itens,
+      includedItems: incluidos,
+      excludedItems: excluidos,
+      note: 'Arquivo estruturado para conferência e uso manual onde a plataforma aceitar; não é uma integração automática com a OLX e não informa estoque.',
+    };
+  }
+
+  async previaFeedOlx(usuario: TokenPayload, origem: string) {
+    this.exigirExportar(usuario);
+    return this.montarFeedOlx(origem);
+  }
+
+  async salvarConfigFeedOlx(
+    usuario: TokenPayload,
+    dto: FeedOlxConfigDto,
+    origem: string,
+  ) {
+    this.exigirExportar(usuario);
+    const produtos = await this.products.listarTodos();
+    const existentes = new Set(produtos.map((p) => p.id));
+    const ids = [...new Set(dto.includedProductIds)];
+    const inexistente = ids.find((id) => !existentes.has(id));
+    if (inexistente !== undefined) {
+      throw new ValidationError(
+        `O produto ${inexistente} selecionado para o feed não existe mais. Atualize a conferência e tente de novo.`,
+        undefined,
+        'VALIDACAO',
+      );
+    }
+    await this.dados.gravarConfig(
+      'feed_olx_config_v1',
+      JSON.stringify({
+        adjustmentPercentX100: dto.adjustmentPercentX100,
+        includedProductIds: ids,
+        updatedById: usuario.sub,
+        updatedByName: usuario.name,
+        updatedAt: agora(),
+      }),
+    );
+    return this.montarFeedOlx(origem);
+  }
+
+  async exportarFeedOlx(
+    usuario: TokenPayload,
+    dto: FeedOlxExportDto,
+    origem: string,
+  ): Promise<ArquivoExportado> {
+    this.exigirExportar(usuario);
+    const feed = await this.montarFeedOlx(origem);
+    if (dto.previewHash !== feed.previewHash) {
+      throw new ConflictError(
+        'CONFLITO',
+        'O catálogo ou as regras do feed mudaram depois da conferência. Faça a conferência de novo antes de baixar.',
+      );
+    }
+    if (!feed.includedItems.length) {
+      throw new ValidationError(
+        'Nenhum produto entra no feed com as regras atuais. Confira os motivos na prévia.',
+        undefined,
+        'VALIDACAO',
+      );
+    }
+    const nome = `cardgraf-feed-olx-${dataArquivo()}.${dto.format}`;
+    let conteudo: string;
+    if (dto.format === 'json') {
+      conteudo = JSON.stringify(
+        {
+          formatVersion: 1,
+          marketplace: 'OLX',
+          generatedAt: feed.generatedAt,
+          adjustmentPercentX100: feed.config.adjustmentPercentX100,
+          availabilityNote:
+            'Disponibilidade por produto ativo e prazo de produção; o sistema não controla estoque.',
+          products: feed.includedItems.map((i) => ({
+            externalId: `cardgraf-${i.productId}`,
+            title: i.title,
+            category: i.category,
+            description: i.description,
+            priceFromCents: i.feedPriceFromCents,
+            priceFromReais: Number((i.feedPriceFromCents / 100).toFixed(2)),
+            catalogPriceFromCents: i.catalogPriceFromCents,
+            priceUnit: i.priceUnit,
+            photoUrl: i.photoUrl,
+            availability: i.availability,
+            productionDays: i.productionDays,
+            priceTiers: i.priceTiers,
+            variations: i.variations,
+            finishes: i.finishes,
+          })),
+        },
+        null,
+        2,
+      );
+    } else {
+      const colunas = [
+        'id_externo',
+        'titulo',
+        'categoria',
+        'descricao',
+        'preco_a_partir_centavos',
+        'preco_a_partir_reais',
+        'preco_catalogo_centavos',
+        'ajuste_percentual',
+        'unidade_preco',
+        'foto_url',
+        'disponibilidade',
+        'prazo_producao_dias_uteis',
+        'gerado_em',
+        'faixas_vigentes_json',
+        'variacoes_json',
+        'acabamentos_json',
+      ];
+      conteudo = montarCsv(
+        colunas,
+        feed.includedItems.map((i) => ({
+          id_externo: `cardgraf-${i.productId}`,
+          titulo: i.title,
+          categoria: i.category,
+          descricao: i.description,
+          preco_a_partir_centavos: i.feedPriceFromCents,
+          preco_a_partir_reais: (i.feedPriceFromCents / 100).toFixed(2).replace('.', ','),
+          preco_catalogo_centavos: i.catalogPriceFromCents,
+          ajuste_percentual: (feed.config.adjustmentPercentX100 / 100)
+            .toFixed(2)
+            .replace('.', ','),
+          unidade_preco: i.priceUnit,
+          foto_url: i.photoUrl,
+          disponibilidade: i.availability,
+          prazo_producao_dias_uteis: i.productionDays,
+          gerado_em: feed.generatedAt,
+          faixas_vigentes_json: JSON.stringify(i.priceTiers),
+          variacoes_json: JSON.stringify(i.variations),
+          acabamentos_json: JSON.stringify(i.finishes),
+        })),
+      );
+    }
+    await this.registrar(usuario, 'exportacao', 'produtos', dto.format, {
+      filtros: {
+        feed: 'olx',
+        adjustmentPercentX100: feed.config.adjustmentPercentX100,
+        previewHash: feed.previewHash,
+        generatedAt: feed.generatedAt,
+      },
+      colunas: ['feed_olx'],
+      linhas: feed.includedItems.length,
+      recusados: feed.excludedItems.length,
+      arquivo: nome,
+    });
+    return {
+      nome,
+      tipo: dto.format === 'json' ? 'application/json; charset=utf-8' : 'text/csv; charset=utf-8',
+      conteudo,
+      linhas: feed.includedItems.length,
+    };
   }
 
   async historico(usuario: TokenPayload) {

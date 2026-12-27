@@ -176,10 +176,18 @@ export async function apiUpload<T>(caminho: string, formulario: FormData): Promi
 }
 
 /** Baixa um arquivo protegido (gabarito, anexo do pedido) e abre/salva. */
-export async function baixarArquivo(caminho: string, nomeSugerido: string) {
+export async function baixarArquivo(
+  caminho: string,
+  nomeSugerido: string,
+  init: RequestInit = {},
+) {
   const sessao = lerSessao();
   const resposta = await fetch(caminho, {
-    headers: sessao ? { Authorization: `Bearer ${sessao.token}` } : {},
+    ...init,
+    headers: {
+      ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(sessao ? { Authorization: `Bearer ${sessao.token}` } : {}),
+    },
   }).catch(() => null);
   if (!resposta || !resposta.ok) {
     const corpo = resposta

@@ -527,3 +527,76 @@ export function valorAReceberCentavos(pedido: {
   }
   return Math.max(0, pedido.totalCents - valorPagoCentavos(pedido));
 }
+
+
+/** Produto mínimo p/ o "a partir de" do catálogo e do feed OLX. */
+export interface ProdutoMenorPreco {
+  pricingMode?: string | null;
+  basePriceCents: number;
+  pricePerM2Cents?: number | null;
+  sizes?: readonly OpcaoTamanhoPreco[] | null;
+  colorOptions?: readonly OpcaoCoresPreco[] | null;
+  variations?: readonly { id: string; factor?: number | null }[] | null;
+  priceTiers?: readonly FaixaPrecoQuantidade[] | null;
+}
+
+/**
+ * Menor preço realmente alcançável no catálogo: combina tamanho,
+ * cores e variação mais baratos com o maior percentual de faixa
+ * vigente do escopo correspondente. Em m², é o menor preço por m²
+ * alcançável (sem recorte, como no card do catálogo). Fonte única
+ * da tela, do servidor e do feed para marketplace (Rodada 4D):
+ * o arquivo nunca anuncia preço diferente do "a partir de" do site.
+ */
+export function menorPrecoProdutoCentavos(
+  produto: ProdutoMenorPreco,
+  hoje: string = hojeNaLoja(),
+): number {
+  const variacoes = produto.variations?.length ? produto.variations : [{ id: '', factor: 1 }];
+  const candidatos = variacoes.map((variacao) => {
+    const maiorPercentual = Math.max(
+      0,
+      ...faixasPrecoAplicaveis(produto.priceTiers ?? [], variacao.id, hoje).map(
+        (f) => f.discountPercentX100,
+      ),
+    );
+    if (produto.pricingMode === 'm2') {
+      return aplicarFaixaPrecoCentavos(
+        Math.round((produto.pricePerM2Cents ?? 0) * (variacao.factor ?? 1)),
+        maiorPercentual,
+      );
+    }
+    const tamanhos = produto.sizes?.length ? produto.sizes : [{ label: '', factor: 1 }];
+    const cores = produto.colorOptions?.length ? produto.colorOptions : [{ colors: 1, factor: 1 }];
+    return Math.min(
+      ...tamanhos.flatMap((tamanho) =>
+        cores.map((cor) =>
+          aplicarFaixaPrecoCentavos(
+            Math.round(
+              precoUnitarioCentavos(
+                {
+                  basePriceCents: produto.basePriceCents,
+                  sizes: [...tamanhos],
+                  colorOptions: [...cores],
+                },
+                tamanho.label,
+                cor.colors,
+              ) * (variacao.factor ?? 1),
+            ),
+            maiorPercentual,
+          ),
+        ),
+      ),
+    );
+  });
+  return Math.min(...candidatos);
+}
+
+/** Ajuste percentual do feed (centésimos; pode ser negativo) sobre o catálogo. */
+export function aplicarAjustePercentualCentavos(
+  precoCentavos: number,
+  ajustePercentX100: number,
+): number {
+  const ajuste = Math.round(ajustePercentX100);
+  return Math.round((precoCentavos * (10_000 + ajuste)) / 10_000);
+}
