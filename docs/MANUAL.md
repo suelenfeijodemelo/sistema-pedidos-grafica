@@ -20,8 +20,8 @@ quem cita "manual §X" continua achando a seção pelo número.
 | [postman/](postman/) | Coleção para testar a API no Postman |
 
 > **Produção é Cloudflare gratuita** (Workers + D1 + R2) e só muda quando
-> a dona escreve `PUBLICAR`. Trabalho novo entra na branch `dev` e no
-> ambiente dev primeiro (regras em [REGRAS.md](REGRAS.md)).
+> a dona escreve `PUBLICAR`. Use branches específicas a partir de `dev`,
+> sem desenvolvimento direto em `dev` ou `main`. Merge exige OK explícito de Suelen (regras em [REGRAS.md](REGRAS.md)).
 
 ---
 
@@ -524,13 +524,21 @@ parcial abaixo de 50% nasce em **Pagamento pendente de aprovação**
 
 ### 21.2 Prazo de produção (atualizado na seção 23)
 
-A equipe registra a aprovação da arte com layout anexado, autor e data.
-O prazo exige também pagamento confirmado. Conte os dias úteis a partir
+A administradora e os funcionários com `pedidos.aprovar_arte` podem registrar
+a aprovação interna com layout anexado, autor e data, conforme perfil e
+acesso ao pedido. O aceite do cliente não substitui essa ação. Veja as
+[condições da Rodada 01B](REGRAS.md#decisões-da-rodada-01b).
+O prazo exige também a confirmação do pagamento previsto na modalidade.
+O sinal pode bastar, sem exigir pagamento integral. Conte os dias úteis a partir
 da segunda confirmação, excluindo sábados e domingos. Até lá não há data
-prevista nem atraso. Depois disso a equipe pode ajustar a data ou avançar
+prevista nem atraso. Depois disso, quem tiver permissão para a ação pode ajustar a data ou avançar
 para **Em produção**. Veja o fluxo completo no §23.3.
 
 ### 21.3 Notificações para todos, com link para o pedido
+
+Respeite o acesso aos dados e as exceções de cada evento. A lista geral
+não autoriza divulgar dados administrativos, financeiros ou sensíveis.
+Veja N01 em [REGRAS](REGRAS.md#decisões-da-rodada-01b) para a lacuna atual.
 
 Cliente realizou um pedido ⇒ **administradora, atendentes e designers** são
 notificados. Mudou o status (incluindo arte aprovada e status
@@ -2174,7 +2182,7 @@ das métricas do D1.
      do mesmo IP ligam atraso de 5 s dobrando com **teto de 60 s**
      (balde `ip:<HMAC>`, IP nunca em claro). Rede compartilhada
      (loja/escola, muita gente no mesmo IP) logando certo nunca conta
-     nem é bloqueada — regra 18 do `AGENTS.md`: nunca só por IP. A
+     nem é bloqueada — regra 18 da [referência](REFERENCIA.md): nunca só por IP. A
      trava de rajada do middleware (30/min por IP+usuário) continua.
    - **Contador persistente fora do isolate** (tabela no banco),
      gravando só falhas, com expiração de 24 h após a última falha e

@@ -251,7 +251,7 @@ continua o mesmo. Se a mudança tiver migration, rode
   prazo de produção e **variações** (cor/tamanho/modelo) com foto, descrição
   e prazo próprios. Salve antes de enviar a foto de uma variação nova. O
   cálculo **unitário × quantidade** aparece no cadastro e no pedido.
-- **Duas entradas.** A equipe pode escolher “Valor manual”, que inicia
+- **Duas entradas.** A administradora e o atendente autorizados podem escolher “Valor manual”, que inicia
   ambas zeradas e permite edição. “Pago 50%” fixa metade na primeira e
   grava zero na segunda. A metade devida aparece como saldo. “Pago”
   fixa o total na primeira e zero na segunda. Cada entrada pode ter sua
