@@ -824,3 +824,32 @@ export const securityAuditLog = sqliteTable(
     index('idx_security_audit_action').on(t.action, t.createdAt),
   ],
 );
+
+/**
+ * Editor visual do Personalizar (V25, Fase 4 Rodada 4A): rascunho
+ * único (`kind='draft'`, índice único parcial) + histórico das
+ * últimas 20 versões publicadas (`kind='published'`). A aparência
+ * publicada continua em `settings.aparencia_fase2`; esta tabela nunca
+ * é lida por visitante/cliente. `imageRecordsJson` é o retrato dos
+ * ponteiros das imagens do retrato (null = removida no rascunho).
+ */
+export const appearanceVersions = sqliteTable(
+  'appearance_versions',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    kind: text('kind').notNull(),
+    appearanceJson: text('appearance_json').notNull(),
+    imageRecordsJson: text('image_records_json').notNull().default('{}'),
+    authorId: integer('author_id'),
+    authorName: text('author_name').notNull().default(''),
+    origin: text('origin').notNull().default('publicacao'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('idx_appearance_versions_draft')
+      .on(t.kind)
+      .where(sql`${t.kind} = 'draft'`),
+    index('idx_appearance_versions_kind_created').on(t.kind, t.createdAt, t.id),
+  ],
+);

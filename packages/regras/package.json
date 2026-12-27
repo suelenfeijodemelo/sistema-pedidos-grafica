@@ -11,7 +11,8 @@
     "./recuperacao": "./src/recuperacao.ts",
     "./status": "./src/status.ts",
     "./permissoes": "./src/permissoes.ts",
-    "./recibo": "./src/recibo.ts"
+    "./recibo": "./src/recibo.ts",
+    "./aparencia-editor": "./src/aparencia-editor.ts"
   },
   "name": "@cardgraf/regras",
   "private": true,

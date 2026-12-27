@@ -11,6 +11,21 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ## [Não lançado]
 
+### Adicionado
+
+- **Editor visual do Personalizar (Fase 4, Rodada 4A, 27/12/2026,
+  branch `dev`)**: prévia central clicável por áreas (topo,
+  logomarca, banner, vitrine, tema, pontos, rodapé) com painel ao
+  lado no desktop e abaixo no celular; rascunho × publicado com
+  confirmação das áreas alteradas ao publicar e descartar rascunho;
+  histórico das últimas 20 versões com autor/data/origem e voltar
+  versão. Imagem do rascunho só aparece na prévia com token e só
+  vira pública ao publicar. Migration V25 aditiva (D1 + Postgres)
+  só no D1 dev; 7 rotas novas, **105 rotas** no total. Avisos,
+  pontos e recuperação seguem operação fora do rascunho.
+  Produção intocada. Detalhe no manual §66.
+
+
 ### Testes
 
 - **Rodada agendada de testes de integração (25/12/2026, branch

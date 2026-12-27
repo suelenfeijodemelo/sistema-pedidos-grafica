@@ -470,7 +470,7 @@ Perfis: **administradora** (`admin`), **atendente**, **designer gráfico**
 | Baixar gabarito do produto | ✅ | ✅ | ❌ | ❌ | Designer baixa o gabarito do cartão; cliente não recebe o arquivo. | `baixarGabarito` em `products.service.ts` |
 | Criar/editar status personalizado | ✅ | ✅ | ❌ | ❌ | Atendente cria status "Aguardando material". | `apps/api/src/services/statuses.service.ts` |
 | Excluir status personalizado | ✅ | ❌ | ❌ | ❌ | Só a adm exclui e os pedidos voltam para Orçamento enviado. | `podeExcluirStatus` em `domain/permissions.ts`; `statuses.service.ts` |
-| Personalizar aparência/vitrine/rodapé e imagens | ✅ | ❌ | ❌ | ❌ só vê o resultado | Só a adm muda cores, banners e textos do rodapé, restaura o padrão e desfaz pela cópia de segurança. | `salvarAparencia`/`salvarImagemAparencia`/`restaurarPadraoAparencia`/`desfazerRestauracaoAparencia` em `apps/api/src/services/config.service.ts` |
+| Personalizar aparência/vitrine/rodapé e imagens | ✅ | ❌ | ❌ | ❌ só vê o resultado | Editor visual com prévia clicável, rascunho × publicado, histórico de 20 versões e restaurar/desfazer; `site.personalizar` edita/publica e `site.restaurar_padrao` volta versão (perfil personalizado pode receber). | `editorAparencia`/`salvarRascunhoAparencia`/`publicarRascunhoAparencia`/`voltarVersaoAparencia` em `apps/api/src/services/config.service.ts` |
 | Cadastrar/editar/excluir ponto de retirada | ✅ | ❌ só vê/seleciona ativo | ❌ só vê/seleciona ativo | ❌ só vê ativo | Cliente escolhe retirada no ponto ativo; quem cadastra o ponto é a adm. | `exigirAdminPontos` em `config.service.ts` |
 | Ver/criar/editar fichas de clientes | ✅ | ✅ | ❌ | ❌ | Atendente seleciona cliente cadastrado num pedido de R$ 200,00. | `clientes`/`criarCliente`/`atualizarCliente` em `config.service.ts` |
 | Reativar cliente arquivado (conta excluída) | ✅ | ❌ | ❌ | ❌ | Só a adm desfaz o arquivamento da ficha. | `reativarCliente` em `config.service.ts` |
@@ -633,3 +633,20 @@ desligar depois da medição para não disputar a cota da conta.
 - O ambiente dev não tem dados de clientes, não envia e-mail e não envia
   WhatsApp. Serve para testar antes de qualquer publicação.
 - Publicar em produção exige a palavra `PUBLICAR` da Suelen (regra 6).
+
+
+## Fase 4, Rodada 4A — editor visual do Personalizar (27/12/2026)
+
+Aprovadas pela Suelen as recomendações A da Fase 4: clicar na área da
+prévia, rascunho + publicar com confirmação das áreas alteradas e
+histórico das últimas 20 versões. Publicado continua em
+`aparencia_fase2`; rascunho e versões moram em `appearance_versions`
+(migration V25, D1 + Postgres, só no D1 dev). Rascunho nunca vaza para
+visitante/cliente; imagem do rascunho só aparece na prévia com token e
+só vira pública ao publicar; faxina protege imagens de rascunho,
+versões e cópia de restauração. Avisos, pontos de retirada e
+recuperação são operação fora do rascunho; restaurar/desfazer operam o
+publicado, registram versão e descartam o rascunho. Permissões
+conferidas no servidor: `site.personalizar` edita/publica,
+`site.restaurar_padrao` volta versão. São **105 rotas**. Só no dev;
+produção só com `PUBLICAR`. Detalhe no manual §66.

@@ -3258,3 +3258,69 @@ Como ficou:
 - O e-mail do recibo (automático e reenvio) só vai para a conta do cliente com **e-mail verificado e aceite LGPD**, pelo canal ativo. O retrato digitado serve para contato/exibição; ele sozinho não vira destino do recibo sem conta verificada.
 - No card do recibo, o destino mostra o e-mail resolvido ou o motivo em português claro (sem e-mail/conta, e-mail não verificado ou sem aceite LGPD). Sem destino, o botão **Reenviar recibo por e-mail** fica desabilitado explicando o motivo. Códigos técnicos internos (como `SEM_CONTA_CLIENTE`) não aparecem mais na tela nem no aviso.
 - No dev, os canais seguem desligados: reenviar registra "não enviado" com o motivo, sem mandar e-mail de verdade.
+
+
+## 66. Editor visual do Personalizar (Fase 4, Rodada 4A; 27/12/2026, branch dev)
+
+Decisões A da Suelen: clicar na área da prévia, rascunho + publicar com
+confirmação e histórico das últimas 20 versões.
+
+1. **Prévia clicável.** O Personalizar virou editor visual: a prévia
+   central usa os mesmos componentes do site (faixa do topo, menu,
+   aviso, logomarca, banner, vitrine e rodapé) e cada área — topo,
+   logomarca, banner, vitrine, tema/cores, pontos de retirada e
+   rodapé — é clicável, com destaque da selecionada, foco de teclado
+   (Enter/Espaço) e alvo mínimo de 44px. O painel de edição fica ao
+   lado no computador e abaixo da prévia no celular. Avisos ao
+   cliente, recuperação automática e histórico têm painéis próprios
+   na navegação de áreas.
+2. **Rascunho × publicado.** Editar mexe só no rascunho: visitante e
+   cliente continuam vendo o publicado (`aparencia_fase2`). **Salvar
+   rascunho** guarda sem publicar; **Publicar personalização** abre a
+   confirmação listando as áreas alteradas (topo, logomarca, banner,
+   vitrine, tema, rodapé) antes de aplicar; **Descartar rascunho**
+   volta ao publicado. Imagem enviada no editor (logomarca, banner,
+   vitrine) fica só no rascunho, visível na prévia por endereço
+   temporário com token; o endereço público só muda ao publicar, e
+   remover imagem no rascunho não remove a publicada antes de
+   publicar.
+3. **Histórico de versões.** Cada publicação, salvamento direto,
+   restauração, desfazer e volta de versão registra retrato com
+   autor, data e origem, guardando as **últimas 20** versões
+   publicadas (a anterior à primeira publicação também entra).
+   **Voltar para esta versão** pede confirmação, descarta o rascunho
+   atual e registra uma nova versão — o histórico nunca é apagado
+   pela volta. Imagens referenciadas por rascunho, versões ou cópia
+   de restauração são protegidas da faxina de órfãs.
+4. **Operação fora do rascunho.** Interruptores de avisos ao cliente
+   salvam na hora pelo botão próprio, sem apagar o rascunho nem
+   criar versão visual. Pontos de retirada e recuperação automática
+   continuam salvando pelas rotas próprias, como antes. Restaurar
+   padrão/desfazer operam o publicado, registram versão e descartam
+   o rascunho (a confirmação avisa).
+5. **Permissões.** Editar, salvar rascunho e publicar exigem
+   `site.personalizar`; voltar versão exige `site.restaurar_padrao`;
+   o servidor confere em cada rota. Perfil personalizado só com
+   `site.personalizar` edita e publica, mas não volta versão.
+6. **Migration e rotas.** V25 aditiva no D1 e no Postgres
+   (`appearance_versions`: rascunho único + versões publicadas com
+   retrato, registros de imagem, autor, origem e datas), aplicada
+   somente no D1 dev. Sete rotas novas (`GET /api/appearance/editor`,
+   `PUT /api/appearance/draft`, `POST /api/appearance/draft/publish`,
+   `DELETE /api/appearance/draft`, `GET /api/appearance/versions`,
+   `POST /api/appearance/versions/:id/restore` e
+   `GET /api/appearance/draft/images/:destino`, esta última só com o
+   token de prévia), totalizando **105 rotas**, com exemplos no
+   Postman. Publicar sem rascunho responde 409
+   `APARENCIA_SEM_RASCUNHO`; versão fora do histórico, 404
+   `APARENCIA_VERSAO_NAO_ENCONTRADA`.
+7. **Testes.** Integração em `integracao/fase4-rodada4a.test.ts`:
+   rascunho não vaza para visitante/cliente, áreas alteradas,
+   publicar/descartar, histórico com teto de 20, voltar versão,
+   imagem do rascunho com token e publicação com URL pública,
+   avisos/pontos/recuperação fora do rascunho, perfil personalizado
+   e restaurar descartando o rascunho. Geometria do editor medida em
+   `editor-personalizar.test.ts` (celular abaixo, desktop lado a
+   lado, sem passar da tela). Falta o teste no aparelho da Suelen:
+   tocar em cada área, editar, salvar rascunho, recarregar, publicar
+   conferindo as áreas, descartar e voltar uma versão.

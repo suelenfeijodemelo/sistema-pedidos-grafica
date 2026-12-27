@@ -889,3 +889,18 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     (`packages/regras/src/recibo.ts`) e botão de reenviar
     desabilitado com o motivo quando não há destino. Produção só
     com `PUBLICAR`.
+58. **Editor visual do Personalizar (Fase 4, Rodada 4A, manual
+    §66, só no dev, migration V25 só no D1 dev)**: publicado continua
+    em `settings.aparencia_fase2`; rascunho único e últimas 20
+    versões publicadas moram em `appearance_versions` com retrato,
+    registros de imagem, autor, origem e datas. Rascunho nunca vaza
+    para visitante/cliente; imagem do rascunho só sai com token de
+    prévia (`GET /api/appearance/draft/images/:destino?preview=`) e
+    só vira URL pública ao publicar; faxina protege imagens de
+    rascunho/versões/cópia de restauração. Publicar confirma as
+    áreas alteradas (`alteracoesPorAreaAparencia` compartilhado
+    tela×servidor); avisos/pontos/recuperação são operação fora do
+    rascunho; restaurar/desfazer operam o publicado, registram
+    versão e descartam o rascunho. `site.personalizar` edita e
+    publica; voltar versão exige `site.restaurar_padrao`, conferido
+    no servidor. São **105 rotas**; produção só com `PUBLICAR`.

@@ -580,3 +580,44 @@ verificado, pedido da equipe sem e-mail e recibo dizendo
    e-mail/destino do recibo, reenviar no dev com canal desligado e
    balcão sem destino com botão desabilitado). Produção intocada;
    produção só com a Suelen escrever `PUBLICAR`.
+
+## Registro da publicação da Rodada 4A no dev (27/12/2026)
+
+Publicado **somente no dev** em 27/12/2026, com as recomendações A da
+Fase 4 aprovadas pela Suelen (manual §66): editor visual do
+Personalizar com prévia clicável por áreas, rascunho × publicado com
+confirmação das áreas alteradas e histórico das últimas 20 versões.
+
+1. Testes antes de publicar: `npm run check` verde (typecheck, lint,
+   **562 testes** em 61 arquivos e build), `npm run test:integracao`
+   verde com **201 testes** em 24 arquivos (**105 rotas**) e dry-run
+   do dev conferindo `cardgraf-db-dev`, `cardgraf-arquivos-dev`,
+   ASSETS e `APP_NAME = "CardGraf SG (dev)"`.
+2. Migration **V25 aplicada somente no D1 dev** `cardgraf-db-dev`,
+   aditiva: tabela `appearance_versions` (rascunho único + versões
+   publicadas com retrato/autor/origem). Contagens preservadas
+   antes/depois: **18 produtos, 7 pedidos, 7 itens, 2 usuários, 1
+   acabamento e 0 versões** (pedidos a mais são dos testes da dona).
+3. Worker `cardgraf-sistema-dev` publicado na versão
+   `995e4e98-aba8-428b-ad72-1b93f4c58110`, deployment
+   `5fcc1631-283a-4ce4-9b35-783f8a65e755`, com **100% do tráfego do
+   dev**, preservando D1/R2 do dev, `JWT_SECRET` só pelo nome/binding
+   herdado (`keep_bindings` de segredos), Cron `*/30 * * * *`,
+   observability/logs, assets com `_headers` em
+   `assets.config._headers` (fora do manifest), SPA
+   (`run_worker_first` só `/api/*`) e canais de e-mail/WhatsApp
+   desligados — nenhuma mensagem real foi enviada.
+4. Fumaça verde com **21 conferências** contra
+   https://cardgraf-sistema-dev.cardgraf-sg.workers.dev (a primeira
+   leitura ainda pegou propagação/cache antigo do JS; repetida, tudo
+   verde); bundle do Personalizar ao vivo com editor visual/rascunho/
+   histórico; `GET /api/appearance/editor` sem login em 401 e imagem
+   do rascunho sem token de prévia em 404; canais desligados.
+5. Tabela temporária de staging `_deploy_staging_4a` (13 partes,
+   pacote conferido por SHA-256) apagada após a publicação e
+   conferida ausente, sem nenhuma `_deploy_staging*` restante.
+6. Não testado: visual/logada no aparelho da dona (tocar em cada área
+   da prévia no celular e no desktop, editar, salvar rascunho,
+   recarregar, publicar conferindo as áreas, descartar, histórico/
+   voltar versão e imagem do rascunho sem vazar). Produção intocada;
+   produção só com a Suelen escrever `PUBLICAR`.

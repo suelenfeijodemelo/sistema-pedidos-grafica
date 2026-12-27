@@ -884,6 +884,7 @@ produção. Nunca se edita migration aplicada; cria-se a próxima.
 | `V22`     | Perfis de acesso, permissões, exceções e auditoria (Fase 3, Rodada 3A)     |
 | `V23`     | Senha temporária, entrega assinada, recibos e auditoria (Fase 3, Rodada 3B) |
 | `V24`     | E-mail do cliente como retrato no pedido (correção 27/12/2026) |
+| `V25`     | Editor visual: rascunho e versões da personalização (Fase 4, Rodada 4A) |
 
 ```bash
 npm run db:migrate:local          # aplicar no banco local
@@ -1004,9 +1005,9 @@ sem banco. Além deles, os **testes de integração**
 [`docs/TESTES.md`](docs/TESTES.md)) chamam a aplicação Hono de verdade
 sobre **SQLite real** (adaptador local, migrations versionadas, sem mocks
 de repositório): um guarda-chuva falha se existir rota da API sem teste,
-todas as 98 rotas têm casos completos por perfil (conta/acesso,
+todas as 105 rotas têm casos completos por perfil (conta/acesso,
 catálogo/status, pedidos/pagamento/arte/anexos/exclusão/responsáveis
-por etapa, personalização/restaurar padrão/pontos/clientes,
+por etapa, personalização/editor visual com rascunho e versões/restaurar padrão/pontos/clientes,
 notificações, CEP, acabamentos, abandonados/recuperação, permissões, senha temporária e recibo assinado), incluindo fluxos
 ponta a ponta com e sem criação de arte, e o guarda-chuva de cobertura
 falha se rota nova entrar sem teste. Depois de publicar no dev,
@@ -1177,7 +1178,7 @@ Passo a passo completo na seção 9 de [INSTALACAO.md](docs/INSTALACAO.md). Resu
   por código de e-mail existe (manual §21).
 - **Frete não é calculado** (entrega é combinada; retirada usa pontos
   cadastrados).
-- **Testes**: unitários de domínio/services e integração das 98 rotas
+- **Testes**: unitários de domínio/services e integração das 105 rotas
   da API com SQLite real (sem mocks de repositório, `docs/TESTES.md`);
   falta suíte end-to-end no navegador e teste com D1/R2 reais além da
   fumaça pública do ambiente dev.

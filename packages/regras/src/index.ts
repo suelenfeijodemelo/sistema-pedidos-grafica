@@ -10,6 +10,7 @@
  * continua sendo o do servidor — a tela usa as mesmas funções só
  * para a prévia mostrar o mesmo número.
  */
+export * from './aparencia-editor';
 export * from './datas';
 export * from './pagamento';
 export * from './permissoes';

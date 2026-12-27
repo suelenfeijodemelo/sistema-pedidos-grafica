@@ -806,6 +806,41 @@ export interface ResultadoRestauracaoPersonalizar extends StatusCopiaRestauracao
   appearance: Aparencia;
 }
 
+/** Editor visual (Fase 4, Rodada 4A): rascunho × publicado + histórico. */
+export interface AlteracaoAreaAparencia {
+  area: string;
+  rotulo: string;
+  alterada: boolean;
+}
+export interface RascunhoAparencia {
+  appearance: Aparencia;
+  authorId: number | null;
+  authorName: string;
+  createdAt: string;
+  updatedAt: string;
+  alteracoes: AlteracaoAreaAparencia[];
+}
+export interface VersaoAparencia {
+  id: number;
+  authorId: number | null;
+  authorName: string;
+  origin: string;
+  createdAt: string;
+  atual: boolean;
+}
+export interface EditorAparencia {
+  published: Aparencia;
+  draft: RascunhoAparencia | null;
+  alteracoes: AlteracaoAreaAparencia[];
+  versions: VersaoAparencia[];
+}
+export interface ResultadoEditorAparencia {
+  appearance: Aparencia;
+  draft: RascunhoAparencia | null;
+  alteracoes: AlteracaoAreaAparencia[];
+  versions: VersaoAparencia[];
+}
+
 export interface ClienteResumo {
   id?: number;
   customerId?: number | null;

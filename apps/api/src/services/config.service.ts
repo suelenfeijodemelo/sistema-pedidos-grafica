@@ -2,7 +2,10 @@ import { AppError, forbidden, notFound } from '../http/errors';
 import { ehFuncionario, temPermissao } from '../domain/permissions';
 import type { UsersRepository } from '../repositories/users.repository';
 import { tipoPessoaPorDocumento } from '@cardgraf/regras/pagamento';
-import type { ConfigRepository } from '../repositories/config.repository';
+import type {
+  AparenciaVersaoRegistro,
+  ConfigRepository,
+} from '../repositories/config.repository';
 import type { OrdersRepository } from '../repositories/orders.repository';
 import type { TokenPayload } from '../security/auth';
 import type { NotificationsService } from './notifications.service';
@@ -25,6 +28,11 @@ import type { Storage } from '../repositories/storage';
 import { normalizarVitrine, vitrinePadrao } from '../domain/vitrine';
 import { normalizarRodape, rodapePadrao } from '../domain/rodape';
 import { erroClienteDuplicado, mesmoWhatsapp } from '../domain/duplicidade-cliente';
+import {
+  alteracoesPorAreaAparencia,
+  areasAlteradasAparencia,
+  type AlteracaoAreaAparencia,
+} from '@cardgraf/regras/aparencia-editor';
 
 const agora = () => new Date().toISOString();
 const CHAVE_APARENCIA = 'aparencia_fase2';
@@ -50,6 +58,8 @@ const FOLGA_ORFAO_MS = 60 * 60 * 1000;
 /** Linha de `settings` da imagem: ponteiro p/ o R2 ou base64 antigo. */
 interface RegistroImagemAparencia {
   contentType?: string;
+  /** Token da URL de prévia quando a imagem ainda está no rascunho (4A). */
+  previewToken?: string;
   /** Ponteiro novo (Rodada C): chave do objeto no R2. */
   r2Key?: string;
   /** Formato antigo/reserva: a imagem inteira em base64. */
@@ -88,6 +98,43 @@ export interface StatusCopiaRestauracaoAparencia {
 
 export interface ResultadoRestauracaoAparencia extends StatusCopiaRestauracaoAparencia {
   appearance: AparenciaDto;
+}
+
+/** Mapa de imagens de um retrato; null = removida explicitamente. */
+type MapaImagensAparencia = Partial<
+  Record<DestinoImagemAparencia, RegistroImagemAparencia | null>
+>;
+
+export interface RascunhoAparenciaDto {
+  appearance: AparenciaDto;
+  authorId: number | null;
+  authorName: string;
+  createdAt: string;
+  updatedAt: string;
+  alteracoes: AlteracaoAreaAparencia[];
+}
+
+export interface VersaoAparenciaDto {
+  id: number;
+  authorId: number | null;
+  authorName: string;
+  origin: string;
+  createdAt: string;
+  atual: boolean;
+}
+
+export interface EditorAparenciaDto {
+  published: AparenciaDto;
+  draft: RascunhoAparenciaDto | null;
+  alteracoes: AlteracaoAreaAparencia[];
+  versions: VersaoAparenciaDto[];
+}
+
+export interface ResultadoEditorAparencia {
+  appearance: AparenciaDto;
+  draft: RascunhoAparenciaDto | null;
+  alteracoes: AlteracaoAreaAparencia[];
+  versions: VersaoAparenciaDto[];
 }
 
 export interface ImagemAparenciaGuardada {
@@ -193,13 +240,492 @@ export class ConfigService {
     return nova;
   }
 
+  // ---- Editor visual: rascunho, publicação e histórico (4A) ----
+  // Publicado continua em settings.aparencia_fase2. Rascunho/versões
+  // moram em appearance_versions e nunca são lidos por visitante ou
+  // cliente. Avisos/recuperação/pontos são operação e salvam pelas
+  // rotas próprias, fora do rascunho.
+
+  private repositorioEditor() {
+    if (
+      !this.config.buscarRascunhoAparencia ||
+      !this.config.salvarRascunhoAparencia ||
+      !this.config.excluirRascunhoAparencia ||
+      !this.config.inserirVersaoPublicadaAparencia ||
+      !this.config.listarVersoesPublicadasAparencia ||
+      !this.config.buscarVersaoPublicadaAparencia ||
+      !this.config.excluirVersoesPublicadasAparencia
+    ) {
+      return null;
+    }
+    return this.config as Required<
+      Pick<
+        ConfigRepository,
+        | 'buscarRascunhoAparencia'
+        | 'salvarRascunhoAparencia'
+        | 'excluirRascunhoAparencia'
+        | 'inserirVersaoPublicadaAparencia'
+        | 'listarVersoesPublicadasAparencia'
+        | 'buscarVersaoPublicadaAparencia'
+        | 'excluirVersoesPublicadasAparencia'
+      >
+    >;
+  }
+
+  private exigirRepositorioEditor() {
+    const repo = this.repositorioEditor();
+    if (!repo) throw new AppError('APARENCIA_SEM_RASCUNHO');
+    return repo;
+  }
+
+  private interpretarMapaImagens(bruto: string): MapaImagensAparencia | null {
+    try {
+      const dados = JSON.parse(bruto) as unknown;
+      if (!dados || typeof dados !== 'object' || Array.isArray(dados)) return null;
+      const mapa: MapaImagensAparencia = {};
+      for (const [destino, registro] of Object.entries(dados)) {
+        if (!destinoImagemValido(destino)) return null;
+        if (registro !== null && (typeof registro !== 'object' || Array.isArray(registro)))
+          return null;
+        mapa[destino] = registro as RegistroImagemAparencia | null;
+      }
+      return mapa;
+    } catch {
+      return null;
+    }
+  }
+
+  private retratoDaLinha(linha: AparenciaVersaoRegistro): {
+    aparencia: AparenciaDto;
+    imagens: MapaImagensAparencia;
+  } | null {
+    try {
+      const aparencia = this.normalizarAparenciaSalva(JSON.parse(linha.appearanceJson));
+      const imagens = this.interpretarMapaImagens(linha.imageRecordsJson);
+      if (!aparencia || !imagens) return null;
+      return { aparencia, imagens };
+    } catch {
+      return null;
+    }
+  }
+
+  /** URL de prévia do rascunho vira URL pública ao publicar/voltar. */
+  private urlsPublicas(aparencia: AparenciaDto): AparenciaDto {
+    const trocar = (url: string) =>
+      url.replace(
+        /^\/api\/appearance\/draft\/images\/(logo|banner|vitrine-[a-z0-9-]{1,40})\?v=([A-Za-z0-9]+)(?:&preview=[a-f0-9]{32})?$/,
+        '/api/appearance/images/$1?v=$2',
+      );
+    return {
+      ...aparencia,
+      logoUrl: trocar(aparencia.logoUrl),
+      bannerImagemUrl: trocar(aparencia.bannerImagemUrl),
+      vitrine: {
+        ...aparencia.vitrine,
+        banners: aparencia.vitrine.banners.map((b) => ({ ...b, imagemUrl: trocar(b.imagemUrl) })),
+        categorias: aparencia.vitrine.categorias.map((c) => ({
+          ...c,
+          imagemUrl: trocar(c.imagemUrl),
+        })),
+      },
+    };
+  }
+
+  private semTokensPrevia(imagens: MapaImagensAparencia): MapaImagensAparencia {
+    return Object.fromEntries(
+      Object.entries(imagens).map(([destino, registro]) => [
+        destino,
+        registro ? { ...registro, previewToken: undefined } : null,
+      ]),
+    ) as MapaImagensAparencia;
+  }
+
+  /**
+   * Retrato dos registros das imagens referenciadas: imagem do
+   * rascunho vem do mapa do rascunho; imagem pública, do ponteiro
+   * atual em settings. Sem registro, a URL continua como está.
+   */
+  private async capturarImagensRetrato(
+    aparencia: AparenciaDto,
+    existentes: MapaImagensAparencia = {},
+  ): Promise<MapaImagensAparencia> {
+    const imagens: MapaImagensAparencia = { ...existentes };
+    for (const destino of this.destinosEmUso(aparencia)) {
+      if (!destinoImagemValido(destino)) continue;
+      const existente = imagens[destino];
+      const urls = [
+        aparencia.logoUrl,
+        aparencia.bannerImagemUrl,
+        ...aparencia.vitrine.banners.map((b) => b.imagemUrl),
+        ...aparencia.vitrine.categorias.map((c) => c.imagemUrl),
+      ].filter((url) => url.includes(`/images/${destino}?`) || url.endsWith(`/images/${destino}`));
+      const versaoUrl = /[?&]v=([A-Za-z0-9]+)/.exec(urls[0] ?? '')?.[1];
+      if (existente && (!versaoUrl || existente.versao === versaoUrl)) continue;
+      if (existente === null && urls.some((url) => url.includes('/draft/images/'))) continue;
+      const registro = await this.lerRegistroImagem(destino);
+      if (registro) imagens[destino] = registro;
+      else if (existente === undefined) delete imagens[destino];
+    }
+    return imagens;
+  }
+
+  /** Aplica ponteiros/tombstones de um retrato em settings. */
+  private async aplicarImagensRetrato(imagens: MapaImagensAparencia): Promise<void> {
+    for (const [destino, registro] of Object.entries(imagens)) {
+      if (!destinoImagemValido(destino)) continue;
+      await this.config.gravarConfig(
+        chaveImagem(destino),
+        registro ? JSON.stringify({ ...registro, previewToken: undefined }) : '',
+      );
+    }
+  }
+
+  private async podarVersoesPublicadas(): Promise<void> {
+    const repo = this.repositorioEditor();
+    if (!repo) return;
+    const versoes = await repo.listarVersoesPublicadasAparencia(60);
+    const excedentes = versoes.slice(20).map((v) => v.id);
+    if (excedentes.length) await repo.excluirVersoesPublicadasAparencia(excedentes);
+  }
+
+  private async inserirVersaoPublicada(
+    usuario: TokenPayload | null,
+    aparencia: AparenciaDto,
+    imagens: MapaImagensAparencia,
+    origem: string,
+  ): Promise<void> {
+    const repo = this.repositorioEditor();
+    if (!repo) return;
+    const quando = agora();
+    await repo.inserirVersaoPublicadaAparencia({
+      kind: 'published',
+      appearanceJson: JSON.stringify(this.urlsPublicas(aparencia)),
+      imageRecordsJson: JSON.stringify(this.semTokensPrevia(imagens)),
+      authorId: usuario?.sub ?? null,
+      authorName: usuario?.name ?? '',
+      origin: origem,
+      createdAt: quando,
+      updatedAt: quando,
+    });
+  }
+
+  /**
+   * Registra a transição do publicado no histórico: garante o retrato
+   * anterior (para poder voltar já na primeira publicação) e grava o
+   * novo. Mantém só as últimas 20 versões publicadas.
+   */
+  private async registrarTransicaoPublicada(
+    usuario: TokenPayload,
+    anterior: AparenciaDto,
+    nova: AparenciaDto,
+    imagensAnterior: MapaImagensAparencia,
+    imagensNova: MapaImagensAparencia,
+    origem: string,
+  ): Promise<void> {
+    const repo = this.repositorioEditor();
+    if (!repo) return;
+    const [ultima] = await repo.listarVersoesPublicadasAparencia(1);
+    const retratoUltima = ultima ? this.retratoDaLinha(ultima) : null;
+    const anteriorJaRegistrado =
+      retratoUltima &&
+      areasAlteradasAparencia(
+        retratoUltima.aparencia as unknown as Record<string, unknown>,
+        anterior as unknown as Record<string, unknown>,
+      ).length === 0;
+    if (!anteriorJaRegistrado) {
+      await this.inserirVersaoPublicada(null, anterior, imagensAnterior, `anterior_${origem}`);
+    }
+    await this.inserirVersaoPublicada(usuario, nova, imagensNova, origem);
+    await this.podarVersoesPublicadas();
+  }
+
+  private dtoRascunho(
+    linha: AparenciaVersaoRegistro,
+    publicada: AparenciaDto,
+  ): RascunhoAparenciaDto | null {
+    const retrato = this.retratoDaLinha(linha);
+    if (!retrato) return null;
+    return {
+      appearance: retrato.aparencia,
+      authorId: linha.authorId,
+      authorName: linha.authorName,
+      createdAt: linha.createdAt,
+      updatedAt: linha.updatedAt,
+      alteracoes: alteracoesPorAreaAparencia(
+        publicada as unknown as Record<string, unknown>,
+        retrato.aparencia as unknown as Record<string, unknown>,
+      ),
+    };
+  }
+
+  private async listarVersoesDto(publicada: AparenciaDto): Promise<VersaoAparenciaDto[]> {
+    const repo = this.repositorioEditor();
+    if (!repo) return [];
+    const versoes = await repo.listarVersoesPublicadasAparencia(20);
+    return versoes.map((linha) => {
+      const retrato = this.retratoDaLinha(linha);
+      return {
+        id: linha.id,
+        authorId: linha.authorId,
+        authorName: linha.authorName,
+        origin: linha.origin,
+        createdAt: linha.createdAt,
+        atual: Boolean(
+          retrato &&
+            areasAlteradasAparencia(
+              retrato.aparencia as unknown as Record<string, unknown>,
+              publicada as unknown as Record<string, unknown>,
+            ).length === 0,
+        ),
+      };
+    });
+  }
+
+  /** Estado do editor: publicado, rascunho, alterações e histórico. */
+  async editorAparencia(usuario: TokenPayload): Promise<EditorAparenciaDto> {
+    this.exigirAdminPersonalizar(usuario, 'Só quem personaliza o site abre o editor visual.');
+    const publicada = await this.aparencia();
+    const repo = this.repositorioEditor();
+    const linha = repo ? await repo.buscarRascunhoAparencia() : undefined;
+    const draft = linha ? this.dtoRascunho(linha, publicada) : null;
+    return {
+      published: publicada,
+      draft,
+      alteracoes: draft
+        ? draft.alteracoes
+        : alteracoesPorAreaAparencia(
+            publicada as unknown as Record<string, unknown>,
+            publicada as unknown as Record<string, unknown>,
+          ),
+      versions: await this.listarVersoesDto(publicada),
+    };
+  }
+
+  /**
+   * Salva o rascunho (aparência completa da tela). Não toca o
+   * publicado nem os interruptores de avisos: eles são operação e
+   * continuam valendo os já salvos.
+   */
+  async salvarRascunhoAparencia(
+    usuario: TokenPayload,
+    dto: AparenciaDto,
+  ): Promise<ResultadoEditorAparencia> {
+    this.exigirAdminPersonalizar(usuario, 'Só quem personaliza o site edita o rascunho.');
+    const repo = this.exigirRepositorioEditor();
+    const publicada = await this.aparencia();
+    const existente = await repo.buscarRascunhoAparencia();
+    const retratoExistente = existente ? this.retratoDaLinha(existente) : null;
+    const rascunho: AparenciaDto = {
+      ...this.montarAparencia(aparenciaPadrao(), dto),
+      corTopo: dto.corMenu,
+      notificacoesEmailAtivas: publicada.notificacoesEmailAtivas,
+      notificacoesWhatsappAtivas: publicada.notificacoesWhatsappAtivas,
+    };
+    // URL de prévia só vale se o registro dela estiver no rascunho:
+    // endereço colado à mão não vira imagem publicada sem arquivo.
+    const imagensExistentes = retratoExistente?.imagens ?? {};
+    const urls = [
+      rascunho.logoUrl,
+      rascunho.bannerImagemUrl,
+      ...rascunho.vitrine.banners.map((b) => b.imagemUrl),
+      ...rascunho.vitrine.categorias.map((c) => c.imagemUrl),
+    ];
+    for (const url of urls) {
+      const previa =
+        /^\/api\/appearance\/draft\/images\/(logo|banner|vitrine-[a-z0-9-]{1,40})\?v=([A-Za-z0-9]+)&preview=([a-f0-9]{32})$/.exec(
+          url,
+        );
+      if (!previa) continue;
+      const registro = imagensExistentes[previa[1] as DestinoImagemAparencia];
+      if (!registro || registro.versao !== previa[2] || registro.previewToken !== previa[3]) {
+        throw new AppError(
+          'VALIDACAO',
+          'Uma imagem do rascunho não foi encontrada. Envie a imagem de novo antes de salvar o rascunho.',
+        );
+      }
+    }
+    const imagens = await this.capturarImagensRetrato(rascunho, imagensExistentes);
+    const quando = agora();
+    const linha = await repo.salvarRascunhoAparencia({
+      kind: 'draft',
+      appearanceJson: JSON.stringify(rascunho),
+      imageRecordsJson: JSON.stringify(imagens),
+      authorId: usuario.sub,
+      authorName: usuario.name,
+      origin: 'rascunho',
+      createdAt: existente?.createdAt ?? quando,
+      updatedAt: quando,
+    });
+    const draft = this.dtoRascunho(linha, publicada);
+    return {
+      appearance: publicada,
+      draft,
+      alteracoes: draft?.alteracoes ?? [],
+      versions: await this.listarVersoesDto(publicada),
+    };
+  }
+
+  /** Publica o rascunho guardado e registra a versão no histórico. */
+  async publicarRascunhoAparencia(usuario: TokenPayload): Promise<ResultadoEditorAparencia> {
+    this.exigirAdminPersonalizar(usuario, 'Só quem personaliza o site publica o rascunho.');
+    const repo = this.exigirRepositorioEditor();
+    const linha = await repo.buscarRascunhoAparencia();
+    const retrato = linha ? this.retratoDaLinha(linha) : null;
+    if (!linha || !retrato) throw new AppError('APARENCIA_SEM_RASCUNHO');
+    const anterior = await this.aparencia();
+    const alteracoes = alteracoesPorAreaAparencia(
+      anterior as unknown as Record<string, unknown>,
+      retrato.aparencia as unknown as Record<string, unknown>,
+    );
+    const nova: AparenciaDto = {
+      ...this.urlsPublicas(retrato.aparencia),
+      notificacoesEmailAtivas: anterior.notificacoesEmailAtivas,
+      notificacoesWhatsappAtivas: anterior.notificacoesWhatsappAtivas,
+    };
+    const imagensAnterior = await this.capturarImagensRetrato(anterior);
+    const imagensNova = await this.capturarImagensRetrato(nova, retrato.imagens);
+    if (alteracoes.some((item) => item.alterada)) {
+      // Ponteiros primeiro: a aparência publicada nunca aponta para
+      // imagem que ainda não está no lugar.
+      await this.aplicarImagensRetrato(imagensNova);
+      await this.gravarAparencia(nova);
+      await this.registrarTransicaoPublicada(
+        usuario,
+        anterior,
+        nova,
+        imagensAnterior,
+        imagensNova,
+        'publicacao',
+      );
+    }
+    await repo.excluirRascunhoAparencia();
+    const publicada = await this.aparencia();
+    return {
+      appearance: publicada,
+      draft: null,
+      alteracoes,
+      versions: await this.listarVersoesDto(publicada),
+    };
+  }
+
+  /** Descarta o rascunho sem tocar o publicado. */
+  async descartarRascunhoAparencia(usuario: TokenPayload): Promise<ResultadoEditorAparencia> {
+    this.exigirAdminPersonalizar(usuario, 'Só quem personaliza o site descarta o rascunho.');
+    const repo = this.exigirRepositorioEditor();
+    const linha = await repo.buscarRascunhoAparencia();
+    const retrato = linha ? this.retratoDaLinha(linha) : null;
+    await repo.excluirRascunhoAparencia();
+    if (retrato) await this.apagarObjetosSemProtecao(retrato.imagens);
+    const publicada = await this.aparencia();
+    return {
+      appearance: publicada,
+      draft: null,
+      alteracoes: alteracoesPorAreaAparencia(
+        publicada as unknown as Record<string, unknown>,
+        publicada as unknown as Record<string, unknown>,
+      ),
+      versions: await this.listarVersoesDto(publicada),
+    };
+  }
+
+  /** Histórico (últimas 20) para quem personaliza; voltar exige restaurar. */
+  async versoesAparencia(usuario: TokenPayload): Promise<{ versions: VersaoAparenciaDto[] }> {
+    this.exigirAdminPersonalizar(usuario, 'Só quem personaliza o site vê o histórico visual.');
+    return { versions: await this.listarVersoesDto(await this.aparencia()) };
+  }
+
+  /** Volta o publicado para uma versão do histórico (nova versão registrada). */
+  async voltarVersaoAparencia(
+    usuario: TokenPayload,
+    id: number,
+  ): Promise<ResultadoEditorAparencia> {
+    this.exigirAdminPersonalizar(
+      usuario,
+      'Só quem pode restaurar o padrão volta uma versão da personalização.',
+      'site.restaurar_padrao',
+    );
+    const repo = this.exigirRepositorioEditor();
+    const linha = await repo.buscarVersaoPublicadaAparencia(id);
+    const retrato = linha ? this.retratoDaLinha(linha) : null;
+    if (!linha || !retrato) throw new AppError('APARENCIA_VERSAO_NAO_ENCONTRADA');
+    const anterior = await this.aparencia();
+    const alteracoes = alteracoesPorAreaAparencia(
+      anterior as unknown as Record<string, unknown>,
+      retrato.aparencia as unknown as Record<string, unknown>,
+    );
+    const rascunhoAtual = await repo.buscarRascunhoAparencia();
+    const retratoRascunho = rascunhoAtual ? this.retratoDaLinha(rascunhoAtual) : null;
+    const nova: AparenciaDto = {
+      ...this.urlsPublicas(retrato.aparencia),
+      notificacoesEmailAtivas: anterior.notificacoesEmailAtivas,
+      notificacoesWhatsappAtivas: anterior.notificacoesWhatsappAtivas,
+    };
+    if (alteracoes.some((item) => item.alterada)) {
+      const imagensAnterior = await this.capturarImagensRetrato(anterior);
+      const imagensNova = await this.capturarImagensRetrato(nova, retrato.imagens);
+      await this.aplicarImagensRetrato(imagensNova);
+      await this.gravarAparencia(nova);
+      await this.registrarTransicaoPublicada(
+        usuario,
+        anterior,
+        nova,
+        imagensAnterior,
+        imagensNova,
+        'volta_versao',
+      );
+    }
+    await repo.excluirRascunhoAparencia();
+    if (retratoRascunho) await this.apagarObjetosSemProtecao(retratoRascunho.imagens);
+    const publicada = await this.aparencia();
+    return {
+      appearance: publicada,
+      draft: null,
+      alteracoes,
+      versions: await this.listarVersoesDto(publicada),
+    };
+  }
+
   async salvarAparencia(usuario: TokenPayload, dto: Partial<AparenciaDto>): Promise<AparenciaDto> {
     this.exigirAdminPersonalizar(
       usuario,
       'Só o administrador personaliza o dashboard e os banners.',
     );
     const atual = await this.aparencia();
-    return this.gravarAparencia(this.montarAparencia(atual, dto));
+    const nova = this.montarAparencia(atual, dto);
+    // Só interruptores de avisos = operação: salva direto, sem mexer
+    // no rascunho visual nem criar versão.
+    const chaves = Object.keys(dto);
+    const soAvisos =
+      chaves.length > 0 &&
+      chaves.every(
+        (chave) => chave === 'notificacoesEmailAtivas' || chave === 'notificacoesWhatsappAtivas',
+      );
+    if (soAvisos) return this.gravarAparencia(nova);
+    // Salvamento visual direto (compatibilidade): URL de prévia do
+    // rascunho vira pública com o ponteiro restaurado, o rascunho é
+    // descartado e a transição entra no histórico.
+    const repo = this.repositorioEditor();
+    const linhaRascunho = repo ? await repo.buscarRascunhoAparencia() : undefined;
+    const retratoRascunho = linhaRascunho ? this.retratoDaLinha(linhaRascunho) : null;
+    const publicada = this.urlsPublicas(nova);
+    const imagensAnterior = await this.capturarImagensRetrato(atual);
+    const imagensNova = await this.capturarImagensRetrato(
+      publicada,
+      retratoRascunho?.imagens ?? {},
+    );
+    await this.aplicarImagensRetrato(imagensNova);
+    const gravada = await this.gravarAparencia(publicada);
+    await this.registrarTransicaoPublicada(
+      usuario,
+      atual,
+      gravada,
+      imagensAnterior,
+      imagensNova,
+      'salvamento',
+    );
+    if (repo) await repo.excluirRascunhoAparencia();
+    if (retratoRascunho) await this.apagarObjetosSemProtecao(retratoRascunho.imagens);
+    return gravada;
   }
 
   /**
@@ -262,13 +788,71 @@ export class ConfigService {
   private async capturarImagensDaCopia(
     aparencia: AparenciaDto,
   ): Promise<CopiaRestauracaoAparencia['imagens']> {
-    const imagens: CopiaRestauracaoAparencia['imagens'] = {};
-    for (const destino of this.destinosEmUso(aparencia)) {
-      if (!destinoImagemValido(destino)) continue;
-      const registro = await this.lerRegistroImagem(destino);
-      if (registro) imagens[destino] = registro;
+    const repo = this.repositorioEditor();
+    const linhaRascunho = repo ? await repo.buscarRascunhoAparencia() : undefined;
+    const retratoRascunho = linhaRascunho ? this.retratoDaLinha(linhaRascunho) : null;
+    const mapa = await this.capturarImagensRetrato(aparencia, retratoRascunho?.imagens ?? {});
+    return Object.fromEntries(
+      Object.entries(mapa).filter(([, registro]) => registro !== null),
+    ) as CopiaRestauracaoAparencia['imagens'];
+  }
+
+  /**
+   * Destinos/objetos protegidos pelo publicado, cópia de restauração,
+   * rascunho e histórico: faxina/troca/remoção nunca apaga imagem que
+   * algum retrato ainda mostra. Retrato ilegível = proteger tudo.
+   */
+  private async protecaoImagensEditor(
+    opcoes: { ignorarRascunho?: boolean } = {},
+  ): Promise<{ destinos: Set<string>; r2Keys: Set<string>; corrompido: boolean }> {
+    const destinos = new Set<string>();
+    const r2Keys = new Set<string>();
+    let corrompido = false;
+    const protegerRetrato = (aparencia: AparenciaDto, imagens: MapaImagensAparencia) => {
+      for (const destino of this.destinosEmUso(aparencia)) destinos.add(destino);
+      for (const [destino, registro] of Object.entries(imagens)) {
+        if (registro) {
+          destinos.add(destino);
+          if (registro.r2Key) r2Keys.add(registro.r2Key);
+        }
+      }
+    };
+    // Publicado não entra em `destinos`: quem chama a faxina já soma
+    // a aparência atual; aqui protegem cópia/rascunho/histórico.
+    const { copia, corrompida } = await this.lerCopiaRestauracao();
+    if (corrompida) corrompido = true;
+    if (copia) protegerRetrato(copia.aparencia, copia.imagens);
+    const repo = this.repositorioEditor();
+    if (repo) {
+      if (!opcoes.ignorarRascunho) {
+        const linha = await repo.buscarRascunhoAparencia();
+        if (linha) {
+          const retrato = this.retratoDaLinha(linha);
+          if (!retrato) corrompido = true;
+          else protegerRetrato(retrato.aparencia, retrato.imagens);
+        }
+      }
+      for (const linha of await repo.listarVersoesPublicadasAparencia(20)) {
+        const retrato = this.retratoDaLinha(linha);
+        if (!retrato) corrompido = true;
+        else protegerRetrato(retrato.aparencia, retrato.imagens);
+      }
     }
-    return imagens;
+    return { destinos, r2Keys, corrompido };
+  }
+
+  /** Apaga objetos de um retrato descartado que ninguém mais protege. */
+  private async apagarObjetosSemProtecao(
+    imagens: MapaImagensAparencia,
+    opcoes: { ignorarRascunho?: boolean } = {},
+  ): Promise<void> {
+    const protecao = await this.protecaoImagensEditor(opcoes);
+    if (protecao.corrompido) return;
+    for (const registro of Object.values(imagens)) {
+      if (registro?.r2Key && !protecao.r2Keys.has(registro.r2Key)) {
+        await this.apagarObjeto(registro.r2Key);
+      }
+    }
   }
 
   /**
@@ -289,9 +873,13 @@ export class ConfigService {
       'site.restaurar_padrao',
     );
     const salva = await this.aparencia();
-    const copiada = aparenciaAtual
+    const copiadaBruta = aparenciaAtual
       ? this.montarAparencia(aparenciaPadrao(), aparenciaAtual)
       : salva;
+    // Cópia com URL pública: imagem que estava só no rascunho continua
+    // voltando no desfazer pelo registro guardado, sem depender do
+    // rascunho (que é descartado ao restaurar o publicado).
+    const copiada = this.urlsPublicas(copiadaBruta);
     const copia: CopiaRestauracaoAparencia = {
       criadoEm: agora(),
       aparencia: {
@@ -302,7 +890,9 @@ export class ConfigService {
         notificacoesEmailAtivas: salva.notificacoesEmailAtivas,
         notificacoesWhatsappAtivas: salva.notificacoesWhatsappAtivas,
       },
-      imagens: await this.capturarImagensDaCopia(copiada),
+      imagens: this.semTokensPrevia(
+        await this.capturarImagensDaCopia(copiadaBruta),
+      ) as CopiaRestauracaoAparencia['imagens'],
     };
     // Cópia primeiro: se algo falhar depois, o desfazer continua possível.
     await this.config.gravarConfig(CHAVE_COPIA_RESTAURACAO, JSON.stringify(copia));
@@ -311,7 +901,21 @@ export class ConfigService {
       notificacoesEmailAtivas: salva.notificacoesEmailAtivas,
       notificacoesWhatsappAtivas: salva.notificacoesWhatsappAtivas,
     };
+    const repo = this.repositorioEditor();
+    const linhaRascunho = repo ? await repo.buscarRascunhoAparencia() : undefined;
+    const retratoRascunho = linhaRascunho ? this.retratoDaLinha(linhaRascunho) : null;
+    const imagensAnterior = await this.capturarImagensRetrato(salva);
     const appearance = await this.gravarAparencia(padrao);
+    await this.registrarTransicaoPublicada(
+      usuario,
+      salva,
+      appearance,
+      imagensAnterior,
+      {},
+      'restauracao',
+    );
+    if (repo) await repo.excluirRascunhoAparencia();
+    if (retratoRascunho) await this.apagarObjetosSemProtecao(retratoRascunho.imagens);
     return {
       appearance,
       backupDisponivel: true,
@@ -335,19 +939,34 @@ export class ConfigService {
     const { copia } = await this.lerCopiaRestauracao();
     if (!copia) throw new AppError('APARENCIA_SEM_COPIA_RESTAURACAO');
     const atual = await this.aparencia();
+    const repo = this.repositorioEditor();
+    const linhaRascunho = repo ? await repo.buscarRascunhoAparencia() : undefined;
+    const retratoRascunho = linhaRascunho ? this.retratoDaLinha(linhaRascunho) : null;
+    const imagensCopia = await this.capturarImagensRetrato(copia.aparencia, {
+      ...copia.imagens,
+      ...(retratoRascunho?.imagens ?? {}),
+    });
     // Ponteiros primeiro: se a gravação da aparência falhar, a cópia
     // continua guardada e protegendo as imagens p/ tentar de novo.
-    for (const [destino, registro] of Object.entries(copia.imagens)) {
-      if (!destinoImagemValido(destino) || !registro) continue;
-      await this.config.gravarConfig(chaveImagem(destino), JSON.stringify(registro));
-    }
+    await this.aplicarImagensRetrato(imagensCopia);
     const restaurada: AparenciaDto = {
-      ...copia.aparencia,
+      ...this.urlsPublicas(copia.aparencia),
       notificacoesEmailAtivas: atual.notificacoesEmailAtivas,
       notificacoesWhatsappAtivas: atual.notificacoesWhatsappAtivas,
     };
+    const imagensAnterior = await this.capturarImagensRetrato(atual);
     const appearance = await this.gravarAparencia(restaurada);
+    await this.registrarTransicaoPublicada(
+      usuario,
+      atual,
+      appearance,
+      imagensAnterior,
+      imagensCopia,
+      'desfazer_restauracao',
+    );
     await this.config.gravarConfig(CHAVE_COPIA_RESTAURACAO, '');
+    if (repo) await repo.excluirRascunhoAparencia();
+    if (retratoRascunho) await this.apagarObjetosSemProtecao(retratoRascunho.imagens);
     return { appearance, backupDisponivel: false, backupCriadoEm: null };
   }
 
@@ -478,7 +1097,7 @@ export class ConfigService {
     const emUso = new Set<string>();
     for (const url of urls) {
       const destino =
-        /\/api\/appearance\/images\/(logo|banner|vitrine-[a-z0-9-]{1,40})(?:\?|$)/.exec(
+        /\/api\/appearance\/(?:images|draft\/images)\/(logo|banner|vitrine-[a-z0-9-]{1,40})(?:\?|$)/.exec(
           url ?? '',
         )?.[1];
       if (destino) emUso.add(destino);
@@ -496,15 +1115,13 @@ export class ConfigService {
   private async coletarOrfaosVitrine(aparencia: AparenciaDto): Promise<void> {
     if (typeof this.config.listarConfigs !== 'function') return;
     const emUso = this.destinosEmUso(aparencia);
-    // Rodada 6: imagem referenciada pela cópia de restauração está em
-    // uso p/ o desfazer, mesmo fora da aparência atual. Cópia ilegível
-    // para a faxina: nada é apagado sem saber o que ela protege.
-    const { copia, corrompida } = await this.lerCopiaRestauracao();
-    if (corrompida) return;
-    if (copia) {
-      for (const destino of this.destinosEmUso(copia.aparencia)) emUso.add(destino);
-      for (const destino of Object.keys(copia.imagens)) emUso.add(destino);
-    }
+    // Rodada 6 + 4A: imagem referenciada pela cópia de restauração,
+    // pelo rascunho ou por versão do histórico está em uso, mesmo fora
+    // da aparência atual. Retrato ilegível para a faxina: nada é
+    // apagado sem saber o que ele protege.
+    const protecao = await this.protecaoImagensEditor();
+    if (protecao.corrompido) return;
+    for (const destino of protecao.destinos) emUso.add(destino);
     const linhas = await this.config.listarConfigs(PREFIXO_CHAVE_IMAGEM);
     for (const linha of linhas) {
       const destino = linha.key.slice(PREFIXO_CHAVE_IMAGEM.length);
@@ -532,14 +1149,10 @@ export class ConfigService {
     destino: DestinoImagemAparencia,
     r2Key: string | undefined,
   ): Promise<boolean> {
-    const { copia, corrompida } = await this.lerCopiaRestauracao();
-    if (corrompida) return true;
-    if (!copia) return false;
-    if (this.destinosEmUso(copia.aparencia).has(destino)) return true;
-    if (copia.imagens[destino]) return true;
-    return Boolean(
-      r2Key && Object.values(copia.imagens).some((registro) => registro?.r2Key === r2Key),
-    );
+    const protecao = await this.protecaoImagensEditor();
+    if (protecao.corrompido) return true;
+    if (protecao.destinos.has(destino)) return true;
+    return Boolean(r2Key && protecao.r2Keys.has(r2Key));
   }
 
   /**
@@ -556,11 +1169,13 @@ export class ConfigService {
     usuario: TokenPayload,
     destino: DestinoImagemAparencia,
     dataUrl: string,
+    opcoes: { rascunho?: boolean } = {},
   ): Promise<{ appearance: AparenciaDto; imageUrl: string }> {
     if (!temPermissao(usuario, 'site.personalizar'))
       throw forbidden('Você não tem permissão para trocar a logomarca e as imagens da vitrine.');
     if (!destinoImagemValido(destino)) throw new AppError('IMAGEM_NAO_ENCONTRADA');
     const imagem = validarImagemAparencia(dataUrl);
+    if (opcoes.rascunho) return this.salvarImagemRascunho(usuario, destino, imagem);
     const anterior = await this.lerRegistroImagem(destino);
     const bytes = decodificarBase64(imagem.dataBase64) ?? new Uint8Array();
     const r2Key = await this.gravarNoR2(destino, imagem.contentType, imagem.versao, bytes);
@@ -609,10 +1224,12 @@ export class ConfigService {
   async removerImagemAparencia(
     usuario: TokenPayload,
     destino: DestinoImagemAparencia,
+    opcoes: { rascunho?: boolean } = {},
   ): Promise<{ appearance: AparenciaDto; imageUrl: string }> {
     if (!temPermissao(usuario, 'site.personalizar'))
       throw forbidden('Você não tem permissão para trocar a logomarca e as imagens da vitrine.');
     if (!destinoImagemValido(destino)) throw new AppError('IMAGEM_NAO_ENCONTRADA');
+    if (opcoes.rascunho) return this.removerImagemRascunho(usuario, destino);
     const registro = await this.lerRegistroImagem(destino);
     await this.config.gravarConfig(chaveImagem(destino), '');
     // O ponteiro atual sai, mas o arquivo da cópia de restauração fica:
@@ -627,6 +1244,143 @@ export class ConfigService {
         ? await this.salvarAparencia(usuario, { [campo]: '' })
         : atual;
     return { appearance, imageUrl: '' };
+  }
+
+  /** Garante um rascunho (cria a partir do publicado se não houver). */
+  private async garantirRascunho(usuario: TokenPayload): Promise<{
+    linha: AparenciaVersaoRegistro;
+    aparencia: AparenciaDto;
+    imagens: MapaImagensAparencia;
+  }> {
+    const repo = this.exigirRepositorioEditor();
+    const existente = await repo.buscarRascunhoAparencia();
+    const retrato = existente ? this.retratoDaLinha(existente) : null;
+    if (existente && retrato) return { linha: existente, ...retrato };
+    const publicada = await this.aparencia();
+    const imagens = await this.capturarImagensRetrato(publicada);
+    const quando = agora();
+    const linha = await repo.salvarRascunhoAparencia({
+      kind: 'draft',
+      appearanceJson: JSON.stringify(publicada),
+      imageRecordsJson: JSON.stringify(imagens),
+      authorId: usuario.sub,
+      authorName: usuario.name,
+      origin: 'rascunho',
+      createdAt: quando,
+      updatedAt: quando,
+    });
+    return { linha, aparencia: publicada, imagens };
+  }
+
+  private async gravarLinhaRascunho(
+    usuario: TokenPayload,
+    anterior: AparenciaVersaoRegistro,
+    aparencia: AparenciaDto,
+    imagens: MapaImagensAparencia,
+  ): Promise<void> {
+    const repo = this.exigirRepositorioEditor();
+    await repo.salvarRascunhoAparencia({
+      kind: 'draft',
+      appearanceJson: JSON.stringify(aparencia),
+      imageRecordsJson: JSON.stringify(imagens),
+      authorId: usuario.sub,
+      authorName: usuario.name,
+      origin: 'rascunho',
+      createdAt: anterior.createdAt,
+      updatedAt: agora(),
+    });
+  }
+
+  /**
+   * Imagem enviada dentro do editor: fica SÓ no rascunho, com URL de
+   * prévia com token aleatório. O ponteiro público em settings e a
+   * aparência publicada não mudam até publicar.
+   */
+  private async salvarImagemRascunho(
+    usuario: TokenPayload,
+    destino: DestinoImagemAparencia,
+    imagem: ReturnType<typeof validarImagemAparencia>,
+  ): Promise<{ appearance: AparenciaDto; imageUrl: string }> {
+    const rascunho = await this.garantirRascunho(usuario);
+    const anterior = rascunho.imagens[destino] ?? null;
+    const bytes = decodificarBase64(imagem.dataBase64) ?? new Uint8Array();
+    const r2Key = await this.gravarNoR2(destino, imagem.contentType, imagem.versao, bytes);
+    const tokenBytes = new Uint8Array(16);
+    crypto.getRandomValues(tokenBytes);
+    const previewToken = [...tokenBytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+    const registro: RegistroImagemAparencia = {
+      contentType: imagem.contentType,
+      ...(r2Key ? { r2Key } : { dataBase64: imagem.dataBase64 }),
+      sizeBytes: imagem.sizeBytes,
+      versao: imagem.versao,
+      updatedAt: agora(),
+      previewToken,
+    };
+    const imageUrl = `/api/appearance/draft/images/${destino}?v=${imagem.versao}&preview=${previewToken}`;
+    const campo = campoImagem(destino);
+    const aparencia = campo ? { ...rascunho.aparencia, [campo]: imageUrl } : rascunho.aparencia;
+    const imagens = { ...rascunho.imagens, [destino]: registro };
+    await this.gravarLinhaRascunho(usuario, rascunho.linha, aparencia, imagens);
+    if (anterior?.r2Key && anterior.r2Key !== r2Key) {
+      await this.apagarObjetosSemProtecao(
+        { [destino]: anterior } as MapaImagensAparencia,
+        { ignorarRascunho: true },
+      );
+    }
+    return { appearance: aparencia, imageUrl };
+  }
+
+  /** Remove a imagem só do rascunho (tombstone); publicado intacto. */
+  private async removerImagemRascunho(
+    usuario: TokenPayload,
+    destino: DestinoImagemAparencia,
+  ): Promise<{ appearance: AparenciaDto; imageUrl: string }> {
+    const rascunho = await this.garantirRascunho(usuario);
+    const anterior = rascunho.imagens[destino] ?? null;
+    const campo = campoImagem(destino);
+    const aparencia = campo ? { ...rascunho.aparencia, [campo]: '' } : rascunho.aparencia;
+    const imagens = { ...rascunho.imagens, [destino]: null };
+    await this.gravarLinhaRascunho(usuario, rascunho.linha, aparencia, imagens);
+    if (anterior?.r2Key) {
+      await this.apagarObjetosSemProtecao(
+        { [destino]: anterior } as MapaImagensAparencia,
+        { ignorarRascunho: true },
+      );
+    }
+    return { appearance: aparencia, imageUrl: '' };
+  }
+
+  /**
+   * Leitura da imagem do rascunho pela URL de prévia: só com o token
+   * aleatório da URL (a tag <img> não manda Authorization). Sem token
+   * certo, 404 — visitante/cliente não veem imagem não publicada.
+   */
+  async lerImagemRascunho(
+    destino: DestinoImagemAparencia,
+    preview: string | undefined,
+    ifNoneMatch?: string,
+  ): Promise<ImagemAparenciaGuardada | { naoModificada: true; versao: string } | null> {
+    const repo = this.repositorioEditor();
+    if (!repo || !preview) return null;
+    const linha = await repo.buscarRascunhoAparencia();
+    const retrato = linha ? this.retratoDaLinha(linha) : null;
+    const registro = retrato?.imagens[destino];
+    if (!registro?.contentType || !registro.previewToken) return null;
+    if (registro.previewToken !== preview) return null;
+    const versao = registro.versao ?? '';
+    if (versao && ifNoneMatch === `"${versao}"`) return { naoModificada: true, versao };
+    if (registro.r2Key) {
+      if (!this.storage?.disponivel) return null;
+      const objeto = await this.storage.get(registro.r2Key).catch(() => null);
+      if (!objeto) return null;
+      const bytes = new Uint8Array(await new Response(objeto.body).arrayBuffer());
+      if (bytes.length === 0) return null;
+      return { contentType: registro.contentType, bytes, versao };
+    }
+    if (!registro.dataBase64) return null;
+    const bytes = decodificarBase64(registro.dataBase64);
+    if (!bytes || bytes.length === 0) return null;
+    return { contentType: registro.contentType, bytes, versao };
   }
 
   /**

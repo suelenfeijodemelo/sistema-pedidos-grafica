@@ -345,7 +345,18 @@ export const imagemAparenciaSchema = z.object({
     .string()
     .min(1, 'Escolha uma imagem do aparelho.')
     .max(260_000, 'A imagem ficou grande demais. Escolha uma imagem menor ou use uma URL.'),
+  // Editor visual (4A): imagem enviada dentro do rascunho fica só no
+  // rascunho (URL de prévia com token), sem aparecer no site publicado.
+  rascunho: z.boolean().optional().default(false),
 });
+
+/** Editor visual (4A): salvar rascunho exige a aparência completa da tela. */
+export const rascunhoAparenciaSchema = z
+  .object({ appearance: aparenciaCompletaSchema })
+  .strict();
+export type RascunhoAparenciaInput = z.infer<typeof rascunhoAparenciaSchema>;
+/** Publicar/descartar/voltar versão não recebem aparência: usam o guardado. */
+export const acaoEditorAparenciaSchema = z.object({}).strict();
 export type ImagemAparenciaInput = z.infer<typeof imagemAparenciaSchema>;
 
 export const pontoRetiradaSchema = z.object({

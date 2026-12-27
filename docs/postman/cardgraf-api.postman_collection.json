@@ -3724,6 +3724,239 @@
           "response": []
         }
       ]
+    },
+    {
+      "name": "Editor visual do Personalizar (Fase 4, Rodada 4A)",
+      "description": "Rascunho × publicado e histórico de 20 versões (manual §66). Editar/publicar exige site.personalizar; voltar versão exige site.restaurar_padrao.",
+      "item": [
+        {
+          "name": "Abrir editor visual (publicado, rascunho, alterações, versões)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/appearance/editor",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "appearance",
+                "editor"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Salvar rascunho da personalização",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/appearance/draft",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "appearance",
+                "draft"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"appearance\": {\n    \"aviso\": \"Aviso do rascunho\"\n  }\n}"
+            }
+          }
+        },
+        {
+          "name": "Publicar rascunho",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/appearance/draft/publish",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "appearance",
+                "draft",
+                "publish"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Descartar rascunho",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/appearance/draft",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "appearance",
+                "draft"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Listar últimas 20 versões",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/appearance/versions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "appearance",
+                "versions"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Voltar para uma versão",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/appearance/versions/1/restore",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "appearance",
+                "versions",
+                "1",
+                "restore"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Imagem do rascunho (só com token de prévia)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/appearance/draft/images/logo?v=versao&preview=token-da-previa",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "appearance",
+                "draft",
+                "images",
+                "logo"
+              ],
+              "query": [
+                {
+                  "key": "v",
+                  "value": "versao"
+                },
+                {
+                  "key": "preview",
+                  "value": "token-da-previa"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Enviar imagem só para o rascunho",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/appearance/images/logo",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "appearance",
+                "images",
+                "logo"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dataUrl\": \"data:image/png;base64,...\",\n  \"rascunho\": true\n}"
+            }
+          }
+        }
+      ]
     }
   ]
 }

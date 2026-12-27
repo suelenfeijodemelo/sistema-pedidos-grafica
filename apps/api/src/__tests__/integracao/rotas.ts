@@ -20,7 +20,9 @@
  *   total; casos completos em `fase2-status-recuperacao.test.ts`).
  * - Fase 3, Rodada 3A: +4 rotas de perfis de acesso (92 no total;
  *   casos completos em `fase3-rodada3a.test.ts`).
- * - Fase 3, Rodada 3B: +6 rotas de senha/recibo (98 no total; casos
+ * - Fase 3, Rodada 3B: +6 rotas de senha/recibo (98 no total;
+ * - Fase 4, Rodada 4A: +7 rotas do editor visual (105 no total;
+ *   casos completos em `fase4-rodada4a.test.ts`). casos
  *   completos em `fase3-rodada3b.test.ts`).
  */
 export interface RotaApi {
@@ -36,9 +38,10 @@ export interface RotaApi {
     | 'acabamentos-rodada8b'
     | 'recuperacao-fase2'
     | 'permissoes-fase3'
-    | 'senha-recibo-fase3';
+    | 'senha-recibo-fase3'
+    | 'editor-visual-fase4';
   /** Rodada em que os casos completos entram. */
-  rodada: 1 | 2 | 3 | 8 | 9 | 10;
+  rodada: 1 | 2 | 3 | 8 | 9 | 10 | 11;
 }
 
 const conta = (metodo: RotaApi['metodo'], rota: string, publica = false): RotaApi => ({
@@ -92,6 +95,14 @@ const senhaReciboFase3 = (metodo: RotaApi['metodo'], rota: string): RotaApi => (
   publica: false,
   cobertura: 'senha-recibo-fase3',
   rodada: 10,
+});
+
+const editorVisualFase4 = (metodo: RotaApi['metodo'], rota: string, publica = false): RotaApi => ({
+  metodo,
+  rota,
+  publica,
+  cobertura: 'editor-visual-fase4',
+  rodada: 11,
 });
 
 export const TODAS_ROTAS_API: RotaApi[] = [
@@ -185,6 +196,15 @@ export const TODAS_ROTAS_API: RotaApi[] = [
   rodada3('POST', '/api/appearance/restore-default'),
   rodada3('POST', '/api/appearance/restore-backup'),
   // Só logo/banner/vitrine são públicas; os demais destinos exigem login.
+  // Editor visual (Fase 4, Rodada 4A): rascunho/histórico só equipe
+  // com permissão; imagem do rascunho só com token de prévia na URL.
+  editorVisualFase4('GET', '/api/appearance/editor'),
+  editorVisualFase4('PUT', '/api/appearance/draft'),
+  editorVisualFase4('POST', '/api/appearance/draft/publish'),
+  editorVisualFase4('DELETE', '/api/appearance/draft'),
+  editorVisualFase4('GET', '/api/appearance/versions'),
+  editorVisualFase4('POST', '/api/appearance/versions/:id/restore'),
+  editorVisualFase4('GET', '/api/appearance/draft/images/:destino', true),
   rodada3('GET', '/api/appearance/images/:destino', true),
   rodada3('PUT', '/api/appearance/images/:destino'),
   rodada3('DELETE', '/api/appearance/images/:destino'),

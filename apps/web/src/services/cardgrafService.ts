@@ -21,7 +21,10 @@ import type {
   Produto,
   ReciboPedido,
   ResponsaveisPedido,
+  EditorAparencia,
+  ResultadoEditorAparencia,
   ResultadoRestauracaoPersonalizar,
+  VersaoAparencia,
   Resumo,
   Notificacao,
   StatusCopiaRestauracao,
@@ -476,15 +479,30 @@ export const configService = {
    * O destino é genérico: 'logo', 'banner' ou os destinos da vitrine
    * (ex.: banner/categoria específicos) definidos pelo servidor.
    */
-  enviarImagemAparencia: (destino: string, dataUrl: string) =>
+  enviarImagemAparencia: (destino: string, dataUrl: string, rascunho = false) =>
     api<{ appearance: Aparencia; imageUrl: string }>(`/api/appearance/images/${destino}`, {
       method: 'PUT',
-      body: JSON.stringify({ dataUrl }),
+      body: JSON.stringify({ dataUrl, rascunho }),
     }),
-  removerImagemAparencia: (destino: string) =>
-    api<{ appearance: Aparencia; imageUrl: string }>(`/api/appearance/images/${destino}`, {
-      method: 'DELETE',
+  removerImagemAparencia: (destino: string, rascunho = false) =>
+    api<{ appearance: Aparencia; imageUrl: string }>(
+      `/api/appearance/images/${destino}${rascunho ? '?rascunho=1' : ''}`,
+      { method: 'DELETE' },
+    ),
+  /** Editor visual (4A): publicado, rascunho, alterações e histórico. */
+  editorAparencia: () => api<EditorAparencia>('/api/appearance/editor'),
+  salvarRascunhoAparencia: (appearance: Aparencia) =>
+    api<ResultadoEditorAparencia>('/api/appearance/draft', {
+      method: 'PUT',
+      body: JSON.stringify({ appearance }),
     }),
+  publicarRascunhoAparencia: () =>
+    api<ResultadoEditorAparencia>('/api/appearance/draft/publish', json({})),
+  descartarRascunhoAparencia: () =>
+    api<ResultadoEditorAparencia>('/api/appearance/draft', { method: 'DELETE' }),
+  versoesAparencia: () => api<{ versions: VersaoAparencia[] }>('/api/appearance/versions'),
+  voltarVersaoAparencia: (id: number) =>
+    api<ResultadoEditorAparencia>(`/api/appearance/versions/${id}/restore`, json({})),
   /** Status da cópia de segurança da restauração (só adm; sem conteúdo). */
   statusCopiaRestauracao: () => api<StatusCopiaRestauracao>('/api/appearance/restore-backup'),
   /**

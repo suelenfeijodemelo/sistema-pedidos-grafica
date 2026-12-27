@@ -22,12 +22,10 @@ import { comprimirImagemDoAparelho } from '../utils/imagem';
  * produtos, categorias redondas e selos de confiança.
  *
  * Tudo aqui mexe SÓ no formulário local (`form`): nada vai para a página
- * do cliente até tocar em "Salvar personalização" (botão existente no fim
- * do formulário). O "Ver como cliente" já usa este mesmo formulário, então
- * a prévia mostra as alterações ainda não salvas. A única exceção parcial
- * é a imagem escolhida do aparelho: o arquivo é otimizado e enviado na
- * hora para gerar um endereço (URL), mas esse endereço só entra na página
- * depois de salvar.
+ * do cliente até salvar o rascunho e publicar no editor visual (4A).
+ * O "Ver como cliente" usa este mesmo formulário. A imagem escolhida do
+ * aparelho é otimizada e enviada para o RASCUNHO (URL de prévia com
+ * token): não aparece no site publicado antes de publicar.
  */
 
 // Tetos combinados com o backend (a tela barra antes e explica).
@@ -198,7 +196,7 @@ export function EditorVitrine({
     setEnviandoImagem(destino);
     try {
       const dataUrl = await comprimirImagemDoAparelho(arquivo, maiorLado);
-      const r = await configService.enviarImagemAparencia(destino, dataUrl);
+      const r = await configService.enviarImagemAparencia(destino, dataUrl, true);
       const url = r.imageUrl || urlDaResposta(r.appearance);
       if (!url) {
         throw new Error(
@@ -207,7 +205,7 @@ export function EditorVitrine({
       }
       aoReceberUrl(url);
       toasts.sucesso(
-        'Imagem enviada e colocada no formulário! Toque em "Salvar personalização" (no fim da tela) para ela aparecer na página.',
+        'Imagem enviada para o rascunho! Ela só aparece na página depois de salvar o rascunho e publicar.',
       );
     } catch (erro) {
       toasts.erro(erro, 'Não foi possível usar essa imagem');

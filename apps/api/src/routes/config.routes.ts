@@ -8,6 +8,8 @@ import {
   atualizarPontoRetiradaSchema,
   imagemAparenciaSchema,
   pontoRetiradaSchema,
+  acaoEditorAparenciaSchema,
+  rascunhoAparenciaSchema,
   recuperacaoPedidosSchema,
   restaurarPadraoAparenciaSchema,
 } from '../dto/config.dto';
@@ -64,6 +66,55 @@ export function rotasConfig() {
     if (destinoImagemValido(valor)) return valor;
     throw new AppError('IMAGEM_NAO_ENCONTRADA');
   };
+  // Editor visual (Fase 4, Rodada 4A): rascunho × publicado e
+  // histórico das últimas 20 versões. Editar/publicar exige
+  // site.personalizar; voltar versão exige site.restaurar_padrao —
+  // tudo conferido no service, nunca só escondido na tela.
+  app.get('/appearance/editor', async (c) =>
+    ok(c, await servicosDe(c).config.editorAparencia(c.get('user'))),
+  );
+  app.put('/appearance/draft', async (c) =>
+    ok(
+      c,
+      await servicosDe(c).config.salvarRascunhoAparencia(
+        c.get('user'),
+        (await validarCorpo(c, rascunhoAparenciaSchema)).appearance,
+      ),
+    ),
+  );
+  app.post('/appearance/draft/publish', async (c) => {
+    await validarCorpo(c, acaoEditorAparenciaSchema);
+    return ok(c, await servicosDe(c).config.publicarRascunhoAparencia(c.get('user')));
+  });
+  app.delete('/appearance/draft', async (c) =>
+    ok(c, await servicosDe(c).config.descartarRascunhoAparencia(c.get('user'))),
+  );
+  app.get('/appearance/versions', async (c) =>
+    ok(c, await servicosDe(c).config.versoesAparencia(c.get('user'))),
+  );
+  app.post('/appearance/versions/:id/restore', async (c) => {
+    await validarCorpo(c, acaoEditorAparenciaSchema);
+    return ok(
+      c,
+      await servicosDe(c).config.voltarVersaoAparencia(c.get('user'), idDaRota(c)),
+    );
+  });
+  // Prévia da imagem do rascunho: só com o token da URL (service).
+  app.get('/appearance/draft/images/:destino', async (c) => {
+    const imagem = await servicosDe(c).config.lerImagemRascunho(
+      destinoDaRota(c.req.param('destino')),
+      c.req.query('preview'),
+      c.req.header('If-None-Match'),
+    );
+    if (!imagem) throw new AppError('IMAGEM_NAO_ENCONTRADA');
+    if ('naoModificada' in imagem) return c.body(null, 304);
+    c.header('Cache-Control', 'private, max-age=300');
+    c.header('Content-Type', imagem.contentType);
+    c.header('X-Content-Type-Options', 'nosniff');
+    if (imagem.versao) c.header('ETag', `"${imagem.versao}"`);
+    return c.body(imagem.bytes as unknown as ArrayBuffer);
+  });
+
   app.get('/appearance/images/:destino', async (c) => {
     const imagem = await servicosDe(c).config.lerImagemAparencia(
       destinoDaRota(c.req.param('destino')),
@@ -88,22 +139,25 @@ export function rotasConfig() {
   // Resposta { appearance, imageUrl }: `appearance` mantém a
   // compatibilidade com a tela atual e `imageUrl` é a URL pública da
   // imagem (essencial p/ vitrine-*, que não tem campo próprio).
-  app.put('/appearance/images/:destino', async (c) =>
-    ok(
+  app.put('/appearance/images/:destino', async (c) => {
+    const corpo = await validarCorpo(c, imagemAparenciaSchema);
+    return ok(
       c,
       await servicosDe(c).config.salvarImagemAparencia(
         c.get('user'),
         destinoDaRota(c.req.param('destino')),
-        (await validarCorpo(c, imagemAparenciaSchema)).dataUrl,
+        corpo.dataUrl,
+        { rascunho: corpo.rascunho },
       ),
-    ),
-  );
+    );
+  });
   app.delete('/appearance/images/:destino', async (c) =>
     ok(
       c,
       await servicosDe(c).config.removerImagemAparencia(
         c.get('user'),
         destinoDaRota(c.req.param('destino')),
+        { rascunho: c.req.query('rascunho') === '1' },
       ),
     ),
   );

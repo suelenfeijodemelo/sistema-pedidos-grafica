@@ -1,9 +1,11 @@
-import { asc, eq, like } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, like } from 'drizzle-orm';
 import { schema, type Db } from '../db/client';
 
 /** Configurações (aparência/banners), pontos de retirada, clientes e LGPD. */
 export type ClienteRegistro = typeof schema.customers.$inferSelect;
 export type PontoRetiradaRegistro = typeof schema.pickupPoints.$inferSelect;
+export type AparenciaVersaoRegistro = typeof schema.appearanceVersions.$inferSelect;
+export type AparenciaVersaoDados = typeof schema.appearanceVersions.$inferInsert;
 
 export interface ConfigRepository {
   lerConfig(chave: string): Promise<string | null>;
@@ -29,6 +31,15 @@ export interface ConfigRepository {
     dados: Partial<typeof schema.customers.$inferInsert>,
   ): Promise<ClienteRegistro | undefined>;
   registrarAceiteLgpd(userId: number, version: string, quando: string): Promise<void>;
+  // Editor visual (V25): opcionais na interface para os mocks antigos
+  // dos testes unitários; o repositório real sempre implementa.
+  buscarRascunhoAparencia?(): Promise<AparenciaVersaoRegistro | undefined>;
+  salvarRascunhoAparencia?(dados: AparenciaVersaoDados): Promise<AparenciaVersaoRegistro>;
+  excluirRascunhoAparencia?(): Promise<void>;
+  inserirVersaoPublicadaAparencia?(dados: AparenciaVersaoDados): Promise<AparenciaVersaoRegistro>;
+  listarVersoesPublicadasAparencia?(limite: number): Promise<AparenciaVersaoRegistro[]>;
+  buscarVersaoPublicadaAparencia?(id: number): Promise<AparenciaVersaoRegistro | undefined>;
+  excluirVersoesPublicadasAparencia?(ids: number[]): Promise<void>;
 }
 
 export class DrizzleConfigRepository implements ConfigRepository {
@@ -117,5 +128,67 @@ export class DrizzleConfigRepository implements ConfigRepository {
   }
   async registrarAceiteLgpd(userId: number, version: string, quando: string) {
     await this.db.insert(schema.lgpdAcceptances).values({ userId, version, acceptedAt: quando });
+  }
+  async buscarRascunhoAparencia() {
+    const [linha] = await this.db
+      .select()
+      .from(schema.appearanceVersions)
+      .where(eq(schema.appearanceVersions.kind, 'draft'))
+      .limit(1);
+    return linha;
+  }
+  async salvarRascunhoAparencia(dados: AparenciaVersaoDados) {
+    const existente = await this.buscarRascunhoAparencia();
+    if (existente) {
+      const [linha] = await this.db
+        .update(schema.appearanceVersions)
+        .set(dados)
+        .where(eq(schema.appearanceVersions.id, existente.id))
+        .returning();
+      return linha;
+    }
+    const [linha] = await this.db.insert(schema.appearanceVersions).values(dados).returning();
+    return linha;
+  }
+  async excluirRascunhoAparencia() {
+    await this.db
+      .delete(schema.appearanceVersions)
+      .where(eq(schema.appearanceVersions.kind, 'draft'));
+  }
+  async inserirVersaoPublicadaAparencia(dados: AparenciaVersaoDados) {
+    const [linha] = await this.db.insert(schema.appearanceVersions).values(dados).returning();
+    return linha;
+  }
+  listarVersoesPublicadasAparencia(limite: number) {
+    return this.db
+      .select()
+      .from(schema.appearanceVersions)
+      .where(eq(schema.appearanceVersions.kind, 'published'))
+      .orderBy(desc(schema.appearanceVersions.id))
+      .limit(limite);
+  }
+  async buscarVersaoPublicadaAparencia(id: number) {
+    const [linha] = await this.db
+      .select()
+      .from(schema.appearanceVersions)
+      .where(
+        and(
+          eq(schema.appearanceVersions.id, id),
+          eq(schema.appearanceVersions.kind, 'published'),
+        ),
+      )
+      .limit(1);
+    return linha;
+  }
+  async excluirVersoesPublicadasAparencia(ids: number[]) {
+    if (ids.length === 0) return;
+    await this.db
+      .delete(schema.appearanceVersions)
+      .where(
+        and(
+          eq(schema.appearanceVersions.kind, 'published'),
+          inArray(schema.appearanceVersions.id, ids),
+        ),
+      );
   }
 }

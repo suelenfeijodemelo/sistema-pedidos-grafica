@@ -43,10 +43,22 @@ const FOTO_PUBLICA =
   /^\/api\/products\/\d+\/photo$|^\/api\/products\/\d+\/variations\/[A-Za-z0-9_-]+\/photo$|^\/api\/finishes\/\d+\/photo$/;
 /** Imagem da vitrine (banner/categoria) é pública, só leitura, slug estrito. */
 const IMAGEM_VITRINE_PUBLICA = /^\/api\/appearance\/images\/vitrine-[a-z0-9-]{1,40}$/;
+/**
+ * Imagem do rascunho do editor (4A): a tag <img> não manda Authorization,
+ * então a leitura é liberada por caminho, mas o service só entrega com o
+ * token aleatório da URL de prévia (?preview=...). Sem token certo, 404.
+ */
+const IMAGEM_RASCUNHO_PREVIA =
+  /^\/api\/appearance\/draft\/images\/(logo|banner|vitrine-[a-z0-9-]{1,40})$/;
 
 export function ehRotaPublica(metodo: string, caminho: string): boolean {
   if (ROTAS_PUBLICAS.has(`${metodo} ${caminho}`)) return true;
-  return metodo === 'GET' && (FOTO_PUBLICA.test(caminho) || IMAGEM_VITRINE_PUBLICA.test(caminho));
+  return (
+    metodo === 'GET' &&
+    (FOTO_PUBLICA.test(caminho) ||
+      IMAGEM_VITRINE_PUBLICA.test(caminho) ||
+      IMAGEM_RASCUNHO_PREVIA.test(caminho))
+  );
 }
 
 /**

@@ -321,6 +321,15 @@ export const CODIGOS_ERRO = {
     mensagem:
       'Não há cópia de segurança da personalização para desfazer. Restaure o padrão primeiro ou salve a personalização atual.',
   },
+  APARENCIA_SEM_RASCUNHO: {
+    http: 409,
+    mensagem:
+      'Não há rascunho da personalização para publicar. Salve o rascunho primeiro e confira as alterações.',
+  },
+  APARENCIA_VERSAO_NAO_ENCONTRADA: {
+    http: 404,
+    mensagem: 'Essa versão da personalização não está mais no histórico.',
+  },
   // Recibo de entrega/retirada (Rodada 3B).
   RECIBO_NAO_ENCONTRADO: { http: 404, mensagem: 'Recibo não encontrado para este pedido.' },
   RECIBO_VERSAO_NAO_ENCONTRADA: {

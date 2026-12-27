@@ -104,7 +104,7 @@ export const ID_VITRINE_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
  * javascript:/data: guardado na configuração.
  */
 export const URL_IMAGEM_APARENCIA_REGEX =
-  /^\/api\/appearance\/images\/(logo|banner|vitrine-[a-z0-9-]{1,40})(\?v=[A-Za-z0-9]+)?$/;
+  /^\/api\/appearance\/(?:images|draft\/images)\/(logo|banner|vitrine-[a-z0-9-]{1,40})(\?v=[A-Za-z0-9]+(?:&preview=[a-f0-9]{32})?)?$/;
 
 export function urlImagemAparenciaValida(valor: unknown): valor is string {
   return (
