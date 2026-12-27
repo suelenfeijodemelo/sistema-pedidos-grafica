@@ -1,3 +1,11 @@
+/**
+ * Estudo (Rodada 6B): webhook é aviso, não cópia do pedido — payload
+ * mínimo assinado (HMAC) para o outro sistema (ex.: n8n) confirmar a
+ * origem sem receber dado do cliente. Falha de entrega nunca trava o
+ * pedido: fila com tentativas, registro e reenvio manual. URL só
+ * HTTPS pública (proteção SSRF) e segredo/chave aparecem uma única
+ * vez, guardados cifrados/como hash.
+ */
 import {
   ESPERA_WEBHOOK_MS,
   LIMITE_CHAVE_API_MINUTO,

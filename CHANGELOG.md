@@ -13,6 +13,14 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ### Adicionado
 
+- **Rodada 6B (branch dev, 27/12/2026): exercícios, comentários e
+  branch de estudo** (manual §76). Exercícios privados por módulo
+  com gabarito separado, fora do repositório público e sem
+  compartilhamento/link; comentários de estudo em arquivos-chave
+  (pricing, integrações, dados), um por vez, diff só de comentário;
+  branch `estudo` a partir da `dev` só para leitura/exercício, sem
+  merge cego de volta. Sem mudar comportamento nem publicar Worker.
+
 - **Rodada 6A (branch dev, 27/12/2026): mapa e fluxos de estudo**
   (manual §75, `docs/estudo/MAPA.md`). Só documentação, sem mudar
   comportamento nem publicar Worker: pastas/camadas, onde nasce cada

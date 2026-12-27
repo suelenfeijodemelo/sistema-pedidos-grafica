@@ -206,7 +206,11 @@ flowchart TD
 - Comercial/LGPD: [COMERCIAL.md](../COMERCIAL.md)
 - Atendente sem termos técnicos: [GUIA-ATENDENTE.md](../GUIA-ATENDENTE.md)
 - Material privado de estudo: fora do repositório, em pasta privada
-  sem compartilhamento/link (diário de atualizações e módulos).
+  sem compartilhamento/link (diário de atualizações, módulos,
+  exercícios por módulo com gabarito separado — Rodada 6B).
+- Branch `estudo`: cópia da `dev` só para leitura e exercício.
+  Não é branch de produção, não recebe merge cego de volta e é
+  atualizada a partir da `dev` quando o estudo pedir.
 
 ## 7. Glossário rápido
 

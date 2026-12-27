@@ -3755,3 +3755,17 @@ comercial sensível; material privado continua fora do repositório,
 em pasta privada sem compartilhamento/link, atualizado com as
 Fases 1–5. Nenhum Worker publicado nesta rodada; produção só com
 `PUBLICAR`.
+
+## 76. Exercícios, comentários e branch de estudo (Rodada 6B; 27/12/2026, branch dev)
+
+Estudo sem mudar comportamento: exercícios privados por módulo
+(banco/migration, API/DTO, permissão, preço, webhook, backup,
+licença/central, suporte/saída) com gabarito em arquivo separado,
+fora do repositório público, em pasta privada sem
+compartilhamento/link. Lote de comentários de estudo em arquivos-
+chave, um por vez, explicando o porquê em português — diff só de
+comentário, conferido linha a linha e com check verde. Branch
+`estudo` criada a partir da `dev` só para leitura/exercício: não é
+produção, não recebe merge cego de volta e se atualiza a partir da
+`dev`. Nenhum Worker publicado nesta rodada; produção só com
+`PUBLICAR`.

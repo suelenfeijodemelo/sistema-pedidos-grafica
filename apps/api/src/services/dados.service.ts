@@ -1,3 +1,11 @@
+/**
+ * Estudo (Rodada 6B): exportar/importar é a porta de saída dos dados
+ * — por isso permissão própria, registro de quem exportou (sem
+ * guardar o conteúdo) e importação sempre com prévia antes de gravar.
+ * Produto importado nasce inativo para revisão: arquivo de fora nunca
+ * entra vendendo sozinho. CSV neutraliza célula que viraria fórmula
+ * na planilha (proteção contra injeção de fórmula).
+ */
 import { lerCsv, montarCsv, normalizarNomeDados, type CelulaCsv } from '../domain/dados';
 import { temPermissao } from '../domain/permissions';
 import { AppError, ConflictError, ValidationError, forbidden } from '../http/errors';

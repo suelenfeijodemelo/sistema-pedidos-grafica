@@ -1,3 +1,11 @@
+/**
+ * Estudo (Rodada 6B): fonte única do preço, compartilhada entre tela
+ * e servidor para a prévia nunca divergir da cobrança. Dinheiro é
+ * sempre centavos inteiros — float em dinheiro acumula erro de
+ * arredondamento. Quem decide o valor final é o servidor; a tela só
+ * mostra a mesma conta. Pedido guarda retrato destes valores para o
+ * painel mudar depois sem alterar pedido antigo.
+ */
 import { hojeNaLoja } from './datas';
 
 /** Opção de tamanho p/ preço: só o rótulo e o fator importam aqui. */
