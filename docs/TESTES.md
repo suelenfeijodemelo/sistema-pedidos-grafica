@@ -248,6 +248,36 @@ comportamento atual do código.
 > tocada. Continuam fora desta prova a leitura visual/logada no aparelho,
 > D1/R2 reais além da fumaça pública do dev e consulta real de CEP.
 
+## Baseline Cloud da Rodada 01
+
+Referência anterior à implementação documental, aprovada por Suelen para
+`dev` em `41a07c1`. Compare os nomes das falhas além das contagens.
+
+| Verificação local | Resultado observado |
+| --- | --- |
+| SQLite | V1 a V30 aplicadas em ordem numérica pelo preparo do Cloud |
+| TypeScript e ESLint | Ambos aprovados |
+| Vitest | 612 aprovados e 2 reprovados em 614 testes de 72 arquivos |
+| `npm run check` | Saída 1 em `npm test`. O encadeamento parou antes do build |
+| `npm run build` independente | Aprovado |
+| Fumaça no Node local | 15 aprovadas e 5 reprovadas em 20 verificações |
+
+As duas falhas são testes ativos em
+[`apps/api/src/__tests__/integracao/`](../apps/api/src/__tests__/integracao/).
+Nenhuma foi marcada como `it.fails`.
+
+- `fase5-rodada5a.test.ts` — “busca de fixos” esperava lista vazia e
+  encontrou a marca no atributo `aria-label` de `logo-cardgraf.svg`.
+- `pagamentos.test.ts` — “faixas do status pela soma confirmada e validações
+  de valor/permissão” falhou na preparação. O pedido sem contato recebeu
+  422 `CONTATO_PEDIDO_OBRIGATORIO` em vez de 201, antes das asserções financeiras.
+
+O servidor Node não aplicou o cache de [`_headers`](../apps/web/public/_headers)
+na raiz, no JS, no CSS, no favicon e em `/site.webmanifest`. Também faltou
+`nosniff` na raiz e no favicon. A medição local não avalia a borda da Cloudflare.
+O [registro da Rodada 5E](OPERACAO.md) permanece histórico. Acompanhe as
+divergências no [roadmap](../README.md#roadmap).
+
 ## 1. O que é um teste de integração aqui
 
 - Chama a aplicação Hono de verdade (`app.fetch(...)`, sem subir

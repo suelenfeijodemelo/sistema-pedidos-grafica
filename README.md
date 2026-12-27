@@ -400,8 +400,9 @@ O sistema organiza esse fluxo de ponta a ponta:
 
 Funcionários (quem trabalha na CardGraf) ficam **separados de clientes**
 (quem compra) no painel de Perfis e nas listagens. O **designer gráfico**
-tem as **mesmas permissões do atendente** — muda a função/rótulo, não o
-acesso (migration V10; manual, seção 24).
+começa com as permissões do atendente. A tabela resume os perfis padrão.
+Perfis personalizados podem variar conforme o manual §63. Visitantes
+consultam a vitrine pública e precisam entrar para concluir o pedido.
 
 | Ação                              | Administrador | Atendente / Designer gráfico     | Cliente                 |
 | --------------------------------- | ------------- | -------------------------------- | ----------------------- |
@@ -409,7 +410,9 @@ acesso (migration V10; manual, seção 24).
 | Excluir status personalizado      | ✅            | ❌                               | ❌                      |
 | Excluir pedido                    | qualquer      | só cancelado, se tiver permissão | ❌                      |
 | Ver/criar pedidos                 | todos         | todos                            | só os próprios          |
-| Finalizar pedido                  | —             | —                                | só pagando 50% de sinal |
+| Finalizar pedido                  | sim           | sim                              | só pagando 50% de sinal |
+| Criar/editar status personalizado | sim           | sim                              | não                     |
+| Trocar e-mail já cadastrado       | sim           | não                              | não                     |
 | Personalizar dashboard/retirada   | ✅            | ❌                               | ❌                      |
 
 O administrador é criado no primeiro acesso; o cliente cria a própria
@@ -1238,6 +1241,29 @@ dinheiro e preço que muda com o tempo?”, “como testa regra de negócio?”,
 “como faz deploy sem custo e com banco versionado?”.
 
 ## Roadmap
+
+### Pendências técnicas anteriores à Rodada 01
+
+Consulte a [baseline Cloud](docs/TESTES.md#baseline-cloud-da-rodada-01) para
+os resultados originais. Cada item abaixo permanece aberto para rodada própria.
+
+- [ ] Ordenar migrations numericamente em `apps/api/src/local/server.ts` e
+  `scripts/migrar-local.ts`. Reproduzir em SQLite vazio, pois V10 precedeu V1.
+- [ ] Validar em bases isoladas o provisionamento PostgreSQL e D1 com nomes
+  `V<N>__*.sql`. Conferir o comparador do Wrangler antes de concluir que o D1 falha.
+- [ ] Verificar o uso e a acessibilidade de `apps/web/src/assets/logo-cardgraf.svg`
+  diante da identidade configurável.
+- [ ] Rever os dados de `criarPedidoManualZero` no teste de pagamentos, preservando
+  a exigência de contato e as verificações financeiras.
+- [ ] Conciliar os 614 testes do Cloud com os 617 registrados pelo Muse.
+  Os 72 arquivos versionados foram coletados. Solicitar a lista dos 73 da 5E
+  para identificar a diferença sem presumir exclusão de testes.
+- [ ] Comparar cache e `nosniff` do servidor Node e da borda em dev, preservando
+  as verificações de [fumaça](scripts/fumaca.mjs).
+- [ ] Comparar Node.js 22 do CI com Node.js 24 do Cloud no mesmo commit e
+  lockfile antes de atribuir falhas à versão.
+
+### Evolução do produto
 
 - [ ] Ativar o R2 e liberar anexos (foto, gabarito, arte, comprovante).
 - [ ] Testes end-to-end (Playwright) dos fluxos de cliente e equipe.

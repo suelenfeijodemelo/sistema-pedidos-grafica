@@ -6,10 +6,18 @@ O passo a passo de instalação fica em [INSTALACAO.md](docs/INSTALACAO.md),
 o uso e os erros reais no [manual](docs/MANUAL.md); este arquivo é o
 resumo do que mudou e quando.
 
-Produção (link de teste): https://cardgraf-sistema.cardgraf-sg.workers.dev
+Produção: https://cardgraf-sistema.cardgraf-sg.workers.dev
 Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgraf-sistema-dev.cardgraf-sg.workers.dev
 
 ## [Não lançado]
+
+### Rodada 01 — governança e contexto
+
+- Reorganizadas as instruções dos assistentes e documentadas as
+  [responsabilidades e branches](docs/REGRAS.md#governança-da-rodada).
+- Registradas a [baseline anterior](docs/TESTES.md#baseline-cloud-da-rodada-01)
+  e as [pendências](README.md#roadmap). Alinhadas as orientações de pagamento,
+  prazo, cadastro, notificações e permissões. Alteração exclusivamente documental.
 
 ### Adicionado
 
