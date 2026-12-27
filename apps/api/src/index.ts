@@ -38,6 +38,9 @@ export default {
         // Rodada D: contadores de falha de login expirados saem da
         // tabela (não cresce sem limite).
         servicos.auth.limparTentativasLoginExpiradas(),
+        // Heartbeat do central (5D): desligado por padrão; ligado,
+        // manda só metadado assinado e falha não derruba o Cron.
+        servicos.centralHeartbeat.enviarSeLigado().catch(() => false),
       ]).then(() => undefined),
     );
   },

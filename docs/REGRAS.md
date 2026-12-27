@@ -739,3 +739,17 @@ produção só com `PUBLICAR`. Detalhe no manual §66.
     Relógio para trás não estende. `site.licenca` sensível só da
     administradora; V29 aditiva; **131 rotas**; só dev, sem
     piloto/cobrança, produção só com `PUBLICAR`.
+
+65. **Painel central só de metadados (Fase 5, Rodada 5D; manual §73,
+    `docs/CENTRAL.md`).** Central é app separado (`apps/central`),
+    com D1 próprio em código/migration e **nenhum** binding,
+    credencial ou login automático para instalação: nunca cliente,
+    pedido, produto, valor ou arquivo de gráfica. Heartbeat
+    desligado por padrão, lista fechada assinada Ed25519 com nonce/
+    janela anti-replay; central fora não derruba login/pedido e a
+    licença segue local. Emitir licença é preparar/registrar — a
+    privada nunca entra no central/repo/chat. Auth da dona sem
+    credencial real nesta rodada (hash PBKDF2, sessão segura, TOTP
+    na estreia). **Central não publicado, nenhum recurso/piloto
+    real**; cliente heartbeat desligado só no dev; **131 rotas** da
+    instalação; produção só com `PUBLICAR`.

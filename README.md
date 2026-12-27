@@ -1266,6 +1266,17 @@ vendem por orçamento/pedido:
   com Docker/PostgreSQL, o que facilita vender tanto “sistema no ar” quanto
   “instalado na loja”.
 
+
+### Painel central só de metadados (`apps/central`, Fase 5, Rodada 5D)
+
+App separado, ainda **não publicado** e sem recurso real: cadastro de
+instalações, plano/vencimento/versão/saúde/backup, heartbeat assinado
+de lista fechada (desligado por padrão na instalação), licença
+preparada/registrada sem chave privada no central, pagamento manual,
+suporte, encerramento e auditoria. Sem acesso a cliente/pedido/
+produto/valor/arquivo de gráfica. Detalhes em
+[`docs/CENTRAL.md`](docs/CENTRAL.md) e manual §73.
+
 ## Estrutura de pastas
 
 ```

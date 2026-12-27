@@ -34,4 +34,13 @@ export interface Bindings {
   // base64url). Não é segredo, mas só muda por ambiente/build — nunca
   // pela tela. A privada nunca entra na instalação.
   LICENSE_PUBLIC_KEY?: string;
+  // Heartbeat ao painel central (5D): DESLIGADO por padrão. Só liga
+  // com CENTRAL_HEARTBEAT_ENABLED='1' + URL HTTPS + chave privada
+  // Ed25519 própria da instalação como segredo. Payload é só
+  // metadado (lista fechada); central fora não derruba a gráfica.
+  CENTRAL_HEARTBEAT_ENABLED?: string;
+  CENTRAL_URL?: string;
+  CENTRAL_HEARTBEAT_PRIVATE_KEY?: string;
+  CENTRAL_LAST_BACKUP_AT?: string;
+  CENTRAL_DATABASE_BYTES_APPROX?: string;
 }

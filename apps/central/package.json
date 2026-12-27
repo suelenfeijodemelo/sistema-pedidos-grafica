@@ -1,0 +1,17 @@
+{
+  "name": "@cardgraf/central",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build": "tsc --noEmit -p tsconfig.json",
+    "dry-run": "wrangler deploy --dry-run --config wrangler.toml"
+  },
+  "dependencies": { "hono": "^4.10.0" },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20251101.0",
+    "typescript": "^5.6.3",
+    "wrangler": "^4.45.0"
+  }
+}

@@ -4,7 +4,7 @@ import { defineConfig } from 'vitest/config';
 // mocks de repositório). Cobertura: npm run test:coverage
 export default defineConfig({
   test: {
-    include: ['apps/api/src/__tests__/**/*.test.ts'],
+    include: ['apps/api/src/__tests__/**/*.test.ts', 'apps/central/src/__tests__/**/*.test.ts'],
     environment: 'node',
     coverage: {
       provider: 'v8',
@@ -14,6 +14,7 @@ export default defineConfig({
         'apps/api/src/services/**',
         'apps/api/src/dto/**',
         'apps/api/src/http/**',
+        'apps/central/src/**',
         'packages/regras/src/**',
       ],
     },

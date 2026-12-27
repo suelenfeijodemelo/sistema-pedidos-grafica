@@ -14,7 +14,8 @@
     "./recibo": "./src/recibo.ts",
     "./aparencia-editor": "./src/aparencia-editor.ts",
     "./identidade": "./src/identidade.ts",
-    "./licenca": "./src/licenca.ts"
+    "./licenca": "./src/licenca.ts",
+    "./heartbeat": "./src/heartbeat.ts"
   },
   "name": "@cardgraf/regras",
   "private": true,

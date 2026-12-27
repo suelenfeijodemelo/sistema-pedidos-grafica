@@ -18,7 +18,7 @@ export default tseslint.config(
     languageOptions: { globals: globals.es2022 },
   },
   {
-    files: ['apps/api/src/**/*.ts'],
+    files: ['apps/api/src/**/*.ts', 'apps/central/src/**/*.ts'],
     languageOptions: { globals: globals.worker },
   },
   {

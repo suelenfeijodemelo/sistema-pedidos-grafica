@@ -20,3 +20,4 @@ export * from './recibo';
 export * from './recuperacao';
 export * from './status';
 export * from './licenca';
+export * from './heartbeat';

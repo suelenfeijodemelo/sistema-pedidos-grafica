@@ -989,3 +989,16 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     `site.licenca` sensível só da administradora, V29 aditiva,
     **131 rotas**; só no dev, sem piloto/cobrança, produção só com
     `PUBLICAR`.
+
+65. **Painel central só de metadados (Fase 5, Rodada 5D; manual §73,
+    `docs/CENTRAL.md`).** `apps/central` separado, D1 próprio em
+    código/migration, único binding `CENTRAL_DB`; nunca adicionar
+    binding/credencial/login para D1/R2 de instalação nem campo
+    comercial ao heartbeat (lista fechada em
+    `packages/regras/src/heartbeat.ts`, assinada, nonce anti-replay,
+    desligado por padrão). Licença no central é preparar/registrar
+    sem privada; pagamento manual, suporte anotado, encerrar e
+    auditoria. Auth da dona sem credencial real (PBKDF2/sessão/TOTP).
+    Central **não publicado**, nenhum recurso/piloto real; cliente
+    heartbeat desligado só no dev; **131 rotas**; produção só com
+    `PUBLICAR`.

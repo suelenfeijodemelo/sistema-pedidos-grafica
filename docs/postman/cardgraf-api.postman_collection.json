@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "CardGraf SG — Sistema de Pedidos (API REST)",
-    "description": "Coleção da API do Sistema de Pedidos CardGraf. Use o ambiente Local ou Produção, faça login (o token é salvo automaticamente na variável token) e teste as rotas. Sucesso: { data }. Erro: { codigo, mensagem, detalhes? }. Banner/adesivo por m²: veja o grupo 'Banner e adesivo por m²' (widthMeters/heightMeters em metros; recorte soma o adicional POR m²). Passo 10 (limites do plano gratuito, manual §45): nenhuma rota nova; medições no dev e propostas de cota sem aplicar correções. Fase 1, Rodada 8B (manual §59): acabamentos configuráveis no grupo 'Acabamentos (Rodada 8B)' — 6 rotas novas de finishes (84 no total), estrutura vazia sem seed (6A), preço obrigatório do painel sem grátis inventado (7A) e prazo pelo maior adicional (8A). Fase 2, 4.3+4.5+4.6 (manual §62): status simplificado do cliente (clientStatus/abandonados em GET /api/orders), abandonados e recuperação no grupo 'Abandonados e recuperação (Fase 2)' — 4 rotas novas (88 no total), só adm configura/recupera e opt-out é da equipe.",
+    "description": "Coleção da API do Sistema de Pedidos CardGraf. Use o ambiente Local ou Produção, faça login (o token é salvo automaticamente na variável token) e teste as rotas. Sucesso: { data }. Erro: { codigo, mensagem, detalhes? }. Banner/adesivo por m²: veja o grupo 'Banner e adesivo por m²' (widthMeters/heightMeters em metros; recorte soma o adicional POR m²). Passo 10 (limites do plano gratuito, manual §45): nenhuma rota nova; medições no dev e propostas de cota sem aplicar correções. Fase 1, Rodada 8B (manual §59): acabamentos configuráveis no grupo 'Acabamentos (Rodada 8B)' — 6 rotas novas de finishes (84 no total), estrutura vazia sem seed (6A), preço obrigatório do painel sem grátis inventado (7A) e prazo pelo maior adicional (8A). Fase 2, 4.3+4.5+4.6 (manual §62): status simplificado do cliente (clientStatus/abandonados em GET /api/orders), abandonados e recuperação no grupo 'Abandonados e recuperação (Fase 2)' — 4 rotas novas (88 no total), só adm configura/recupera e opt-out é da equipe. Fase 5, Rodada 5D (manual §73): grupo Painel central (5D, local — não publicado), app separado só de metadados, heartbeat desligado por padrão na instalação; rotas da instalação seguem 131.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -66,6 +66,16 @@
     {
       "key": "apiKey",
       "value": ""
+    },
+    {
+      "key": "centralUrl",
+      "value": "http://localhost:8788",
+      "description": "Painel central 5D local; nenhum endereço real publicado ainda."
+    },
+    {
+      "key": "installationId",
+      "value": "",
+      "description": "ID da instalação no central."
     }
   ],
   "item": [
@@ -4862,6 +4872,293 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"token\": \"lic1.<payload>.<assinatura>\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Painel central (5D, local — não publicado)",
+      "description": "App separado apps/central, só metadados. Login por cookie HttpOnly; heartbeat assinado hb1 de lista fechada. Nenhum endereço real existe ainda.",
+      "item": [
+        {
+          "name": "Health do central",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{centralUrl}}/api/health",
+              "host": [
+                "{{centralUrl}}"
+              ],
+              "path": [
+                "api",
+                "health"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Login da dona (cookie)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{centralUrl}}/api/auth/login",
+              "host": [
+                "{{centralUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"dona@exemplo.test\",\n  \"password\": \"<senha>\",\n  \"totp\": \"000000\"\n}"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Listar instalações",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{centralUrl}}/api/installations",
+              "host": [
+                "{{centralUrl}}"
+              ],
+              "path": [
+                "api",
+                "installations"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Cadastrar instalação",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{centralUrl}}/api/installations",
+              "host": [
+                "{{centralUrl}}"
+              ],
+              "path": [
+                "api",
+                "installations"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"installationId\": \"{{installationId}}\",\n  \"businessName\": \"Gráfica Exemplo\",\n  \"commercialContact\": \"\",\n  \"publicUrl\": \"https://exemplo.test\",\n  \"plan\": \"teste\",\n  \"heartbeatPublicKey\": \"<JWK pública ou x base64url>\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Heartbeat assinado",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{centralUrl}}/api/heartbeat",
+              "host": [
+                "{{centralUrl}}"
+              ],
+              "path": [
+                "api",
+                "heartbeat"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"hb1.<payload>.<assinatura>\"\n}"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Preparar licença",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{centralUrl}}/api/installations/{{installationId}}/licenses/prepare",
+              "host": [
+                "{{centralUrl}}"
+              ],
+              "path": [
+                "api",
+                "installations",
+                "{{installationId}}",
+                "licenses",
+                "prepare"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"plan\": \"pago\",\n  \"days\": 365\n}"
+            }
+          }
+        },
+        {
+          "name": "Registrar licença assinada fora do central",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{centralUrl}}/api/installations/{{installationId}}/licenses/register",
+              "host": [
+                "{{centralUrl}}"
+              ],
+              "path": [
+                "api",
+                "installations",
+                "{{installationId}}",
+                "licenses",
+                "register"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"lic1.<payload>.<assinatura>\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Registrar pagamento externo",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{centralUrl}}/api/installations/{{installationId}}/payments",
+              "host": [
+                "{{centralUrl}}"
+              ],
+              "path": [
+                "api",
+                "installations",
+                "{{installationId}}",
+                "payments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amountCents\": 4990,\n  \"method\": \"pix\",\n  \"paidAt\": \"2026-12-27T12:00:00.000Z\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Anotar suporte",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{centralUrl}}/api/installations/{{installationId}}/support-notes",
+              "host": [
+                "{{centralUrl}}"
+              ],
+              "path": [
+                "api",
+                "installations",
+                "{{installationId}}",
+                "support-notes"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"Anotação de suporte.\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Encerrar instalação",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{centralUrl}}/api/installations/{{installationId}}/end",
+              "host": [
+                "{{centralUrl}}"
+              ],
+              "path": [
+                "api",
+                "installations",
+                "{{installationId}}",
+                "end"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Auditoria",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{centralUrl}}/api/audit",
+              "host": [
+                "{{centralUrl}}"
+              ],
+              "path": [
+                "api",
+                "audit"
+              ]
             }
           }
         }

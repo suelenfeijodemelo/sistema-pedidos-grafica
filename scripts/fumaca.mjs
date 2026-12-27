@@ -155,11 +155,12 @@ try {
   // 2. Saúde e vitrine pública da API.
   const saude = await buscarJson('/api/health');
   conferir(
-    'GET /api/health ok com versão/schema da instalação (5B)',
+    'GET /api/health ok com versão/schema e heartbeat do central desligado (5B/5D)',
     saude.status === 200 &&
       saude.corpo?.data?.ok === true &&
       typeof saude.corpo?.data?.systemVersion === 'string' &&
-      typeof saude.corpo?.data?.schemaVersion === 'number',
+      typeof saude.corpo?.data?.schemaVersion === 'number' &&
+      saude.corpo?.data?.centralHeartbeatEnabled === false,
     `${saude.status} versao=${saude.corpo?.data?.systemVersion} schema=${saude.corpo?.data?.schemaVersion} ${saude.ms}ms`,
   );
   const aparencia = await buscarJson('/api/appearance');

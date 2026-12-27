@@ -3682,3 +3682,30 @@ rotas novas (**131 rotas**): `GET /api/license` e
 assinada/adulterada/outra instalação, carência, vencida com
 login/pedido/exportação, gratuito sem perder dado, relógio e sem
 chave pública. Produção só com `PUBLICAR`; sem piloto/cobrança.
+
+## 73. Painel central só de metadados (Fase 5, Rodada 5D; 27/12/2026, branch dev)
+
+App separado em `apps/central` (Worker/D1 próprios **em código e
+migration**, `docs/CENTRAL.md`): cadastro de instalações com nome,
+contato comercial, URL, plano, vencimento, versão/schema, saúde,
+tamanhos aproximados, último backup e status; licenças
+preparadas/registradas sem a chave privada entrar no central
+(assinatura continua na ferramenta local da 5C); pagamento externo
+manual, anotação de suporte, encerramento e auditoria. Autenticação
+de uma dona só, desenhada sem credencial real: hash PBKDF2, sessão
+HttpOnly/Secure/SameSite=Strict, TOTP quando configurado (obrigatório
+na estreia) e atraso progressivo. O central não tem binding nem
+credencial para D1/R2 de instalação e não faz login automático nela.
+
+Heartbeat da instalação **desligado por padrão**: só com
+`CENTRAL_HEARTBEAT_ENABLED=1`, URL HTTPS e chave Ed25519 própria como
+segredo. Payload assinado `hb1...` com lista fechada de metadados
+(versão/schema, saúde, plano, vencimento, tamanhos aproximados,
+último backup informado); campo extra invalida, janela curta e nonce
+único recusam replay. `GET /api/health` da instalação expõe
+`centralHeartbeatEnabled` (falso no dev). Central fora não derruba a
+gráfica e a licença segue local. **O central não foi publicado e
+nenhum recurso/piloto real foi criado**; só o cliente heartbeat
+desligado entra no dev. Rotas da instalação seguem **131**; testes em
+`apps/central/src/__tests__/central-5d.test.ts` e
+`integracao/fase5-rodada5d.test.ts`. Produção só com `PUBLICAR`.

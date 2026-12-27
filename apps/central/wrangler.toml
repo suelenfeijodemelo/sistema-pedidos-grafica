@@ -1,0 +1,22 @@
+# Painel central (5D) — SOMENTE código local nesta rodada.
+# NÃO publicar nem criar recurso sem decisão posterior da dona.
+# O database_id abaixo é um marcador inválido de propósito: o
+# dry-run confere o pacote sem apontar para banco real nenhum.
+name = "grafica-central"
+main = "src/app.ts"
+compatibility_date = "2025-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Único binding de dados: o D1 do próprio central (metadados).
+# Não há binding/credencial para D1/R2 de instalação.
+[[d1_databases]]
+binding = "CENTRAL_DB"
+database_name = "grafica-central-db"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[vars]
+# Preencher só na estreia decidida. Segredos via wrangler secret:
+# CENTRAL_OWNER_PASSWORD_HASH, CENTRAL_SESSION_SECRET,
+# CENTRAL_TOTP_SECRET. LICENSE_PUBLIC_KEY é pública.
+CENTRAL_OWNER_EMAIL = ""

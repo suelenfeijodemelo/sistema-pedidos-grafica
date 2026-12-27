@@ -137,3 +137,14 @@ chave pública em `LICENSE_PUBLIC_KEY`; a privada fica fora da
 instalação/repositório/chat. Vencimento tem 30 dias de carência e
 depois só pausa recurso novo pago — login, pedidos e exportação
 continuam. Nenhuma chave real foi gerada na Rodada 5C.
+
+## Central e heartbeat do piloto (5D)
+
+O registro operacional futuro é o painel central de `docs/CENTRAL.md`
+(só metadados), ainda **não publicado** e sem recurso real. No aceite
+do piloto, decidir se o heartbeat liga: gerar par Ed25519 próprio da
+instalação fora do repo, cadastrar só a pública no central, guardar a
+privada como segredo do ambiente dela e ligar
+`CENTRAL_HEARTBEAT_ENABLED=1` + `CENTRAL_URL` HTTPS. Sem isso, nada é
+enviado. Último backup só é informado quando o processo de backup
+registrar `CENTRAL_LAST_BACKUP_AT`; não inventar data.

@@ -32,6 +32,7 @@ import { criarEmailService } from './services/email.service';
 import { criarWhatsappCodigoService } from './services/whatsapp-codigo.service';
 import { InstallationService } from './services/installation.service';
 import { LicenseService } from './services/license.service';
+import { CentralHeartbeatService } from './services/central-heartbeat.service';
 
 /**
  * Injeção de dependências simples: monta repositories -> services.
@@ -59,6 +60,13 @@ export function criarServicos(
     appName: env.APP_NAME,
   });
   const licenca = new LicenseService(new DrizzleLicenseRepository(db), instalacao, env.LICENSE_PUBLIC_KEY);
+  const centralHeartbeat = new CentralHeartbeatService(instalacao, licenca, {
+    enabled: env.CENTRAL_HEARTBEAT_ENABLED,
+    url: env.CENTRAL_URL,
+    privateKeyJwk: env.CENTRAL_HEARTBEAT_PRIVATE_KEY,
+    lastBackupAt: env.CENTRAL_LAST_BACKUP_AT,
+    databaseBytesApprox: env.CENTRAL_DATABASE_BYTES_APPROX,
+  });
   const products = new ProductsService(productsRepo, storage, finishesRepo, instalacao);
   // Canais externos compartilhados: códigos (auth) e avisos ao cliente
   // (pedido registrado/status) usam o mesmo Brevo/WAHA configurado.
@@ -107,6 +115,7 @@ export function criarServicos(
   return {
     instalacao,
     licenca,
+    centralHeartbeat,
     auth: new AuthService(
       usersRepo,
       env.JWT_SECRET,

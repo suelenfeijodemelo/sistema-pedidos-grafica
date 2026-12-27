@@ -62,6 +62,7 @@ app.get('/api/health', async (c) => {
     systemVersion: identidade.systemVersion,
     schemaVersion: SCHEMA_SISTEMA,
     installationId: identidade.installationId,
+    centralHeartbeatEnabled: c.get('servicos').centralHeartbeat.enabled,
   });
 });
 app.route('/api', rotasAuth());

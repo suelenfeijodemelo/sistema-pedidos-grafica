@@ -872,3 +872,17 @@ e exportação funcionando sem central; gratuito limitando equipe nova
 sem bloquear cliente/pedido/exportação; relógio para trás sem
 estender; sem chave pública sem trancar. Inventário: **131 rotas**.
 Rotas novas: `GET /api/license` e `POST /api/license/import`.
+
+## Fase 5 Rodada 5D — painel central só de metadados
+
+`apps/central/src/__tests__/central-5d.test.ts` (5 casos): payload
+fechado recusando campo comercial extra/ausente; auth 401 sem login/
+senha errada e sessão HttpOnly; cadastro + heartbeat assinado aceito,
+replay 409, campo extra 400, tabelas sem orders/customers/products e
+auditoria; licença preparada sem privada, registrada com assinatura
+conferida, pagamento/suporte/encerrar auditados; wrangler do central
+só com `CENTRAL_DB` e marcador inválido. Cliente da instalação em
+`integracao/fase5-rodada5d.test.ts` (3 casos): health com heartbeat
+desligado e zero rede sem ligar, payload só da lista fechada com
+assinatura `hb1` conferida e ligado sem HTTPS/chave sem enviar.
+Inventário da instalação segue **131 rotas** (central é app separado).

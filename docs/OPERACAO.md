@@ -886,3 +886,46 @@ com aviso honesto e a instalação atual segue sem trava (`legado`).
    Importar licença real só quando houver chave pública configurada
    e token emitido para o ID da instalação. Produção só com a
    Suelen escrever `PUBLICAR`.
+
+## Registro da publicação da Rodada 5D no dev (27/12/2026)
+
+Publicado **somente o cliente heartbeat desligado** no dev (manual
+§73, `docs/CENTRAL.md`): o painel central `apps/central` ficou
+**somente local** (código, migration própria e dry-run), **sem
+publicação e sem criar Worker, D1, R2, piloto ou cobrança real**.
+O `database_id` do central é marcador inválido de propósito e não
+há credencial real nem chave privada no repositório. Produção
+intocada.
+
+1. `npm run check` verde (**613 testes**, 72 arquivos, build),
+   integração verde (**239 testes**, 31 arquivos, **131 rotas**),
+   dry-run do dev conferindo `cardgraf-db-dev`,
+   `cardgraf-arquivos-dev`, ASSETS e `APP_NAME` de dev, e dry-run
+   local do central conferindo o único binding `CENTRAL_DB`.
+2. Sem migration nova na instalação principal (schema segue V29) e
+   sem rota nova. Worker `cardgraf-sistema-dev` publicado (versão
+   `51f741a3-50ec-4339-abb7-b16b99aacc57`, deployment
+   `1b3d0c0a-4d1f-4dc9-b166-924bbaf2af8c`, 100% do tráfego do dev)
+   preservando D1 `cardgraf-db-dev`, R2 `cardgraf-arquivos-dev`,
+   binding `ASSETS`, `APP_NAME = "CardGraf SG (dev)"`, `JWT_SECRET`
+   herdado só pelo binding (`keep_bindings` de segredos, valor nunca
+   lido), Cron `*/30 * * * *`, observability/logs, assets com tipos
+   corretos, `_headers` em `assets.config._headers`, SPA com
+   `run_worker_first` só `/api/*`, canais de e-mail/WhatsApp
+   desligados e heartbeat do central desligado — nenhum heartbeat
+   foi enviado.
+3. Contagens preservadas antes/depois: 18 produtos, 6 pedidos,
+   6 itens, 2 usuários, 1 acabamento, 0 webhooks e 0 chaves de API.
+4. Fumaça verde com **20 conferências** contra
+   https://cardgraf-sistema-dev.cardgraf-sg.workers.dev (a primeira
+   leitura do health ainda pegou propagação/cache antigo; repetida,
+   verde); `/api/health` com `schemaVersion 29` e
+   `centralHeartbeatEnabled: false`, catálogo com 18 produtos e
+   canais desligados. Staging temporário `_deploy_staging_5d`
+   (14 partes, pacote conferido por SHA-256) apagado após a
+   publicação e conferido ausente, sem nenhuma `_deploy_staging*`
+   restante.
+5. Não testado: central real (não existe), login real da dona com
+   TOTP, heartbeat ligado, cadastro real de instalação e visual no
+   aparelho. Estrear o central exige decisão posterior da dona.
+   Produção só com a Suelen escrever `PUBLICAR`.

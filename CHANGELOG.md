@@ -13,6 +13,18 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ### Adicionado
 
+- **Fase 5, Rodada 5D (branch dev, 27/12/2026): painel central só de
+  metadados** (manual §73, `docs/CENTRAL.md`). App separado
+  `apps/central` com Worker/D1 próprios em código/migration, auth da
+  dona sem credencial real (PBKDF2/sessão segura/TOTP na estreia),
+  cadastro de instalações, heartbeat assinado de lista fechada com
+  anti-replay, licença preparada/registrada sem chave privada no
+  central, pagamento externo manual, suporte, encerramento e
+  auditoria. Cliente heartbeat na instalação **desligado por padrão**
+  (health expõe `centralHeartbeatEnabled`). **Central não publicado,
+  nenhum recurso/piloto real criado**; só o cliente desligado no dev,
+  **131 rotas** da instalação; produção só com `PUBLICAR`.
+
 - **Fase 5, Rodada 5C (branch dev, 27/12/2026): planos e licença
   local** (manual §72). Token Ed25519 conferido localmente com chave
   pública do ambiente, sem consulta central; ferramenta local de
