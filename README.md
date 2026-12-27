@@ -32,7 +32,7 @@ funcionários (administradora, atendente e designer gráfico) e clientes podem f
 | **Operação/backup** | [docs/OPERACAO.md](docs/OPERACAO.md) — backup semanal privado do D1 de produção, cópia do R2, restauração testada e como rodar/publicar tudo |
 | **Changelog**       | [CHANGELOG.md](CHANGELOG.md) — o que mudou, o que foi testado e o que segue pendente, por data                     |
 | **API no Postman**  | [docs/postman/](docs/postman/) — coleção + ambientes local/produção                                                 |
-| **Guia p/ IA**      | [AGENTS.md](AGENTS.md) — regras de negócio e checklist para assistente de código (Codex etc.)                       |
+| **Guia p/ IA**      | [AGENTS.md](AGENTS.md) — mapa de leitura, [regras numeradas](docs/REFERENCIA.md) e checklist                       |
 | **Screenshots**     | [docs/screenshots/](docs/screenshots/README.md) — prints do sistema (sem dados reais)                               |
 
 > 📘 **Começando agora?** Leia [Instalação e primeira execução](docs/INSTALACAO.md).
@@ -400,7 +400,9 @@ O sistema organiza esse fluxo de ponta a ponta:
 
 Funcionários (quem trabalha na CardGraf) ficam **separados de clientes**
 (quem compra) no painel de Perfis e nas listagens. O **designer gráfico**
-começa com as permissões do atendente. A tabela resume os perfis padrão.
+começa com as permissões do atendente. A tabela descreve os perfis padrão observados. Alterações comerciais
+exigem aprovação de Suelen. Para aprovação interna de arte, veja
+[A01](docs/REGRAS.md#decisões-da-rodada-01b).
 Perfis personalizados podem variar conforme o manual §63. Visitantes
 consultam a vitrine pública e precisam entrar para concluir o pedido.
 
@@ -1262,6 +1264,19 @@ os resultados originais. Cada item abaixo permanece aberto para rodada própria.
   as verificações de [fumaça](scripts/fumaca.mjs).
 - [ ] Comparar Node.js 22 do CI com Node.js 24 do Cloud no mesmo commit e
   lockfile antes de atribuir falhas à versão.
+
+### Pendências de validação e acesso
+
+- [ ] **SEC-02 — Confiabilidade da validação de licenças.** Intermitência
+  confirmada em `fase5-rodada5c.test.ts`. A importação esperava HTTP 422 e
+  recebeu 200 em uma de dez execuções isoladas de `6a2bf3f`. Em `41a07c1`
+  foram dez aprovações. A causa raiz permanece inconclusiva. Investigar em
+  rodada própria, preservando validação e testes.
+- [ ] **N01 — Visibilidade dos avisos de pedido.** Em rodada funcional
+  específica, verificar perfis sem acesso ao pedido ou aos seus pagamentos.
+  Garantir que o sininho não revele valores ou dados restritos ao distribuir
+  mensagens. Cobrir os perfis personalizados, o cliente dono, a exclusão do
+  autor e as exceções por evento. Ver [evidências](docs/REGRAS.md#decisões-da-rodada-01b).
 
 ### Evolução do produto
 

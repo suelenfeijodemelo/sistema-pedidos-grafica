@@ -306,8 +306,11 @@ divergências no [roadmap](../README.md#roadmap).
 
 ## 2. De onde vem o resultado esperado
 
-- O esperado vem das regras: `AGENTS.md` (regras de negócio numeradas e
-  rodadas), `docs/MANUAL.md` (seções citadas nas tabelas) e
+- Nas tabelas, as citações antigas ao `AGENTS.md` remetem à
+  [referência numerada 1–58 e 18B](REFERENCIA.md) e às
+  [regras 59–66](REGRAS.md#regras-59-a-66). Consulte também as
+  [decisões da Rodada 01B](REGRAS.md#decisões-da-rodada-01b).
+- O esperado vem das regras aprovadas, `docs/MANUAL.md` (seções citadas nas tabelas) e
   `docs/REGRAS.md` (regras de trabalho da Suelen — ex.: regra 11, erro
   corrigido ganha teste; regra 12, mostrar o resultado real e dizer o que
   não foi testado).
@@ -441,7 +444,7 @@ específicos da rota):
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **S**      | Sucesso com o perfil permitido, conferindo status HTTP, envelope `{ data }` e o efeito no banco/resposta seguinte (não só o 200).                                                                                                                                                                       |
 | **401**    | Sem login (visitante) em rota protegida ⇒ 401 `NAO_AUTENTICADO`. Em rota pública, visitante é o caso de sucesso — e o caso “logado” também é testado quando a resposta muda (ex.: catálogo).                                                                                                            |
-| **403-X**  | Cada perfil **sem** permissão (admin/atendente/designer/cliente, conforme a rota) ⇒ 403 `SEM_PERMISSAO`, sem efeito colateral no banco. Designer tem exatamente as permissões do atendente (`AGENTS.md` regra 25): onde um pode, o outro é testado podendo; onde um não pode, o outro também é barrado. |
+| **403-X**  | Cada perfil **sem** permissão (admin/atendente/designer/cliente, conforme a rota) ⇒ 403 `SEM_PERMISSAO`, sem efeito colateral no banco. Nos perfis padrão, designer começa com as permissões do atendente (`AGENTS.md` regra 25): onde um pode, o outro é testado podendo; onde um não pode, o outro também é barrado. |
 | **400**    | Dados inválidos (DTO): campo faltando, tipo errado, valor fora do limite ⇒ 400 `VALIDACAO` nomeando o campo (manual §30), sem gravar nada.                                                                                                                                                              |
 | **404**    | Registro inexistente (id que não existe) ⇒ 404 com código do catálogo, nunca 500.                                                                                                                                                                                                                       |
 | **ALHEIO** | Cliente tentando ver/alterar dado de **outro** cliente (pedido, arquivo, notificação) ⇒ barrado (403 ou 404, conforme a regra da rota) e sem vazar o dado na resposta.                                                                                                                                  |
@@ -873,7 +876,7 @@ comportamento como certo:
    esta rota, ou é só cliente? (`AGENTS.md` regra 12)
 3. `GET /api/products` — cliente logado recebe o DTO completo (com
    `hasTemplate`/`templateName`) igual à equipe, ou deveria receber o
-   DTO público da vitrine? (`AGENTS.md` regra 18)
+   DTO público da vitrine? ([regra 18B](REFERENCIA.md#18b-visitante-só-conclui-logado))
 4. `GET /api/statuses` — cliente pode listar status personalizados, ou é
    só equipe? (`AGENTS.md` regra 6)
 5. `POST /api/orders/:id/art-service` — cliente pode contratar arte num

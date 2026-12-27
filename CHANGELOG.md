@@ -11,6 +11,13 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ## [Não lançado]
 
+### Rodada 01B — revisão documental
+
+- Compactado o [guia de entrada](AGENTS.md) e transferidas as regras para a
+  [referência temática](docs/REFERENCIA.md) e o registro de Suelen.
+- Formalizadas as branches e as [três decisões aprovadas](docs/REGRAS.md#decisões-da-rodada-01b).
+  Registradas SEC-02 e N01 no [roadmap](README.md#roadmap), sem mudança funcional.
+
 ### Rodada 01 — governança e contexto
 
 - Reorganizadas as instruções dos assistentes e documentadas as
