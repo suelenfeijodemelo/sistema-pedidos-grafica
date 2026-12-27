@@ -13,6 +13,14 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ### Adicionado
 
+- **Rodada 6A (branch dev, 27/12/2026): mapa e fluxos de estudo**
+  (manual §75, `docs/estudo/MAPA.md`). Só documentação, sem mudar
+  comportamento nem publicar Worker: pastas/camadas, onde nasce cada
+  regra, “se quebrar X, olhe Y”, fluxos Mermaid do sistema atual
+  (138 rotas, schema V30), índice da documentação e glossário.
+  Material privado de estudo atualizado com as Fases 1–5, fora do
+  repositório público e sem compartilhamento/link.
+
 - **Fase 5, Rodada 5E (branch dev, 27/12/2026): operação
   comercial, LGPD, suporte e saída** (manual §74,
   `docs/COMERCIAL.md`). Minuta de termos do piloto/plano e

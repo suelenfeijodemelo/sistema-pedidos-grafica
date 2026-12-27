@@ -3740,3 +3740,18 @@ apagamento antes do prazo também. Migration **V30** aditiva
 D1+Postgres, permissão sensível `site.operacao` (46 permissões),
 7 rotas novas (**138 rotas**). Sem piloto/cobrança/central real;
 produção só com `PUBLICAR`.
+
+## 75. Mapa e fluxos de estudo (Rodada 6A; 27/12/2026, branch dev)
+
+Documentação de estudo em `docs/estudo/MAPA.md`, sem mudar
+comportamento: pastas e camadas, onde nasce cada regra, tabela
+“se quebrar X, olhe Y”, fluxos em Mermaid (pedido; arte/pagamento/
+prazo; login/permissões; notificações/webhooks; exportação/
+importação; Personalizar; provisionamento de piloto; licença/
+central/suporte/saída), índice ligando manual, instalação, operação,
+regras, testes, Postman e material privado, e glossário rápido.
+Mapa público sem segredo, dado real, IP, token ou estratégia
+comercial sensível; material privado continua fora do repositório,
+em pasta privada sem compartilhamento/link, atualizado com as
+Fases 1–5. Nenhum Worker publicado nesta rodada; produção só com
+`PUBLICAR`.

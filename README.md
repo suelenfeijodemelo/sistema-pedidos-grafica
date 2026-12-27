@@ -28,6 +28,7 @@ funcionários (administradora, atendente e designer gráfico) e clientes podem f
 | **Instalação**      | [docs/INSTALACAO.md](docs/INSTALACAO.md) — instalar, rodar, migrations, Postman, deploy, erros comuns (seções 1–14)  |
 | **Manual/índice**   | [docs/MANUAL.md](docs/MANUAL.md) — índice da documentação e uso/histórico do sistema (seções 15–45)                  |
 | **Guia do atendente** | [docs/GUIA-ATENDENTE.md](docs/GUIA-ATENDENTE.md) — guia curto sem termos técnicos para balcão e WhatsApp            |
+| **Mapa de estudo**  | [docs/estudo/MAPA.md](docs/estudo/MAPA.md) — pastas, camadas, onde nasce cada regra, fluxos e “se quebrar X, olhe Y” |
 | **Operação/backup** | [docs/OPERACAO.md](docs/OPERACAO.md) — backup semanal privado do D1 de produção, cópia do R2, restauração testada e como rodar/publicar tudo |
 | **Changelog**       | [CHANGELOG.md](CHANGELOG.md) — o que mudou, o que foi testado e o que segue pendente, por data                     |
 | **API no Postman**  | [docs/postman/](docs/postman/) — coleção + ambientes local/produção                                                 |
