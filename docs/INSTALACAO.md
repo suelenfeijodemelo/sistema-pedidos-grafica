@@ -722,3 +722,13 @@ Dados. Instalação que já existia não pede setup de novo: a migration
 V28 grava o retrato dela com setup concluído. Depois, a identidade se
 edita em **Personalizar** (só administradora). Provisionamento
 assistido de piloto é a Rodada 5B; esta rodada não cria piloto real.
+
+### 14.8 Piloto isolado (Fase 5, Rodada 5B)
+
+Provisionar outra gráfica segue `docs/PILOTOS.md`: primeiro simular e
+fazer pré-voo com `node scripts/provisionar-piloto.mjs --slug exemplo
+--nome "Gráfica Exemplo"` (não cria nada, recusa segredo/produção),
+depois, só com decisão da dona, executar o roteiro manual assistido
+etapa por etapa. Atualização/backup/rollback por instalação:
+`node scripts/atualizar-instalacao.mjs` (simulação) e `docs/PILOTOS.md`
+seção 5.

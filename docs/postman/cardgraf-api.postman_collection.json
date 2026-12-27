@@ -91,7 +91,8 @@
             "auth": {
               "type": "noauth"
             }
-          }
+          },
+          "description": "Saúde pública com systemVersion/schemaVersion/installationId (Rodada 5B), sem dado comercial."
         },
         {
           "name": "Status do primeiro acesso",

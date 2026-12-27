@@ -20,7 +20,7 @@ comportamento atual do código.
 > responsáveis por etapa, a Rodada 8B as 6 de acabamentos
 > (`finishes`), a Fase 2 (4.3+4.5+4.6) as 4 de
 > abandonados/recuperação, a Fase 3 Rodada 3A as 4 de perfis de acesso
-> e a Rodada 3B as 6 de senha/recibo e a Fase 4 Rodada 4A as 7 do editor visual do Personalizar e a Rodada 4B as 6 de exportação/importação de dados e a Rodada 4C as 10 de integrações (webhooks/chaves) e a Rodada 4D as 3 do feed OLX e a Fase 5 Rodada 5A as 5 de identidade da instalação. `orders.routes.ts` tem **27**
+> e a Rodada 3B as 6 de senha/recibo e a Fase 4 Rodada 4A as 7 do editor visual do Personalizar e a Rodada 4B as 6 de exportação/importação de dados e a Rodada 4C as 10 de integrações (webhooks/chaves) e a Rodada 4D as 3 do feed OLX e a Fase 5 Rodada 5A as 5 de identidade da instalação; a Rodada 5B não acrescenta rota (piloto em simulação, health com versão/schema, `integracao/fase5-rodada5b.test.ts`). `orders.routes.ts` tem **27**
 > rotas (inclui `GET /api/storage/status`, `GET /api/clients`,
 > `GET /api/summary`, as 4 de `payments`, as 2 de `stage-assignments`
 > e as 5 de entrega/recibo). Este documento lista as 129.
@@ -673,7 +673,7 @@ varredura sem login das 121 rotas.
 
 | Método | Rota          | Perfis permitidos | Regra (referência)              | Casos                                           | Status   |
 | ------ | ------------- | ----------------- | ------------------------------- | ----------------------------------------------- | -------- |
-| GET    | `/api/health` | visitante e todos | Saúde da API pública; manual §8 | S visitante responde `{ ok: true }` no envelope | Rodada 1 |
+| GET    | `/api/health` | visitante e todos | Saúde da API pública com versão/schema/instalação; manual §8/§71 | S visitante responde `{ ok: true, systemVersion, schemaVersion, installationId }` sem dado comercial | Rodada 1 |
 
 ### 7.10 Acabamentos — `finishes.routes.ts` (6 rotas) · Fase 1, Rodada 8B
 

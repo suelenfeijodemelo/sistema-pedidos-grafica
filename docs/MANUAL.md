@@ -3620,3 +3620,24 @@ para nascer sem a identidade de outra gráfica.
    no aparelho da Suelen: abrir Personalizar logada, conferir a
    identidade atual, salvar uma alteração e ver topo/rodapé/aba;
    setup de instalação nova só num ambiente próprio de teste.
+
+## 71. Piloto isolado repetível (Fase 5, Rodada 5B; 27/12/2026, branch dev)
+
+Manual primeiro, script depois (decisão A): `docs/PILOTOS.md` traz o
+roteiro assistido, o checklist de nascimento/aceite e a ordem de
+atualização/backup/rollback por instalação.
+`scripts/provisionar-piloto.mjs` e `scripts/atualizar-instalacao.mjs`
+só **simulam e fazem pré-voo**: nomes padronizados
+(`grafica-<slug>-sistema/-db/-arquivos`), etapas com confirmação,
+modelo de wrangler sem segredo, canais desligados, estado idempotente
+(repetir não duplica) e recusa de segredo, slug de produção/dev/
+CardGraf e recurso existente de outro dono. **Nenhum piloto ou recurso
+real foi criado nesta rodada.** `GET /api/health` passa a expor
+`systemVersion`, `schemaVersion` e `installationId` (sem dado
+comercial) para registrar/conferir atualização. Atualizar é: health,
+backup D1+R2, piloto primeiro, migrations aditivas, publicar,
+conferir e registrar; rollback de migration aditiva volta só o
+Worker. Testes em `integracao/fase5-rodada5b.test.ts`: simulação
+repetida, recusas, isolamento de duas instalações locais, restauração
+temporária e V27 → V28. Criar piloto real continua exigindo decisão
+posterior da dona; produção só com `PUBLICAR`.

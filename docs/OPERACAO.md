@@ -809,3 +809,36 @@ criado e nada foi cobrado.
    identidade da instalação, salvar e ver topo/rodapé/aba; setup de
    instalação nova só num ambiente próprio, na Rodada 5B).
    Produção intocada; produção só com a Suelen escrever `PUBLICAR`.
+
+## Rodada 5B — piloto isolado repetível (27/12/2026, somente dev)
+
+Roteiro/script de simulação e pré-voo em `docs/PILOTOS.md` e
+`scripts/provisionar-piloto.mjs`/`atualizar-instalacao.mjs`/
+`pilotos-lib.mjs`; health com versão/schema. **Nenhum piloto, Worker,
+D1 ou R2 real foi criado** e produção não foi tocada. Registro da
+publicação no dev (se houver código) fica na entrada seguinte desta
+rodada, após a fumaça.
+
+## Registro da publicação da Rodada 5B no dev (27/12/2026)
+
+Publicado **somente no dev** (manual §71, `docs/PILOTOS.md`): roteiro
+manual assistido + script de simulação/pré-voo de piloto e health com
+versão/schema. **Nenhum piloto, Worker, D1 ou R2 real foi criado**;
+produção intocada.
+
+1. `npm run check` verde (**599 testes**, 69 arquivos, build) e
+   dry-run do dev conferindo `cardgraf-db-dev`,
+   `cardgraf-arquivos-dev`, ASSETS e `APP_NAME` de dev.
+2. Sem migration nova (schema segue V28) e sem rota nova (**129
+   rotas**). Worker dev publicado preservando D1/R2 do dev,
+   `JWT_SECRET` só pelo binding herdado (`keep_bindings`), Cron
+   `*/30 * * * *`, observability/logs, assets com tipos corretos,
+   `_headers` em `assets.config._headers`, SPA só `/api/*` e canais
+   desligados.
+3. Fumaça verde com **20 conferências**; `/api/health` ao vivo com
+   `systemVersion 1.0.0` e `schemaVersion 28`; catálogo com 18
+   produtos e canais desligados. Staging temporário
+   `_deploy_staging_5b`/`_deploy_staging_5b_assets` apagado após a
+   publicação.
+4. Não testado: criar piloto real na Cloudflare (de propósito) e
+   visual/logada no aparelho da dona. Produção só com `PUBLICAR`.

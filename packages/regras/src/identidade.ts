@@ -9,6 +9,8 @@
  * recebe o retrato dela na migration e continua igual para o cliente.
  */
 export const VERSAO_SISTEMA = '1.0.0';
+/** Última migration conhecida por esta versão (registro p/ atualização 5B). */
+export const SCHEMA_SISTEMA = 28;
 export const FUSO_PADRAO_INSTALACAO = 'America/Sao_Paulo';
 export const MODOS_CATALOGO_INSTALACAO = ['vazio', 'exemplo', 'importar'] as const;
 export type ModoCatalogoInstalacao = (typeof MODOS_CATALOGO_INSTALACAO)[number];

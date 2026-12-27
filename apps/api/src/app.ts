@@ -17,6 +17,7 @@ import { rotasDados } from './routes/dados.routes';
 import { rotasIntegracoes } from './routes/integracoes.routes';
 import { rotasInstallation } from './routes/installation.routes';
 import { limiteCorpoJson, rateLimit } from './middleware/rate-limit';
+import { SCHEMA_SISTEMA } from '@cardgraf/regras/identidade';
 
 /**
  * Monta a aplicação: API REST em /api/* + frontend compilado no restante.
@@ -50,9 +51,18 @@ app.use('/api/*', autenticacao);
 app.use('/api/*', rateLimit);
 app.onError((erro, c) => tratarErro(erro, c));
 
-app.get('/api/health', async (c) =>
-  ok(c, { ok: true, app: (await c.get('servicos').instalacao.publica()).shortName }),
-);
+app.get('/api/health', async (c) => {
+  const identidade = await c.get('servicos').instalacao.publica();
+  // 5B: versão/schema públicos p/ conferir atualização por instalação,
+  // sem expor dado comercial nem segredo.
+  return ok(c, {
+    ok: true,
+    app: identidade.shortName,
+    systemVersion: identidade.systemVersion,
+    schemaVersion: SCHEMA_SISTEMA,
+    installationId: identidade.installationId,
+  });
+});
 app.route('/api', rotasAuth());
 app.route('/api', rotasUsers());
 app.route('/api', rotasProducts());

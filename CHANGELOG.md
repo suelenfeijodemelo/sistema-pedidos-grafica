@@ -13,6 +13,19 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ### Adicionado
 
+
+- **Fase 5, Rodada 5B (branch dev, 27/12/2026): piloto isolado
+  repetível** (manual §71, `docs/PILOTOS.md`). Roteiro manual assistido
+  + script de simulação/pré-voo idempotente
+  (`scripts/provisionar-piloto.mjs`, `scripts/atualizar-instalacao.mjs`,
+  `scripts/pilotos-lib.mjs`): nomes padronizados, modelo de wrangler
+  sem segredo, canais desligados, recusa de segredo/produção/recurso
+  divergente; checklist de nascimento/aceite e plano de atualização
+  com backup D1+R2 antes de migration, piloto primeiro e rollback.
+  `GET /api/health` expõe `systemVersion`/`schemaVersion`/
+  `installationId`. Sem rota/migration nova (**129 rotas**).
+  **Nenhum piloto ou recurso real foi criado**; produção só com
+  `PUBLICAR`.
 - **Fase 5, Rodada 5A (branch dev, 27/12/2026): identidade da
   instalação e nascimento neutro** (manual §70). Nome, nome curto,
   URL, WhatsApp, Instagram, remetente, cidade/fuso, prefixo do

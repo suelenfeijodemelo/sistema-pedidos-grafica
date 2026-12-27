@@ -712,3 +712,16 @@ produção só com `PUBLICAR`. Detalhe no manual §66.
     confere); prefixo/fuso novos só valem para o futuro. São **129
     rotas**; só no dev, produção só com `PUBLICAR`. Piloto real é a
     Rodada 5B, não esta.
+
+63. **Piloto isolado repetível, manual primeiro (Fase 5, Rodada 5B;
+    manual §71, `docs/PILOTOS.md`).** Script de piloto só simula e faz
+    pré-voo: não cria Worker/D1/R2, não chama a Cloudflare, recusa
+    segredo na entrada, slug de produção/dev/CardGraf e recurso de
+    outro dono; repetir não duplica etapa. Piloto real é manual
+    assistido, etapa por etapa com confirmação, Worker/D1/R2/segredo/
+    canais próprios, canais nascendo desligados e aceite com backup
+    inicial + exportação testados. Atualização por instalação:
+    health com versão/schema, backup D1+R2 antes de migration, piloto
+    primeiro, migration aditiva preferida, conferência e registro só
+    de metadados; rollback aditivo volta só o Worker. São **129
+    rotas** (sem rota nova); só no dev, produção só com `PUBLICAR`.
