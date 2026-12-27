@@ -39,8 +39,13 @@ import type {
   StatusCopiaRestauracao,
   StatusPersonalizado,
   Usuario,
+  IdentidadeInstalacao,
+  IdentidadePublica,
+  ModoCatalogoInstalacao,
 } from '../types';
 import { api, apiUpload, baixarArquivo } from './apiClient';
+import { slugIdentidade } from '@cardgraf/regras/identidade';
+import { identidadeAtual } from '../utils/identidade-atual';
 
 /**
  * Services tipados: cada função é uma chamada da API REST.
@@ -132,7 +137,10 @@ export interface ResultadoEntregaPedido {
 }
 
 export const authService = {
-  statusSetup: () => api<{ needsAdmin: boolean }>('/api/setup/status'),
+  statusSetup: () =>
+    api<{ needsAdmin: boolean; setupRequired: boolean; setupTokenRequired: boolean }>(
+      '/api/setup/status',
+    ),
   canaisCodigo: () =>
     api<{ canaisCodigo: { email: boolean; whatsapp: boolean } }>('/api/auth/canais-codigo'),
   setup: (dados: {
@@ -141,7 +149,17 @@ export const authService = {
     email: string;
     password: string;
     lgpdAccepted?: boolean;
-  }) => api<RespostaSessao | RespostaVerificacaoEmail>('/api/setup', json(dados)),
+    setupToken: string;
+    catalogMode: ModoCatalogoInstalacao;
+    identity: Partial<IdentidadeInstalacao> & { businessName: string };
+  }) =>
+    api<
+      | (RespostaSessao & { installation?: IdentidadePublica; catalogMode?: ModoCatalogoInstalacao })
+      | (RespostaVerificacaoEmail & {
+          installation?: IdentidadePublica;
+          catalogMode?: ModoCatalogoInstalacao;
+        })
+    >('/api/setup', json(dados)),
   /** username aceita usuário OU e-mail; erro EMAIL_NAO_VERIFICADO se pendente. */
   login: (dados: { username: string; password: string }) =>
     api<RespostaSessao>('/api/auth/login', json(dados)),
@@ -475,6 +493,19 @@ export const ordersService = {
   buscarCep: (cep: string) => api<EnderecoCep>(`/api/cep/${cep.replace(/\D/g, '')}`),
 };
 
+export const instalacaoService = {
+  publica: () => api<{ installation: IdentidadePublica }>('/api/installation'),
+  configuracao: () =>
+    api<{ installation: IdentidadeInstalacao; senderEmailNeedsProviderAlignment: boolean }>(
+      '/api/installation/settings',
+    ),
+  atualizar: (dados: Partial<IdentidadeInstalacao>) =>
+    api<{ installation: IdentidadeInstalacao }>('/api/installation', {
+      method: 'PUT',
+      body: JSON.stringify(dados),
+    }),
+};
+
 export const configService = {
   buscarCep: ordersService.buscarCep,
   aparencia: () => api<{ appearance: Aparencia }>('/api/appearance'),
@@ -585,21 +616,21 @@ export const dadosService = {
   exportarProdutos: (format: 'csv' | 'json') =>
     baixarArquivo(
       `/api/data/exports/products?format=${format}`,
-      `cardgraf-produtos.${format}`,
+      `${slugIdentidade(identidadeAtual())}-produtos.${format}`,
     ),
   exportarPedidos: (filtros: { from?: string; to?: string; columns: string[] }) => {
     const params = new URLSearchParams();
     if (filtros.from) params.set('from', filtros.from);
     if (filtros.to) params.set('to', filtros.to);
     if (filtros.columns.length) params.set('columns', filtros.columns.join(','));
-    return baixarArquivo(`/api/data/exports/orders?${params}`, 'cardgraf-pedidos.csv');
+    return baixarArquivo(`/api/data/exports/orders?${params}`, `${slugIdentidade(identidadeAtual())}-pedidos.csv`);
   },
   exportarClientes: (filtros: { from?: string; to?: string; columns: string[] }) => {
     const params = new URLSearchParams();
     if (filtros.from) params.set('from', filtros.from);
     if (filtros.to) params.set('to', filtros.to);
     if (filtros.columns.length) params.set('columns', filtros.columns.join(','));
-    return baixarArquivo(`/api/data/exports/customers?${params}`, 'cardgraf-clientes.csv');
+    return baixarArquivo(`/api/data/exports/customers?${params}`, `${slugIdentidade(identidadeAtual())}-clientes.csv`);
   },
   previaFeedOlx: () => api<{ preview: PreviaFeedOlx }>('/api/data/marketplace/olx/preview'),
   salvarConfigFeedOlx: (dados: {
@@ -611,7 +642,7 @@ export const dadosService = {
       body: JSON.stringify(dados),
     }),
   exportarFeedOlx: (format: 'csv' | 'json', previewHash: string) =>
-    baixarArquivo(`/api/data/marketplace/olx/export`, `cardgraf-feed-olx.${format}`, {
+    baixarArquivo(`/api/data/marketplace/olx/export`, `${slugIdentidade(identidadeAtual())}-feed-olx.${format}`, {
       method: 'POST',
       body: JSON.stringify({ format, previewHash }),
     }),

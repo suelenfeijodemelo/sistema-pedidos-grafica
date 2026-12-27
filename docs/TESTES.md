@@ -9,21 +9,21 @@ teste de fumaça do ambiente dev e registrou a decisão da dona sobre o
 status inicial do valor manual (seção 8, item 10). O Passo 8 separou
 produção/pagamento (Rodada 1), criou a tabela de pagamentos com 4 rotas
 novas (Rodada 2) e a tela "Registrar pagamento" sobre essa API
-(Rodada 3, com recusa do informado). **Todas as 124 rotas têm casos completos.** Serve para ninguém esquecer uma rota e para o
+(Rodada 3, com recusa do informado). **Todas as 129 rotas têm casos completos.** Serve para ninguém esquecer uma rota e para o
 resultado esperado de cada teste vir da **regra combinada**, não do
 comportamento atual do código.
 
-> **Contagem conferida no código em 27/12/2026:** são **124 rotas** `/api`.
+> **Contagem conferida no código em 27/12/2026:** são **129 rotas** `/api`.
 > Eram 69 até o Passo 8, Rodada 2, que acrescentou as 4 rotas de
 > pagamentos do pedido; a Fase 1, Rodada 6 acrescentou as 3 rotas de
 > restaurar padrão/cópia/desfazer do Personalizar, a Rodada 7 as 2 de
 > responsáveis por etapa, a Rodada 8B as 6 de acabamentos
 > (`finishes`), a Fase 2 (4.3+4.5+4.6) as 4 de
 > abandonados/recuperação, a Fase 3 Rodada 3A as 4 de perfis de acesso
-> e a Rodada 3B as 6 de senha/recibo e a Fase 4 Rodada 4A as 7 do editor visual do Personalizar e a Rodada 4B as 6 de exportação/importação de dados e a Rodada 4C as 10 de integrações (webhooks/chaves) e a Rodada 4D as 3 do feed OLX. `orders.routes.ts` tem **27**
+> e a Rodada 3B as 6 de senha/recibo e a Fase 4 Rodada 4A as 7 do editor visual do Personalizar e a Rodada 4B as 6 de exportação/importação de dados e a Rodada 4C as 10 de integrações (webhooks/chaves) e a Rodada 4D as 3 do feed OLX e a Fase 5 Rodada 5A as 5 de identidade da instalação. `orders.routes.ts` tem **27**
 > rotas (inclui `GET /api/storage/status`, `GET /api/clients`,
 > `GET /api/summary`, as 4 de `payments`, as 2 de `stage-assignments`
-> e as 5 de entrega/recibo). Este documento lista as 124.
+> e as 5 de entrega/recibo). Este documento lista as 129.
 >
 > **Fase 1, Rodada 1 (20/12/2026):** contato obrigatório no pedido,
 > e-mail do cliente no DTO e mostrar/ocultar senha (manual §51), sem
@@ -636,6 +636,11 @@ varredura sem login das 121 rotas.
 | PUT | `/api/data/marketplace/olx/config` | `dados.exportar` | Salva seleção/ajuste do feed e devolve nova conferência; manual §69 | S persiste seleção/ajuste; produto inexistente 400 nomeando; 401; 403 | Fase 4 |
 | POST | `/api/data/marketplace/olx/export` | `dados.exportar` | Baixa CSV/JSON só do arquivo conferido (hash) e registra; manual §69 | S CSV/JSON só com quem entra; hash velho 409; 401; 403 | Fase 4 |
 | GET | `/api/integrations/data/customers` | chave `X-Api-Key` com `clientes.ler` | Leitura mínima de clientes (nome/WhatsApp); manual §68 | S com escopo lê; 401 sem chave; 403 sem escopo | Fase 4 |
+| GET | `/api/installation` | visitante | Identidade pública mínima, sem token/remetente operacional; manual §70 | S neutro ou retrato; sem CardGraf em instalação nova | Fase 5 |
+| GET | `/api/installation/settings` | `site.identidade` (sensível, só admin) | Configuração completa da instalação; manual §70 | S adm lê; 401 visitante; 403 equipe/cliente | Fase 5 |
+| PUT | `/api/installation` | `site.identidade` (sensível, só admin) | Salva identidade validando URL/WhatsApp/Instagram/fuso/prefixo; manual §70 | S adm salva; 400 nomeando campo; 401; 403 | Fase 5 |
+| GET | `/api/installation/icon.svg` | visitante | Favicon/ícone dinâmico por iniciais; manual §70 | S SVG + content-type; sem marca de outra gráfica | Fase 5 |
+| GET | `/api/installation/manifest.webmanifest` | visitante | Manifest dinâmico da instalação; manual §70 | S JSON manifest + content-type; nome da instalação | Fase 5 |
 | GET    | `/api/appearance/draft/images/:destino` | só com token de prévia do rascunho | Imagem do rascunho invisível sem token; cache privado; manual §66 | S com token lê PNG; sem token/token errado ⇒ 404; após publicar o token não vale | Fase 4 |
 | GET    | `/api/pickup-points`              | visitante e todos (ativos); `todos=1` só admin                               | Balcões ativos são vitrine do rodapé; lista completa só da admin; `AGENTS.md` regra 29, manual §29                                                                                                                                                                                                                                       | S visitante vê só ativos; S admin com `todos=1` vê inativos também; atendente/designer/cliente com `todos=1` continuam só com ativos; token inválido ⇒ visitante | Rodada 3 |
 | POST   | `/api/pickup-points`              | admin                                                                        | Criar ponto é só da administradora; `AGENTS.md` regra 29, manual §29                                                                                                                                                                                                                                                                     | S admin cria; 401; 403-atendente/designer/cliente (`SEM_PERMISSAO`); 400 inválido                                                                                | Rodada 3 |

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { PermissaoChave } from '@cardgraf/regras/permissoes';
 import { whatsappBrValido } from '../domain/whatsapp';
+import { catalogoSetupSchema, identidadeEntradaSchema } from './installation.dto';
 import type { TokenPayload } from '../security/auth';
 import type { EnderecoUsuario } from '../domain/perfil';
 
@@ -46,6 +47,12 @@ export const setupSchema = z.object({
   // E-mail obrigatório e único também no primeiro acesso (administrador).
   email: emailSchema,
   lgpdAccepted: z.boolean().optional(),
+  // Setup de instalação nova (5A): token temporário de uso único,
+  // identidade da gráfica e escolha do catálogo. Sem escolha, vazio
+  // (nunca preço de outra gráfica ativo por padrão).
+  setupToken: z.string().trim().max(300).optional(),
+  catalogMode: catalogoSetupSchema.optional(),
+  identity: identidadeEntradaSchema.optional(),
 });
 export const loginSchema = z.object({
   // Aceita o nome de usuário OU o e-mail cadastrado.

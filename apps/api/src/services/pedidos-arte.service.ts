@@ -88,6 +88,7 @@ export class ArtePedidoService extends PedidosBase {
                 new Date(confirmadoEm ?? aprovadoEm).getTime(),
               ),
             ),
+            await this.fusoAtual(),
           );
     const eixosAprovacao = eixosDoPedido(pedido);
     const pagamentoAprovacao = statusPagamentoPorConfirmado({
@@ -158,7 +159,7 @@ export class ArtePedidoService extends PedidosBase {
     if (arquivo.size > 25 * 1024 * 1024) {
       throw new BusinessRuleError(
         'CORPO_MUITO_GRANDE',
-        'Arquivo maior que 25 MB. Envie uma versão menor ou fale com a CardGraf.',
+        'Arquivo maior que 25 MB. Envie uma versão menor ou fale com a gráfica.',
       );
     }
     const chave = `pedidos/${id}/${kind}-${crypto.randomUUID()}-${arquivo.name}`;
@@ -312,7 +313,7 @@ export class ArtePedidoService extends PedidosBase {
       await this.notifications?.notificarPedido(usuario, atualizado!, {
         tipo: 'pedido_em_verificacao',
         titulo: `Pedido em verificação: ${atualizado!.code}`,
-        mensagem: `Criação de arte contratada: o pedido entra em verificação (independente do valor pago); o designer entra em contato até ${dataPrevistaEntrega(1, criadoEm)} (1 dia útil) e a arte fica para aprovação até ${dataPrevistaEntrega(4, criadoEm)} (4 dias úteis).`,
+        mensagem: `Criação de arte contratada: o pedido entra em verificação (independente do valor pago); o designer entra em contato até ${dataPrevistaEntrega(1, criadoEm, await this.fusoAtual())} (1 dia útil) e a arte fica para aprovação até ${dataPrevistaEntrega(4, criadoEm, await this.fusoAtual())} (4 dias úteis).`,
         dedupe: `pedido_em_verificacao:${id}:arte`,
       });
     }

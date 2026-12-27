@@ -39,7 +39,7 @@ export interface FaixaPrecoQuantidade {
   minQuantity: number;
   discountPercentX100: number;
   active?: boolean;
-  /** Vigência opcional em AAAA-MM-DD, no fuso America/Recife. */
+  /** Vigência opcional em AAAA-MM-DD, no fuso da instalação. */
   startsOn?: string | null;
   endsOn?: string | null;
 }

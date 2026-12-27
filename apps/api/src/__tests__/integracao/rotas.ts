@@ -30,6 +30,8 @@
  *   casos completos em `fase4-rodada4c.test.ts`).
  * - Fase 4, Rodada 4D: +3 rotas do feed OLX (124 no total; casos
  *   completos em `fase4-rodada4d.test.ts`).
+ * - Fase 5, Rodada 5A: +5 rotas de identidade (129 no total; casos
+ *   completos em `fase5-rodada5a.test.ts`).
  */
 export interface RotaApi {
   metodo: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -49,9 +51,10 @@ export interface RotaApi {
     | 'senha-recibo-fase3'
     | 'editor-visual-fase4'
     | 'dados-fase4'
-    | 'integracoes-fase4';
+    | 'integracoes-fase4'
+    | 'identidade-fase5';
   /** Rodada em que os casos completos entram. */
-  rodada: 1 | 2 | 3 | 8 | 9 | 10 | 11;
+  rodada: 1 | 2 | 3 | 8 | 9 | 10 | 11 | 12;
 }
 
 const conta = (metodo: RotaApi['metodo'], rota: string, publica = false): RotaApi => ({
@@ -135,6 +138,14 @@ const integracoesFase4 = (
   chaveApi: publica,
   cobertura: 'integracoes-fase4',
   rodada: 11,
+});
+
+const identidadeFase5 = (metodo: RotaApi['metodo'], rota: string, publica = false): RotaApi => ({
+  metodo,
+  rota,
+  publica,
+  cobertura: 'identidade-fase5',
+  rodada: 12,
 });
 
 export const TODAS_ROTAS_API: RotaApi[] = [
@@ -296,6 +307,15 @@ export const TODAS_ROTAS_API: RotaApi[] = [
   integracoesFase4('GET', '/api/integrations/data/products', true),
   integracoesFase4('GET', '/api/integrations/data/orders', true),
   integracoesFase4('GET', '/api/integrations/data/customers', true),
+
+  // Identidade da instalação — installation.routes.ts (Fase 5, 5A):
+  // leitura pública mínima/ícone/manifest; configuração só com
+  // site.identidade (sensível, só administradora).
+  identidadeFase5('GET', '/api/installation', true),
+  identidadeFase5('GET', '/api/installation/settings'),
+  identidadeFase5('PUT', '/api/installation'),
+  identidadeFase5('GET', '/api/installation/icon.svg', true),
+  identidadeFase5('GET', '/api/installation/manifest.webmanifest', true),
 ];
 
 /** Troca os parâmetros por valores concretos para a varredura sem login. */

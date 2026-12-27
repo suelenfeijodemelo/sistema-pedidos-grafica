@@ -9,6 +9,11 @@ import type {
 import type { OrdersRepository } from '../repositories/orders.repository';
 import type { TokenPayload } from '../security/auth';
 import type { NotificationsService } from './notifications.service';
+import type { ProvedorIdentidade } from './installation.service';
+import {
+  IDENTIDADE_NEUTRA,
+  type IdentidadeInstalacao,
+} from '@cardgraf/regras/identidade';
 import {
   APARENCIA_PADRAO,
   type AparenciaDto,
@@ -79,10 +84,10 @@ const campoImagem = (destino: DestinoImagemAparencia) =>
       : null;
 
 /** Aparência padrão com cópia nova da vitrine (nunca mutar o padrão). */
-const aparenciaPadrao = (): AparenciaDto => ({
+const aparenciaPadrao = (identidade?: Partial<IdentidadeInstalacao>): AparenciaDto => ({
   ...APARENCIA_PADRAO,
   vitrine: vitrinePadrao(),
-  rodape: rodapePadrao(),
+  rodape: rodapePadrao(identidade),
 });
 
 interface CopiaRestauracaoAparencia {
@@ -161,29 +166,38 @@ export class ConfigService {
     private users?: UsersRepository,
     // R2 (binding FILES). Ausente/indisponível = reserva em base64.
     private storage?: Storage,
+    private instalacao?: ProvedorIdentidade,
   ) {}
+
+  private identidadeAtual: IdentidadeInstalacao = IDENTIDADE_NEUTRA;
+
+  private async carregarIdentidade(): Promise<IdentidadeInstalacao> {
+    if (this.instalacao) this.identidadeAtual = await this.instalacao.identidade();
+    return this.identidadeAtual;
+  }
 
   /** Normaliza uma aparência salva/copiada; JSON inválido vira null. */
   private normalizarAparenciaSalva(salva: unknown): AparenciaDto | null {
     if (!salva || typeof salva !== 'object' || Array.isArray(salva)) return null;
     const parcial = salva as Partial<AparenciaDto>;
     return {
-      ...aparenciaPadrao(),
+      ...aparenciaPadrao(this.identidadeAtual),
       ...parcial,
       vitrine: normalizarVitrine(parcial.vitrine),
       // Rodapé antigo/ausente ganha padrão + campos legados
       // (endereço/horário/texto de entrega/cor) na leitura.
-      rodape: normalizarRodape(parcial.rodape, parcial),
+      rodape: normalizarRodape(parcial.rodape, parcial, this.identidadeAtual),
     };
   }
 
   async aparencia(): Promise<AparenciaDto> {
+    const identidade = await this.carregarIdentidade();
     const bruto = await this.config.lerConfig(CHAVE_APARENCIA);
-    if (!bruto) return aparenciaPadrao();
+    if (!bruto) return aparenciaPadrao(identidade);
     try {
-      return this.normalizarAparenciaSalva(JSON.parse(bruto)) ?? aparenciaPadrao();
+      return this.normalizarAparenciaSalva(JSON.parse(bruto)) ?? aparenciaPadrao(identidade);
     } catch {
-      return aparenciaPadrao();
+      return aparenciaPadrao(identidade);
     }
   }
 
@@ -202,7 +216,7 @@ export class ConfigService {
    */
   private montarAparencia(base: AparenciaDto, dto: Partial<AparenciaDto>): AparenciaDto {
     const rodape = dto.rodape
-      ? normalizarRodape(dto.rodape, base)
+      ? normalizarRodape(dto.rodape, base, this.identidadeAtual)
       : normalizarRodape(
           {
             ...base.rodape,
@@ -214,6 +228,7 @@ export class ConfigService {
             ...(dto.corRodape !== undefined ? { corFundo: dto.corRodape } : {}),
           },
           base,
+          this.identidadeAtual,
         );
     return {
       ...base,
@@ -516,7 +531,7 @@ export class ConfigService {
     const existente = await repo.buscarRascunhoAparencia();
     const retratoExistente = existente ? this.retratoDaLinha(existente) : null;
     const rascunho: AparenciaDto = {
-      ...this.montarAparencia(aparenciaPadrao(), dto),
+      ...this.montarAparencia(aparenciaPadrao(this.identidadeAtual), dto),
       corTopo: dto.corMenu,
       notificacoesEmailAtivas: publicada.notificacoesEmailAtivas,
       notificacoesWhatsappAtivas: publicada.notificacoesWhatsappAtivas,
@@ -857,7 +872,7 @@ export class ConfigService {
 
   /**
    * Restaura TODO o visual do Personalizar (tema, aviso, banner, logo,
-   * vitrine e rodapé) para o padrão CardGraf. Antes de aplicar, guarda
+   * vitrine e rodapé) para o padrão da instalação, sem apagar identidade/contatos. Antes de aplicar, guarda
    * a cópia de segurança: a aparência enviada pela tela (inclusive
    * edição ainda não salva) ou, sem envio, a aparência já salva.
    * Interruptores de avisos, pontos de retirada e o resto do sistema
@@ -874,7 +889,7 @@ export class ConfigService {
     );
     const salva = await this.aparencia();
     const copiadaBruta = aparenciaAtual
-      ? this.montarAparencia(aparenciaPadrao(), aparenciaAtual)
+      ? this.montarAparencia(aparenciaPadrao(this.identidadeAtual), aparenciaAtual)
       : salva;
     // Cópia com URL pública: imagem que estava só no rascunho continua
     // voltando no desfazer pelo registro guardado, sem depender do
@@ -897,7 +912,7 @@ export class ConfigService {
     // Cópia primeiro: se algo falhar depois, o desfazer continua possível.
     await this.config.gravarConfig(CHAVE_COPIA_RESTAURACAO, JSON.stringify(copia));
     const padrao: AparenciaDto = {
-      ...aparenciaPadrao(),
+      ...aparenciaPadrao(this.identidadeAtual),
       notificacoesEmailAtivas: salva.notificacoesEmailAtivas,
       notificacoesWhatsappAtivas: salva.notificacoesWhatsappAtivas,
     };

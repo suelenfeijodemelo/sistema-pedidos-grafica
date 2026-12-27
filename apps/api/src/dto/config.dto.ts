@@ -266,7 +266,7 @@ export const aparenciaSchema = z.object({
   corMenu: cor.optional(),
   // Textos do rodapé editáveis pela administradora (colunas "Fale com a
   // gente" e "Entrega"). Vazios = a tela mostra só o que é verdade sem
-  // inventar endereço/horário (gráfica online, Recife/PE).
+  // inventar endereço/horário da gráfica.
   rodapeEndereco: z.string().trim().max(200).optional(),
   rodapeHorario: z.string().trim().max(120).optional(),
   rodapeTextoEntrega: z.string().trim().max(200).optional(),

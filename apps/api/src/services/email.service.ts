@@ -1,4 +1,5 @@
 import { AppError } from '../http/errors';
+import type { ProvedorIdentidade } from './installation.service';
 
 /**
  * email.service.ts — envio de e-mail plugável (Resend ou Brevo).
@@ -58,6 +59,7 @@ export class EmailService {
   constructor(
     config: ConfigEmail = {},
     private readonly buscar: FetchEmail = (url, init) => fetch(url, init),
+    private readonly instalacao?: ProvedorIdentidade,
   ) {
     this.provider = (config.provider ?? '').trim().toLowerCase();
     this.apiKey = (config.apiKey ?? '').trim();
@@ -74,6 +76,11 @@ export class EmailService {
     );
   }
 
+  private async nomeGrafica(): Promise<string> {
+    if (this.instalacao) return (await this.instalacao.identidade()).senderName;
+    return this.fromName || 'Minha Gráfica';
+  }
+
   /** Envia; sem provedor devolve {configurado:false} sem fingir envio. */
   async enviar(mensagem: MensagemEmail): Promise<ResultadoEnvio> {
     if (!this.configurado) return { configurado: false, enviado: false };
@@ -81,8 +88,8 @@ export class EmailService {
     try {
       resposta =
         this.provider === 'resend'
-          ? await this.enviarResend(mensagem)
-          : await this.enviarBrevo(mensagem);
+          ? await this.enviarResend(mensagem, await this.nomeGrafica())
+          : await this.enviarBrevo(mensagem, await this.nomeGrafica());
     } catch {
       // Erro de rede: não expõe detalhe interno nem a chave.
       throw new AppError('EMAIL_ENVIO_FALHOU');
@@ -94,7 +101,7 @@ export class EmailService {
     return { configurado: true, enviado: true };
   }
 
-  private enviarResend(mensagem: MensagemEmail): Promise<Response> {
+  private enviarResend(mensagem: MensagemEmail, nomeRemetente: string): Promise<Response> {
     return this.buscar('https://api.resend.com/emails', {
       method: 'POST',
       headers: {
@@ -102,7 +109,7 @@ export class EmailService {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        from: this.fromName ? `${this.fromName} <${this.from}>` : this.from,
+        from: nomeRemetente ? `${nomeRemetente} <${this.from}>` : this.from,
         to: mensagem.para,
         subject: mensagem.assunto,
         text: mensagem.texto,
@@ -119,7 +126,7 @@ export class EmailService {
     });
   }
 
-  private enviarBrevo(mensagem: MensagemEmail): Promise<Response> {
+  private enviarBrevo(mensagem: MensagemEmail, nomeRemetente: string): Promise<Response> {
     return this.buscar('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',
       headers: {
@@ -128,7 +135,7 @@ export class EmailService {
         Accept: 'application/json',
       },
       body: JSON.stringify({
-        sender: { email: this.from, name: this.fromName || 'CardGraf SG' },
+        sender: { email: this.from, name: nomeRemetente },
         to: [{ email: mensagem.para }],
         subject: mensagem.assunto,
         textContent: mensagem.texto,
@@ -147,59 +154,62 @@ export class EmailService {
   }
 
   /** Código de confirmação de cadastro (vale 30 minutos). */
-  enviarCodigoVerificacao(para: string, nome: string, codigo: string): Promise<ResultadoEnvio> {
+  async enviarCodigoVerificacao(para: string, nome: string, codigo: string): Promise<ResultadoEnvio> {
+    const grafica = await this.nomeGrafica();
     const primeiroNome = nome.trim().split(/\s+/)[0] || nome;
     return this.enviar({
       para,
-      assunto: 'CardGraf SG — confirme seu e-mail',
+      assunto: `${grafica} — confirme seu e-mail`,
       texto:
         `Olá, ${primeiroNome}!\n\n` +
-        `Seu código de confirmação da CardGraf SG é: ${codigo}\n\n` +
+        `Seu código de confirmação da ${grafica} é: ${codigo}\n\n` +
         'Ele vale por 30 minutos. Digite o código na tela de cadastro para ativar sua conta.\n' +
         'Se você não fez esse cadastro, ignore este e-mail.',
       html:
         `<p>Olá, ${escaparHtml(primeiroNome)}!</p>` +
-        `<p>Seu código de confirmação da CardGraf SG é: <strong style="font-size:24px;letter-spacing:4px">${codigo}</strong></p>` +
+        `<p>Seu código de confirmação da ${grafica} é: <strong style="font-size:24px;letter-spacing:4px">${codigo}</strong></p>` +
         '<p>Ele vale por 30 minutos. Digite o código na tela de cadastro para ativar sua conta.</p>' +
         '<p>Se você não fez esse cadastro, ignore este e-mail.</p>',
     });
   }
 
   /** Código de troca de e-mail (vale 30 minutos; enviado ao NOVO e-mail). */
-  enviarCodigoTrocaEmail(para: string, nome: string, codigo: string): Promise<ResultadoEnvio> {
+  async enviarCodigoTrocaEmail(para: string, nome: string, codigo: string): Promise<ResultadoEnvio> {
+    const grafica = await this.nomeGrafica();
     const primeiroNome = nome.trim().split(/\s+/)[0] || nome;
     return this.enviar({
       para,
-      assunto: 'CardGraf SG — confirme seu novo e-mail',
+      assunto: `${grafica} — confirme seu novo e-mail`,
       texto:
         `Olá, ${primeiroNome}!\n\n` +
-        `Seu código para confirmar a troca de e-mail na CardGraf SG é: ${codigo}\n\n` +
+        `Seu código para confirmar a troca de e-mail na ${grafica} é: ${codigo}\n\n` +
         'Ele vale por 30 minutos. Digite o código na tela Meu perfil para concluir a troca.\n' +
         'Se você não pediu essa troca, ignore este e-mail: seu e-mail atual continua o mesmo.',
       html:
         `<p>Olá, ${escaparHtml(primeiroNome)}!</p>` +
-        `<p>Seu código para confirmar a troca de e-mail na CardGraf SG é: <strong style="font-size:24px;letter-spacing:4px">${codigo}</strong></p>` +
+        `<p>Seu código para confirmar a troca de e-mail na ${grafica} é: <strong style="font-size:24px;letter-spacing:4px">${codigo}</strong></p>` +
         '<p>Ele vale por 30 minutos. Digite o código na tela Meu perfil para concluir a troca.</p>' +
         '<p>Se você não pediu essa troca, ignore este e-mail: seu e-mail atual continua o mesmo.</p>',
     });
   }
 
   /** Aviso ao e-mail ANTIGO quando uma troca de e-mail é pedida. */
-  enviarAvisoTrocaEmail(para: string, nome: string, novoEmail: string): Promise<ResultadoEnvio> {
+  async enviarAvisoTrocaEmail(para: string, nome: string, novoEmail: string): Promise<ResultadoEnvio> {
+    const grafica = await this.nomeGrafica();
     const primeiroNome = nome.trim().split(/\s+/)[0] || nome;
     return this.enviar({
       para,
-      assunto: 'CardGraf SG — troca de e-mail pedida na sua conta',
+      assunto: `${grafica} — troca de e-mail pedida na sua conta`,
       texto:
         `Olá, ${primeiroNome}!\n\n` +
-        `Foi pedida a troca do e-mail da sua conta na CardGraf SG para ${novoEmail}.\n` +
+        `Foi pedida a troca do e-mail da sua conta na ${grafica} para ${novoEmail}.\n` +
         'A troca só vale depois que o código enviado ao novo e-mail for confirmado. ' +
-        'Se você não reconhece esse pedido, fale com a CardGraf agora.',
+        `Se você não reconhece esse pedido, fale com a ${grafica} agora.`,
       html:
         `<p>Olá, ${escaparHtml(primeiroNome)}!</p>` +
-        `<p>Foi pedida a troca do e-mail da sua conta na CardGraf SG para <strong>${escaparHtml(novoEmail)}</strong>.</p>` +
+        `<p>Foi pedida a troca do e-mail da sua conta na ${grafica} para <strong>${escaparHtml(novoEmail)}</strong>.</p>` +
         '<p>A troca só vale depois que o código enviado ao novo e-mail for confirmado. ' +
-        'Se você não reconhece esse pedido, fale com a CardGraf agora.</p>',
+        `Se você não reconhece esse pedido, fale com a ${grafica} agora.</p>`,
     });
   }
 
@@ -208,40 +218,42 @@ export class EmailService {
    * leva a senha temporária — ela é informada pela equipe por outro
    * caminho e trocada no primeiro acesso.
    */
-  enviarAvisoSenhaRedefinida(para: string, nome: string): Promise<ResultadoEnvio> {
+  async enviarAvisoSenhaRedefinida(para: string, nome: string): Promise<ResultadoEnvio> {
+    const grafica = await this.nomeGrafica();
     const primeiroNome = nome.trim().split(/\s+/)[0] || nome;
     return this.enviar({
       para,
-      assunto: 'CardGraf SG — sua senha foi redefinida',
+      assunto: `${grafica} — sua senha foi redefinida`,
       texto:
         `Olá, ${primeiroNome}!\n\n` +
-        'A administradora da CardGraf redefiniu a senha da sua conta e encerrou as sessões abertas.\n' +
+        `A administradora da ${grafica} redefiniu a senha da sua conta e encerrou as sessões abertas.\n` +
         'Entre com a senha temporária informada pela equipe e troque por uma senha definitiva ' +
         'logo no primeiro acesso: o sistema só libera o uso depois da troca.\n' +
-        'Se você não reconhece essa redefinição, fale com a CardGraf agora.',
+        `Se você não reconhece essa redefinição, fale com a ${grafica} agora.`,
       html:
         `<p>Olá, ${escaparHtml(primeiroNome)}!</p>` +
-        '<p>A administradora da CardGraf redefiniu a senha da sua conta e encerrou as sessões abertas.</p>' +
+        `<p>A administradora da ${grafica} redefiniu a senha da sua conta e encerrou as sessões abertas.</p>` +
         '<p>Entre com a senha temporária informada pela equipe e troque por uma senha definitiva ' +
         'logo no primeiro acesso: o sistema só libera o uso depois da troca.</p>' +
-        '<p>Se você não reconhece essa redefinição, fale com a CardGraf agora.</p>',
+        `<p>Se você não reconhece essa redefinição, fale com a ${grafica} agora.</p>`,
     });
   }
 
   /** Código de recuperação de senha (vale 30 minutos). */
-  enviarCodigoRecuperacao(para: string, nome: string, codigo: string): Promise<ResultadoEnvio> {
+  async enviarCodigoRecuperacao(para: string, nome: string, codigo: string): Promise<ResultadoEnvio> {
+    const grafica = await this.nomeGrafica();
     const primeiroNome = nome.trim().split(/\s+/)[0] || nome;
     return this.enviar({
       para,
-      assunto: 'CardGraf SG — recuperação de senha',
+      assunto: `${grafica} — recuperação de senha`,
       texto:
         `Olá, ${primeiroNome}!\n\n` +
-        `Seu código para criar uma nova senha na CardGraf SG é: ${codigo}\n\n` +
+        `Seu código para criar uma nova senha na ${grafica} é: ${codigo}\n\n` +
         'Ele vale por 30 minutos.\n' +
         'Se você não pediu a recuperação de senha, ignore este e-mail: sua senha continua a mesma.',
       html:
         `<p>Olá, ${escaparHtml(primeiroNome)}!</p>` +
-        `<p>Seu código para criar uma nova senha na CardGraf SG é: <strong style="font-size:24px;letter-spacing:4px">${codigo}</strong></p>` +
+        `<p>Seu código para criar uma nova senha na ${grafica} é: <strong style="font-size:24px;letter-spacing:4px">${codigo}</strong></p>` +
         '<p>Ele vale por 30 minutos.</p>' +
         '<p>Se você não pediu a recuperação de senha, ignore este e-mail: sua senha continua a mesma.</p>',
     });
@@ -249,16 +261,23 @@ export class EmailService {
 }
 
 /** Monta o serviço a partir dos bindings/variáveis de ambiente. */
-export function criarEmailService(env: {
+export function criarEmailService(
+  env: {
   EMAIL_PROVIDER?: string;
   EMAIL_API_KEY?: string;
   EMAIL_FROM?: string;
-  EMAIL_FROM_NAME?: string;
-}): EmailService {
-  return new EmailService({
-    provider: env.EMAIL_PROVIDER,
-    apiKey: env.EMAIL_API_KEY,
-    from: env.EMAIL_FROM,
-    fromName: env.EMAIL_FROM_NAME,
-  });
+    EMAIL_FROM_NAME?: string;
+  },
+  instalacao?: ProvedorIdentidade,
+): EmailService {
+  return new EmailService(
+    {
+      provider: env.EMAIL_PROVIDER,
+      apiKey: env.EMAIL_API_KEY,
+      from: env.EMAIL_FROM,
+      fromName: env.EMAIL_FROM_NAME,
+    },
+    undefined,
+    instalacao,
+  );
 }

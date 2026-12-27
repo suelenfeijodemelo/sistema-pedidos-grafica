@@ -2,13 +2,15 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Aparencia, BannerVitrine, Produto, SecaoVitrine, SeloVitrine } from '../types';
 import { rotuloArteProduto, rotuloPrecoProduto, seloFaixaProduto } from '../utils/format';
 import { normalizarAparencia } from '../utils/tema';
-import logoCardGraf from '../assets/logo-cardgraf.svg';
+import { useIdentidade } from '../contexts/IdentidadeContext';
+import { ICONE_INSTALACAO_URL, identidadeAtual } from '../utils/identidade-atual';
+import { cidadeUfIdentidade } from '@cardgraf/regras/identidade';
 import { produtoDisponivel } from '../utils/carrinho';
 import { SeloFaixaPreco, SeloIndisponivel } from './ui';
 import { AcabamentosCatalogo } from './Acabamentos';
 
 /**
- * Vitrine da página de início (identidade/tema CardGraf):
+ * Vitrine da página de início (identidade/tema da instalação):
  * faixa de mensagens no topo, carrossel de banners, selos de confiança,
  * categorias redondas e seções de produtos em rolagem lateral.
  * Tudo vem da aparência personalizada pela administradora
@@ -141,6 +143,8 @@ export function FaixaTopo({ aparencia }: { aparencia: Partial<Aparencia> | null 
 
 /** Banner legado (título/texto/imagem únicos) vira o banner da vitrine. */
 function bannerLegado(aparencia: Aparencia): BannerVitrine {
+  const identidade = identidadeAtual();
+  const cidadeUf = cidadeUfIdentidade(identidade);
   const animacaoLegada: Record<string, BannerVitrine['animacao']> = {
     deslizar: 'deslizar',
     pulso: 'pulso',
@@ -151,10 +155,10 @@ function bannerLegado(aparencia: Aparencia): BannerVitrine {
   };
   return {
     id: 'banner-legado',
-    titulo: aparencia.bannerTitulo || 'Bem-vindo à CardGraf SG',
+    titulo: aparencia.bannerTitulo || `Bem-vindo à ${identidade.shortName}`,
     texto:
       aparencia.bannerTexto ||
-      'Gráfica online em Recife: cartões, sacolas, banners, adesivos e brindes personalizados. ' +
+      `Gráfica online${cidadeUf ? ` em ${cidadeUf}` : ''}: cartões, sacolas, banners, adesivos e brindes personalizados. ` +
         'Monte seu carrinho aqui e conclua o pedido entrando na sua conta.',
     imagemUrl: aparencia.bannerImagemUrl,
     animacao: animacaoLegada[aparencia.bannerAnimacao] ?? 'nenhuma',
@@ -189,7 +193,8 @@ export function BannersVitrine({
   aoVerCatalogo?: () => void;
   aoIrInicio?: () => void;
 }) {
-  const normalizada = normalizarAparencia(aparencia);
+  const { identidade } = useIdentidade();
+  const normalizada = normalizarAparencia(aparencia, identidade);
   const banners = useMemo(() => {
     const configurados = normalizada.vitrine.banners;
     if (configurados.length === 0) return [bannerLegado(normalizada)];
@@ -225,7 +230,7 @@ export function BannersVitrine({
   return (
     <section
       ref={ref}
-      aria-label="Destaques da CardGraf SG"
+      aria-label={`Destaques da ${identidade.shortName}`}
       aria-roledescription="carrossel"
       className="cg-banner-vitrine cg-banner-dimensionado relative overflow-hidden rounded-3xl shadow"
       onMouseEnter={() => setPausado(true)}
@@ -287,15 +292,15 @@ export function BannersVitrine({
               <button
                 type="button"
                 tabIndex={i === atual ? undefined : -1}
-                aria-label="CardGraf SG — ir para o início"
+                aria-label={`${identidade.shortName} — ir para o início`}
                 onClick={() =>
                   aoIrInicio ? aoIrInicio() : window.scrollTo({ top: 0, behavior: 'smooth' })
                 }
                 className="mx-auto mb-3 block rounded-3xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
               >
                 <img
-                  src={logoUrl || normalizada.logoUrl || logoCardGraf}
-                  alt="Logomarca CardGraf SG"
+                  src={logoUrl || normalizada.logoUrl || ICONE_INSTALACAO_URL}
+                  alt={`Logomarca ${identidade.shortName}`}
                   draggable={false}
                   className="h-20 w-20 rounded-3xl object-cover sm:h-24 sm:w-24 lg:h-28 lg:w-28"
                 />
@@ -307,7 +312,7 @@ export function BannersVitrine({
                   lineHeight: 1.15,
                 }}
               >
-                {banner.titulo || 'Bem-vindo à CardGraf SG'}
+                {banner.titulo || `Bem-vindo à ${identidade.shortName}`}
               </h1>
               {banner.texto && (
                 <p
@@ -448,11 +453,12 @@ export function SelosConfianca({
 }: {
   aparencia: Partial<Aparencia> | null | undefined;
 }) {
-  const vitrine = normalizarAparencia(aparencia).vitrine;
+  const { identidade } = useIdentidade();
+  const vitrine = normalizarAparencia(aparencia, identidade).vitrine;
   const selos = vitrine.selos.filter((selo) => selo.ativa && (selo.titulo || selo.texto));
   if (!vitrine.selosAtivos || selos.length === 0) return null;
   return (
-    <section aria-label="Por que comprar na CardGraf SG">
+    <section aria-label={`Por que comprar na ${identidade.shortName}`}>
       <ul className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
         {selos.map((selo) => (
           <li

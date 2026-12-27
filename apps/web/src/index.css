@@ -1,6 +1,6 @@
 @import 'tailwindcss';
 
-/* Visual CardGraf: preto, rosa/magenta e amarelo. */
+/* Visual inicial: preto, rosa/magenta e amarelo. */
 @theme {
   --color-cardgraf-rosa: #ff2e88;
   --color-cardgraf-amarelo: #ffc400;

@@ -6,6 +6,7 @@ import {
   reais,
   type ItemOrcamentoExterno,
 } from './notificacoes-externas';
+import { fusoValido, linkWhatsappIdentidade } from '@cardgraf/regras/identidade';
 
 /**
  * Recibo de entrega/retirada (Rodada 3B) — regras puras.
@@ -123,12 +124,12 @@ export function codigoConferencia(snapshotHash: string): string {
 }
 
 /** Data/hora pt-BR no fuso da loja, p/ o PDF (determinística). */
-export function dataHoraRecife(iso: string | null | undefined): string {
+export function dataHoraNoFuso(iso: string | null | undefined, fuso?: string | null): string {
   if (!iso) return 'não registrado';
   const data = new Date(iso);
   if (Number.isNaN(data.getTime())) return 'não registrado';
   return new Intl.DateTimeFormat('pt-BR', {
-    timeZone: 'America/Recife',
+    timeZone: fusoValido(fuso) ? fuso : 'America/Sao_Paulo',
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
@@ -140,7 +141,19 @@ export function dataHoraRecife(iso: string | null | undefined): string {
 /** Retrato congelado completo do recibo (o que o PDF mostra). */
 export interface SnapshotRecibo {
   formato: 1;
-  loja: { nome: string; instagram: string };
+  loja: {
+    nome: string;
+    nomeCurto?: string;
+    instagram: string;
+    whatsapp?: string;
+    publicUrl?: string;
+    cidade?: string;
+    uf?: string;
+    timezone?: string;
+    legalName?: string;
+    document?: string;
+    address?: string;
+  };
   pedido: {
     id: number;
     code: string;
@@ -217,18 +230,24 @@ const rotuloPagamento = (status: string) =>
 /** Linhas do PDF do recibo, só do snapshot congelado. */
 export function linhasReciboPdf(snapshot: SnapshotRecibo, verificacao: string): string[] {
   const { pedido, cliente, valores, resumoPagamento, entrega } = snapshot;
+  const loja = snapshot.loja;
+  const cidadeUf = [loja.cidade, loja.uf].filter(Boolean).join('/');
+  const dataHora = (iso: string | null | undefined) => dataHoraNoFuso(iso, loja.timezone);
   const retirada = entrega.deliveryType === 'retirada';
   const linhas: string[] = [
-    'CARD GRAF SG — Gráfica Online • Recife',
+    `${loja.nome.toUpperCase()} — Gráfica Online${cidadeUf ? ` • ${cidadeUf}` : ''}`,
     `${retirada ? 'RECIBO DE RETIRADA' : 'RECIBO DE ENTREGA'} ${pedido.code} — versão ${entrega.version}`,
     `Código de conferência: ${verificacao}`,
     '',
     `Cliente: ${cliente.name}`,
   ];
+  if (loja.legalName) linhas.push(`Razão social: ${loja.legalName}`);
+  if (loja.document) linhas.push(`CPF/CNPJ da gráfica: ${loja.document}`);
+  if (loja.address) linhas.push(`Endereço da gráfica: ${loja.address}`);
   if (cliente.whatsapp) linhas.push(`WhatsApp/telefone: ${cliente.whatsapp}`);
   if (cliente.email) linhas.push(`E-mail: ${cliente.email}`);
   if (cliente.documentMasked) linhas.push(`Documento do cliente: ${cliente.documentMasked}`);
-  linhas.push(`Pedido registrado em: ${dataHoraRecife(pedido.createdAt)}`);
+  linhas.push(`Pedido registrado em: ${dataHora(pedido.createdAt)}`);
   linhas.push('', 'Itens entregues:');
   for (const item of snapshot.itens) {
     linhas.push(`• ${descricaoItemExterno(item)} = ${reais(item.totalCents)}`);
@@ -265,8 +284,8 @@ export function linhasReciboPdf(snapshot: SnapshotRecibo, verificacao: string): 
     linhas.push(
       `• ${reais(pagamento.amountCents)} — ${pagamento.method}${parcelas}${juros} — ${rotuloPagamento(pagamento.status)}` +
         (pagamento.confirmedAt
-          ? ` em ${dataHoraRecife(pagamento.confirmedAt)}`
-          : ` (registrado em ${dataHoraRecife(pagamento.createdAt)})`),
+          ? ` em ${dataHora(pagamento.confirmedAt)}`
+          : ` (registrado em ${dataHora(pagamento.createdAt)})`),
     );
   }
   linhas.push(`Pago confirmado: ${reais(resumoPagamento.confirmedCents)}`);
@@ -295,16 +314,16 @@ export function linhasReciboPdf(snapshot: SnapshotRecibo, verificacao: string): 
   }
   linhas.push(
     entrega.deliveredAt
-      ? `${retirada ? 'Retirado' : 'Entregue'} em: ${dataHoraRecife(entrega.deliveredAt)}`
+      ? `${retirada ? 'Retirado' : 'Entregue'} em: ${dataHora(entrega.deliveredAt)}`
       : 'Data da entrega: não registrada (pedido entregue antes do recibo assinado).',
   );
   linhas.push(`Funcionário que entregou/registrou: ${entrega.deliveredByName || 'não registrado'}`);
   linhas.push(`Recebido por: ${entrega.receiverName || 'não registrado'}`);
   if (entrega.receiverDocumentMasked)
     linhas.push(`Documento de quem recebeu: ${entrega.receiverDocumentMasked}`);
-  linhas.push(`Assinado em: ${dataHoraRecife(entrega.signedAt)}`);
+  linhas.push(`Assinado em: ${dataHora(entrega.signedAt)}`);
   linhas.push(
-    `Recibo gerado em: ${dataHoraRecife(entrega.generatedAt)} (versão ${entrega.version})`,
+    `Recibo gerado em: ${dataHora(entrega.generatedAt)} (versão ${entrega.version})`,
   );
   if (entrega.correctionReason)
     linhas.push(`Motivo da correção desta versão: ${entrega.correctionReason}`);
@@ -316,9 +335,12 @@ export function linhasReciboPdf(snapshot: SnapshotRecibo, verificacao: string): 
   linhas.push(
     '',
     'A assinatura de quem recebeu está desenhada abaixo. Confira o código ' +
-      `${verificacao} com a CardGraf SG em caso de dúvida.`,
-    'Instagram: @cardgrafsg',
+      `${verificacao} com a ${loja.nomeCurto || loja.nome} em caso de dúvida.`,
   );
+  const whatsappLoja = linkWhatsappIdentidade({ whatsapp: loja.whatsapp ?? '' });
+  if (whatsappLoja) linhas.push(`Fale conosco no WhatsApp: ${whatsappLoja}`);
+  if (loja.instagram) linhas.push(`Instagram: ${loja.instagram}`);
+  if (loja.publicUrl) linhas.push(loja.publicUrl);
   return linhas;
 }
 

@@ -6,6 +6,7 @@ import { PagamentosPedido } from '../components/PagamentosPedido';
 import { ResponsaveisPedido } from '../components/ResponsaveisPedido';
 import { CardReciboPedido, ModalEntregaPedido } from '../components/ReciboPedido';
 import { useToasts } from '../components/Toasts';
+import { identidadeAtual } from '../utils/identidade-atual';
 import { ordersService, productsService } from '../services/cardgrafService';
 import type { Pedido, StatusPersonalizado, Usuario } from '../types';
 import {
@@ -790,7 +791,7 @@ function DetalhePedido({
           <a
             href={linkWhatsApp(
               pedido.whatsapp,
-              `Olá, ${pedido.clientName}! Aqui é da CardGraf SG, sobre o pedido ${pedido.code}.`,
+              `Olá, ${pedido.clientName}! Aqui é da ${identidadeAtual().shortName}, sobre o pedido ${pedido.code}.`,
             )}
             target="_blank"
             rel="noreferrer"
@@ -810,7 +811,7 @@ function DetalhePedido({
         {equipe && pedido.clientEmail && (
           <a
             href={`mailto:${pedido.clientEmail}?subject=${encodeURIComponent(
-              `CardGraf SG — pedido ${pedido.code}`,
+              `${identidadeAtual().shortName} — pedido ${pedido.code}`,
             )}`}
             className="rounded-xl cg-painel px-4 py-2.5 font-bold"
           >

@@ -12,7 +12,8 @@
     "./status": "./src/status.ts",
     "./permissoes": "./src/permissoes.ts",
     "./recibo": "./src/recibo.ts",
-    "./aparencia-editor": "./src/aparencia-editor.ts"
+    "./aparencia-editor": "./src/aparencia-editor.ts",
+    "./identidade": "./src/identidade.ts"
   },
   "name": "@cardgraf/regras",
   "private": true,

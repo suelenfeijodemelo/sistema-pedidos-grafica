@@ -270,6 +270,7 @@ export default function App() {
       'site.restaurar_padrao',
       'site.pontos_retirada',
       'site.recuperacao_automatica',
+      'site.identidade',
     ])
       ? [{ chave: 'personalizar', rotulo: 'Personalizar' }]
       : []),

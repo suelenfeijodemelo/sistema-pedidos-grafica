@@ -310,7 +310,7 @@ export class UsersService {
     ) {
       throw new AppError(
         'EMAIL_SOMENTE_ADMIN',
-        'Só a administradora pode alterar e-mail. Fale com a CardGraf.',
+        'Só a administradora pode alterar e-mail. Fale com a gráfica.',
       );
     }
     // Senha NÃO se altera na edição geral (Rodada 3B) — nem pela

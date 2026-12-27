@@ -7,9 +7,9 @@
  * elegível; pagamento pendente em conferência pausa abandono e envio;
  * sinal confirmado de 50% ou mais sai de tudo; mensagem automática só
  * para pedido criado depois de o recurso ser ligado e só em horário
- * comercial de Recife (segunda a sábado, 8h–18h).
+ * comercial da instalação (segunda a sábado, 8h–18h no fuso dela).
  */
-import { FUSO_LOJA } from './datas';
+import { fusoOuPadrao } from './datas';
 import type { StatusProducao } from './status';
 
 export const PRODUCOES_ABANDONO: readonly StatusProducao[] = [
@@ -21,9 +21,9 @@ export const PRODUCOES_ABANDONO: readonly StatusProducao[] = [
 ];
 
 export const TEXTO_PADRAO_RECUPERACAO =
-  'Olá, {nome}! Tudo bem? Percebemos que você iniciou um pedido na CardGraf e ainda não identificamos a confirmação do pagamento. Seu pedido continua disponível. Se precisar de ajuda para concluir sua compra, estamos à disposição!';
+  'Olá, {nome}! Tudo bem? Percebemos que você iniciou um pedido na {grafica} e ainda não identificamos a confirmação do pagamento. Seu pedido continua disponível. Se precisar de ajuda para concluir sua compra, estamos à disposição!';
 
-export const VARIAVEIS_RECUPERACAO = ['nome', 'codigo', 'valor', 'link'] as const;
+export const VARIAVEIS_RECUPERACAO = ['nome', 'codigo', 'valor', 'link', 'grafica'] as const;
 
 const DIA_MS = 24 * 60 * 60 * 1000;
 
@@ -100,7 +100,7 @@ export function elegivelMensagemRecuperacao(
   );
 }
 
-interface PartesRecife {
+interface PartesFuso {
   ano: number;
   mes: number;
   dia: number;
@@ -110,9 +110,9 @@ interface PartesRecife {
   diaSemana: number;
 }
 
-function partesRecife(instante: Date): PartesRecife {
+function partesNoFuso(instante: Date, fuso?: string | null): PartesFuso {
   const partes = new Intl.DateTimeFormat('en-CA', {
-    timeZone: FUSO_LOJA,
+    timeZone: fusoOuPadrao(fuso),
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -136,50 +136,58 @@ function partesRecife(instante: Date): PartesRecife {
   };
 }
 
-/** Segunda a sábado, 8h–18h em America/Recife (18h em ponto já fora). */
-export function dentroHorarioRecuperacao(instante = new Date()): boolean {
-  const p = partesRecife(instante);
+/** Segunda a sábado, 8h–18h no fuso da instalação (18h em ponto já fora). */
+export function dentroHorarioRecuperacao(instante = new Date(), fuso?: string | null): boolean {
+  const p = partesNoFuso(instante, fuso);
   return p.diaSemana >= 1 && p.diaSemana <= 6 && p.hora >= 8 && p.hora < 18;
 }
 
-function instanteDeParedeRecife(ano: number, mes: number, dia: number, hora: number): Date {
-  // Recife não tem horário de verão desde 2019, mas o deslocamento é
+function instanteDeParede(
+  ano: number,
+  mes: number,
+  dia: number,
+  hora: number,
+  fuso?: string | null,
+): Date {
+  // O deslocamento é
   // derivado do Intl em vez de presumido: monta o instante como se a
   // parede fosse UTC, mede a diferença e corrige uma vez.
   const chute = Date.UTC(ano, mes - 1, dia, hora, 0, 0);
-  const p = partesRecife(new Date(chute));
+  const p = partesNoFuso(new Date(chute), fuso);
   const paredeComoUtc = Date.UTC(p.ano, p.mes - 1, p.dia, p.hora, p.minuto, p.segundo);
   return new Date(chute + (chute - paredeComoUtc));
 }
 
-/** Próximo início de janela (8h de seg–sáb em Recife) após o instante. */
-export function proximoHorarioRecuperacao(instante = new Date()): Date {
-  if (dentroHorarioRecuperacao(instante)) return instante;
-  const p = partesRecife(instante);
+/** Próximo início de janela (8h de seg–sáb no fuso da instalação). */
+export function proximoHorarioRecuperacao(instante = new Date(), fuso?: string | null): Date {
+  if (dentroHorarioRecuperacao(instante, fuso)) return instante;
+  const p = partesNoFuso(instante, fuso);
   for (let somar = 0; somar <= 7; somar += 1) {
     const data = new Date(Date.UTC(p.ano, p.mes - 1, p.dia + somar));
     const diaSemana = data.getUTCDay();
     if (diaSemana === 0) continue;
-    const candidato = instanteDeParedeRecife(
+    const candidato = instanteDeParede(
       data.getUTCFullYear(),
       data.getUTCMonth() + 1,
       data.getUTCDate(),
       8,
+      fuso,
     );
     if (candidato.getTime() > instante.getTime()) return candidato;
   }
   return instante;
 }
 
-/** Troca {nome}/{codigo}/{valor}/{link}; variável desconhecida fica. */
+/** Troca {nome}/{codigo}/{valor}/{link}/{grafica}; desconhecida fica. */
 export function renderizarTextoRecuperacao(
   texto: string,
-  valores: { nome: string; codigo: string; valor: string; link: string },
+  valores: { nome: string; codigo: string; valor: string; link: string; grafica?: string },
 ): string {
   return texto
     .replaceAll('{nome}', valores.nome)
     .replaceAll('{codigo}', valores.codigo)
     .replaceAll('{valor}', valores.valor)
     .replaceAll('{link}', valores.link)
+    .replaceAll('{grafica}', valores.grafica ?? 'gráfica')
     .trim();
 }

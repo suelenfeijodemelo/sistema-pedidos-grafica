@@ -6,6 +6,12 @@
  * tela. Os destinos dos links são fixos (rotas reais do sistema); a
  * administradora edita rótulo e visibilidade — nada de link morto.
  */
+import {
+  cidadeUfIdentidade,
+  normalizarIdentidade,
+  type IdentidadeInstalacao,
+} from '@cardgraf/regras/identidade';
+
 export type DestinoLinkInstitucional = 'inicio' | 'fale_conosco' | 'politicas' | 'balcoes';
 export type DestinoLinkMinhaConta = 'meus_dados' | 'pagamentos' | 'meus_pedidos' | 'carrinho';
 
@@ -57,7 +63,9 @@ export const LIMITES_RODAPE = {
   formaCaracteres: 40,
 } as const;
 
-export function rodapePadrao(): RodapeConfig {
+export function rodapePadrao(identidade?: Partial<IdentidadeInstalacao>): RodapeConfig {
+  const grafica = normalizarIdentidade(identidade);
+  const cidadeUf = cidadeUfIdentidade(grafica);
   return {
     tituloInstitucional: 'Institucional',
     linksInstitucional: [
@@ -74,12 +82,12 @@ export function rodapePadrao(): RodapeConfig {
       { destino: 'carrinho', rotulo: 'Carrinho', visivel: true },
     ],
     tituloFale: 'Fale com a gente',
-    textoFale: 'Gráfica online • Recife/PE',
-    endereco: '',
+    textoFale: `Gráfica online${cidadeUf ? ` • ${cidadeUf}` : ''}`,
+    endereco: grafica.address,
     horario: '',
     rotuloWhatsapp: 'Fale por WhatsApp',
-    instagram: '@cardgrafsg',
-    mostrarInstagram: true,
+    instagram: grafica.instagram,
+    mostrarInstagram: Boolean(grafica.instagram),
     tituloPagamento: 'Pagamento',
     formasPagamento: [
       'Pix',
@@ -94,10 +102,10 @@ export function rodapePadrao(): RodapeConfig {
       'Entrega no endereço informado no pedido ou retirada em um balcão/ponto de retirada.',
     textoPrazoEntrega: AVISO_PRAZO_PRODUCAO,
     rotuloBalcoes: 'Ver balcões / pontos de retirada',
-    nomeMarca: 'CARD GRAF SG',
+    nomeMarca: grafica.shortName.toUpperCase(),
     avisoPrazo: AVISO_PRAZO_PRODUCAO,
     avisoImpressao: AVISO_IMPRESSAO_50,
-    textoDireitos: '© {ano} CardGraf SG',
+    textoDireitos: `© {ano} ${grafica.shortName}`,
     corFundo: '#111111',
     corTexto: '#ffffff',
     corTitulo: '#ffffff',
@@ -151,8 +159,9 @@ export function normalizarRodape(
     rodapeTextoEntrega?: unknown;
     corRodape?: unknown;
   },
+  identidade?: Partial<IdentidadeInstalacao>,
 ): RodapeConfig {
-  const padrao = rodapePadrao();
+  const padrao = rodapePadrao(identidade);
   const r = (bruto && typeof bruto === 'object' && !Array.isArray(bruto) ? bruto : {}) as Record<
     string,
     unknown

@@ -5,7 +5,9 @@ import { FaixaTopo } from './Vitrine';
 import type { Aparencia, Produto, Usuario } from '../types';
 import type { AbaCliente, PreviaCliente } from './app-base';
 import { reais, rotuloPrecoProduto, seloFaixaProduto } from '../utils/format';
-import logoCardGraf from '../assets/logo-cardgraf.svg';
+import { useIdentidade } from '../contexts/IdentidadeContext';
+import { ICONE_INSTALACAO_URL } from '../utils/identidade-atual';
+import { cidadeUfIdentidade } from '@cardgraf/regras/identidade';
 import { produtoDisponivel } from '../utils/carrinho';
 import { SeloFaixaPreco, SeloIndisponivel } from './ui';
 import { AcabamentosCatalogo } from './Acabamentos';
@@ -80,6 +82,8 @@ export function TopoApp({
   setCategoriaDropdown,
   setPrevia,
 }: Props) {
+  const { identidade } = useIdentidade();
+  const cidadeUf = cidadeUfIdentidade(identidade);
   return (
     <>
       <div className="-mx-[clamp(0.75rem,2.5vw,2.5rem)]">
@@ -91,26 +95,25 @@ export function TopoApp({
           <button
             type="button"
             onClick={irParaInicio}
-            aria-label="CardGraf SG — ir para a página inicial"
+            aria-label={`${identidade.shortName} — ir para a página inicial`}
             className="shrink-0 rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
           >
             <img
-              src={aparenciaEfetiva?.logoUrl || logoCardGraf}
-              alt="Logomarca CardGraf SG"
+              src={aparenciaEfetiva?.logoUrl || ICONE_INSTALACAO_URL}
+              alt={`Logomarca ${identidade.shortName}`}
               className="h-11 w-11 rounded-2xl object-cover sm:h-14 sm:w-14"
             />
           </button>
           <div className="hidden min-w-0 shrink-0 min-[480px]:block">
             <p className="truncate text-base font-black sm:text-lg lg:text-xl">
-              CARD <span className="cg-texto-primaria">GRAF</span>{' '}
-              <span style={{ color: 'var(--cg-secundaria)' }}>SG</span>
+{identidade.shortName}
             </p>
             <p className="hidden text-xs opacity-70 lg:block">
               {previa
                 ? 'Pré-visualização como cliente'
                 : usuario
                   ? 'Pedidos e orçamentos'
-                  : 'Gráfica Online • Recife/PE'}
+                  : cidadeUf ? `Gráfica Online • ${cidadeUf}` : 'Gráfica Online'}
             </p>
           </div>
 

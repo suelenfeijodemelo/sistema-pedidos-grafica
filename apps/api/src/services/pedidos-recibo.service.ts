@@ -54,7 +54,7 @@ export class ReciboPedidoService extends PedidosBase {
     if (!this.receipts) {
       throw new AppError(
         'ARMAZENAMENTO_INDISPONIVEL',
-        'O recibo de entrega ainda não está disponível neste ambiente. Fale com a CardGraf.',
+        'O recibo de entrega ainda não está disponível neste ambiente. Fale com a gráfica.',
       );
     }
     return this.receipts;
@@ -371,9 +371,22 @@ export class ReciboPedidoService extends PedidosBase {
     const sinalConfirmado = pedido.totalCents > 0 && resumo.confirmedCents * 2 >= pedido.totalCents;
     const totalConfirmado = pedido.totalCents > 0 && resumo.confirmedCents >= pedido.totalCents;
 
+    const identidade = await this.identidadeAtual();
     const snapshot: SnapshotRecibo = {
       formato: 1,
-      loja: { nome: 'CardGraf SG', instagram: '@cardgrafsg' },
+      loja: {
+        nome: identidade.businessName,
+        nomeCurto: identidade.shortName,
+        instagram: identidade.instagram,
+        whatsapp: identidade.whatsapp,
+        publicUrl: identidade.publicUrl,
+        cidade: identidade.city,
+        uf: identidade.state,
+        timezone: identidade.timezone,
+        legalName: identidade.legalName,
+        document: identidade.document,
+        address: identidade.address,
+      },
       pedido: {
         id: pedido.id,
         code: pedido.code,

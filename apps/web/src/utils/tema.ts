@@ -1,5 +1,11 @@
 import type { CSSProperties } from 'react';
 import { FRASE_PRAZO_OFICIAL } from './format';
+import {
+  cidadeUfIdentidade,
+  normalizarIdentidade,
+  type IdentidadeInstalacao,
+} from '@cardgraf/regras/identidade';
+import { identidadeAtual } from './identidade-atual';
 
 export { FRASE_PRAZO_OFICIAL };
 import type {
@@ -19,7 +25,7 @@ import type {
  * Tema modular do sistema: a administradora personaliza cores e tamanhos
  * de fonte em "Personalizar" e tudo vira variável CSS (--cg-*) aplicada
  * no sistema inteiro (menu, banner, cards, rodapé, títulos, descrições).
- * Os padrões abaixo são o visual CardGraf (preto, rosa/magenta e amarelo).
+ * Os padrões abaixo são o visual inicial (preto, rosa/magenta e amarelo).
  */
 export const TEMA_PADRAO: Pick<
   Aparencia,
@@ -253,8 +259,9 @@ export function normalizarVitrine(vitrine: unknown): VitrineConfig {
 /**
  * Rodapé padrão (visual/textos de hoje): a administradora edita tudo em
  * Personalizar (EditorRodape) e pode restaurar este padrão com 1 toque.
- * Endereço/horário nascem vazios — nenhum dado é inventado; sem endereço,
- * a coluna mostra só o textoFale ("Gráfica online • Recife/PE").
+ * Endereço/horário nascem vazios — nenhum dado é inventado. Nome,
+ * cidade, Instagram e direitos derivam da identidade da instalação;
+ * configuração salva antiga é preservada campo a campo.
  */
 export const RODAPE_PADRAO: RodapeConfig = {
   tituloInstitucional: 'Institucional',
@@ -272,12 +279,12 @@ export const RODAPE_PADRAO: RodapeConfig = {
     { destino: 'carrinho', rotulo: 'Carrinho', visivel: true },
   ],
   tituloFale: 'Fale com a gente',
-  textoFale: 'Gráfica online • Recife/PE',
+  textoFale: 'Gráfica online',
   endereco: '',
   horario: '',
   rotuloWhatsapp: 'Fale por WhatsApp',
-  instagram: '@cardgrafsg',
-  mostrarInstagram: true,
+  instagram: '',
+  mostrarInstagram: false,
   tituloPagamento: 'Pagamento',
   formasPagamento: [
     'Pix',
@@ -292,16 +299,35 @@ export const RODAPE_PADRAO: RodapeConfig = {
     'Entrega no endereço informado no pedido ou retirada em um balcão/ponto de retirada.',
   textoPrazoEntrega: FRASE_PRAZO_OFICIAL,
   rotuloBalcoes: 'Ver balcões / pontos de retirada',
-  nomeMarca: 'CARD GRAF SG',
+  nomeMarca: 'MINHA GRÁFICA',
   avisoPrazo: FRASE_PRAZO_OFICIAL,
   avisoImpressao:
     'O pedido só é colocado para impressão após o pagamento de no mínimo 50% do valor total.',
-  textoDireitos: '© {ano} CardGraf SG',
+  textoDireitos: '© {ano} Minha Gráfica',
   corFundo: '#111111',
   corTexto: '#ffffff',
   corTitulo: '#ffffff',
   corLink: '#ffffff',
 };
+
+export function rodapePadraoIdentidade(
+  identidade: Partial<IdentidadeInstalacao> = identidadeAtual(),
+): RodapeConfig {
+  const i = normalizarIdentidade(identidade);
+  const cidadeUf = cidadeUfIdentidade(i);
+  return {
+    ...RODAPE_PADRAO,
+    linksInstitucional: RODAPE_PADRAO.linksInstitucional.map((l) => ({ ...l })),
+    linksMinhaConta: RODAPE_PADRAO.linksMinhaConta.map((l) => ({ ...l })),
+    formasPagamento: [...RODAPE_PADRAO.formasPagamento],
+    textoFale: cidadeUf ? `Gráfica online • ${cidadeUf}` : 'Gráfica online',
+    endereco: i.address,
+    instagram: i.instagram,
+    mostrarInstagram: Boolean(i.instagram),
+    nomeMarca: i.shortName.toUpperCase(),
+    textoDireitos: `© {ano} ${i.shortName}`,
+  };
+}
 
 /** Texto do rodapé com teto; ausente/inválido cai no padrão. */
 const textoRodape = (valor: unknown, padrao: string, teto: number) =>
@@ -342,12 +368,13 @@ function normalizarLinksRodape<D extends string>(
 export function normalizarRodape(
   rodape: unknown,
   legado?: { endereco?: string; horario?: string; textoEntrega?: string; corFundo?: string },
+  identidade: Partial<IdentidadeInstalacao> = identidadeAtual(),
 ): RodapeConfig {
   const r = (rodape && typeof rodape === 'object' ? rodape : null) as Record<
     string,
     unknown
   > | null;
-  const d = RODAPE_PADRAO;
+  const d = rodapePadraoIdentidade(identidade);
   if (!r) {
     return {
       ...d,
@@ -408,8 +435,10 @@ export function normalizarRodape(
 }
 
 /** Cópia nova do rodapé padrão (botão "restaurar padrão" do editor). */
-export function rodapePadrao(): RodapeConfig {
-  return normalizarRodape(undefined);
+export function rodapePadrao(
+  identidade: Partial<IdentidadeInstalacao> = identidadeAtual(),
+): RodapeConfig {
+  return normalizarRodape(undefined, undefined, identidade);
 }
 
 const hexValido = (valor: unknown, padrao: string) =>
@@ -426,14 +455,17 @@ const tamanhoValido = (valor: unknown, padrao: number, min: number, max: number)
  * Completa a aparência com os padrões: protege a tela se a API (ou uma
  * aparência salva antes desta versão) não trouxer algum campo do tema.
  */
-export function normalizarAparencia(aparencia: Partial<Aparencia> | null | undefined): Aparencia {
+export function normalizarAparencia(
+  aparencia: Partial<Aparencia> | null | undefined,
+  identidade: Partial<IdentidadeInstalacao> = identidadeAtual(),
+): Aparencia {
   const a = aparencia ?? {};
   const rodape = normalizarRodape(a.rodape, {
     endereco: typeof a.rodapeEndereco === 'string' ? a.rodapeEndereco : '',
     horario: typeof a.rodapeHorario === 'string' ? a.rodapeHorario : '',
     textoEntrega: typeof a.rodapeTextoEntrega === 'string' ? a.rodapeTextoEntrega : '',
     corFundo: typeof a.corRodape === 'string' ? a.corRodape : '',
-  });
+  }, identidade);
   return {
     corPrimaria: hexValido(a.corPrimaria, TEMA_PADRAO.corPrimaria),
     corSecundaria: hexValido(a.corSecundaria, TEMA_PADRAO.corSecundaria),

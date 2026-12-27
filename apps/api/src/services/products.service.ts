@@ -3,6 +3,9 @@ import { CATALOGO_SIMULADO, type ProductVariation } from '../domain/catalogo';
 import { podeGerenciarProdutos, temPermissao } from '../domain/permissions';
 import { RECORTE_EXTRA_PADRAO_CENTAVOS, faixaPrecoVigente } from '@cardgraf/regras/pricing';
 import { VALOR_PADRAO_CRIACAO_ARTE_CENTAVOS } from '@cardgraf/regras/pagamento';
+import { hojeNaLoja } from '@cardgraf/regras/datas';
+import type { ModoCatalogoInstalacao } from '@cardgraf/regras/identidade';
+import type { ProvedorIdentidade } from './installation.service';
 import type { FaixaPrecoRegistro, ProductsRepository } from '../repositories/products.repository';
 import type { Storage } from '../repositories/storage';
 import type {
@@ -70,6 +73,7 @@ export class ProductsService {
     // Acabamentos (Rodada 8B). Opcional só p/ dublês unitários antigos;
     // no sistema real o container sempre injeta o repositório.
     private finishes?: FinishesRepository,
+    private instalacao?: ProvedorIdentidade,
   ) {}
 
   private exigirAdmin(usuario: TokenPayload, acao: string) {
@@ -322,26 +326,40 @@ export class ProductsService {
   private static catalogoConfirmado = false;
   private static semeando: Promise<void> | null = null;
 
-  /** Cria a tabela simulada na primeira vez (idempotente). */
+  /**
+   * Compatibilidade de teste unitário antigo sem identidade injetada.
+   * No sistema real (container injeta identidade) NÃO semeia sozinho:
+   * catálogo nasce só pela escolha do setup (5A), para vazio/importar
+   * não ganharem preço de outra gráfica ao abrir a lista.
+   */
   async semearCatalogoSeVazio(): Promise<void> {
+    if (this.instalacao) return;
     if (ProductsService.catalogoConfirmado) return;
     if (ProductsService.semeando) return ProductsService.semeando;
-    ProductsService.semeando = this.semearCatalogo().finally(() => {
+    ProductsService.semeando = this.semearCatalogo(false).finally(() => {
       ProductsService.semeando = null;
     });
     return ProductsService.semeando;
   }
 
-  private async semearCatalogo(): Promise<void> {
+  /** Setup (5A): exemplo nasce inativo/marcado; vazio/importar, nada. */
+  async prepararCatalogoSetup(modo: ModoCatalogoInstalacao): Promise<void> {
+    if (modo !== 'exemplo') return;
+    await this.semearCatalogo(true);
+  }
+
+  private async semearCatalogo(exemplo: boolean): Promise<void> {
     if (await this.products.existeAlgum()) {
       ProductsService.catalogoConfirmado = true;
       return;
     }
     for (const item of CATALOGO_SIMULADO) {
       await this.products.criar({
-        name: item.name,
+        name: exemplo ? `Exemplo — ${item.name}` : item.name,
         category: item.category,
-        description: item.description,
+        description: exemplo
+          ? `Produto de exemplo: revise o preço antes de ativar. ${item.description}`
+          : item.description,
         basePriceCents: item.basePriceCents,
         sizes: JSON.stringify(item.sizes),
         colorOptions: JSON.stringify(item.colorOptions),
@@ -352,7 +370,8 @@ export class ProductsService {
         supportsCut: item.supportsCut ? 1 : 0,
         cutExtraPerM2Cents: item.cutExtraPerM2Cents ?? RECORTE_EXTRA_PADRAO_CENTAVOS,
         artFeeCents: VALOR_PADRAO_CRIACAO_ARTE_CENTAVOS,
-        simulated: 0,
+        active: exemplo ? 0 : 1,
+        simulated: exemplo ? 1 : 0,
         createdAt: agora(),
       });
     }
@@ -392,17 +411,21 @@ export class ProductsService {
     ]);
     // Só a administradora vê faixa inativa/futura p/ editar. Cliente e
     // equipe veem as vigentes, que são as que valem no preço.
+    const hoje = hojeNaLoja(new Date(), (await this.instalacao?.identidade())?.timezone);
     const visiveis =
       usuario && temPermissao(usuario, 'produtos.ver_interno')
         ? faixas
         : faixas.filter((f) =>
-            faixaPrecoVigente({
-              minQuantity: f.minQuantity,
-              discountPercentX100: f.discountPercentX100,
-              active: f.active === 1,
-              startsOn: f.startsOn,
-              endsOn: f.endsOn,
-            }),
+            faixaPrecoVigente(
+              {
+                minQuantity: f.minQuantity,
+                discountPercentX100: f.discountPercentX100,
+                active: f.active === 1,
+                startsOn: f.startsOn,
+                endsOn: f.endsOn,
+              },
+              hoje,
+            ),
           );
     return lista.map((p) => produtoDto(p, visiveis, this.vinculosVisiveis(vinculos, usuario)));
   }
@@ -412,14 +435,18 @@ export class ProductsService {
     await this.semearCatalogoSeVazio();
     const lista = await this.products.listarTodos();
     const vinculos = this.vinculosVisiveis(await this.vinculosDe(lista.map((p) => p.id)));
+    const hoje = hojeNaLoja(new Date(), (await this.instalacao?.identidade())?.timezone);
     const faixas = (await this.faixasDe(lista.map((p) => p.id))).filter((f) =>
-      faixaPrecoVigente({
-        minQuantity: f.minQuantity,
-        discountPercentX100: f.discountPercentX100,
-        active: f.active === 1,
-        startsOn: f.startsOn,
-        endsOn: f.endsOn,
-      }),
+      faixaPrecoVigente(
+        {
+          minQuantity: f.minQuantity,
+          discountPercentX100: f.discountPercentX100,
+          active: f.active === 1,
+          startsOn: f.startsOn,
+          endsOn: f.endsOn,
+        },
+        hoje,
+      ),
     );
     return lista.map((p) => produtoPublicoDto(p, faixas, vinculos));
   }

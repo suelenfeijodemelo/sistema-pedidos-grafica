@@ -312,7 +312,7 @@ export function TelasApp({
         {!previa && usuario && temPermissao(usuario, 'integracoes.gerenciar') && aba === 'integracoes' && (
           <AbaIntegracoes />
         )}
-        {!previa && temAlgumaPermissao(usuario, ['site.personalizar', 'site.restaurar_padrao', 'site.pontos_retirada', 'site.recuperacao_automatica']) && aba === 'personalizar' && (
+        {!previa && temAlgumaPermissao(usuario, ['site.personalizar', 'site.restaurar_padrao', 'site.pontos_retirada', 'site.recuperacao_automatica', 'site.identidade']) && aba === 'personalizar' && (
           <AbaPersonalizar
             usuario={usuario}
             aparencia={aparencia}

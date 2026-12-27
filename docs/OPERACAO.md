@@ -758,3 +758,54 @@ exportação/importação, 4C webhooks/chaves e 4D feed OLX).
    selecionar produtos do feed, ajustar o percentual, conferir
    incluídos/excluídos e baixar CSV/JSON). Produção intocada;
    produção só com a Suelen escrever `PUBLICAR`.
+
+## Registro da publicação da Rodada 5A no dev (27/12/2026)
+
+Publicado **somente no dev** em 27/12/2026, com as recomendações A da
+Fase 5 aprovadas pela Suelen (manual §70): identidade da instalação e
+nascimento neutro — o mesmo código pode ser outra gráfica sem mostrar
+CardGraf nem os contatos dela, com setup protegido por token
+temporário e catálogo inicial por escolha. Nenhum piloto real foi
+criado e nada foi cobrado.
+
+1. Testes antes de publicar: `npm run check` verde (typecheck, lint,
+   **592 testes** em 68 arquivos e build; a integração da rodada,
+   223 testes e **129 rotas**, roda dentro do check) e dry-run do
+   dev conferindo `cardgraf-db-dev`, `cardgraf-arquivos-dev`, ASSETS
+   e `APP_NAME = "CardGraf SG (dev)"` (o aviso de vars de e-mail
+   ausentes no dev é o esperado: canais desligados).
+2. Migration **V28 aplicada somente no D1 dev** `cardgraf-db-dev`,
+   aditiva (`installation_identity` + permissão sensível
+   `site.identidade` só no perfil Administradora), registrada em
+   `d1_migrations`. Retrato conferido: CardGraf SG, @cardgrafsg,
+   Recife/PE, America/Recife, prefixo CG, setup concluído.
+   Contagens preservadas antes/depois: **18 produtos, 7 pedidos,
+   7 itens, 2 usuários, 1 acabamento, 0 webhooks e 0 chaves**.
+3. Worker `cardgraf-sistema-dev` publicado na versão 53
+   (`bfaa54d5-fca8-48e6-93f1-884f1ba72110`), deployment
+   `d255d396-4648-4e85-bf22-0a9d16b1695c`, com **100% do tráfego do
+   dev**, preservando D1/R2 do dev, `JWT_SECRET` só pelo nome/binding
+   herdado (`keep_bindings` de segredos), Cron `*/30 * * * *`,
+   observability/logs, assets com tipos corretos e `_headers` em
+   `assets.config._headers` (fora do manifest), SPA
+   (`run_worker_first` só `/api/*`) e canais de e-mail/WhatsApp
+   desligados — nenhuma mensagem real foi enviada. A primeira
+   publicação (versão 52) serviu ícone/manifest dinâmicos sem
+   `nosniff`; corrigido no servidor com teste de regressão e a
+   fumaça atualizada para o ícone/manifest da identidade, e
+   republicado na versão 53.
+4. Fumaça verde com **20 conferências** contra
+   https://cardgraf-sistema-dev.cardgraf-sg.workers.dev (a primeira
+   leitura pegou propagação/cache antigo do index e repetida ficou
+   verde); `GET /api/installation` público com o retrato CardGraf,
+   `GET /api/setup/status` com `needsAdmin:false`,
+   ícone/manifest dinâmicos com tipo/cache/`nosniff` certos e
+   `GET /api/installation/settings` e `PUT /api/installation` sem
+   login em 401; canais desligados e catálogo com 18 produtos.
+5. Tabela temporária de staging `_deploy_staging_5a` (14 partes,
+   pacote conferido por SHA-256) apagada após a publicação e
+   conferida ausente, sem nenhuma `_deploy_staging*` restante.
+6. Não testado: visual/logada no aparelho da dona (Personalizar →
+   identidade da instalação, salvar e ver topo/rodapé/aba; setup de
+   instalação nova só num ambiente próprio, na Rodada 5B).
+   Produção intocada; produção só com a Suelen escrever `PUBLICAR`.

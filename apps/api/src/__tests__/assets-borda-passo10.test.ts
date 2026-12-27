@@ -21,7 +21,6 @@ import { describe, expect, it } from 'vitest';
 // nos tipos do Workers conflita com a do Node neste projeto).
 const raiz = `${decodeURIComponent(import.meta.url.replace('file://', '')).split('/apps/api/src/__tests__/')[0]}/`;
 const ler = (caminho: string): string => readFileSync(`${raiz}${caminho}`, 'utf8');
-const lerBinario = (caminho: string): Buffer => readFileSync(`${raiz}${caminho}`);
 
 const wrangler = ler('apps/api/wrangler.toml');
 const headers = ler('apps/web/public/_headers');
@@ -131,75 +130,46 @@ describe('segunda camada continua no código', () => {
 });
 
 
-describe('favicon CG e identidade da aba (Fase 1, Rodada 4)', () => {
-  it('index referencia SVG, PNGs, apple-touch, manifest e theme-color', () => {
+describe('favicon/manifest neutros e dinâmicos (Fase 5, Rodada 5A)', () => {
+  it('index aponta ícone/manifest dinâmicos da instalação, sem marca fixa', () => {
     const index = ler('apps/web/index.html');
     for (const trecho of [
-      'rel="icon" href="/favicon.svg" type="image/svg+xml"',
-      'href="/favicon-32.png" sizes="32x32"',
-      'href="/favicon-16.png" sizes="16x16"',
-      'rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180"',
-      'rel="manifest" href="/site.webmanifest"',
+      'rel="icon" href="/api/installation/icon.svg" type="image/svg+xml"',
+      'rel="apple-touch-icon" href="/api/installation/icon.svg"',
+      'rel="manifest" href="/api/installation/manifest.webmanifest"',
       'name="theme-color" content="#111111"',
-      'name="application-name" content="CardGraf SG"',
+      'name="application-name" content="Minha Gráfica"',
     ]) {
       expect(index).toContain(trecho);
     }
+    expect(index).not.toContain('CardGraf');
   });
 
-  it('SVG é o símbolo CG aprovado, com as cores da marca', () => {
+  it('SVG estático é neutro (MG), sem símbolo de outra gráfica', () => {
     const svg = ler('apps/web/public/favicon.svg');
-    expect(svg).toContain('>CG</text>');
+    expect(svg).toContain('>MG</text>');
     expect(svg).toContain('#111111');
-    expect(svg).toContain('#ff2e88');
-    expect(svg).toContain('#ffc400');
-    expect(svg).toContain('#00a8e8');
+    expect(svg).not.toContain('CardGraf');
   });
 
-  it('PNGs existem nos tamanhos declarados', () => {
-    const esperado: Record<string, number> = {
-      'favicon-16.png': 16,
-      'favicon-32.png': 32,
-      'apple-touch-icon.png': 180,
-      'icon-192.png': 192,
-      'icon-512.png': 512,
-    };
-    for (const [arquivo, tamanho] of Object.entries(esperado)) {
-      const png = lerBinario(`apps/web/public/${arquivo}`);
-      // Assinatura PNG + largura/altura no IHDR (bytes 16..24).
-      expect([...png.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
-      expect(png.readUInt32BE(16)).toBe(tamanho);
-      expect(png.readUInt32BE(20)).toBe(tamanho);
-    }
-  });
-
-  it('manifest nomeia o site e aponta os ícones grandes', () => {
+  it('manifest estático é neutro e aponta o SVG neutro', () => {
     const manifest = JSON.parse(ler('apps/web/public/site.webmanifest')) as {
       name: string;
       short_name: string;
       theme_color: string;
       icons: { src: string; sizes: string; type: string }[];
     };
-    expect(manifest.name).toContain('CardGraf SG');
-    expect(manifest.short_name).toBe('CardGraf SG');
+    expect(manifest.name).toContain('Minha Gráfica');
+    expect(manifest.short_name).toBe('Minha Gráfica');
     expect(manifest.theme_color).toBe('#111111');
     expect(manifest.icons).toEqual([
-      { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-      { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: '/favicon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
     ]);
   });
 
-  it('cache de 1 dia nos ícones/manifest, sem immutable', () => {
+  it('cache de 1 dia no favicon/manifest estáticos, sem immutable', () => {
     const blocos = blocosHeaders(headers);
-    for (const padrao of [
-      '/favicon.svg',
-      '/favicon-16.png',
-      '/favicon-32.png',
-      '/apple-touch-icon.png',
-      '/icon-192.png',
-      '/icon-512.png',
-      '/site.webmanifest',
-    ]) {
+    for (const padrao of ['/favicon.svg', '/site.webmanifest']) {
       expect(blocos.get(padrao)?.get('cache-control')).toBe('public, max-age=86400');
     }
   });

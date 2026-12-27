@@ -21,6 +21,29 @@ export const CODIGOS_ERRO = {
   PERFIL_ACESSO_JA_EXISTE: { http: 409, mensagem: 'Já existe um perfil de acesso com esse nome.' },
   USUARIO_JA_EXISTE: { http: 409, mensagem: 'Esse usuário já existe. Escolha outro.' },
   ADMIN_JA_CRIADO: { http: 409, mensagem: 'O administrador já foi criado. Faça login.' },
+  SETUP_TOKEN_INVALIDO: {
+    http: 403,
+    mensagem:
+      'Token de instalação inválido ou ausente. Confira o token temporário recebido para esta instalação e tente de novo.',
+  },
+  SETUP_TOKEN_EXPIRADO: {
+    http: 403,
+    mensagem:
+      'O token temporário de instalação expirou. Peça um novo token para concluir a primeira configuração.',
+  },
+  SETUP_JA_CONCLUIDO: {
+    http: 409,
+    mensagem: 'A primeira configuração desta instalação já foi concluída. Faça login.',
+  },
+  SETUP_EM_ANDAMENTO: {
+    http: 409,
+    mensagem:
+      'Outra primeira configuração está em andamento nesta instalação. Aguarde alguns minutos e tente de novo.',
+  },
+  IDENTIDADE_INVALIDA: {
+    http: 422,
+    mensagem: 'Confira os dados da identidade da gráfica e tente de novo.',
+  },
   EMAIL_JA_CADASTRADO: {
     http: 409,
     mensagem: 'Esse e-mail já está cadastrado. Faça login ou use outro e-mail.',
@@ -40,12 +63,12 @@ export const CODIGOS_ERRO = {
   },
   EMAIL_SOMENTE_ADMIN: {
     http: 403,
-    mensagem: 'Só a administradora pode alterar e-mail. Fale com a CardGraf.',
+    mensagem: 'Só a administradora pode alterar e-mail. Fale com a gráfica.',
   },
   EMAIL_TROCA_JA_USADA: {
     http: 403,
     mensagem:
-      'O e-mail só pode ser adicionado uma única vez por você. Para alterar, fale com a administradora da CardGraf.',
+      'O e-mail só pode ser adicionado uma única vez por você. Para alterar, fale com a administradora da gráfica.',
   },
   MENOR_DE_IDADE: {
     http: 422,
@@ -54,7 +77,7 @@ export const CODIGOS_ERRO = {
   CAMPO_TRAVADO: {
     http: 403,
     mensagem:
-      'Esse dado só pode ser definido uma vez e já foi definido. Para corrigir, fale com a administradora da CardGraf.',
+      'Esse dado só pode ser definido uma vez e já foi definido. Para corrigir, fale com a administradora da gráfica.',
   },
   ENDERECOS_LIMITE: {
     http: 422,
@@ -82,7 +105,7 @@ export const CODIGOS_ERRO = {
   EMAIL_NAO_CONFIGURADO: {
     http: 503,
     mensagem:
-      'O envio de e-mail ainda não foi ativado, então o código não vai chegar agora. Peça para a administradora confirmar seu e-mail manualmente em Perfis ou fale com a CardGraf.',
+      'O envio de e-mail ainda não foi ativado, então o código não vai chegar agora. Peça para a administradora confirmar seu e-mail manualmente em Perfis ou fale com a gráfica.',
   },
   EMAIL_ENVIO_FALHOU: {
     http: 502,
@@ -126,7 +149,7 @@ export const CODIGOS_ERRO = {
   PEDIDO_ENCERRADO: {
     http: 422,
     mensagem:
-      'Este pedido já foi encerrado (entregue ou cancelado) e não pode voltar de etapa. Fale com a CardGraf se precisar de um novo pedido.',
+      'Este pedido já foi encerrado (entregue ou cancelado) e não pode voltar de etapa. Fale com a gráfica se precisar de um novo pedido.',
   },
   RESPONSAVEL_INVALIDO: {
     http: 422,
@@ -164,7 +187,7 @@ export const CODIGOS_ERRO = {
   VALOR_MANUAL_SOMENTE_EQUIPE: {
     http: 403,
     mensagem:
-      'Valor manual é só para a equipe da CardGraf. Escolha "Pago 50%" ou "Pago" para finalizar.',
+      'Valor manual é só para a equipe da gráfica. Escolha "Pago 50%" ou "Pago" para finalizar.',
   },
   PEDIDO_VALOR_INVALIDO: {
     http: 422,
@@ -179,7 +202,7 @@ export const CODIGOS_ERRO = {
   WHATSAPP_CODIGO_NAO_CONFIGURADO: {
     http: 503,
     mensagem:
-      'O envio de código por WhatsApp ainda não foi ativado. Use o e-mail ou peça a confirmação manual para a equipe da CardGraf.',
+      'O envio de código por WhatsApp ainda não foi ativado. Use o e-mail ou peça a confirmação manual para a equipe da gráfica.',
   },
   WHATSAPP_ENVIO_FALHOU: {
     http: 502,
@@ -211,7 +234,7 @@ export const CODIGOS_ERRO = {
   PRODUTO_INATIVO: {
     http: 422,
     mensagem:
-      'Este produto está inativo e não está à venda. Escolha outro produto ou fale com a CardGraf.',
+      'Este produto está inativo e não está à venda. Escolha outro produto ou fale com a gráfica.',
   },
   OPCAO_PRODUTO_INVALIDA: {
     http: 422,
@@ -408,12 +431,12 @@ export const CODIGOS_ERRO = {
   RECIBO_ARQUIVO_DIVERGENTE: {
     http: 502,
     mensagem:
-      'O arquivo do recibo guardado não confere com o registro (hash/tamanho). Ele não foi baixado nem enviado; fale com a CardGraf.',
+      'O arquivo do recibo guardado não confere com o registro (hash/tamanho). Ele não foi baixado nem enviado; fale com a gráfica.',
   },
   RECIBO_ARQUIVO_AUSENTE: {
     http: 502,
     mensagem:
-      'O arquivo do recibo não foi encontrado no armazenamento. Ele não foi baixado nem enviado; fale com a CardGraf.',
+      'O arquivo do recibo não foi encontrado no armazenamento. Ele não foi baixado nem enviado; fale com a gráfica.',
   },
   ERRO_INTERNO: { http: 500, mensagem: 'Algo deu errado. Tente novamente.' },
 } as const;

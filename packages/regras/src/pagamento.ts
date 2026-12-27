@@ -29,7 +29,6 @@ export const VALOR_PADRAO_CRIACAO_ARTE_CENTAVOS = 4000;
 export function somarArteItensCentavos(valoresPorItem: number[]): number {
   return valoresPorItem.reduce((soma, valor) => soma + Math.max(0, Math.round(valor || 0)), 0);
 }
-export const WHATSAPP_FALE_CONOSCO = '5581996587414';
 
 /**
  * Passo 8, Rodada 2 — cada pagamento é uma linha da tabela `payments`.
@@ -273,14 +272,18 @@ export function prazoProducaoDias(
 }
 
 /**
- * Data prevista somando dias ÚTEIS no fuso da loja (America/Recife),
+ * Data prevista somando dias ÚTEIS no fuso da instalação,
  * pulando sábado, domingo e feriado nacional (Passo 9 — ver
- * ./datas.ts). dias = 0 devolve o dia da base em Recife.
+ * ./datas.ts). dias = 0 devolve o dia da base nesse fuso.
  * Ex.: sexta + 1 = segunda; quarta 24/12 + 1 = segunda 28/12
  * (25/12 é feriado e 26–27 são fim de semana).
  */
-export function dataPrevistaEntrega(diasProducao: number, hoje = new Date()): string {
-  return somarDiasUteis(diasProducao, hoje);
+export function dataPrevistaEntrega(
+  diasProducao: number,
+  hoje = new Date(),
+  fuso?: string | null,
+): string {
+  return somarDiasUteis(diasProducao, hoje, fuso);
 }
 
 /**

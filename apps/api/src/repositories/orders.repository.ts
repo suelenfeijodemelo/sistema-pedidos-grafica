@@ -98,7 +98,7 @@ export interface OrdersRepository {
   /**
    * Passo 9: grava pedido + itens + pagamentos iniciais num único
    * batch transacional (tudo junto ou nada) e já troca o código
-   * temporário pelo CG-#### dentro da mesma transação. Opcional na
+   * temporário pelo prefixo da instalação (ex.: PED-####) dentro da mesma transação. Opcional na
    * interface só para os fakes antigos de teste unitário; a
    * implementação real (Drizzle/D1) sempre tem.
    */
@@ -109,6 +109,8 @@ export interface OrdersRepository {
     responsaveis?: Omit<typeof schema.orderStageAssignments.$inferInsert, 'orderId'>[],
     /** Retratos de acabamento por item, na mesma ordem dos itens (8B). */
     acabamentosPorItem?: NovoRetratoAcabamento[][],
+    /** Prefixo dos pedidos novos da instalação (5A); antigos intactos. */
+    prefixoPedido?: string,
   ): Promise<{ pedido: PedidoRegistro; pagamentos: PagamentoRegistro[] }>;
   /** Pedido já criado com esta chave de idempotência (Passo 9). */
   buscarPorChaveIdempotencia?(chave: string): Promise<PedidoRegistro | undefined>;
@@ -538,7 +540,7 @@ export class DrizzleOrdersRepository implements OrdersRepository {
    *
    * Itens/pagamentos apontam para o pedido por subconsulta no código
    * temporário único (o id só existe depois do INSERT, mas tudo vai
-   * na mesma transação) e o código final CG-#### também nasce dentro
+   * na mesma transação) e o código final com o prefixo da instalação também nasce dentro
    * do batch. Itens em lotes de 4 pelo limite de variáveis do D1.
    */
   async criarPedidoCompleto(
@@ -547,6 +549,7 @@ export class DrizzleOrdersRepository implements OrdersRepository {
     pagamentos: Omit<typeof schema.payments.$inferInsert, 'orderId'>[],
     responsaveis: Omit<typeof schema.orderStageAssignments.$inferInsert, 'orderId'>[] = [],
     acabamentosPorItem: NovoRetratoAcabamento[][] = [],
+    prefixoPedido = 'PED',
   ) {
     const idDoPedido = sql`(SELECT id FROM orders WHERE code = ${pedido.code})`;
     const ITENS_POR_LOTE = 4;
@@ -606,7 +609,7 @@ export class DrizzleOrdersRepository implements OrdersRepository {
     comandos.push(
       this.db
         .update(schema.orders)
-        .set({ code: sql`'CG-' || printf('%04d', id)` })
+        .set({ code: sql`${prefixoPedido} || '-' || printf('%04d', id)` })
         .where(eq(schema.orders.code, pedido.code))
         .returning(),
     );

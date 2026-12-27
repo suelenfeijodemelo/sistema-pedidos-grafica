@@ -1,5 +1,6 @@
 import { AppError } from '../http/errors';
 import { normalizarWhatsappBr } from '../domain/whatsapp';
+import type { ProvedorIdentidade } from './installation.service';
 
 /**
  * whatsapp-codigo.service.ts — código de verificação por WhatsApp (WAHA).
@@ -39,6 +40,7 @@ export class WhatsappCodigoService {
   constructor(
     config: ConfigWhatsappCodigo = {},
     private readonly buscar: FetchWhatsapp = (url, init) => fetch(url, init),
+    private readonly instalacao?: ProvedorIdentidade,
   ) {
     this.baseUrl = (config.baseUrl ?? '').trim().replace(/\/+$/, '');
     this.apiKey = (config.apiKey ?? '').trim();
@@ -54,6 +56,12 @@ export class WhatsappCodigoService {
     } catch {
       return false;
     }
+  }
+
+  private async nomeGrafica(): Promise<string> {
+    return this.instalacao
+      ? (await this.instalacao.identidade()).shortName
+      : 'Minha Gráfica';
   }
 
   /** Envia texto pelo WAHA; sem configuração, não finge envio. */
@@ -123,14 +131,15 @@ export class WhatsappCodigoService {
     return { configurado: true, enviado: true };
   }
 
-  enviarCodigoVerificacao(
+  async enviarCodigoVerificacao(
     numeroWhatsapp: string,
     nome: string,
     codigo: string,
   ): Promise<ResultadoEnvioWhatsapp> {
+    const grafica = await this.nomeGrafica();
     return this.enviarTexto(
       numeroWhatsapp,
-      `Olá, ${primeiroNome(nome)}! Seu código de confirmação da CardGraf SG é: *${codigo}*\n` +
+      `Olá, ${primeiroNome(nome)}! Seu código de confirmação da ${grafica} é: *${codigo}*\n` +
         'Ele vale por 30 minutos. Digite o código na tela de cadastro para ativar sua conta.\n' +
         'Se você não fez esse cadastro, ignore esta mensagem.',
     );
@@ -141,28 +150,30 @@ export class WhatsappCodigoService {
    * leva a senha temporária — ela é informada pela equipe por outro
    * caminho e trocada no primeiro acesso.
    */
-  enviarAvisoSenhaRedefinida(
+  async enviarAvisoSenhaRedefinida(
     numeroWhatsapp: string,
     nome: string,
   ): Promise<ResultadoEnvioWhatsapp> {
+    const grafica = await this.nomeGrafica();
     return this.enviarTexto(
       numeroWhatsapp,
-      `Olá, ${primeiroNome(nome)}! A administradora da CardGraf redefiniu a senha da sua conta ` +
+      `Olá, ${primeiroNome(nome)}! A administradora da ${grafica} redefiniu a senha da sua conta ` +
         'e encerrou as sessões abertas.\n' +
         'Entre com a senha temporária informada pela equipe e troque por uma senha definitiva ' +
         'logo no primeiro acesso: o sistema só libera o uso depois da troca.\n' +
-        'Se você não reconhece essa redefinição, fale com a CardGraf agora.',
+        `Se você não reconhece essa redefinição, fale com a ${grafica} agora.`,
     );
   }
 
-  enviarCodigoRecuperacao(
+  async enviarCodigoRecuperacao(
     numeroWhatsapp: string,
     nome: string,
     codigo: string,
   ): Promise<ResultadoEnvioWhatsapp> {
+    const grafica = await this.nomeGrafica();
     return this.enviarTexto(
       numeroWhatsapp,
-      `Olá, ${primeiroNome(nome)}! Seu código para criar uma nova senha na CardGraf SG é: *${codigo}*\n` +
+      `Olá, ${primeiroNome(nome)}! Seu código para criar uma nova senha na ${grafica} é: *${codigo}*\n` +
         'Ele vale por 30 minutos.\n' +
         'Se você não pediu a recuperação de senha, ignore esta mensagem: sua senha continua a mesma.',
     );
@@ -170,14 +181,21 @@ export class WhatsappCodigoService {
 }
 
 /** Monta o serviço a partir dos bindings/variáveis de ambiente. */
-export function criarWhatsappCodigoService(env: {
+export function criarWhatsappCodigoService(
+  env: {
   WAHA_BASE_URL?: string;
   WAHA_API_KEY?: string;
-  WAHA_SESSION?: string;
-}): WhatsappCodigoService {
-  return new WhatsappCodigoService({
-    baseUrl: env.WAHA_BASE_URL,
-    apiKey: env.WAHA_API_KEY,
-    session: env.WAHA_SESSION,
-  });
+    WAHA_SESSION?: string;
+  },
+  instalacao?: ProvedorIdentidade,
+): WhatsappCodigoService {
+  return new WhatsappCodigoService(
+    {
+      baseUrl: env.WAHA_BASE_URL,
+      apiKey: env.WAHA_API_KEY,
+      session: env.WAHA_SESSION,
+    },
+    undefined,
+    instalacao,
+  );
 }

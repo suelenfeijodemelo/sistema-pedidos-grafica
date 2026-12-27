@@ -18,6 +18,7 @@ import {
   prazoProducaoDias,
   tipoPessoaPorDocumento,
 } from '@cardgraf/regras/pagamento';
+import { codigoPedidoIdentidade } from '@cardgraf/regras/identidade';
 import { parseVariations } from '../dto/products.dto';
 import { statusesIniciaisPedido } from '@cardgraf/regras/status';
 import { AVISO_PRAZO_PRODUCAO } from '../domain/rodape';
@@ -257,7 +258,7 @@ export class CriarPedidoService extends PedidosBase {
       if (registro.active !== 1) {
         throw new BusinessRuleError(
           'PRODUTO_INATIVO',
-          `"${registro.name}" está inativo e não está à venda. Escolha outro produto ou fale com a CardGraf.`,
+          `"${registro.name}" está inativo e não está à venda. Escolha outro produto ou fale com a gráfica.`,
         );
       }
       const produto = produtoDto(registro, faixasPreco);
@@ -862,6 +863,7 @@ export class CriarPedidoService extends PedidosBase {
           pagamentosIniciais,
           responsaveisIniciais,
           retratosGravaveis,
+          (await this.identidadeAtual()).orderPrefix,
         );
         pedido = gravado.pedido;
         pagamentosCriados = gravado.pagamentos;
@@ -876,7 +878,7 @@ export class CriarPedidoService extends PedidosBase {
       // Repositório falso de teste unitário antigo, sem batch: caminho
       // sequencial equivalente (produção/dev sempre usam o batch).
       pedido = await this.orders.criar(dadosPedido);
-      const codigoLegado = `CG-${String(pedido.id).padStart(4, '0')}`;
+      const codigoLegado = codigoPedidoIdentidade(await this.identidadeAtual(), pedido.id);
       await this.orders.atualizar(pedido.id, { code: codigoLegado });
       pedido = { ...pedido, code: codigoLegado };
       await this.orders.inserirItens(itensGravaveis.map((i) => ({ ...i, orderId: pedido.id })));
@@ -920,7 +922,7 @@ export class CriarPedidoService extends PedidosBase {
       await this.notifications?.notificarPedido(usuario, criado, {
         tipo: 'pedido_em_verificacao',
         titulo: `Pedido em verificação: ${codigo}`,
-        mensagem: `Criação de arte contratada: o pedido entra em verificação (independente do valor pago); o designer entra em contato até ${dataPrevistaEntrega(1, new Date(criadoEm))} (1 dia útil) e a arte fica para aprovação até ${dataPrevistaEntrega(4, new Date(criadoEm))} (4 dias úteis).`,
+        mensagem: `Criação de arte contratada: o pedido entra em verificação (independente do valor pago); o designer entra em contato até ${dataPrevistaEntrega(1, new Date(criadoEm), await this.fusoAtual())} (1 dia útil) e a arte fica para aprovação até ${dataPrevistaEntrega(4, new Date(criadoEm), await this.fusoAtual())} (4 dias úteis).`,
         dedupe: `pedido_em_verificacao:${pedido.id}`,
       });
     } else if (statusInicial === 'pagamento_pendente_aprovacao' && !ehCliente) {

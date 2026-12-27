@@ -25,4 +25,9 @@ export interface Bindings {
   WAHA_SESSION?: string; // padrão "default"
   // Só testes locais: '1' enfileira webhook sem chamar endereço externo.
   WEBHOOKS_DESATIVADOS?: string;
+  // Setup de instalação nova (5A): token temporário como segredo do
+  // ambiente OU hash+expiração gravados no banco pelo provisionamento.
+  // Nunca no wrangler.toml/código; depois do setup ele é recusado.
+  SETUP_TOKEN?: string;
+  SETUP_TOKEN_EXPIRES_AT?: string;
 }

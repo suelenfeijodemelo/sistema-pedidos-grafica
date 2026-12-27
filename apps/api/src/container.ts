@@ -13,6 +13,7 @@ import { DrizzleExternalNotificationsRepository } from './repositories/external-
 import { DrizzleReceiptsRepository } from './repositories/receipts.repository';
 import { DrizzleDadosRepository } from './repositories/dados.repository';
 import { DrizzleIntegracoesRepository } from './repositories/integracoes.repository';
+import { DrizzleInstallationRepository } from './repositories/installation.repository';
 import { NotificacoesExternasService } from './services/notificacoes-externas.service';
 import { ConfigService } from './services/config.service';
 import { AuthService } from './services/auth.service';
@@ -28,6 +29,7 @@ import { DadosService } from './services/dados.service';
 import { IntegracoesService } from './services/integracoes.service';
 import { criarEmailService } from './services/email.service';
 import { criarWhatsappCodigoService } from './services/whatsapp-codigo.service';
+import { InstallationService } from './services/installation.service';
 
 /**
  * Injeção de dependências simples: monta repositories -> services.
@@ -49,11 +51,16 @@ export function criarServicos(
   const ordersRepo = new DrizzleOrdersRepository(db);
   const configRepo = new DrizzleConfigRepository(db);
 
-  const products = new ProductsService(productsRepo, storage, finishesRepo);
+  const instalacao = new InstallationService(new DrizzleInstallationRepository(db), {
+    token: env.SETUP_TOKEN,
+    expiresAt: env.SETUP_TOKEN_EXPIRES_AT,
+    appName: env.APP_NAME,
+  });
+  const products = new ProductsService(productsRepo, storage, finishesRepo, instalacao);
   // Canais externos compartilhados: códigos (auth) e avisos ao cliente
   // (pedido registrado/status) usam o mesmo Brevo/WAHA configurado.
-  const emailService = criarEmailService(env);
-  const whatsappService = criarWhatsappCodigoService(env);
+  const emailService = criarEmailService(env, instalacao);
+  const whatsappService = criarWhatsappCodigoService(env, instalacao);
   const notificacoesExternas = new NotificacoesExternasService(
     new DrizzleExternalNotificationsRepository(db),
     emailService,
@@ -61,11 +68,13 @@ export function criarServicos(
     configRepo,
     usersRepo,
     agendarPosResposta,
+    instalacao,
   );
   const notifications = new NotificationsService(
     new DrizzleNotificationsRepository(db),
     usersRepo,
     ordersRepo,
+    instalacao,
   );
   // Recibo de entrega (3B): repositório próprio + fonte do PDF p/ o
   // worker da fila conferir vigente/hash antes de anexar no e-mail.
@@ -89,12 +98,14 @@ export function criarServicos(
     finishesRepo,
     receiptsRepo,
     integracoes,
+    instalacao,
   );
   return {
+    instalacao,
     auth: new AuthService(
       usersRepo,
       env.JWT_SECRET,
-      () => products.semearCatalogoSeVazio(),
+      (modo) => products.prepararCatalogoSetup(modo ?? 'vazio'),
       configRepo,
       notifications,
       // E-mail plugável (Resend/Brevo) pelas variáveis EMAIL_*; sem
@@ -105,6 +116,7 @@ export function criarServicos(
       whatsappService,
       // Contador persistente de falhas de login (Rodada D, V16).
       new DrizzleLoginAttemptsRepository(db),
+      instalacao,
     ),
     users: new UsersService(
       usersRepo,
@@ -118,10 +130,10 @@ export function criarServicos(
     finishes: new FinishesService(finishesRepo, storage),
     statuses: new StatusesService(statusesRepo, ordersRepo),
     // storage = R2 (FILES): imagens de aparência moram lá (Rodada C).
-    config: new ConfigService(configRepo, ordersRepo, notifications, usersRepo, storage),
+    config: new ConfigService(configRepo, ordersRepo, notifications, usersRepo, storage, instalacao),
     cep: new CepService(),
     // Exportação/importação (4B): registro sem conteúdo do arquivo.
-    dados: new DadosService(new DrizzleDadosRepository(db), productsRepo, finishesRepo),
+    dados: new DadosService(new DrizzleDadosRepository(db), productsRepo, finishesRepo, instalacao),
     integracoes,
     notifications,
     notificacoesExternas,

@@ -18,7 +18,9 @@ import type {
   Usuario,
   VersaoAparencia,
 } from '../types';
-import logoCardGraf from '../assets/logo-cardgraf.svg';
+import { IdentidadeInstalacaoForm } from './IdentidadeInstalacaoForm';
+import { useIdentidade } from '../contexts/IdentidadeContext';
+import { ICONE_INSTALACAO_URL } from '../utils/identidade-atual';
 import { normalizarAparencia, variaveisTema } from '../utils/tema';
 import { preservarInterruptoresAvisos } from '../utils/restauracao-personalizar';
 import { dataBR, reais } from '../utils/format';
@@ -59,11 +61,13 @@ export function AbaPersonalizar({
   const podeRestaurar = temPermissao(usuario, 'site.restaurar_padrao');
   const podePontos = temPermissao(usuario, 'site.pontos_retirada');
   const podeRecuperacao = temPermissao(usuario, 'site.recuperacao_automatica');
+  const podeIdentidade = temPermissao(usuario, 'site.identidade');
+  const { identidade } = useIdentidade();
   const [form, setForm] = useState<Aparencia | null>(() =>
-    aparencia ? normalizarAparencia(aparencia) : null,
+    aparencia ? normalizarAparencia(aparencia, identidade) : null,
   );
   const [publicado, setPublicado] = useState<Aparencia | null>(() =>
-    aparencia ? normalizarAparencia(aparencia) : null,
+    aparencia ? normalizarAparencia(aparencia, identidade) : null,
   );
   const [rascunho, setRascunho] = useState<RascunhoAparencia | null>(null);
   const [versoes, setVersoes] = useState<VersaoAparencia[]>([]);
@@ -138,7 +142,7 @@ export function AbaPersonalizar({
   useEffect(() => {
     if (aparencia && !formPreenchidoRef.current) {
       formPreenchidoRef.current = true;
-      setForm(normalizarAparencia(aparencia));
+      setForm(normalizarAparencia(aparencia, identidade));
     }
   }, [aparencia]);
   const editorCarregadoRef = useRef(false);
@@ -148,14 +152,14 @@ export function AbaPersonalizar({
     configService
       .editorAparencia()
       .then((editor) => {
-        const publicadoNormalizado = normalizarAparencia(editor.published);
+        const publicadoNormalizado = normalizarAparencia(editor.published, identidade);
         setPublicado(publicadoNormalizado);
         setRascunho(editor.draft);
         setVersoes(editor.versions);
         formPreenchidoRef.current = true;
         setForm(
           editor.draft
-            ? normalizarAparencia(editor.draft.appearance)
+            ? normalizarAparencia(editor.draft.appearance, identidade)
             : publicadoNormalizado,
         );
         aoSalvarAparencia(publicadoNormalizado);
@@ -266,7 +270,7 @@ export function AbaPersonalizar({
     try {
       const dataUrl = await comprimirImagemDoAparelho(arquivo, destino === 'logo' ? 512 : 1600);
       const r = await configService.enviarImagemAparencia(destino, dataUrl, true);
-      const salva = normalizarAparencia(r.appearance);
+      const salva = normalizarAparencia(r.appearance, identidade);
       setForm((atual) =>
         atual
           ? {
@@ -382,7 +386,7 @@ export function AbaPersonalizar({
     setProcessandoEditor(true);
     try {
       const r = await configService.publicarRascunhoAparencia();
-      const aplicada = normalizarAparencia(r.appearance);
+      const aplicada = normalizarAparencia(r.appearance, identidade);
       setPublicado(aplicada);
       setForm(aplicada);
       setRascunho(null);
@@ -402,7 +406,7 @@ export function AbaPersonalizar({
     setProcessandoEditor(true);
     try {
       const r = await configService.descartarRascunhoAparencia();
-      const aplicada = normalizarAparencia(r.appearance);
+      const aplicada = normalizarAparencia(r.appearance, identidade);
       setPublicado(aplicada);
       setForm(aplicada);
       setRascunho(null);
@@ -422,7 +426,7 @@ export function AbaPersonalizar({
     setProcessandoEditor(true);
     try {
       const r = await configService.voltarVersaoAparencia(versaoParaVoltar.id);
-      const aplicada = normalizarAparencia(r.appearance);
+      const aplicada = normalizarAparencia(r.appearance, identidade);
       setPublicado(aplicada);
       setForm(aplicada);
       setRascunho(null);
@@ -446,7 +450,7 @@ export function AbaPersonalizar({
         notificacoesEmailAtivas: form.notificacoesEmailAtivas,
         notificacoesWhatsappAtivas: form.notificacoesWhatsappAtivas,
       });
-      const aplicada = normalizarAparencia(r.appearance);
+      const aplicada = normalizarAparencia(r.appearance, identidade);
       setPublicado(aplicada);
       aoSalvarAparencia(aplicada);
       toasts.sucesso('Avisos ao cliente salvos!');
@@ -463,7 +467,7 @@ export function AbaPersonalizar({
     setProcessandoRestauracao(true);
     try {
       const r = await configService.restaurarPadraoPersonalizar(formularioAtual);
-      const aplicada = normalizarAparencia(r.appearance);
+      const aplicada = normalizarAparencia(r.appearance, identidade);
       // Interruptor de aviso mexido e não salvo continua na tela.
       setForm(preservarInterruptoresAvisos(aplicada, formularioAtual));
       setPublicado(aplicada);
@@ -476,7 +480,7 @@ export function AbaPersonalizar({
       setModalRestauracao(null);
       void configService.versoesAparencia().then((v) => setVersoes(v.versions)).catch(() => undefined);
       toasts.sucesso(
-        'Padrão CardGraf restaurado! A cópia anterior ficou guardada em “Desfazer restauração”.',
+        'Padrão da instalação restaurado! A cópia anterior ficou guardada em “Desfazer restauração”.',
       );
     } catch (erro) {
       toasts.erro(erro, 'Erro ao restaurar o padrão da personalização');
@@ -491,7 +495,7 @@ export function AbaPersonalizar({
     setProcessandoRestauracao(true);
     try {
       const r = await configService.desfazerRestauracaoPersonalizar();
-      const aplicada = normalizarAparencia(r.appearance);
+      const aplicada = normalizarAparencia(r.appearance, identidade);
       setForm(preservarInterruptoresAvisos(aplicada, formularioAtual));
       setPublicado(aplicada);
       setRascunho(null);
@@ -514,7 +518,7 @@ export function AbaPersonalizar({
     ? new Intl.DateTimeFormat('pt-BR', {
         dateStyle: 'short',
         timeStyle: 'short',
-        timeZone: 'America/Recife',
+        timeZone: identidade.timezone,
       }).format(new Date(copiaRestauracao.backupCriadoEm))
     : null;
 
@@ -576,7 +580,7 @@ export function AbaPersonalizar({
     new Intl.DateTimeFormat('pt-BR', {
       dateStyle: 'short',
       timeStyle: 'short',
-      timeZone: 'America/Recife',
+      timeZone: identidade.timezone,
     }).format(new Date(iso));
 
   /** Área clicável da prévia: destaque, teclado (Enter/Espaço) e 44px+. */
@@ -640,7 +644,7 @@ export function AbaPersonalizar({
             disabled={!podeRestaurar || processandoRestauracao || enviandoImagem !== null}
             onClick={() => setModalRestauracao('restaurar')}
           >
-            Restaurar padrão CardGraf
+            Restaurar padrão da instalação
           </Botao>
         </div>
         <p className="cg-descricao" role="status">
@@ -706,6 +710,8 @@ export function AbaPersonalizar({
         </nav>
       </section>
 
+      {podeIdentidade && <IdentidadeInstalacaoForm />}
+
       <div
         data-layout-editor={layoutEditor.modo}
         className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_420px]"
@@ -739,8 +745,8 @@ export function AbaPersonalizar({
               'logo',
               'Logomarca',
               <div className="cg-card flex min-h-11 items-center gap-3 rounded-3xl p-4 shadow">
-                <img src={form.logoUrl || logoCardGraf} alt="" className="h-14 w-14 rounded-2xl object-cover" />
-                <span className="cg-titulo">CardGraf SG</span>
+                <img src={form.logoUrl || ICONE_INSTALACAO_URL} alt="" className="h-14 w-14 rounded-2xl object-cover" />
+                <span className="cg-titulo">{identidade.shortName}</span>
               </div>,
             )}
             {areaPrevia(
@@ -845,12 +851,12 @@ export function AbaPersonalizar({
         <h4 className="cg-titulo">Logomarca no letreiro do topo</h4>
         <div className="flex flex-wrap items-center gap-3">
           <img
-            src={form.logoUrl || logoCardGraf}
-            alt="Logomarca CardGraf SG"
+            src={form.logoUrl || ICONE_INSTALACAO_URL}
+            alt={`Logomarca ${identidade.shortName}`}
             className="h-16 w-16 rounded-2xl object-cover"
           />
           <div className="min-w-0 flex-1 basis-56 space-y-2">
-            <Campo rotulo="URL da logomarca (vazio = logo CardGraf padrão)">
+            <Campo rotulo="URL da logomarca (vazio = ícone com as iniciais da gráfica)">
               <input className={classeInput} placeholder="https://..." {...campo('logoUrl')} />
             </Campo>
             <p className="cg-descricao">
@@ -1068,7 +1074,7 @@ export function AbaPersonalizar({
                 className={classeInput}
                 value={editandoPonto.address}
                 onChange={(e) => setEditandoPonto({ ...editandoPonto, address: e.target.value })}
-                placeholder="Rua, número, bairro, cidade/PE"
+                placeholder="Rua, número, bairro, cidade/UF"
               />
             </Campo>
             <Campo rotulo="Observações (horário etc.)">
@@ -1095,7 +1101,7 @@ export function AbaPersonalizar({
               value={novoPonto.name}
               onChange={(e) => setNovoPonto({ ...novoPonto, name: e.target.value })}
               required
-              placeholder="Ex.: Retirada no Pina"
+              placeholder="Ex.: Retirada na loja"
             />
           </Campo>
           <Campo rotulo="Endereço">
@@ -1322,7 +1328,7 @@ export function AbaPersonalizar({
       )}
         {modalRestauracao === 'restaurar' && (
           <ModalConfirmacao
-            titulo="Restaurar padrão CardGraf?"
+            titulo="Restaurar padrão da instalação?"
             rotuloConfirmar="Restaurar padrão"
             processando={processandoRestauracao}
             aoCancelar={() => setModalRestauracao(null)}

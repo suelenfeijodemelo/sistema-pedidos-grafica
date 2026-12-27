@@ -190,7 +190,7 @@ describe('feed OLX (4D)', () => {
       corpo: { format: 'csv', previewHash: salva.previewHash },
     });
     expect(csv.status).toBe(200);
-    expect(csv.cabecalhos.get('content-disposition')).toContain('cardgraf-feed-olx');
+    expect(csv.cabecalhos.get('content-disposition')).toContain('cardgraf-sg-feed-olx') // slug da identidade;
     expect(csv.cabecalhos.get('cache-control')).toContain('no-store');
     expect(csv.texto).toContain('id_externo;titulo;categoria');
     expect(csv.texto).toContain('Tag 5x9');
@@ -209,7 +209,7 @@ describe('feed OLX (4D)', () => {
     expect(feed.generatedAt).toBeTruthy();
     expect(feed.products).toHaveLength(1);
     expect(feed.products[0]).toMatchObject({
-      externalId: `cardgraf-${tag.id}`,
+      externalId: `cardgraf-sg-${tag.id}`, // slug da identidade
       priceFromCents: 6336,
       catalogPriceFromCents: 5760,
       availability: 'sob_encomenda',

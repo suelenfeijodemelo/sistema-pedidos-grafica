@@ -311,12 +311,12 @@ export function estadoPrazo(pedido: {
 }
 
 /**
- * "Hoje" para prazo/atrasado segue o fuso da loja (America/Recife,
- * Passo 9): às 21h30 de Recife o UTC já virou o dia, mas na loja
+ * "Hoje" para prazo/atrasado segue o fuso da instalação
+ * (Passo 9): às 21h30 locais o UTC já virou o dia, mas na loja
  * ainda é o mesmo dia — o pedido não fica atrasado antes da hora.
  */
-export function hojeISO(agora = new Date()): string {
-  return hojeNaLoja(agora);
+export function hojeISO(agora = new Date(), fuso?: string | null): string {
+  return hojeNaLoja(agora, fuso);
 }
 
 /**

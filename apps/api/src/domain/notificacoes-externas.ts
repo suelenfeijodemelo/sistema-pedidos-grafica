@@ -1,4 +1,10 @@
 import { statusCliente, type StatusCliente } from '@cardgraf/regras/status';
+import {
+  cidadeUfIdentidade,
+  linkWhatsappIdentidade,
+  normalizarIdentidade,
+  type IdentidadeInstalacao,
+} from '@cardgraf/regras/identidade';
 
 /**
  * Notificações externas ao cliente (e-mail Brevo + WhatsApp WAHA).
@@ -97,10 +103,20 @@ export interface PedidoExterno {
     currentStep: number | null;
   };
   items: ItemOrcamentoExterno[];
+  /** Retrato da identidade no enfileiramento (5A); antigo = neutro. */
+  identidade?: Partial<IdentidadeInstalacao>;
 }
 
-export const LINK_FALE_CONOSCO = 'https://wa.me/5581996587414';
-export const LINK_SISTEMA = 'https://cardgraf-sistema.cardgraf-sg.workers.dev';
+const identidadeDoPedido = (pedido: PedidoExterno) => normalizarIdentidade(pedido.identidade);
+const linhasContatoPedido = (pedido: PedidoExterno): string[] => {
+  const identidade = identidadeDoPedido(pedido);
+  const linhas: string[] = [];
+  if (identidade.publicUrl) linhas.push(`Acompanhe seu pedido: ${identidade.publicUrl}`);
+  const whatsapp = linkWhatsappIdentidade(identidade);
+  if (whatsapp) linhas.push(`Fale conosco no WhatsApp: ${whatsapp}`);
+  if (identidade.instagram) linhas.push(`Instagram: ${identidade.instagram}`);
+  return linhas;
+};
 
 export const reais = (centavos: number): string =>
   (centavos / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -286,7 +302,7 @@ export function proximoPassoStatus(status: string): string {
 
 function linhasResumo(pedido: PedidoExterno): string[] {
   const linhas = [
-    `Pedido ${pedido.code} — CardGraf SG`,
+    `Pedido ${pedido.code} — ${identidadeDoPedido(pedido).shortName}`,
     `Cliente: ${pedido.clientName}`,
     '',
     ...pedido.items.flatMap((i) => [
@@ -333,8 +349,10 @@ function linhasResumo(pedido: PedidoExterno): string[] {
 
 /** Linhas do orçamento em PDF (mesmos dados do orçamento da tela). */
 export function linhasOrcamentoPdf(pedido: PedidoExterno): string[] {
+  const identidade = identidadeDoPedido(pedido);
+  const cidadeUf = cidadeUfIdentidade(identidade);
   return [
-    'CARD GRAF SG — Gráfica Online • Recife',
+    `${identidade.businessName.toUpperCase()} — Gráfica Online${cidadeUf ? ` • ${cidadeUf}` : ''}`,
     `ORÇAMENTO ${pedido.code}`,
     ...linhasResumo(pedido).slice(1),
     '',
@@ -342,7 +360,10 @@ export function linhasOrcamentoPdf(pedido: PedidoExterno): string[] {
       .steps.map((e) => e.label)
       .join(' -> ')}`,
     'O prazo de produção conta após a aprovação da arte e a confirmação de pagamento.',
-    'Instagram: @cardgrafsg',
+    ...(identidade.legalName ? [`Razão social: ${identidade.legalName}`] : []),
+    ...(identidade.document ? [`CPF/CNPJ: ${identidade.document}`] : []),
+    ...(identidade.address ? [`Endereço: ${identidade.address}`] : []),
+    ...linhasContatoPedido(pedido).filter((linha) => !linha.startsWith('Acompanhe')),
   ];
 }
 
@@ -362,24 +383,23 @@ const htmlDeLinhas = (linhas: string[]) =>
 
 /** Pedido registrado: e-mail com resumo (+ PDF anexo) e aviso no WhatsApp. */
 export function mensagemPedidoRegistrado(pedido: PedidoExterno): MensagemExterna {
+  const identidade = identidadeDoPedido(pedido);
   const nome = primeiroNome(pedido.clientName);
   const linhas = [
-    `Olá, ${nome}! Seu pedido foi registrado na CardGraf SG.`,
+    `Olá, ${nome}! Seu pedido foi registrado na ${identidade.shortName}.`,
     '',
     ...linhasResumo(pedido),
     '',
     proximoPassoPedido(pedido),
     'O orçamento em PDF vai anexo a este e-mail.',
-    `Acompanhe seu pedido: ${LINK_SISTEMA}`,
-    `Fale conosco no WhatsApp: ${LINK_FALE_CONOSCO}`,
-    'Instagram: @cardgrafsg',
+    ...linhasContatoPedido(pedido),
   ];
   return {
-    assunto: `CardGraf SG — pedido ${pedido.code} registrado (orçamento em PDF anexo)`,
+    assunto: `${identidade.shortName} — pedido ${pedido.code} registrado (orçamento em PDF anexo)`,
     texto: linhas.join('\n'),
     html: htmlDeLinhas(linhas),
     whatsapp:
-      `Olá, ${nome}! Seu pedido *${pedido.code}* foi registrado na CardGraf SG.\n` +
+      `Olá, ${nome}! Seu pedido *${pedido.code}* foi registrado na ${identidade.shortName}.\n` +
       pedido.items
         .flatMap((i) => linhasAcabamentosExternas(i).map((linha) => linha.trim()))
         .map((linha) => `${linha}\n`)
@@ -390,8 +410,7 @@ export function mensagemPedidoRegistrado(pedido: PedidoExterno): MensagemExterna
       `Total: *${reais(pedido.totalCents)}*\n` +
       `${textoFaltaPagarExterno(pedido)}\n` +
       `${textoEtapaAtual(pedido)}\n` +
-      `${proximoPassoPedido(pedido)}\n` +
-      `Acompanhe: ${LINK_SISTEMA}`,
+      `${proximoPassoPedido(pedido)}${identidade.publicUrl ? `\nAcompanhe: ${identidade.publicUrl}` : ''}`,
   };
 }
 
@@ -401,6 +420,7 @@ export function mensagemStatusAlterado(
   statusAnterior: string,
   rotuloNovo?: string,
 ): MensagemExterna {
+  const identidade = identidadeDoPedido(pedido);
   const nome = primeiroNome(pedido.clientName);
   void statusAnterior;
   void rotuloNovo;
@@ -417,20 +437,17 @@ export function mensagemStatusAlterado(
     ...(pedido.dueDate ? [`Previsão de entrega: ${pedido.dueDate}`] : []),
     '',
     proximoPassoPedido(pedido),
-    `Acompanhe seu pedido: ${LINK_SISTEMA}`,
-    `Fale conosco no WhatsApp: ${LINK_FALE_CONOSCO}`,
-    'Instagram: @cardgrafsg',
+    ...linhasContatoPedido(pedido),
   ];
   return {
-    assunto: `CardGraf SG — pedido ${pedido.code}: ${rotulo}`,
+    assunto: `${identidade.shortName} — pedido ${pedido.code}: ${rotulo}`,
     texto: linhas.join('\n'),
     html: htmlDeLinhas(linhas),
     whatsapp:
       `Olá, ${nome}! Seu pedido *${pedido.code}* mudou de status: *${rotulo}*.\n` +
       `${textoEtapaAtual(pedido)}\n` +
       `${textoFaltaPagarExterno(pedido)}\n` +
-      `${proximoPassoPedido(pedido)}\n` +
-      `Acompanhe: ${LINK_SISTEMA}`,
+      `${proximoPassoPedido(pedido)}${identidade.publicUrl ? `\nAcompanhe: ${identidade.publicUrl}` : ''}`,
   };
 }
 

@@ -1,17 +1,30 @@
 import { Botao, classeModal, classeModalFundo } from './ui';
+import { useIdentidade } from '../contexts/IdentidadeContext';
+import { cidadeUfIdentidade, linhasContatoIdentidade } from '@cardgraf/regras/identidade';
 
 /** Textos LGPD em pt-BR (versão 2026-12-13) + pop-up de aceite registrado. */
 export const VERSAO_LGPD = '2026-12-13';
 
 export function TextoTermos() {
+  const { identidade } = useIdentidade();
+  const cidadeUf = cidadeUfIdentidade(identidade);
+  const contatos = linhasContatoIdentidade(identidade);
+  const dadosLegais = [
+    identidade.legalName ? `Razão social: ${identidade.legalName}.` : '',
+    identidade.document ? `Documento: ${identidade.document}.` : '',
+    identidade.address ? `Endereço: ${identidade.address}.` : '',
+  ].filter(Boolean);
   return (
     <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1 text-left cg-descricao">
-      <h3 className="cg-titulo">Termos de Uso — CardGraf SG</h3>
+      <h3 className="cg-titulo">Termos de Uso — {identidade.businessName}</h3>
       <p>
-        Ao usar o Sistema de Pedidos da CardGraf SG (gráfica online, Recife/PE), você concorda com
-        estes termos. O sistema serve para registrar pedidos de produtos gráficos personalizados,
-        acompanhar a produção e gerar orçamentos.
+        Ao usar o Sistema de Pedidos da {identidade.businessName} (gráfica online
+        {cidadeUf ? `, ${cidadeUf}` : ''}), você concorda com estes termos. O sistema serve para
+        registrar pedidos de produtos gráficos personalizados, acompanhar a produção e gerar
+        orçamentos.
       </p>
+      {dadosLegais.length > 0 && <p>{dadosLegais.join(' ')}</p>}
+      {identidade.termsNotes.trim() && <p>{identidade.termsNotes}</p>}
       <p>
         <strong>Pedidos e pagamento:</strong> o pedido nasce em “Arte em aprovação”. Clientes
         finalizam pagando 50% do total na primeira entrada (sinal); o restante é pago conforme
@@ -44,14 +57,18 @@ export function TextoTermos() {
       </p>
       <p>
         <strong>Armazenamento e segurança:</strong> os dados ficam em banco protegido por login e
-        senha (senhas guardadas apenas como hash). Somente a equipe autorizada da CardGraf SG acessa
-        os pedidos.
+        senha (senhas guardadas apenas como hash). Somente a equipe autorizada da{' '}
+        {identidade.businessName} acessa os pedidos.
       </p>
       <p>
         <strong>Seus direitos:</strong> você pode pedir acesso, correção ou exclusão dos seus dados
-        pessoais, e revogar este consentimento, pelo botão “Fale conosco” no WhatsApp. Pedidos já
-        produzidos podem ser mantidos pelo prazo legal/fiscal aplicável.
+        pessoais, e revogar este consentimento
+        {identidade.whatsapp
+          ? ', pelo botão “Fale conosco” no WhatsApp'
+          : ', falando com a equipe da gráfica'}
+        . Pedidos já produzidos podem ser mantidos pelo prazo legal/fiscal aplicável.
       </p>
+      {contatos.length > 0 && <p>{contatos.join(' • ')}</p>}
       <p className="cg-descricao">
         Versão {VERSAO_LGPD}. O aceite fica registrado com data e versão no seu perfil.
       </p>

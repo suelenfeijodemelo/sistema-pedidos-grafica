@@ -110,7 +110,7 @@ export function MeuPerfil({
     if (nascimento && maiorDeIdade(nascimento) === false) {
       toasts.erro(
         new Error(
-          'É preciso ter 18 anos ou mais para ter conta na CardGraf SG. Confira a data de nascimento informada.',
+          'É preciso ter 18 anos ou mais para ter conta nesta gráfica. Confira a data de nascimento informada.',
         ),
         'Menor de 18 anos',
       );
@@ -462,7 +462,7 @@ export function MeuPerfil({
                 className="rounded-xl bg-amber-50 px-3 py-2 text-sm font-medium break-words text-amber-950"
                 role="alert"
               >
-                Atenção: o envio de e-mail ainda não foi ativado pela CardGraf, então o código{' '}
+                Atenção: o envio de e-mail ainda não foi ativado pela gráfica, então o código{' '}
                 <strong>não vai chegar agora</strong> — não adianta esperar nem reenviar. Fale
                 conosco pelo botão de WhatsApp no rodapé para a administradora resolver seu e-mail
                 em Perfis.

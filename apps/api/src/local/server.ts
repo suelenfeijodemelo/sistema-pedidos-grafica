@@ -161,7 +161,7 @@ async function main() {
     FILES: armazenamentoLocal,
     ASSETS: assetsLocais,
     JWT_SECRET: segredo,
-    APP_NAME: process.env.APP_NAME ?? 'CardGraf SG',
+    APP_NAME: process.env.APP_NAME ?? 'Minha Gráfica',
     // E-mail (verificação/recuperação) a partir do .env local; sem
     // provedor configurado o sistema não finge enviar (ver .env.example).
     EMAIL_PROVIDER: process.env.EMAIL_PROVIDER,
@@ -196,7 +196,7 @@ async function main() {
     }
   });
   servidor.listen(porta, () => {
-    console.log(`CardGraf local em http://localhost:${porta} (API em /api/health)`);
+    console.log(`Sistema da gráfica local em http://localhost:${porta} (API em /api/health)`);
     console.log(`Arquivos locais em ${pastaArquivos}`);
   });
 }

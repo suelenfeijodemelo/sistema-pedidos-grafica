@@ -279,7 +279,7 @@ export function produtoDto(
     hasTemplate: Boolean(p.templateKey),
     templateName: p.templateName,
     active: p.active === 1,
-    simulated: false, // tarja "simulado" retirada na Fase 2
+    simulated: p.simulated === 1, // exemplo do setup (5A): revisar preço antes de ativar
     createdAt: p.createdAt,
   };
 }

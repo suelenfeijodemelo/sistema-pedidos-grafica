@@ -24,6 +24,7 @@ import { hashCodigo } from '../../security/auth';
 export const SEGREDO_TESTE = 'segredo-so-dos-testes-de-integracao';
 export const SENHA_TESTE = 'senha-falsa-123';
 export const SENHA_TEMPORARIA_TESTE = 'temporaria-falsa-123';
+export const TOKEN_SETUP_TESTE = 'token-setup-so-dos-testes';
 
 const aqui = path.dirname(fileURLToPath(import.meta.url));
 const pastaMigrations = path.resolve(aqui, '../../../migrations');
@@ -124,7 +125,13 @@ export interface AmbienteTeste {
 }
 
 /** Ambiente novo e isolado: banco vazio + migrations, sem e-mail/WhatsApp. */
-export function criarAmbiente(opcoesAmbiente: { semArmazenamento?: boolean } = {}): AmbienteTeste {
+export function criarAmbiente(
+  opcoesAmbiente: {
+    semArmazenamento?: boolean;
+    setupToken?: string;
+    setupTokenExpiresAt?: string;
+  } = {},
+): AmbienteTeste {
   contadorAmbiente += 1;
   const sufixo = `${contadorAmbiente}${Math.floor(Math.random() * 1e6)}`;
   const db = new SqliteD1Adapter(':memory:');
@@ -135,7 +142,10 @@ export function criarAmbiente(opcoesAmbiente: { semArmazenamento?: boolean } = {
     FILES: opcoesAmbiente.semArmazenamento ? undefined : armazenamentoMemoria(),
     ASSETS: { fetch: async () => new Response('nao encontrado', { status: 404 }) },
     JWT_SECRET: SEGREDO_TESTE,
-    APP_NAME: 'CardGraf SG (teste)',
+    APP_NAME: 'Minha Gráfica (teste)',
+    SETUP_TOKEN: opcoesAmbiente.setupToken ?? TOKEN_SETUP_TESTE,
+    SETUP_TOKEN_EXPIRES_AT:
+      opcoesAmbiente.setupTokenExpiresAt ?? new Date(Date.now() + 3600_000).toISOString(),
     WEBHOOKS_DESATIVADOS: '1',
     // Sem EMAIL_*/WAHA_*: canal desligado, nada é fingido (igual ao dev).
   };
@@ -219,11 +229,31 @@ export function criarAmbiente(opcoesAmbiente: { semArmazenamento?: boolean } = {
           email: `admin${sufixo}@teste.local`,
           password: SENHA_TESTE,
           lgpdAccepted: true,
+          setupToken: opcoesAmbiente.setupToken ?? TOKEN_SETUP_TESTE,
+          catalogMode: 'exemplo',
+          identity: {
+            businessName: 'CardGraf SG',
+            shortName: 'CardGraf SG',
+            publicUrl: 'https://cardgraf-sistema.cardgraf-sg.workers.dev',
+            whatsapp: '5581996587414',
+            instagram: '@cardgrafsg',
+            senderName: 'CardGraf SG',
+            city: 'Recife',
+            state: 'PE',
+            timezone: 'America/Recife',
+            orderPrefix: 'CG',
+          },
         },
       });
       if (r.status !== 201 || !r.corpo.data?.token) {
         throw new Error(`setup da adm falhou: ${r.status} ${r.texto}`);
       }
+      // A suíte histórica representa a instalação que já existia:
+      // exemplos do setup viram o catálogo antigo ativo/desmarcado.
+      // Testes da 5A usam chamar('/api/setup') direto, sem este atalho.
+      db.executarScript(
+        "UPDATE products SET active = 1, simulated = 0, name = REPLACE(name, 'Exemplo — ', ''), description = REPLACE(description, 'Produto de exemplo: revise o preço antes de ativar. ', '') WHERE simulated = 1;",
+      );
       return { token: r.corpo.data.token, user: r.corpo.data.user ?? {} };
     },
     async criarPerfil(tokenAdmin, perfil, extras = {}) {

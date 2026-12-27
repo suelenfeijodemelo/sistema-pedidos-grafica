@@ -6,7 +6,10 @@ import { authService, type CanalCodigo } from '../services/cardgrafService';
 import type { Usuario } from '../types';
 import { maiorDeIdade, mascaraWhatsappBr, whatsappBrValido } from '../utils/format';
 import { ModalLgpd } from '../components/Lgpd';
-import logoCardGraf from '../assets/logo-cardgraf.svg';
+import { InputSenha } from '../components/CampoSenha';
+import { useIdentidade } from '../contexts/IdentidadeContext';
+import { ICONE_INSTALACAO_URL } from '../utils/identidade-atual';
+import { cidadeUfIdentidade, type ModoCatalogoInstalacao } from '@cardgraf/regras/identidade';
 
 type Modo = 'login' | 'setup' | 'cliente' | 'verificar' | 'esqueci' | 'redefinir';
 
@@ -34,6 +37,18 @@ export function TelaLogin({
 }) {
   const [modo, setModo] = useState<Modo>('login');
   const [precisaAdmin, setPrecisaAdmin] = useState(false);
+  const { identidade, atualizarIdentidade } = useIdentidade();
+  const cidadeUf = cidadeUfIdentidade(identidade);
+  const [setupToken, setSetupToken] = useState('');
+  const [catalogoSetup, setCatalogoSetup] = useState<ModoCatalogoInstalacao>('vazio');
+  const [nomeGrafica, setNomeGrafica] = useState('');
+  const [nomeCurtoGrafica, setNomeCurtoGrafica] = useState('');
+  const [whatsappGrafica, setWhatsappGrafica] = useState('');
+  const [instagramGrafica, setInstagramGrafica] = useState('');
+  const [cidadeGrafica, setCidadeGrafica] = useState('');
+  const [ufGrafica, setUfGrafica] = useState('');
+  const [fusoGrafica, setFusoGrafica] = useState('America/Sao_Paulo');
+  const [prefixoGrafica, setPrefixoGrafica] = useState('PED');
   const [nome, setNome] = useState('');
   const [usuario, setUsuario] = useState('');
   const [email, setEmail] = useState('');
@@ -146,7 +161,7 @@ export function TelaLogin({
           email: email.trim(),
           code: codigo.trim(),
         });
-        toasts.sucesso('E-mail verificado! Bem-vindo(a) à CardGraf SG.');
+        toasts.sucesso(`E-mail verificado! Bem-vindo(a) à ${identidade.shortName}.`);
         entrarComSessao(resposta.token, resposta.user);
         return;
       }
@@ -225,13 +240,35 @@ export function TelaLogin({
         return;
       }
       if (modo === 'setup') {
+        if (!setupToken.trim()) {
+          toasts.erro(new Error('Informe o token temporário de instalação.'), 'Token obrigatório');
+          return;
+        }
+        if (!nomeGrafica.trim()) {
+          toasts.erro(new Error('Informe o nome da gráfica.'), 'Nome da gráfica obrigatório');
+          return;
+        }
         const resposta = await authService.setup({
           name: nome,
           username: usuario.trim(),
           email: email.trim(),
           password: senha,
           lgpdAccepted: lgpdAceita,
+          setupToken: setupToken.trim(),
+          catalogMode: catalogoSetup,
+          identity: {
+            businessName: nomeGrafica.trim(),
+            shortName: nomeCurtoGrafica.trim() || nomeGrafica.trim(),
+            whatsapp: whatsappGrafica.trim(),
+            instagram: instagramGrafica.trim(),
+            city: cidadeGrafica.trim(),
+            state: ufGrafica.trim().toUpperCase(),
+            timezone: fusoGrafica,
+            orderPrefix: prefixoGrafica.trim().toUpperCase() || 'PED',
+            senderName: nomeCurtoGrafica.trim() || nomeGrafica.trim(),
+          },
         });
+        if (resposta.installation) atualizarIdentidade(resposta.installation);
         if (resposta.needsEmailVerification) {
           irParaVerificacao(resposta.email, resposta.emailDeliveryConfigured, resposta.emailSent);
         } else {
@@ -255,7 +292,7 @@ export function TelaLogin({
         if (maiorDeIdade(nascimento) === false) {
           toasts.erro(
             new Error(
-              'É preciso ter 18 anos ou mais para criar conta na CardGraf SG. Confira a data de nascimento informada.',
+              `É preciso ter 18 anos ou mais para criar conta na ${identidade.shortName}. Confira a data de nascimento informada.`,
             ),
             'Menor de 18 anos',
           );
@@ -376,20 +413,19 @@ export function TelaLogin({
         <button
           type="button"
           onClick={aoVoltar}
-          aria-label="CardGraf SG — voltar à página inicial"
+          aria-label={`${identidade.shortName} — voltar à página inicial`}
           className="mx-auto mb-3 block rounded-3xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
         >
           <img
-            src={logoUrl || logoCardGraf}
-            alt="Logomarca CardGraf SG"
+            src={logoUrl || ICONE_INSTALACAO_URL}
+            alt={`Logomarca ${identidade.shortName}`}
             className="h-24 w-24 rounded-3xl object-cover"
           />
         </button>
-        <div className="text-3xl font-black">
-          CARD <span className="cg-texto-primaria">GRAF</span>{' '}
-          <span className="text-[#ffc400]">SG</span>
-        </div>
-        <p className="mt-1 text-sm opacity-80">Pedidos e orçamentos • Gráfica Online Recife</p>
+        <div className="text-3xl font-black break-words">{identidade.shortName}</div>
+        <p className="mt-1 text-sm opacity-80">
+          Pedidos e orçamentos • Gráfica Online{cidadeUf ? ` ${cidadeUf}` : ''}
+        </p>
       </div>
 
       <form
@@ -420,8 +456,8 @@ export function TelaLogin({
           >
             <strong>O código não vai chegar agora.</strong>{' '}
             {modo === 'verificar'
-              ? 'Sua conta foi criada, mas o envio de código (e-mail/WhatsApp) ainda não foi ativado pela CardGraf — nenhum código foi enviado e não adianta esperar nem pedir reenvio. Para liberar seu acesso, a administradora confirma sua conta manualmente em Perfis: fale conosco pelo botão de WhatsApp no rodapé abaixo.'
-              : 'O envio de código (e-mail/WhatsApp) ainda não foi ativado pela CardGraf, então não conseguimos enviar o código de recuperação — não adianta esperar nem pedir reenvio. Fale conosco pelo botão de WhatsApp no rodapé abaixo: a administradora ajuda você a entrar (em Perfis, ela confirma contas manualmente e pode redefinir sua senha).'}
+              ? 'Sua conta foi criada, mas o envio de código (e-mail/WhatsApp) ainda não foi ativado pela gráfica — nenhum código foi enviado e não adianta esperar nem pedir reenvio. Para liberar seu acesso, a administradora confirma sua conta manualmente em Perfis: fale conosco pelo botão de WhatsApp no rodapé abaixo.'
+              : 'O envio de código (e-mail/WhatsApp) ainda não foi ativado pela gráfica, então não conseguimos enviar o código de recuperação — não adianta esperar nem pedir reenvio. Fale conosco pelo botão de WhatsApp no rodapé abaixo: a administradora ajuda você a entrar (em Perfis, ela confirma contas manualmente e pode redefinir sua senha).'}
           </p>
         )}
 
@@ -489,11 +525,9 @@ export function TelaLogin({
 
         {(modo === 'login' || modo === 'setup' || modo === 'cliente') && (
           <Campo rotulo="Senha">
-            <input
-              type="password"
-              className={classeInput}
+            <InputSenha
               value={senha}
-              onChange={(e) => setSenha(e.target.value)}
+              onChange={setSenha}
               required
               autoComplete={modo === 'login' ? 'current-password' : 'new-password'}
             />
@@ -558,21 +592,17 @@ export function TelaLogin({
         {modo === 'redefinir' && (
           <>
             <Campo rotulo="Nova senha">
-              <input
-                type="password"
-                className={classeInput}
+              <InputSenha
                 value={novaSenha}
-                onChange={(e) => setNovaSenha(e.target.value)}
+                onChange={setNovaSenha}
                 required
                 autoComplete="new-password"
               />
             </Campo>
             <Campo rotulo="Confirmar nova senha">
-              <input
-                type="password"
-                className={classeInput}
+              <InputSenha
                 value={confirmarSenha}
-                onChange={(e) => setConfirmarSenha(e.target.value)}
+                onChange={setConfirmarSenha}
                 required
                 autoComplete="new-password"
               />
@@ -602,6 +632,87 @@ export function TelaLogin({
               </select>
             </Campo>
           )}
+
+
+        {modo === 'setup' && (
+          <fieldset className="min-w-0 space-y-3 rounded-2xl border cg-borda p-3">
+            <legend className="px-1 font-bold">Instalação da sua gráfica</legend>
+            <p className="cg-descricao">
+              Use o token temporário recebido na instalação. Ele vale uma vez e expira; não
+              compartilhe esse token.
+            </p>
+            <Campo rotulo="Token temporário de instalação">
+              <input
+                className={classeInput}
+                value={setupToken}
+                onChange={(e) => setSetupToken(e.target.value)}
+                required
+                autoComplete="one-time-code"
+              />
+            </Campo>
+            <Campo rotulo="Nome da gráfica">
+              <input className={classeInput} value={nomeGrafica} onChange={(e) => setNomeGrafica(e.target.value)} required autoComplete="organization" />
+            </Campo>
+            <Campo rotulo="Nome curto">
+              <input className={classeInput} value={nomeCurtoGrafica} onChange={(e) => setNomeCurtoGrafica(e.target.value)} placeholder="Como aparece no topo e nos e-mails" />
+            </Campo>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Campo rotulo="WhatsApp da gráfica (opcional)">
+                <input className={classeInput} value={whatsappGrafica} onChange={(e) => setWhatsappGrafica(mascaraWhatsappBr(e.target.value))} placeholder="(81) 99999-9999" inputMode="tel" autoComplete="tel" />
+              </Campo>
+              <Campo rotulo="Instagram (opcional)">
+                <input className={classeInput} value={instagramGrafica} onChange={(e) => setInstagramGrafica(e.target.value)} placeholder="@sua-grafica" />
+              </Campo>
+              <Campo rotulo="Cidade">
+                <input className={classeInput} value={cidadeGrafica} onChange={(e) => setCidadeGrafica(e.target.value)} autoComplete="address-level2" />
+              </Campo>
+              <Campo rotulo="UF">
+                <input className={classeInput} value={ufGrafica} onChange={(e) => setUfGrafica(e.target.value.toUpperCase().slice(0, 2))} maxLength={2} autoComplete="address-level1" />
+              </Campo>
+              <Campo rotulo="Fuso horário">
+                <select className={classeInput} value={fusoGrafica} onChange={(e) => setFusoGrafica(e.target.value)}>
+                  <option value="America/Sao_Paulo">America/Sao_Paulo</option>
+                  <option value="America/Recife">America/Recife</option>
+                  <option value="America/Fortaleza">America/Fortaleza</option>
+                  <option value="America/Bahia">America/Bahia</option>
+                  <option value="America/Belem">America/Belem</option>
+                  <option value="America/Manaus">America/Manaus</option>
+                  <option value="America/Cuiaba">America/Cuiaba</option>
+                  <option value="America/Campo_Grande">America/Campo_Grande</option>
+                  <option value="America/Porto_Velho">America/Porto_Velho</option>
+                  <option value="America/Boa_Vista">America/Boa_Vista</option>
+                  <option value="America/Rio_Branco">America/Rio_Branco</option>
+                  <option value="America/Noronha">America/Noronha</option>
+                </select>
+              </Campo>
+              <Campo rotulo="Prefixo dos pedidos novos">
+                <input className={classeInput} value={prefixoGrafica} onChange={(e) => setPrefixoGrafica(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6))} maxLength={6} />
+              </Campo>
+            </div>
+            <fieldset className="space-y-2">
+              <legend className="font-bold">Catálogo inicial</legend>
+              {([
+                ['vazio', 'Começar vazio', 'Nenhum produto é criado. Você cadastra os seus.'],
+                ['exemplo', 'Produtos de exemplo desativados', 'Exemplos nascem inativos e marcados; revise cada preço antes de ativar.'],
+                ['importar', 'Importar depois', 'Nada é criado agora; depois do login, importe em Dados.'],
+              ] as const).map(([valor, rotulo, ajuda]) => (
+                <label key={valor} className="flex min-h-11 cursor-pointer items-start gap-2 rounded-xl border cg-borda p-3">
+                  <input type="radio" name="catalogo-setup" className="mt-1 h-5 w-5 shrink-0" checked={catalogoSetup === valor} onChange={() => setCatalogoSetup(valor)} />
+                  <span>
+                    <strong className="block">{rotulo}</strong>
+                    <span className="cg-descricao">{ajuda}</span>
+                  </span>
+                </label>
+              ))}
+              {catalogoSetup === 'exemplo' && (
+                <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-950" role="alert">
+                  Atenção: preço de exemplo nunca nasce ativo. Confira e ajuste antes de ativar
+                  qualquer produto.
+                </p>
+              )}
+            </fieldset>
+          </fieldset>
+        )}
 
         {(modo === 'setup' || modo === 'cliente') && (
           <label className="flex cursor-pointer items-start gap-2 text-sm">

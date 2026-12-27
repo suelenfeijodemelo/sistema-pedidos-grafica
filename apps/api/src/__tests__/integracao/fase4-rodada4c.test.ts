@@ -181,7 +181,7 @@ describe('chaves de API somente leitura (4C)', () => {
     });
     expect(criada.status).toBe(201);
     const chave = dados(criada).key as string;
-    expect(chave).toMatch(/^cgk_/);
+    expect(chave).toMatch(/^gk_/); // prefixo neutro (5A); cgk_ legado continua aceito
     const lista = dados(await amb.chamar('GET', '/api/integrations', { token: admin.token }));
     expect(JSON.stringify(lista)).not.toContain(chave);
     expect(JSON.stringify(lista)).not.toContain('keyHash');

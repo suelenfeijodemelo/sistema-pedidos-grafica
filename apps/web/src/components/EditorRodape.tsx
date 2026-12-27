@@ -218,10 +218,10 @@ export function EditorRodape({
       <h5 className="font-black">Contato</h5>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {campoTexto('Texto de contato', 'textoFale', {
-          placeholder: 'Ex.: Gráfica online • Recife/PE',
+          placeholder: 'Ex.: Gráfica online • Cidade/UF',
         })}
         {campoTexto('Endereço (opcional)', 'endereco', {
-          placeholder: 'Ex.: Rua …, Pina, Recife/PE',
+          placeholder: 'Ex.: Rua …, Bairro, Cidade/UF',
           ajuda: 'Vazio = nenhum endereço é mostrado (nada é inventado).',
         })}
         {campoTexto('Horário de atendimento (opcional)', 'horario', {
@@ -231,7 +231,7 @@ export function EditorRodape({
         {campoTexto('Texto do botão de WhatsApp', 'rotuloWhatsapp', { maxLength: 80 })}
         {campoTexto('Instagram', 'instagram', {
           maxLength: 60,
-          placeholder: '@cardgrafsg',
+          placeholder: '@sua-grafica',
           ajuda: 'O link é montado a partir do @.',
         })}
         <label className="flex min-h-11 items-center gap-2 self-end text-sm font-medium">

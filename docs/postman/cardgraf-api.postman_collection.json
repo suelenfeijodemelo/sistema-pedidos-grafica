@@ -4623,6 +4623,177 @@
           }
         }
       ]
+    },
+    {
+      "name": "Identidade da instalação (Fase 5, Rodada 5A)",
+      "item": [
+        {
+          "name": "Identidade pública",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/installation",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "installation"
+              ]
+            },
+            "description": "Pública mínima, sem token/remetente operacional (manual §70)."
+          }
+        },
+        {
+          "name": "Configuração da identidade",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/installation/settings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "installation",
+                "settings"
+              ]
+            },
+            "description": "Só site.identidade (sensível, só administradora).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Salvar identidade",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/installation",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "installation"
+              ]
+            },
+            "description": "Prefixo/fuso novos só valem para o futuro.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"businessName\": \"Gráfica Exemplo\",\n  \"shortName\": \"Exemplo\",\n  \"publicUrl\": \"https://exemplo.test\",\n  \"whatsapp\": \"(11) 98888-7777\",\n  \"instagram\": \"@grafica.exemplo\",\n  \"city\": \"São Paulo\",\n  \"state\": \"SP\",\n  \"timezone\": \"America/Sao_Paulo\",\n  \"orderPrefix\": \"GE\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Ícone dinâmico",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/installation/icon.svg",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "installation",
+                "icon.svg"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Manifest dinâmico",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/installation/manifest.webmanifest",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "installation",
+                "manifest.webmanifest"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Status do setup",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/setup/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "setup",
+                "status"
+              ]
+            },
+            "description": "needsAdmin/setupRequired/setupTokenRequired, sem revelar token."
+          }
+        },
+        {
+          "name": "Setup com token temporário",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/setup",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "setup"
+              ]
+            },
+            "description": "catalogMode: vazio | exemplo (inativo/marcado) | importar. Token temporário de uso único; expirado/repetido = recusado.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Dona Exemplo\",\n  \"username\": \"donaexemplo\",\n  \"email\": \"dona@exemplo.test\",\n  \"password\": \"troque-esta-senha\",\n  \"lgpdAccepted\": true,\n  \"setupToken\": \"{{setupToken}}\",\n  \"catalogMode\": \"vazio\",\n  \"identity\": {\n    \"businessName\": \"Gráfica Exemplo\",\n    \"shortName\": \"Exemplo\",\n    \"city\": \"São Paulo\",\n    \"state\": \"SP\",\n    \"timezone\": \"America/Sao_Paulo\",\n    \"orderPrefix\": \"GE\"\n  }\n}"
+            }
+          }
+        }
+      ]
     }
   ]
 }

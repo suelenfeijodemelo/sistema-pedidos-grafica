@@ -27,6 +27,8 @@ import type { ConfigRepository } from '../repositories/config.repository';
 import type { NotificationsService } from './notifications.service';
 import { EmailService } from './email.service';
 import { WhatsappCodigoService } from './whatsapp-codigo.service';
+import type { InstallationService } from './installation.service';
+import type { ModoCatalogoInstalacao } from '@cardgraf/regras/identidade';
 import type { UsersRepository, UsuarioRegistro } from '../repositories/users.repository';
 import type { LoginAttemptsRepository } from '../repositories/login-attempts.repository';
 import {
@@ -114,7 +116,7 @@ export class AuthService {
   constructor(
     private users: UsersRepository,
     private jwtSecret: string,
-    private aoCriarAdmin: () => Promise<void>,
+    private aoCriarAdmin: (modo?: ModoCatalogoInstalacao) => Promise<void>,
     private config?: ConfigRepository,
     private notifications?: NotificationsService,
     email?: EmailService,
@@ -124,6 +126,7 @@ export class AuthService {
     // segue sem a camada persistente (a trava de rajada do middleware
     // continua valendo na rota).
     private tentativasLogin?: LoginAttemptsRepository,
+    private instalacao?: InstallationService,
   ) {
     // Sem serviço injetado = provedor não configurado (não finge envio).
     this.email = email ?? new EmailService();
@@ -182,7 +185,7 @@ export class AuthService {
     const rotulo = canal === 'whatsapp' ? 'WhatsApp' : 'e-mail';
     return (
       `O canal escolhido (${rotulo}) não está ativo no momento, então nenhum código ` +
-      'foi enviado por ele. Escolha o outro canal, se estiver disponível, ou fale com a CardGraf.'
+      'foi enviado por ele. Escolha o outro canal, se estiver disponível, ou fale com a gráfica.'
     );
   }
 
@@ -412,39 +415,73 @@ export class AuthService {
       throw new ConflictError('USUARIO_JA_EXISTE');
     }
     await this.garantirEmailUnico(dto.email);
-    const configurado = this.email.configurado;
-    const admin = await this.users.criar({
-      name: dto.name,
-      username: dto.username,
-      email: dto.email,
-      // Bootstrap: com provedor de e-mail configurado, o administrador
-      // confirma o código como qualquer cadastro (sem sessão antes disso).
-      // SEM provedor, marca verificado na hora — senão uma instalação nova
-      // ficaria trancada sem ninguém conseguir entrar para configurar o
-      // e-mail. É a única exceção, e só vale para o primeiro administrador.
-      emailVerifiedAt: configurado ? null : agora(),
-      passwordHash: await hashSenha(dto.password),
-      // Senha definida pela própria pessoa: sem troca obrigatória.
-      mustChangePassword: 0,
-      passwordChangedAt: agora(),
-      role: 'admin',
-      canDelete: 1,
-      accessProfileId: (await this.users.buscarPerfilAcessoPorChave?.('admin'))?.id ?? null,
-      isPrimaryAdmin: 1,
-      lgpdAcceptedAt: dto.lgpdAccepted ? agora() : null,
-      lgpdVersion: dto.lgpdAccepted ? VERSAO_LGPD : null,
-      createdAt: agora(),
-    });
-    if (dto.lgpdAccepted) await this.config?.registrarAceiteLgpd(admin.id, VERSAO_LGPD, agora());
-    await this.aoCriarAdmin();
-    if (!configurado) return this.sessao(admin);
-    const emailSent = await this.emitirCodigoVerificacao(admin);
-    return {
-      needsEmailVerification: true,
-      email: admin.email,
-      emailDeliveryConfigured: true,
-      emailSent,
-    };
+    if (this.instalacao && !dto.identity?.businessName?.trim()) {
+      throw new AppError(
+        'IDENTIDADE_INVALIDA',
+        'Informe o nome da gráfica para concluir a primeira configuração.',
+      );
+    }
+    // Token temporário + reivindicação atômica (5A): repetido, expirado
+    // ou duas tentativas ao mesmo tempo são recusados antes de criar.
+    const claimId = this.instalacao
+      ? await this.instalacao.validarEReivindicarSetup(dto.setupToken)
+      : null;
+    let adminCriado = false;
+    try {
+      const configurado = this.email.configurado;
+      const admin = await this.users.criar({
+        name: dto.name,
+        username: dto.username,
+        email: dto.email,
+        // Bootstrap: com provedor de e-mail configurado, o administrador
+        // confirma o código como qualquer cadastro (sem sessão antes disso).
+        // SEM provedor, marca verificado na hora — senão uma instalação nova
+        // ficaria trancada sem ninguém conseguir entrar para configurar o
+        // e-mail. É a única exceção, e só vale para o primeiro administrador.
+        emailVerifiedAt: configurado ? null : agora(),
+        passwordHash: await hashSenha(dto.password),
+        // Senha definida pela própria pessoa: sem troca obrigatória.
+        mustChangePassword: 0,
+        passwordChangedAt: agora(),
+        role: 'admin',
+        canDelete: 1,
+        accessProfileId: (await this.users.buscarPerfilAcessoPorChave?.('admin'))?.id ?? null,
+        isPrimaryAdmin: 1,
+        lgpdAcceptedAt: dto.lgpdAccepted ? agora() : null,
+        lgpdVersion: dto.lgpdAccepted ? VERSAO_LGPD : null,
+        createdAt: agora(),
+      });
+      adminCriado = true;
+      if (dto.lgpdAccepted) await this.config?.registrarAceiteLgpd(admin.id, VERSAO_LGPD, agora());
+      await this.aoCriarAdmin((dto.catalogMode ?? 'vazio'));
+      const identidade = claimId
+        ? await this.instalacao!.concluirSetup(claimId, dto.identity ?? {}, (dto.catalogMode ?? 'vazio'))
+        : null;
+      const instalacaoPublica = identidade
+        ? await this.instalacao!.publica()
+        : undefined;
+      if (!configurado) {
+        return {
+          ...(await this.sessao(admin)),
+          ...(instalacaoPublica ? { installation: instalacaoPublica } : {}),
+          catalogMode: (dto.catalogMode ?? 'vazio'),
+        };
+      }
+      const emailSent = await this.emitirCodigoVerificacao(admin);
+      return {
+        needsEmailVerification: true,
+        email: admin.email,
+        emailDeliveryConfigured: true,
+        emailSent,
+        ...(instalacaoPublica ? { installation: instalacaoPublica } : {}),
+        catalogMode: (dto.catalogMode ?? 'vazio'),
+      };
+    } catch (erro) {
+      // Falha antes de criar a administradora libera a reivindicação
+      // para nova tentativa com o mesmo token ainda válido.
+      if (claimId && !adminCriado) await this.instalacao?.liberarSetup(claimId);
+      throw erro;
+    }
   }
 
   /**
@@ -675,7 +712,7 @@ export class AuthService {
           ? 'Solicitamos o envio do código pelo canal escolhido. A entrega depende do ' +
             'provedor e pode demorar ou falhar; se não chegar, peça o reenvio.'
           : 'Sua conta foi criada, mas não foi possível enviar o código agora pelo canal ' +
-            'escolhido. Peça o reenvio ou fale com a CardGraf.',
+            'escolhido. Peça o reenvio ou fale com a gráfica.',
     };
   }
 
@@ -749,7 +786,7 @@ export class AuthService {
       mensagem: canalAtivo
         ? 'Se houver uma conta aguardando confirmação com esse e-mail, um código pode ' +
           'ser enviado pelo canal escolhido. A entrega depende do provedor e pode ' +
-          'demorar ou falhar; se não chegar, tente de novo ou fale com a CardGraf.'
+          'demorar ou falhar; se não chegar, tente de novo ou fale com a gráfica.'
         : this.mensagemCanalInativo(canal),
     };
   }
@@ -784,7 +821,7 @@ export class AuthService {
       mensagem: canalAtivo
         ? 'Se houver uma conta com esse e-mail verificado, um código de recuperação ' +
           'pode ser enviado pelo canal escolhido. A entrega depende do provedor e ' +
-          'pode demorar ou falhar; se não chegar, tente de novo ou fale com a CardGraf.'
+          'pode demorar ou falhar; se não chegar, tente de novo ou fale com a gráfica.'
         : this.mensagemCanalInativo(canal),
     };
   }
@@ -960,7 +997,7 @@ export class AuthService {
       ) {
         throw new AppError(
           'CAMPO_TRAVADO',
-          `${rotulo} só pode ser definido(a) uma vez e já foi definido(a). Para corrigir, fale com a administradora da CardGraf.`,
+          `${rotulo} só pode ser definido(a) uma vez e já foi definido(a). Para corrigir, fale com a administradora da gráfica.`,
         );
       }
     };
@@ -1058,7 +1095,7 @@ export class AuthService {
     if (registro.role !== 'admin' && (registro.email || registro.emailChangeUsedAt)) {
       throw new AppError(
         'EMAIL_SOMENTE_ADMIN',
-        'Só a administradora pode alterar e-mail. Fale com a CardGraf.',
+        'Só a administradora pode alterar e-mail. Fale com a gráfica.',
       );
     }
     if (novoEmail === registro.email) {

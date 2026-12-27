@@ -9,7 +9,7 @@ import {
 import { eixosDoPedido } from '@cardgraf/regras/status';
 import { resumirPagamentos } from '@cardgraf/regras/pagamento';
 import { temPermissao } from '../domain/permissions';
-import { LINK_SISTEMA, reais } from '../domain/notificacoes-externas';
+import { reais } from '../domain/notificacoes-externas';
 import { normalizarWhatsappBr } from '../domain/whatsapp';
 import { BusinessRuleError, forbidden, notFound } from '../http/errors';
 import type { TokenPayload } from '../security/auth';
@@ -26,6 +26,7 @@ import type {
 import type { NotificacaoExternaRegistro } from '../repositories/external-notifications.repository';
 import type { ResultadoValidacaoRecuperacao } from './notificacoes-externas.service';
 import { PedidosBase, agora } from './pedidos-base';
+import type { IdentidadeInstalacao } from '@cardgraf/regras/identidade';
 
 /** Chave própria em settings: restaurar visual nunca apaga isto. */
 export const CHAVE_RECUPERACAO = 'recuperacao_pedidos_v1';
@@ -39,7 +40,7 @@ const EMAIL_VALIDO = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$/;
  *   no sininho, sem apagar nem esconder o pedido do cliente.
  * - Recuperação automática: 1 mensagem por ciclo, após 1 dia, só
  *   pedido criado depois de ligar, só conta com LGPD (e-mail
- *   verificado p/ e-mail), seg–sáb 8h–18h de Recife, um canal por
+ *   verificado p/ e-mail), seg–sáb 8h–18h no fuso da instalação, um canal por
  *   ciclo (WhatsApp se WAHA ativo, senão Brevo), com revalidação
  *   completa antes do envio e opt-out registrado.
  */
@@ -242,7 +243,8 @@ export class RecuperacaoPedidosService extends PedidosBase {
 
     let enfileiradas = 0;
     const config = await this.lerConfiguracao();
-    if (config.enabled && config.enabledSince && dentroHorarioRecuperacao(agoraData)) {
+    const identidadeCron = await this.identidadeAtual();
+    if (config.enabled && config.enabledSince && dentroHorarioRecuperacao(agoraData, identidadeCron.timezone)) {
       const elegiveis =
         (await this.orders.candidatosRecuperacao?.(agoraISO, config.enabledSince, 50)) ?? [];
       if (elegiveis.length) {
@@ -261,7 +263,7 @@ export class RecuperacaoPedidosService extends PedidosBase {
           const destino = this.destinoAutomatico(pedido, contexto);
           if (!destino) continue;
           const ciclo = inicioCicloRecuperacao(pedido);
-          const texto = this.montarTexto(config.text, pedido, resumo.remainingCents);
+          const texto = this.montarTexto(config.text, pedido, resumo.remainingCents, identidadeCron);
           const reservou = await this.externas?.enfileirarRecuperacao({
             orderId: pedido.id,
             code: pedido.code,
@@ -271,7 +273,7 @@ export class RecuperacaoPedidosService extends PedidosBase {
             email: destino.email,
             whatsapp: destino.whatsapp,
             mensagem: {
-              assunto: `CardGraf SG — seu pedido ${pedido.code} continua disponível`,
+              assunto: `${identidadeCron.shortName} — seu pedido ${pedido.code} continua disponível`,
               texto,
               html: texto
                 .split('\n')
@@ -313,20 +315,21 @@ export class RecuperacaoPedidosService extends PedidosBase {
     return { userId: contexto.effectiveUserId, email, whatsapp };
   }
 
-  private montarTexto(textoBase: string, pedido: PedidoRegistro, faltaCents: number): string {
+  private montarTexto(textoBase: string, pedido: PedidoRegistro, faltaCents: number, identidade: IdentidadeInstalacao): string {
     const nome = pedido.clientName.trim().split(/\s+/)[0] || pedido.clientName;
     let texto = renderizarTextoRecuperacao(textoBase, {
       nome,
       codigo: pedido.code,
       valor: reais(faltaCents),
-      link: LINK_SISTEMA,
+      link: identidade.publicUrl,
+      grafica: identidade.shortName,
     });
     // Código/valor/link sempre chegam, mesmo se o texto editado não
     // usar as variáveis.
     const extras: string[] = [];
     if (!textoBase.includes('{codigo}')) extras.push(`Pedido: ${pedido.code}`);
     if (!textoBase.includes('{valor}')) extras.push(`Valor a pagar: ${reais(faltaCents)}`);
-    if (!textoBase.includes('{link}')) extras.push(`Acompanhe seu pedido: ${LINK_SISTEMA}`);
+    if (identidade.publicUrl && !textoBase.includes('{link}')) extras.push(`Acompanhe seu pedido: ${identidade.publicUrl}`);
     if (extras.length) texto = `${texto}\n\n${extras.join('\n')}`;
     return texto;
   }
@@ -343,10 +346,11 @@ export class RecuperacaoPedidosService extends PedidosBase {
     });
     const config = await this.lerConfiguracao();
     if (!config.enabled || !config.enabledSince) return nao('RECUPERACAO_DESLIGADA');
-    if (!dentroHorarioRecuperacao(agoraData)) {
+    const fuso = await this.fusoAtual();
+    if (!dentroHorarioRecuperacao(agoraData, fuso)) {
       return {
         acao: 'adiar',
-        proximoEm: proximoHorarioRecuperacao(agoraData).toISOString(),
+        proximoEm: proximoHorarioRecuperacao(agoraData, fuso).toISOString(),
         motivo: 'FORA_DO_HORARIO',
       };
     }

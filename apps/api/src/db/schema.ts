@@ -951,3 +951,39 @@ export const apiKeys = sqliteTable(
   },
   (t) => [index('idx_api_keys_revoked').on(t.revokedAt, t.id)],
 );
+
+/**
+ * Identidade da instalação (V28, Fase 5 Rodada 5A): linha única com
+ * quem é a gráfica dona, versão do sistema, modo de catálogo escolhido
+ * no setup e o token temporário de instalação SOMENTE como hash.
+ * Token em claro nunca mora no banco nem sai em DTO.
+ */
+export const installationIdentity = sqliteTable('installation_identity', {
+  id: integer('id').primaryKey(),
+  installationId: text('installation_id').notNull(),
+  systemVersion: text('system_version').notNull().default('1.0.0'),
+  businessName: text('business_name').notNull().default('Minha Gráfica'),
+  shortName: text('short_name').notNull().default('Minha Gráfica'),
+  publicUrl: text('public_url').notNull().default(''),
+  whatsapp: text('whatsapp').notNull().default(''),
+  instagram: text('instagram').notNull().default(''),
+  senderName: text('sender_name').notNull().default('Minha Gráfica'),
+  senderEmail: text('sender_email').notNull().default(''),
+  city: text('city').notNull().default(''),
+  state: text('state').notNull().default(''),
+  timezone: text('timezone').notNull().default('America/Sao_Paulo'),
+  orderPrefix: text('order_prefix').notNull().default('PED'),
+  legalName: text('legal_name').notNull().default(''),
+  document: text('document').notNull().default(''),
+  address: text('address').notNull().default(''),
+  termsNotes: text('terms_notes').notNull().default(''),
+  catalogMode: text('catalog_mode').notNull().default('vazio'),
+  setupCompletedAt: text('setup_completed_at'),
+  setupTokenHash: text('setup_token_hash'),
+  setupTokenExpiresAt: text('setup_token_expires_at'),
+  setupTokenUsedAt: text('setup_token_used_at'),
+  setupClaimId: text('setup_claim_id'),
+  setupClaimExpiresAt: text('setup_claim_expires_at'),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});

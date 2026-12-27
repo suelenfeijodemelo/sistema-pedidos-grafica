@@ -16,14 +16,18 @@ import {
   textoImpressaoApos50,
   textoOrcamento,
 } from '../utils/format';
-import logoCardGraf from '../assets/logo-cardgraf.svg';
+import { useIdentidade } from '../contexts/IdentidadeContext';
+import { ICONE_INSTALACAO_URL } from '../utils/identidade-atual';
+import { cidadeUfIdentidade, linhasContatoIdentidade } from '@cardgraf/regras/identidade';
 import { Botao, classeModal, classeModalFundo } from './ui';
 import { FluxoPedido } from './FluxoPedido';
 import { useToasts } from './Toasts';
 
 /** Orçamento gerado: WhatsApp, PDF (imprimir), imagem e compartilhar. */
 export function ModalOrcamento({ pedido, fechar }: { pedido: Pedido; fechar: () => void }) {
-  const texto = textoOrcamento(pedido);
+  const { identidade } = useIdentidade();
+  const cidadeUf = cidadeUfIdentidade(identidade);
+  const texto = textoOrcamento(pedido, identidade);
   const [aviso, setAviso] = useState('');
   const toasts = useToasts();
 
@@ -47,9 +51,9 @@ export function ModalOrcamento({ pedido, fechar }: { pedido: Pedido; fechar: () 
     ctx.fillRect(0, 0, canvas.width, 90);
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 40px Arial';
-    ctx.fillText('CARD GRAF SG', 150, 58);
+    ctx.fillText(identidade.shortName.toUpperCase(), 150, 58);
     const logo = new Image();
-    logo.src = logoCardGraf;
+    logo.src = ICONE_INSTALACAO_URL;
     try {
       ctx.drawImage(logo, 30, 8, 74, 74);
     } catch {
@@ -68,7 +72,7 @@ export function ModalOrcamento({ pedido, fechar }: { pedido: Pedido; fechar: () 
   async function compartilhar() {
     if (navigator.share) {
       await navigator
-        .share({ title: `Orçamento ${pedido.code} — CardGraf SG`, text: texto })
+        .share({ title: `Orçamento ${pedido.code} — ${identidade.shortName}`, text: texto })
         .catch(() => undefined); // cancelar o compartilhamento não é erro
     } else {
       await copiar();
@@ -90,16 +94,15 @@ export function ModalOrcamento({ pedido, fechar }: { pedido: Pedido; fechar: () 
         >
           <div className="text-center">
             <img
-              src={logoCardGraf}
-              alt="Logomarca CardGraf SG — Gráfica Online"
+              src={ICONE_INSTALACAO_URL}
+              alt={`Logomarca ${identidade.shortName} — Gráfica Online`}
               className="mx-auto h-20 w-20 rounded-3xl object-cover sm:h-28 sm:w-28"
             />
             <div className="mt-2 text-2xl font-black">
-              CARD <span className="text-[#ff2e88]">GRAF</span>{' '}
-              <span className="text-[#b58900]">SG</span>
+{identidade.shortName}
             </div>
-            <div className="text-sm font-semibold text-[#ff2e88]">Gráfica Online • Recife</div>
-            <div className="text-sm text-neutral-500">@cardgrafsg</div>
+            <div className="text-sm font-semibold text-[#ff2e88]">Gráfica Online{cidadeUf ? ` • ${cidadeUf}` : ''}</div>
+            {identidade.instagram && <div className="text-sm text-neutral-500">{identidade.instagram}</div>}
           </div>
           <hr className="my-4" />
           <p className="font-bold">ORÇAMENTO {pedido.code}</p>
@@ -237,9 +240,11 @@ export function ModalOrcamento({ pedido, fechar }: { pedido: Pedido; fechar: () 
               ? `Retirada: ${pedido.pickupPointName || 'ponto a combinar'}`
               : 'Entrega no endereço do cliente'}
           </p>
-          <p className="mt-3 text-center text-sm text-neutral-500">
-            Fale conosco no WhatsApp • Instagram: @cardgrafsg
-          </p>
+          {linhasContatoIdentidade(identidade).length > 0 && (
+            <p className="mt-3 text-center text-sm text-neutral-500">
+              {linhasContatoIdentidade(identidade).join(' • ')}
+            </p>
+          )}
         </div>
 
         {aviso && (

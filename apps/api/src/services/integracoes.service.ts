@@ -198,7 +198,7 @@ export class IntegracoesService {
 
   async criarChave(usuario: TokenPayload, dto: CriarChaveApiDto) {
     this.exigirAdmin(usuario);
-    const prefixo = segredoAleatorio('cgk_', 6);
+    const prefixo = segredoAleatorio('gk_', 6);
     const chaveCompleta = `${prefixo}.${segredoAleatorio('', 32)}`;
     const carimbo = agora();
     const chave = await this.repo.criarChave({
@@ -238,7 +238,7 @@ export class IntegracoesService {
   async autenticarChave(bruta: string | undefined, escopo: EscopoApi) {
     const chaveTexto = (bruta ?? '').trim();
     const prefixo = chaveTexto.split('.')[0] ?? '';
-    if (!prefixo.startsWith('cgk_') || !chaveTexto.includes('.')) {
+    if ((!prefixo.startsWith('gk_') && !prefixo.startsWith('cgk_')) || !chaveTexto.includes('.')) {
       throw new AppError('CHAVE_API_INVALIDA');
     }
     const chave = await this.repo.buscarChavePorPrefixo(prefixo);
@@ -416,10 +416,10 @@ export class IntegracoesService {
           signal: controlador.signal,
           headers: {
             'Content-Type': 'application/json',
-            'User-Agent': 'CardGraf-SG-Webhook/1.0',
-            'X-CardGraf-Event': entrega.eventType,
-            'X-CardGraf-Delivery': String(entrega.id),
-            'X-CardGraf-Signature': await assinarWebhook(segredo, timestamp, entrega.payloadJson),
+            'User-Agent': 'Grafica-Pedidos-Webhook/1.0',
+            'X-Grafica-Event': entrega.eventType,
+            'X-Grafica-Delivery': String(entrega.id),
+            'X-Grafica-Signature': await assinarWebhook(segredo, timestamp, entrega.payloadJson),
           },
           body: entrega.payloadJson,
         });

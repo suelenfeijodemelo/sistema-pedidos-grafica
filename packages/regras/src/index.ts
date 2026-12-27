@@ -12,6 +12,7 @@
  */
 export * from './aparencia-editor';
 export * from './datas';
+export * from './identidade';
 export * from './pagamento';
 export * from './permissoes';
 export * from './pricing';

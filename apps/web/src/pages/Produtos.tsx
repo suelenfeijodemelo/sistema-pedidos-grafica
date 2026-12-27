@@ -1,6 +1,6 @@
 import { temPermissao } from '../utils/permissoes';
 import { useState } from 'react';
-import { Botao, Campo, SeloIndisponivel, classeInput } from '../components/ui';
+import { Botao, Campo, SeloIndisponivel, SeloProdutoExemplo, classeInput } from '../components/ui';
 import { produtoDisponivel } from '../utils/carrinho';
 import { useToasts } from '../components/Toasts';
 import { productsService } from '../services/cardgrafService';
@@ -1081,7 +1081,7 @@ export function AbaProdutos({
   return (
     <div className="space-y-3">
       <p className="cg-card rounded-2xl px-4 py-3 cg-descricao shadow">
-        Tabela de preços da CardGraf SG. O cálculo por tamanho, cores, variação e quantidade é
+        Tabela de preços da gráfica. O cálculo por tamanho, cores, variação e quantidade é
         automático no pedido; banner e adesivo são calculados por m² (largura × altura), com o preço
         do m² editável aqui.
         {!admin && ' Você pode ver a tabela, sem editar produtos.'}
@@ -1110,9 +1110,15 @@ export function AbaProdutos({
             )}
             <div className="min-w-0 flex-1">
               <p className="cg-titulo">{produto.name}</p>
-              {!produtoDisponivel(produto) && (
-                <p className="mt-1">
-                  <SeloIndisponivel />
+              {(!produtoDisponivel(produto) || produto.simulated) && (
+                <p className="mt-1 flex flex-wrap gap-1">
+                  {!produtoDisponivel(produto) && <SeloIndisponivel />}
+                  {produto.simulated && <SeloProdutoExemplo />}
+                </p>
+              )}
+              {produto.simulated && (
+                <p className="mt-1 rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-950">
+                  Produto de exemplo do setup: confira nome, descrição e preço antes de ativar.
                 </p>
               )}
               <p className="cg-descricao">{produto.category}</p>

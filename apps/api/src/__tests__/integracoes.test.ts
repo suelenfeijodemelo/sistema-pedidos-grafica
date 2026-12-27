@@ -144,8 +144,8 @@ describe('entrega do webhook com mock (sem rede real)', () => {
     await servico.processarPendentes(10);
     expect(chamadas).toBe(2);
     expect(entregas[0]).toMatchObject({ status: 'enviado', attempts: 2, responseStatus: 200 });
-    expect(cabecalhos[1].get('x-cardgraf-event')).toBe('order.created');
-    expect(cabecalhos[1].get('x-cardgraf-signature')).toMatch(/^t=\d+,v1=[0-9a-f]{64}$/);
+    expect(cabecalhos[1].get('x-grafica-event')).toBe('order.created');
+    expect(cabecalhos[1].get('x-grafica-signature')).toMatch(/^t=\d+,v1=[0-9a-f]{64}$/);
   });
 
   it('redirect não é seguido e vira falha com retry', async () => {

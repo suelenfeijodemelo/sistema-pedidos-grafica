@@ -10,7 +10,7 @@ export type Role = TokenPayload['role'];
 
 /**
  * Funcionários × clientes (pedido da Suelen): funcionário é quem trabalha
- * na CardGraf (administradora, atendente e designer gráfico); cliente é
+ * na gráfica (administradora, atendente e designer gráfico); cliente é
  * quem compra. Designer gráfico tem as MESMAS permissões do atendente —
  * muda a função/rótulo, não o acesso.
  */

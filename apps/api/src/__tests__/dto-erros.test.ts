@@ -64,7 +64,7 @@ describe('DTOs e validações (Zod)', () => {
     expect(produto).not.toHaveProperty('photoKey');
     expect(produto).not.toHaveProperty('templateKey');
     expect(produto.photoUrl).toBe('/api/products/1/photo');
-    expect(produto.simulated).toBe(false); // tarja retirada na Fase 2
+    expect(produto.simulated).toBe(true); // interno marca exemplo p/ selo da equipe (5A); público omite
 
     const usuario = usuarioDto({ id: 1, name: 'Suelen', role: 'admin', canDelete: 1 });
     expect(usuario).toMatchObject({ id: 1, name: 'Suelen', role: 'admin', canDelete: true });

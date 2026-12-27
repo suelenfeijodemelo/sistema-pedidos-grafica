@@ -23,7 +23,7 @@ import { PedidosBase, agora } from './pedidos-base';
 export class ResponsaveisPedidoService extends PedidosBase {
   private exigirEquipe(usuario: TokenPayload): void {
     if (!temPermissao(usuario, 'pedidos.responsaveis')) {
-      throw forbidden('Só a equipe da CardGraf vê e altera os responsáveis do pedido.');
+      throw forbidden('Só a equipe da gráfica vê e altera os responsáveis do pedido.');
     }
   }
 

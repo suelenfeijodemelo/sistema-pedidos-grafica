@@ -1,4 +1,11 @@
 import type { PermissaoChave } from '@cardgraf/regras/permissoes';
+import type {
+  IdentidadeInstalacao,
+  IdentidadePublica,
+  ModoCatalogoInstalacao,
+} from '@cardgraf/regras/identidade';
+
+export type { IdentidadeInstalacao, IdentidadePublica, ModoCatalogoInstalacao };
 
 /** Tipos que espelham os DTOs de saída da API (ver apps/api/src/dto). */
 export interface SizeOption {

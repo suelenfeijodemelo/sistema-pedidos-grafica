@@ -6,7 +6,7 @@ import {
   STATUS_ROTULOS,
   arteJaAprovada,
   dataBR,
-  hojeRecife,
+  hojeNaInstalacao,
   statusClientePedido,
   textoPrazoEntrega,
 } from '../utils/format';
@@ -38,6 +38,15 @@ export function SeloIndisponivel() {
   return (
     <span className="inline-flex items-center rounded-full bg-red-600 px-2.5 py-1 text-xs font-black tracking-wide text-white uppercase">
       Indisponível
+    </span>
+  );
+}
+
+/** Selo interno de produto de exemplo do setup (5A): revisar preço. */
+export function SeloProdutoExemplo() {
+  return (
+    <span className="inline-flex items-center rounded-full bg-amber-500 px-2.5 py-1 text-xs font-black tracking-wide text-black uppercase">
+      Exemplo — revise o preço
     </span>
   );
 }
@@ -365,8 +374,8 @@ export function CaixaEntrega({ pedido }: { pedido: Pedido }) {
       </div>
     );
   }
-  // "Hoje" no fuso da loja (America/Recife), igual ao servidor (Passo 9).
-  const hoje = hojeRecife();
+  // "Hoje" no fuso da instalação, igual ao servidor.
+  const hoje = hojeNaInstalacao();
   const dias = Math.round((Date.parse(pedido.dueDate) - Date.parse(hoje)) / 86400000);
   const entregue = (pedido.productionStatus ?? pedido.status) === 'entregue';
   const diasUteis =

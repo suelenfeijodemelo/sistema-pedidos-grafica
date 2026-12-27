@@ -163,7 +163,7 @@ export function AbaIntegracoes() {
               className={classeInput}
               value={urlWebhook}
               onChange={(e) => setUrlWebhook(e.target.value)}
-              placeholder="https://exemplo.com/cardgraf"
+              placeholder="https://exemplo.com/grafica"
               inputMode="url"
             />
           </Campo>

@@ -31,6 +31,7 @@ import {
   type FluxoPedido,
 } from '@cardgraf/regras/status';
 import { dataPrevistaEntrega, resumirPagamentos } from '@cardgraf/regras/pagamento';
+import { hojeISO } from '@cardgraf/regras/status';
 import { paginacaoSchema } from '../http/pagination';
 import { whatsappBrValido } from '../domain/whatsapp';
 
@@ -687,6 +688,7 @@ export function pedidoDto(
   },
   retratosAcabamentos: (typeof orderItemFinishes.$inferSelect)[] = [],
   recibo: ReciboResumoDto | null = null,
+  fusoInstalacao?: string,
 ): PedidoDto {
   const criadoEm = new Date(pedido.createdAt);
   const arteContratada = pedido.artOption === 'contratar' && !Number.isNaN(criadoEm.getTime());
@@ -730,12 +732,15 @@ export function pedidoDto(
     receiverName: pedido.receiverName ?? null,
     receiverDocumentMasked: pedido.receiverDocumentMasked ?? null,
     receipt: recibo,
-    clientStatus: statusCliente({
-      ...comEixos,
-      totalCents: pedido.totalCents,
-      confirmedCents: resumoPagamentos.confirmedCents,
-      pendingCents: resumoPagamentos.pendingCents,
-    }),
+    clientStatus: statusCliente(
+      {
+        ...comEixos,
+        totalCents: pedido.totalCents,
+        confirmedCents: resumoPagamentos.confirmedCents,
+        pendingCents: resumoPagamentos.pendingCents,
+      },
+      hojeISO(new Date(), fusoInstalacao),
+    ),
     // Pedido antigo/fixture sem a separação: desconto era só o geral.
     tierDiscountCents: pedido.tierDiscountCents ?? 0,
     globalDiscountCents: pedido.globalDiscountCents ?? pedido.discountCents,
@@ -754,13 +759,13 @@ export function pedidoDto(
     paymentConfirmed: confirmado,
     deadlineState,
     flow: fluxoPedido(comEixos),
-    effectiveStatus: statusEfetivo(comEixos),
+    effectiveStatus: statusEfetivo(comEixos, hojeISO(new Date(), fusoInstalacao)),
     remainingCents: resumoPagamentos.remainingCents,
     paidCents: resumoPagamentos.confirmedCents,
     pendingPaymentCents: resumoPagamentos.pendingCents,
     payments: (pagamentos ?? []).map(pagamentoDto),
-    artApprovalDueDate: arteContratada ? dataPrevistaEntrega(4, criadoEm) : null,
-    designerContactDueDate: arteContratada ? dataPrevistaEntrega(1, criadoEm) : null,
+    artApprovalDueDate: arteContratada ? dataPrevistaEntrega(4, criadoEm, fusoInstalacao) : null,
+    designerContactDueDate: arteContratada ? dataPrevistaEntrega(1, criadoEm, fusoInstalacao) : null,
     items: items.map((item) => itemDto(item, retratosAcabamentos)),
     files: files.map(arquivoDto),
   };

@@ -886,6 +886,8 @@ produção. Nunca se edita migration aplicada; cria-se a próxima.
 | `V24`     | E-mail do cliente como retrato no pedido (correção 27/12/2026) |
 | `V25`     | Editor visual: rascunho e versões da personalização (Fase 4, Rodada 4A) |
 | `V26`     | Registro de exportação/importação e permissões de dados (Fase 4, Rodada 4B) |
+| `V27`     | Webhooks, entregas e chaves de API somente leitura (Fase 4, Rodada 4C) |
+| `V28`     | Identidade da instalação, versão e setup com token (Fase 5, Rodada 5A) |
 
 ```bash
 npm run db:migrate:local          # aplicar no banco local
@@ -1179,7 +1181,7 @@ Passo a passo completo na seção 9 de [INSTALACAO.md](docs/INSTALACAO.md). Resu
   por código de e-mail existe (manual §21).
 - **Frete não é calculado** (entrega é combinada; retirada usa pontos
   cadastrados).
-- **Testes**: unitários de domínio/services e integração das 124 rotas
+- **Testes**: unitários de domínio/services e integração das 129 rotas
   da API com SQLite real (sem mocks de repositório, `docs/TESTES.md`);
   falta suíte end-to-end no navegador e teste com D1/R2 reais além da
   fumaça pública do ambiente dev.

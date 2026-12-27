@@ -3,9 +3,10 @@ import { TextoTermos } from './Lgpd';
 import { Botao, classeModal, classeModalFundo } from './ui';
 import { configService } from '../services/cardgrafService';
 import type { Aparencia, PontoRetirada } from '../types';
-import { LINK_FALE_CONOSCO } from '../utils/format';
+import { linkFaleConosco } from '../utils/format';
+import { useIdentidade } from '../contexts/IdentidadeContext';
+import { ICONE_INSTALACAO_URL } from '../utils/identidade-atual';
 import { normalizarAparencia } from '../utils/tema';
-import logoCardGraf from '../assets/logo-cardgraf.svg';
 
 /**
  * Rodapé do sistema (todos os perfis, visitante, login e prévia):
@@ -32,7 +33,7 @@ export interface AcoesRodape {
   aoCarrinho: () => void;
 }
 
-/** "@cardgrafsg" -> link + exibição com @ (aceita colar a URL também). */
+/** "@usuario" -> link + exibição com @ (aceita colar a URL também). */
 function instagramDaConfig(valor: string): { exibicao: string; url: string } | null {
   const usuario = valor
     .trim()
@@ -152,7 +153,9 @@ export function Rodape({
   /** Prévia do Personalizar: mostra igual, mas clique não navega. */
   inerte?: boolean;
 }) {
-  const tema = normalizarAparencia(aparencia);
+  const { identidade } = useIdentidade();
+  const tema = normalizarAparencia(aparencia, identidade);
+  const linkWhatsapp = linkFaleConosco(identidade);
   const [modal, setModal] = useState<ModalRodape>(null);
   const [pontos, setPontos] = useState<PontoRetirada[] | null>(null);
   const [erroPontos, setErroPontos] = useState('');
@@ -184,7 +187,7 @@ export function Rodape({
   }, [modal]);
 
   const r = tema.rodape;
-  const instagram = r.mostrarInstagram ? instagramDaConfig(r.instagram) : null;
+  const instagram = r.mostrarInstagram ? instagramDaConfig(r.instagram || identidade.instagram) : null;
   const classeLink =
     'flex min-h-11 items-center gap-2 rounded-lg px-1 py-1 text-left font-medium opacity-90 transition hover:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2';
   const classeTitulo = 'mb-1 font-black tracking-wide uppercase';
@@ -250,10 +253,10 @@ export function Rodape({
             {r.linksInstitucional
               .filter((link) => link.visivel && link.rotulo.trim())
               .map((link) =>
-                link.destino === 'fale_conosco' ? (
+                link.destino === 'fale_conosco' && linkWhatsapp ? (
                   <li key={link.destino}>
                     <a
-                      href={LINK_FALE_CONOSCO}
+                      href={linkWhatsapp}
                       target="_blank"
                       rel="noreferrer"
                       className={classeLink}
@@ -302,9 +305,9 @@ export function Rodape({
             </p>
           )}
           {/* Único CTA de contato da tela; o número nunca é exibido. */}
-          {r.rotuloWhatsapp.trim() && (
+          {r.rotuloWhatsapp.trim() && linkWhatsapp && (
             <a
-              href={LINK_FALE_CONOSCO}
+              href={linkWhatsapp}
               target="_blank"
               rel="noreferrer"
               onClick={impedirSeInerte}
@@ -384,7 +387,7 @@ export function Rodape({
       >
         <p className="flex items-center gap-2.5 font-black">
           <img
-            src={tema.logoUrl || logoCardGraf}
+            src={tema.logoUrl || ICONE_INSTALACAO_URL}
             alt=""
             className="h-10 w-10 rounded-xl object-cover"
           />
@@ -447,9 +450,10 @@ export function Rodape({
               )}
               {pontos !== null && pontos.length === 0 && (
                 <p className="cg-descricao">
-                  Nenhum balcão/ponto de retirada cadastrado ainda: os pontos de retirada são a
-                  combinar pelo WhatsApp (botão “{r.rotuloWhatsapp || 'Fale por WhatsApp'}” no
-                  rodapé).
+                  Nenhum balcão/ponto de retirada cadastrado ainda.
+                  {linkWhatsapp
+                    ? ` Os pontos de retirada são a combinar pelo WhatsApp (botão “${r.rotuloWhatsapp || 'Fale por WhatsApp'}” no rodapé).`
+                    : ' A retirada é combinada com a equipe no pedido.'}
                 </p>
               )}
               {pontos?.map((ponto) => (

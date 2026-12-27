@@ -1,9 +1,9 @@
 /**
  * datas.ts — datas e prazos no fuso da loja (Passo 9).
  *
- * A CardGraf fica em Recife/PE: a virada do dia, o "hoje" do prazo e
- * a contagem de dias úteis seguem America/Recife, nunca o fuso do
- * servidor (o Worker roda em UTC — às 21h30 de Recife o UTC já virou
+ * A virada do dia, o "hoje" do prazo e a contagem de dias úteis
+ * seguem o fuso da instalação (identidade, Rodada 5A), nunca o fuso
+ * do servidor (o Worker roda em UTC — às 21h30 locais o UTC já virou
  * o dia seguinte e o pedido pareceria atrasado antes da hora).
  *
  * Dia útil = segunda a sexta, fora feriado nacional. A lista é a dos
@@ -12,7 +12,7 @@
  * (móvel, calculada pela Páscoa), 21/04, 01/05, 07/09, 12/10, 02/11,
  * 15/11, 20/11 e 25/12. Carnaval e Corpus Christi são ponto
  * facultativo federal, não feriado nacional — não entram até a dona
- * decidir. Feriados municipais/estaduais de Recife/Jaboatão/PE
+ * decidir. Feriados municipais/estaduais da cidade da instalação
  * também NÃO entram ainda: ponto para a Suelen confirmar quais dias
  * a gráfica fecha (registrado em docs/REGRAS.md).
  *
@@ -22,13 +22,18 @@
  * (@cardgraf/regras/datas); antes a tela espelhava esta regra.
  */
 
-export const FUSO_LOJA = 'America/Recife';
+import { FUSO_PADRAO_INSTALACAO, fusoValido } from './identidade';
+
+/** Padrão neutro; quem chama passa o fuso da identidade da instalação. */
+export const FUSO_LOJA = FUSO_PADRAO_INSTALACAO;
+export const fusoOuPadrao = (fuso?: string | null): string =>
+  fusoValido(fuso) ? fuso.trim() : FUSO_PADRAO_INSTALACAO;
 
 /** Data (AAAA-MM-DD) de um instante no fuso da loja. */
-export function dataNoFusoDaLoja(instante: Date = new Date()): string {
+export function dataNoFusoDaLoja(instante: Date = new Date(), fuso?: string | null): string {
   // en-CA formata como AAAA-MM-DD; timeZone faz a virada certa.
   return new Intl.DateTimeFormat('en-CA', {
-    timeZone: FUSO_LOJA,
+    timeZone: fusoOuPadrao(fuso),
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -36,8 +41,8 @@ export function dataNoFusoDaLoja(instante: Date = new Date()): string {
 }
 
 /** "Hoje" na loja (AAAA-MM-DD), para prazo/atrasado. */
-export function hojeNaLoja(agora: Date = new Date()): string {
-  return dataNoFusoDaLoja(agora);
+export function hojeNaLoja(agora: Date = new Date(), fuso?: string | null): string {
+  return dataNoFusoDaLoja(agora, fuso);
 }
 
 /** Domingo de Páscoa do ano (computus gregoriano), em AAAA-MM-DD. */
@@ -92,14 +97,18 @@ export function ehDiaUtil(dataISO: string): boolean {
 
 /**
  * Data prevista somando dias ÚTEIS a partir de um instante, no fuso
- * da loja: a base é o dia em Recife e cada passo só conta dia útil
+ * da loja: a base é o dia no fuso da instalação e cada passo só conta dia útil
  * (pula sábado, domingo e feriado nacional). dias = 0 devolve o dia
- * da base em Recife, mesmo caindo em fim de semana/feriado.
+ * da base nesse fuso, mesmo caindo em fim de semana/feriado.
  * Ex.: quarta 24/12/2026 + 1 = segunda 28/12 (25 é feriado, 26–27
- * fim de semana); 21h30 de Recife de sexta ainda é sexta.
+ * fim de semana); 21h30 locais de sexta ainda é sexta.
  */
-export function somarDiasUteis(dias: number, base: Date = new Date()): string {
-  let data = dataNoFusoDaLoja(base);
+export function somarDiasUteis(
+  dias: number,
+  base: Date = new Date(),
+  fuso?: string | null,
+): string {
+  let data = dataNoFusoDaLoja(base, fuso);
   let restantes = Math.max(0, Math.floor(dias) || 0);
   while (restantes > 0) {
     data = somarDias(data, 1);

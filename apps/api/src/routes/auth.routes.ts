@@ -23,7 +23,10 @@ export function rotasAuth() {
     c.get('servicos');
   const app = new Hono<AppEnv>();
   app.get('/setup/status', async (c) =>
-    ok(c, { needsAdmin: await servicosDe(c).auth.precisaAdmin() }),
+    ok(
+      c,
+      await servicosDe(c).instalacao.statusSetup(await servicosDe(c).auth.precisaAdmin()),
+    ),
   );
   app.post('/setup', async (c) =>
     ok(c, await servicosDe(c).auth.setup(await validarCorpo(c, setupSchema)), 201),

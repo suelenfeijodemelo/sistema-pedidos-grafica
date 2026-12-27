@@ -18,7 +18,6 @@ import {
   ehStatusPagamento,
   ehStatusProducao,
   estadoPrazo,
-  hojeISO,
   producoesDoStatusCliente,
   rotuloStatusFixo,
   statusLegadoDosEixos,
@@ -69,7 +68,7 @@ export class StatusPedidoService extends PedidosBase {
       abandonados: equipe ? (query.abandonados ? 'somente' : 'excluir') : undefined,
       agoraISO,
       ordenar: query.ordenar,
-      hoje: hojeISO(),
+      hoje: await this.hojeAtual(),
       limit: query.limit,
       offset: (query.page - 1) * query.limit,
     });
@@ -163,7 +162,7 @@ export class StatusPedidoService extends PedidosBase {
     ) {
       throw new BusinessRuleError(
         'PEDIDO_ENCERRADO',
-        'Este pedido está cancelado e não muda de status pela edição comum. Fale com a CardGraf se precisar de um novo pedido.',
+        'Este pedido está cancelado e não muda de status pela edição comum. Fale com a gráfica se precisar de um novo pedido.',
       );
     }
     if (
@@ -497,7 +496,7 @@ export class StatusPedidoService extends PedidosBase {
             new Date(confirmadoEmDepois ?? pedido.paymentConfirmedAt ?? aprovadoEmDepois).getTime(),
           ),
         );
-        alteracoes.dueDate = dataPrevistaEntrega(pedido.productionDays ?? 7, base);
+        alteracoes.dueDate = dataPrevistaEntrega(pedido.productionDays ?? 7, base, await this.fusoAtual());
       }
     }
     if (typeof dto.dueDate === 'string' && dto.dueDate) {
@@ -793,6 +792,6 @@ export class StatusPedidoService extends PedidosBase {
 
   async resumo(usuario: TokenPayload) {
     if (!temPermissao(usuario, 'resumo.ver')) throw forbidden();
-    return this.orders.resumoAgregado(hojeISO());
+    return this.orders.resumoAgregado(await this.hojeAtual());
   }
 }

@@ -3548,3 +3548,75 @@ conferência entra/fora antes de gerar.
    401/403. Falta o teste no aparelho da Suelen: abrir a seção no
    celular, selecionar produtos, ajustar o percentual, conferir
    incluídos/excluídos e baixar CSV/JSON.
+
+## 70. Identidade da instalação e nascimento neutro (Fase 5, Rodada 5A; 27/12/2026, branch dev)
+
+Decisões A da Suelen: pilotos isolados só para validar, catálogo
+vazio ou exemplo desativado por escolha da gráfica, token temporário
+de instalação e administradora criada pela própria gráfica. Esta
+rodada **não** cria piloto real nem cobra nada: só prepara o sistema
+para nascer sem a identidade de outra gráfica.
+
+1. **Identidade única.** Nome, nome curto, URL pública, WhatsApp,
+   Instagram, nome/e-mail do remetente, cidade/UF, fuso horário,
+   prefixo do pedido e dados para termos/recibo/orçamento (razão
+   social, documento, endereço e observações) moram na tabela
+   singleton `installation_identity` (migration **V28** aditiva,
+   D1 + Postgres, aplicada só no D1 dev). A versão do sistema
+   (`1.0.0`) acompanha a identidade. Instalação que já tinha
+   usuários/produtos migra com o retrato atual da CardGraf SG
+   (@cardgrafsg, Recife/PE, America/Recife, prefixo CG) e setup
+   concluído — o que a cliente vê não muda. Banco novo nasce neutro
+   ("Minha Gráfica", prefixo PED, America/Sao_Paulo, sem contatos).
+2. **Sem fixo nos fluxos.** E-mail, WhatsApp de código, orçamento,
+   recibo, rodapé padrão, login, termos/LGPD, favicon/manifest e
+   mensagens de erro usam a identidade da instalação; contato vazio
+   é omitido, nunca inventado. Favicon/manifest são dinâmicos
+   (`GET /api/installation/icon.svg` por iniciais e
+   `GET /api/installation/manifest.webmanifest`); os arquivos
+   estáticos são neutros. O e-mail do remetente na identidade só
+   vale com o provedor alinhado/verificado (`EMAIL_FROM` continua
+   sendo o remetente técnico até esse alinhamento).
+3. **Setup com token temporário.** Instalação nova pede o token
+   temporário (hash + expiração no banco, ou segredo temporário do
+   ambiente com expiração; nunca token em claro no banco/GitHub/
+   chat). Token ausente/errado = 403 `SETUP_TOKEN_INVALIDO`,
+   expirado = 403 `SETUP_TOKEN_EXPIRADO`, repetido/concluído = 409.
+   A reivindicação é atômica (10 min) para dois setups simultâneos
+   não criarem duas administradoras. A administradora é criada pela
+   gráfica, com a identidade essencial e a escolha do catálogo.
+4. **Catálogo por escolha.** `vazio`: nenhum produto, e listar/
+   criar pedido não semeia nada. `exemplo`: produtos de exemplo
+   **inativos**, marcados (`simulated`, selo "Exemplo — revise o
+   preço" na tela interna) e com aviso na descrição; preço de
+   exemplo nunca nasce ativo nem vendável. `importar`: nenhum seed;
+   a administradora importa depois pela tela Dados (Rodada 4B).
+5. **Configuração.** Em **Personalizar**, seção da identidade da
+   instalação, só para quem tem `site.identidade` (permissão
+   sensível nova, nasce só da administradora; catálogo com **44
+   permissões**; servidor confere, tela só mostra/esconde). Salvar
+   valida URL sem credenciais, WhatsApp brasileiro ou vazio,
+   Instagram, e-mail remetente, UF, fuso IANA e prefixo de 2–6
+   letras/números, nomeando o campo. Prefixo novo só vale para
+   pedidos novos (códigos antigos ficam); fuso novo vale para
+   prazos/janelas/documentos futuros, sem reescrever histórico.
+   A leitura pública (`GET /api/installation`) não expõe token nem
+   e-mail operacional do remetente.
+6. **Rotas.** Cinco novas, totalizando **129 rotas**:
+   `GET /api/installation`, `GET /api/installation/settings`,
+   `PUT /api/installation`, `GET /api/installation/icon.svg` e
+   `GET /api/installation/manifest.webmanifest`, com exemplos no
+   Postman. Cabeçalhos de webhook e prefixo de chave ficaram
+   neutros (`X-Grafica-*`, `gk_`; chave legada `cgk_` continua
+   aceita).
+7. **Testes.** Integração `integracao/fase5-rodada5a.test.ts`:
+   nascimento neutro sem CardGraf, token ausente/errado/expirado/
+   repetido recusado, setup válido com identidade, catálogo
+   vazio/exemplo inativo/importar, permissão 401/403, validação
+   nomeando campo, prefixo só em pedido novo, ícone/manifest
+   dinâmicos com content-type, "Gráfica Exemplo" em orçamento/
+   e-mail/recibo sem CardGraf e busca automatizada proibindo fixos
+   comerciais nos fluxos fora do permitido estreito. Falta o teste
+   no aparelho da Suelen: abrir Personalizar logada, conferir a
+   identidade atual, salvar uma alteração e ver topo/rodapé/aba;
+   setup de instalação nova só num ambiente próprio de teste.

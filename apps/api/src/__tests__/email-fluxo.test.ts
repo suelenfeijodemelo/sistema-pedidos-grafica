@@ -202,7 +202,7 @@ describe('cadastro público com verificação de e-mail', () => {
       canalAtivo: false,
       codigoEnviado: false,
       mensagem:
-        'O canal escolhido (e-mail) não está ativo no momento, então nenhum código foi enviado por ele. Escolha o outro canal, se estiver disponível, ou fale com a CardGraf.',
+        'O canal escolhido (e-mail) não está ativo no momento, então nenhum código foi enviado por ele. Escolha o outro canal, se estiver disponível, ou fale com a gráfica.',
     });
     expect(resposta).not.toHaveProperty('token');
     expect(enviados).toHaveLength(0);
@@ -218,7 +218,7 @@ describe('cadastro público com verificação de e-mail', () => {
       canalCodigo: 'email',
       canalAtivo: false,
       mensagem:
-        'O canal escolhido (e-mail) não está ativo no momento, então nenhum código foi enviado por ele. Escolha o outro canal, se estiver disponível, ou fale com a CardGraf.',
+        'O canal escolhido (e-mail) não está ativo no momento, então nenhum código foi enviado por ele. Escolha o outro canal, se estiver disponível, ou fale com a gráfica.',
     });
   });
 
@@ -304,7 +304,7 @@ describe('cadastro público com verificação de e-mail', () => {
       canalCodigo: 'email',
       canalAtivo: true,
       mensagem:
-        'Se houver uma conta aguardando confirmação com esse e-mail, um código pode ser enviado pelo canal escolhido. A entrega depende do provedor e pode demorar ou falhar; se não chegar, tente de novo ou fale com a CardGraf.',
+        'Se houver uma conta aguardando confirmação com esse e-mail, um código pode ser enviado pelo canal escolhido. A entrega depende do provedor e pode demorar ou falhar; se não chegar, tente de novo ou fale com a gráfica.',
     });
     expect(enviados).toHaveLength(1); // cooldown: não reenviou
     await expect(auth.reenviarVerificacao('ninguem@exemplo.com')).resolves.toEqual({
@@ -314,7 +314,7 @@ describe('cadastro público com verificação de e-mail', () => {
       canalCodigo: 'email',
       canalAtivo: true,
       mensagem:
-        'Se houver uma conta aguardando confirmação com esse e-mail, um código pode ser enviado pelo canal escolhido. A entrega depende do provedor e pode demorar ou falhar; se não chegar, tente de novo ou fale com a CardGraf.',
+        'Se houver uma conta aguardando confirmação com esse e-mail, um código pode ser enviado pelo canal escolhido. A entrega depende do provedor e pode demorar ou falhar; se não chegar, tente de novo ou fale com a gráfica.',
     });
     expect(enviados).toHaveLength(1); // e-mail inexistente: mesma resposta, sem envio
 
@@ -366,6 +366,7 @@ describe('setup do administrador e contas legadas', () => {
     });
     expect(resposta).toEqual({
       needsEmailVerification: true,
+      catalogMode: 'vazio',
       email: 'suelen@exemplo.com',
       emailDeliveryConfigured: true,
       emailSent: true,
@@ -430,7 +431,7 @@ describe('recuperação e troca de senha', () => {
       canalCodigo: 'email',
       canalAtivo: true,
       mensagem:
-        'Se houver uma conta com esse e-mail verificado, um código de recuperação pode ser enviado pelo canal escolhido. A entrega depende do provedor e pode demorar ou falhar; se não chegar, tente de novo ou fale com a CardGraf.',
+        'Se houver uma conta com esse e-mail verificado, um código de recuperação pode ser enviado pelo canal escolhido. A entrega depende do provedor e pode demorar ou falhar; se não chegar, tente de novo ou fale com a gráfica.',
     });
     expect(desconhecido).toEqual(conhecido);
     const codigo = codigoDoUltimoEnvio();
@@ -466,7 +467,7 @@ describe('recuperação e troca de senha', () => {
       canalCodigo: 'email',
       canalAtivo: true,
       mensagem:
-        'Se houver uma conta com esse e-mail verificado, um código de recuperação pode ser enviado pelo canal escolhido. A entrega depende do provedor e pode demorar ou falhar; se não chegar, tente de novo ou fale com a CardGraf.',
+        'Se houver uma conta com esse e-mail verificado, um código de recuperação pode ser enviado pelo canal escolhido. A entrega depende do provedor e pode demorar ou falhar; se não chegar, tente de novo ou fale com a gráfica.',
     });
     expect(enviados).toHaveLength(antes);
   });
@@ -625,7 +626,7 @@ describe('adaptadores de e-mail (Resend/Brevo)', () => {
     expect(enviados[0].url).toBe('https://api.brevo.com/v3/smtp/email');
     expect((enviados[0].init.headers as Record<string, string>)['api-key']).toBe('chave-brevo');
     const corpo = JSON.parse(String(enviados[0].init.body));
-    expect(corpo.sender).toEqual({ email: 'contato@exemplo.com', name: 'CardGraf SG' });
+    expect(corpo.sender).toEqual({ email: 'contato@exemplo.com', name: 'Minha Gráfica' }); // sem identidade: neutro (5A)
     expect(corpo.to).toEqual([{ email: 'maria@exemplo.com' }]);
     expect(corpo.textContent).toContain('654321');
     expect(corpo.htmlContent).toContain('654321');

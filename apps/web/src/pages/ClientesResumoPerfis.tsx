@@ -16,6 +16,7 @@ import type {
   Usuario,
 } from '../types';
 import { PerfisAcesso } from './PerfisAcesso';
+import { useIdentidade } from '../contexts/IdentidadeContext';
 import { STATUS_ROTULOS, dataBR, linkWhatsApp, maiorDeIdade, reais } from '../utils/format';
 
 /** Abas de clientes, resumo de valores e perfis de login. */
@@ -34,6 +35,7 @@ export function AbaClientes({
   ehAdmin?: boolean;
 } = {}) {
   const toasts = useToasts();
+  const { identidade } = useIdentidade();
   const [clientes, setClientes] = useState<ClienteCadastrado[]>([]);
   const [abertoId, setAbertoId] = useState<number | null>(null);
   const [detalhe, setDetalhe] = useState<ClienteCadastrado | null>(null);
@@ -252,7 +254,7 @@ export function AbaClientes({
                   <a
                     href={linkWhatsApp(
                       detalhe.whatsapp,
-                      `Olá, ${detalhe.name}! Aqui é da CardGraf SG.`,
+                      `Olá, ${detalhe.name}! Aqui é da ${identidade.shortName}.`,
                     )}
                     target="_blank"
                     rel="noreferrer"
@@ -326,6 +328,7 @@ export function AbaResumo({ personalizados }: { personalizados: StatusPersonaliz
 }
 
 export function AbaPerfis({ usuario }: { usuario?: Usuario | null } = {}) {
+  const { identidade } = useIdentidade();
   const toasts = useToasts();
   const [perfis, setPerfis] = useState<Perfil[]>([]);
   const [nome, setNome] = useState('');
@@ -545,7 +548,7 @@ export function AbaPerfis({ usuario }: { usuario?: Usuario | null } = {}) {
     designer: 'Designer gráfico',
     cliente: 'Cliente',
   };
-  // Funcionários separados de clientes: funcionário trabalha na CardGraf
+  // Funcionários separados de clientes: funcionário trabalha na gráfica
   // (admin/atendente/designer); cliente é quem compra.
   const ehFuncionario = (p: Perfil) => (p.grupo ? p.grupo === 'funcionario' : p.role !== 'cliente');
   const funcionarios = perfis.filter(ehFuncionario);
@@ -678,13 +681,13 @@ export function AbaPerfis({ usuario }: { usuario?: Usuario | null } = {}) {
           {
             titulo: 'Funcionários',
             descricao:
-              'Quem trabalha na CardGraf: administradora, atendentes e designers gráficos.',
+              `Quem trabalha na ${identidade.shortName}: administradora, atendentes e designers gráficos.`,
             lista: funcionarios,
             vazio: 'Nenhum funcionário cadastrado ainda.',
           },
           {
             titulo: 'Clientes',
-            descricao: 'Quem compra na CardGraf (contas de acesso de clientes).',
+            descricao: `Quem compra na ${identidade.shortName} (contas de acesso de clientes).`,
             lista: clientes,
             vazio: 'Nenhum cliente com conta de acesso ainda.',
           },

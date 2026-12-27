@@ -7,7 +7,7 @@ import {
   type PedidoExterno,
 } from '../domain/notificacoes-externas';
 import { normalizarWhatsappBr } from '../domain/whatsapp';
-import { dataHoraRecife, sha256Hex } from '../domain/recibo';
+import { dataHoraNoFuso, sha256Hex } from '../domain/recibo';
 import { reais } from '../domain/notificacoes-externas';
 import type { ConfigRepository } from '../repositories/config.repository';
 import type {
@@ -20,6 +20,9 @@ import type { Storage } from '../repositories/storage';
 import type { UsersRepository } from '../repositories/users.repository';
 import type { EmailService } from './email.service';
 import type { WhatsappCodigoService } from './whatsapp-codigo.service';
+import type { ProvedorIdentidade } from './installation.service';
+import { IDENTIDADE_NEUTRA, linhasContatoIdentidade } from '@cardgraf/regras/identidade';
+import { dataNoFusoDaLoja } from '@cardgraf/regras/datas';
 
 /**
  * Notificações externas ao cliente: e-mail (Brevo, já ativo) e WhatsApp
@@ -134,9 +137,18 @@ export class NotificacoesExternasService {
      * (ctx.waitUntil no Worker). Ausente no local/testes = inline.
      */
     private agendarPosResposta?: (tarefa: Promise<void>) => void,
+    private instalacao?: ProvedorIdentidade,
   ) {}
 
   private validadorRecuperacao?: ValidadorRecuperacao;
+
+  private async identidadeAtual() {
+    return (await this.instalacao?.identidade()) ?? IDENTIDADE_NEUTRA;
+  }
+
+  private async comIdentidade(pedido: PedidoExterno): Promise<PedidoExterno> {
+    return pedido.identidade ? pedido : { ...pedido, identidade: await this.identidadeAtual() };
+  }
 
   /** Liga a revalidação da recuperação (evita dependência circular). */
   definirValidadorRecuperacao(validador: ValidadorRecuperacao) {
@@ -198,6 +210,7 @@ export class NotificacoesExternasService {
   async notificarPedidoRegistrado(pedido: PedidoExterno): Promise<void> {
     return this.despachar(async () => {
       try {
+        pedido = await this.comIdentidade(pedido);
         const mensagem = mensagemPedidoRegistrado(pedido);
         await this.enfileirar(pedido, 'pedido_registrado', `pedido_registrado:${pedido.id}`, {
           mensagem,
@@ -226,12 +239,13 @@ export class NotificacoesExternasService {
   ): Promise<void> {
     return this.despachar(async () => {
       try {
+        pedido = await this.comIdentidade(pedido);
         const mensagem = mensagemStatusAlterado(pedido, statusAnterior, rotuloNovo);
         await this.enfileirar(
           pedido,
           'status_alterado',
           `status:${pedido.id}:${pedido.customStatusId ? `custom:${pedido.customStatusId}` : `${pedido.productionStatus ?? pedido.status}:${pedido.paymentStatus ?? ''}`}:${carimbo}`,
-          { mensagem },
+          { mensagem, pedido },
           opcoes.somenteWhatsapp,
         );
         await this.processarPendentes();
@@ -328,13 +342,14 @@ export class NotificacoesExternasService {
             : !this.email.configurado
               ? 'EMAIL_NAO_CONFIGURADO'
               : null;
+    const identidade = await this.identidadeAtual();
     const retirada = dados.deliveryType === 'retirada';
     const primeiroNome = dados.clientName.trim().split(/\s+/)[0] || dados.clientName;
     const linhas = [
       `Olá, ${primeiroNome}! Seu pedido ${dados.code} foi ${retirada ? 'retirado' : 'entregue'}.`,
       '',
       dados.deliveredAt
-        ? `${retirada ? 'Retirada' : 'Entrega'} em: ${dataHoraRecife(dados.deliveredAt)}.`
+        ? `${retirada ? 'Retirada' : 'Entrega'} em: ${dataHoraNoFuso(dados.deliveredAt, identidade.timezone)}.`
         : 'Recibo gerado para a entrega já registrada deste pedido.',
       ...(dados.receiverName ? [`Recebido por: ${dados.receiverName}.`] : []),
       ...(dados.remainingCents > 0
@@ -346,7 +361,7 @@ export class NotificacoesExternasService {
       '',
       `O recibo assinado (versão ${dados.version}) vai anexo a este e-mail em PDF.`,
       'Guarde o arquivo: ele é a prova da entrega/retirada.',
-      'Instagram: @cardgrafsg',
+      ...linhasContatoIdentidade(identidade),
     ];
     const escapar = (valor: string) =>
       valor
@@ -355,7 +370,7 @@ export class NotificacoesExternasService {
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;');
     const mensagem: MensagemExterna = {
-      assunto: `CardGraf SG — recibo de ${retirada ? 'retirada' : 'entrega'} do pedido ${dados.code}`,
+      assunto: `${identidade.shortName} — recibo de ${retirada ? 'retirada' : 'entrega'} do pedido ${dados.code}`,
       texto: linhas.join('\n'),
       html: linhas
         .map((linha) => (linha === '' ? '<br>' : `<p style="margin:4px 0">${escapar(linha)}</p>`))
@@ -569,7 +584,7 @@ export class NotificacoesExternasService {
         if (!this.email.configurado) return this.marcarNaoEnviado(linha, 'EMAIL_NAO_CONFIGURADO');
         // Teto honesto do Brevo gratuito (300/dia c/ códigos): segura
         // o excedente p/ o dia seguinte em vez de estourar a cota.
-        const inicioDia = inicioDoDiaRecife();
+        const inicioDia = inicioDoDiaNoFuso((await this.identidadeAtual()).timezone);
         const enviadosHoje = await this.fila.contarEnviadosDesde('email', inicioDia);
         if (enviadosHoje >= TETO_EMAILS_DIA) {
           await this.fila.atualizar(linha.id, {
@@ -735,9 +750,30 @@ export class NotificacoesExternasService {
   }
 }
 
-/** Início do dia em America/Recife (UTC-3 fixo, sem horário de verão). */
-function inicioDoDiaRecife(agoraData = new Date()): string {
-  const recife = new Date(agoraData.getTime() - 3 * 3600_000);
-  const meiaNoiteUtc = Date.UTC(recife.getUTCFullYear(), recife.getUTCMonth(), recife.getUTCDate());
-  return new Date(meiaNoiteUtc + 3 * 3600_000).toISOString();
+/**
+ * Início do dia no fuso da instalação. Calcula o deslocamento real
+ * daquele fuso na data (sem assumir UTC-3) iterando duas vezes.
+ */
+export function inicioDoDiaNoFuso(fuso: string, agoraData = new Date()): string {
+  const dataLocal = dataNoFusoDaLoja(agoraData, fuso);
+  const [ano, mes, dia] = dataLocal.split('-').map(Number);
+  let instante = Date.UTC(ano, mes - 1, dia);
+  for (let i = 0; i < 3; i++) {
+    const partes = new Intl.DateTimeFormat('en-US', {
+      timeZone: fuso,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    }).formatToParts(new Date(instante));
+    const v = Object.fromEntries(partes.map((x) => [x.type, Number(x.value)]));
+    const comoUtc = Date.UTC(v.year, v.month - 1, v.day, v.hour, v.minute, v.second);
+    const ajuste = Date.UTC(ano, mes - 1, dia) - comoUtc;
+    if (!ajuste) break;
+    instante += ajuste;
+  }
+  return new Date(instante).toISOString();
 }

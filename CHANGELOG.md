@@ -13,6 +13,22 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ### Adicionado
 
+- **Fase 5, Rodada 5A (branch dev, 27/12/2026): identidade da
+  instalação e nascimento neutro** (manual §70). Nome, nome curto,
+  URL, WhatsApp, Instagram, remetente, cidade/fuso, prefixo do
+  pedido e dados de termos/recibo/orçamento numa configuração única
+  (`installation_identity`, migration V28 aditiva D1 + Postgres,
+  aplicada só no D1 dev, publicada só no dev em 27/12/2026); instalação existente migra com o retrato
+  da CardGraf SG e banco novo nasce neutro, sem marca/contato fixo
+  em e-mail, WhatsApp, orçamento, recibo, rodapé, login, termos,
+  favicon/manifest dinâmicos e erros. Setup de instalação nova com
+  token temporário de uso único (expirado/repetido recusado),
+  administradora criada pela gráfica e catálogo vazio, exemplo
+  desativado/marcado ou importar por escolha — preço de exemplo
+  nunca nasce ativo. Permissão sensível `site.identidade` só da
+  administradora, tela em Personalizar. Cinco rotas novas, **129
+  rotas** no total. Sem piloto real; produção só com `PUBLICAR`.
+
 - **Fase 4, Rodada 4D (branch dev, 27/12/2026): feed de produtos
   para a OLX** (manual §69). Na tela **Dados**, arquivo CSV/JSON do
   cadastro real com nome, categoria, descrição sem inventar

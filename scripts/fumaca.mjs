@@ -117,21 +117,19 @@ try {
     );
   }
 
-  // 1a. Favicon CG (Fase 1, Rodada 4): index referencia e a borda
-  // serve SVG/PNG/manifest com tipo certo, nosniff e cache de 1 dia.
+  // 1a. Ícone/manifest dinâmicos da identidade (Fase 5, Rodada 5A):
+  // index referencia a API e ela serve SVG/manifest com tipo certo
+  // e cache de 1 dia; estáticos neutros seguem na borda com nosniff.
   conferir(
-    'página inicial referencia favicon CG e manifest',
-    inicio.texto.includes('/favicon.svg') &&
-      inicio.texto.includes('/favicon-32.png') &&
-      inicio.texto.includes('/apple-touch-icon.png') &&
-      inicio.texto.includes('/site.webmanifest') &&
+    'página inicial referencia ícone e manifest da instalação',
+    inicio.texto.includes('/api/installation/icon.svg') &&
+      inicio.texto.includes('/api/installation/manifest.webmanifest') &&
       inicio.texto.includes('name="theme-color"'),
   );
   for (const [caminho, tipoEsperado] of [
     ['/favicon.svg', 'image/svg+xml'],
-    ['/favicon-32.png', 'image/png'],
-    ['/apple-touch-icon.png', 'image/png'],
-    ['/icon-512.png', 'image/png'],
+    ['/api/installation/icon.svg', 'image/svg+xml'],
+    ['/api/installation/manifest.webmanifest', 'application/manifest+json'],
     ['/site.webmanifest', 'application/manifest+json'],
   ]) {
     const r = await buscar(caminho);

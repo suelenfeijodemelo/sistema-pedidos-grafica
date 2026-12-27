@@ -18,6 +18,14 @@ import {
   somarDiasUteis,
   statusCliente,
 } from '@cardgraf/regras';
+import {
+  cidadeUfIdentidade,
+  linhasContatoIdentidade,
+  linkWhatsappIdentidade,
+  normalizarIdentidade,
+  type IdentidadeInstalacao,
+} from '@cardgraf/regras/identidade';
+import { identidadeAtual } from './identidade-atual';
 import type {
   AcabamentoItemPedido,
   FluxoPedidoInfo,
@@ -110,13 +118,16 @@ export function dataBR(iso: string | null): string {
   return `${dia}/${mes}/${ano}`;
 }
 
-/** Data + hora no fuso da loja (America/Recife), p/ histórico/auditoria. */
-export function dataHoraBR(iso: string | null | undefined): string {
+/** Data + hora no fuso da instalação, p/ histórico/auditoria. */
+export function dataHoraBR(
+  iso: string | null | undefined,
+  fuso: string = identidadeAtual().timezone,
+): string {
   if (!iso) return '—';
   const data = new Date(iso);
   if (Number.isNaN(data.getTime())) return dataBR(iso);
   return new Intl.DateTimeFormat('pt-BR', {
-    timeZone: 'America/Recife',
+    timeZone: fuso,
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
@@ -125,22 +136,35 @@ export function dataHoraBR(iso: string | null | undefined): string {
   }).format(data);
 }
 
-/** "Hoje" (AAAA-MM-DD) no fuso da loja, America/Recife (Passo 9). */
-export const hojeRecife = hojeNaLoja;
+/** "Hoje" (AAAA-MM-DD) no fuso da instalação. */
+export function hojeNaInstalacao(
+  agora = new Date(),
+  fuso: string = identidadeAtual().timezone,
+): string {
+  return hojeNaLoja(agora, fuso);
+}
 
 /**
  * Prazo em dias úteis: sábado, domingo e feriado nacional não contam.
  * A conta é a do servidor (@cardgraf/regras/datas); aqui só volta
  * como Date local, do jeito que as telas já usavam.
  */
-export function adicionarDiasUteis(base: Date, diasUteis: number): Date {
-  const [ano, mes, dia] = somarDiasUteis(diasUteis, base).split('-').map(Number);
+export function adicionarDiasUteis(
+  base: Date,
+  diasUteis: number,
+  fuso: string = identidadeAtual().timezone,
+): Date {
+  const [ano, mes, dia] = somarDiasUteis(diasUteis, base, fuso).split('-').map(Number);
   return new Date(ano, mes - 1, dia);
 }
 
 /** Previsão (dd/mm/aaaa) contando o prazo só em dias úteis a partir de hoje. */
-export function previsaoDiasUteis(diasUteis: number, base = new Date()): string {
-  return adicionarDiasUteis(base, diasUteis).toLocaleDateString('pt-BR');
+export function previsaoDiasUteis(
+  diasUteis: number,
+  base = new Date(),
+  fuso: string = identidadeAtual().timezone,
+): string {
+  return adicionarDiasUteis(base, diasUteis, fuso).toLocaleDateString('pt-BR');
 }
 
 /** "3 dia(s) úteis (sábado, domingo e feriado não contam)" */
@@ -685,13 +709,22 @@ export function rotuloArteProduto(artFeeCents: number): string {
   return artFeeCents > 0 ? `criação de arte ${reais(artFeeCents)}` : 'arte grátis';
 }
 
-/** "Fale conosco": link do WhatsApp comercial (o número não é exibido). */
-export const LINK_FALE_CONOSCO = 'https://wa.me/5581996587414';
+/** "Fale conosco": link do WhatsApp da instalação (número não exibido). */
+export function linkFaleConosco(
+  identidade: Partial<IdentidadeInstalacao> = identidadeAtual(),
+): string {
+  return linkWhatsappIdentidade(identidade);
+}
 
 /** Texto do orçamento, usado no WhatsApp, na cópia e no compartilhamento. */
-export function textoOrcamento(pedido: Pedido): string {
+export function textoOrcamento(
+  pedido: Pedido,
+  identidadeBruta: Partial<IdentidadeInstalacao> = identidadeAtual(),
+): string {
+  const identidade = normalizarIdentidade(identidadeBruta);
+  const cidadeUf = cidadeUfIdentidade(identidade);
   const linhas = [
-    `*CARD GRAF SG — Gráfica Online • Recife*`,
+    `*${identidade.shortName.toUpperCase()} — Gráfica Online${cidadeUf ? ` • ${cidadeUf}` : ''}*`,
     `Orçamento ${pedido.code}`,
     `Cliente: ${pedido.clientName}`,
     '',
@@ -777,7 +810,8 @@ export function textoOrcamento(pedido: Pedido): string {
   if (pedido.deliveryType === 'retirada')
     linhas.push(`Retirada: ${pedido.pickupPointName || 'ponto a combinar'}`);
   else if (pedido.address) linhas.push(`Entrega no endereço: ${pedido.address}`);
-  linhas.push('', `Fale conosco no WhatsApp: ${LINK_FALE_CONOSCO}`, 'Instagram: @cardgrafsg');
+  const contatos = linhasContatoIdentidade(identidade);
+  if (contatos.length) linhas.push('', ...contatos);
   return linhas.join('\n');
 }
 
@@ -915,8 +949,9 @@ export function whatsappBrValido(valor: string): boolean {
 /** Status simplificado do cliente (4.3), mesma regra do servidor. */
 export function statusClientePedido(dados: DadosFluxoPedido): StatusClientePedido {
   if (dados.clientStatus) return dados.clientStatus;
-  return statusCliente({
-    status: dados.status ?? 'orcamento_enviado',
+  return statusCliente(
+    {
+      status: dados.status ?? 'orcamento_enviado',
     productionStatus: dados.productionStatus,
     paymentStatus: dados.paymentStatus,
     totalCents: dados.totalCents,
@@ -925,6 +960,8 @@ export function statusClientePedido(dados: DadosFluxoPedido): StatusClientePedid
     dueDate: dados.dueDate,
     approvedAt: dados.approvedAt,
     paymentConfirmedAt: dados.paymentConfirmedAt,
-    paymentFinalConfirmedAt: dados.paymentFinalConfirmedAt,
-  });
+      paymentFinalConfirmedAt: dados.paymentFinalConfirmedAt,
+    },
+    hojeNaInstalacao(),
+  );
 }

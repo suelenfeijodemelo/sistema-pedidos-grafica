@@ -169,7 +169,7 @@ describe('rodapé editável', () => {
     ]);
     expect(padrao.formasPagamento).toContain('Pix');
     expect(padrao.avisoPrazo).toBe(AVISO_PRAZO_PRODUCAO);
-    expect(padrao.textoDireitos).toBe('© {ano} CardGraf SG');
+    expect(padrao.textoDireitos).toBe('© {ano} Minha Gráfica'); // padrão neutro (5A); identidade salva preserva
   });
 
   it('JSON antigo ganha padrão + legados; texto apagado é respeitado', () => {

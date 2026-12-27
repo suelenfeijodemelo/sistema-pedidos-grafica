@@ -705,3 +705,20 @@ Arquivos ficam em `apps/api/arquivos-locais/` (ou `LOCAL_FILES_DIR`).
   máquina da Suelen (Mint): `docker compose up --build` e conferir
   `/api/health`, primeiro acesso e um pedido de teste.
 
+### 14.7 Instalação nova: token temporário e catálogo (Fase 5, Rodada 5A)
+
+Banco novo nasce neutro ("Minha Gráfica", sem contatos) e o primeiro
+acesso pede o **token temporário de instalação**: ele é gerado por
+quem provisiona a instalação, guardado só como hash + expiração no
+banco (ou como segredo temporário do ambiente, ex.:
+`SETUP_TOKEN` + `SETUP_TOKEN_EXPIRES_AT` no `.env` local/segredo do
+Worker, nunca no código nem no GitHub) e vale uma única vez.
+Expirado ou já usado, o setup recusa e é preciso gerar outro. No
+setup, a própria gráfica cria a administradora, informa a identidade
+(nome, contatos, cidade/fuso, prefixo) e escolhe o catálogo:
+**vazio**, **exemplo desativado** (produtos marcados, inativos —
+revisar o preço antes de ativar) ou **importar** depois pela tela
+Dados. Instalação que já existia não pede setup de novo: a migration
+V28 grava o retrato dela com setup concluído. Depois, a identidade se
+edita em **Personalizar** (só administradora). Provisionamento
+assistido de piloto é a Rodada 5B; esta rodada não cria piloto real.

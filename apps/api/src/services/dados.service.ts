@@ -22,6 +22,10 @@ import {
   faixaPrecoVigente,
   menorPrecoProdutoCentavos,
 } from '@cardgraf/regras/pricing';
+import type { ProvedorIdentidade } from './installation.service';
+import { IDENTIDADE_NEUTRA, slugIdentidade } from '@cardgraf/regras/identidade';
+import { hojeNaLoja } from '@cardgraf/regras/datas';
+import { inicioDoDiaNoFuso } from './notificacoes-externas.service';
 
 /**
  * Exportação/importação (Fase 4, Rodada 4B — decisões A).
@@ -139,7 +143,7 @@ async function hashTexto(texto: string): Promise<string> {
   return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-function periodoIso(query: ExportacaoPeriodoQuery) {
+function periodoIso(query: ExportacaoPeriodoQuery, fuso = IDENTIDADE_NEUTRA.timezone) {
   const valida = (data: string | undefined, campo: string) => {
     if (!data) return null;
     const [ano, mes, dia] = data.split('-').map(Number);
@@ -158,13 +162,13 @@ function periodoIso(query: ExportacaoPeriodoQuery) {
       'VALIDACAO',
     );
   }
-  // Dia da loja (America/Recife, UTC-3 sem horário de verão).
-  const inicio = de ? `${de}T03:00:00.000Z` : null;
+  // Dia civil no fuso da instalação (fronteira real, sem UTC fixo).
+  const inicio = de ? inicioDoDiaNoFuso(fuso, new Date(`${de}T12:00:00.000Z`)) : null;
   let fim: string | null = null;
   if (ate) {
     const [ano, mes, dia] = ate.split('-').map(Number);
-    const seguinte = new Date(Date.UTC(ano, mes - 1, dia + 1));
-    fim = `${seguinte.toISOString().slice(0, 10)}T03:00:00.000Z`;
+    const seguinte = new Date(Date.UTC(ano, mes - 1, dia + 1, 12));
+    fim = inicioDoDiaNoFuso(fuso, seguinte);
   }
   return { inicio, fim, filtros: { from: de, to: ate } };
 }
@@ -211,6 +215,7 @@ export class DadosService {
     private dados: DrizzleDadosRepository,
     private products: ProductsRepository,
     private finishes: FinishesRepository,
+    private instalacao?: ProvedorIdentidade,
   ) {}
 
   private exigirExportar(usuario: TokenPayload) {
@@ -223,6 +228,14 @@ export class DadosService {
     if (!temPermissao(usuario, 'dados.importar')) {
       throw forbidden('Você não tem permissão para importar produtos.');
     }
+  }
+
+  private async identidadeAtual() {
+    return (await this.instalacao?.identidade()) ?? IDENTIDADE_NEUTRA;
+  }
+
+  private async slugAtual() {
+    return slugIdentidade(await this.identidadeAtual());
   }
 
   private async registrar(
@@ -336,7 +349,7 @@ export class DadosService {
   ): Promise<ArquivoExportado> {
     this.exigirExportar(usuario);
     const produtos = await this.produtosCompletos();
-    const nome = `cardgraf-produtos-${dataArquivo()}.${formato}`;
+    const nome = `${await this.slugAtual()}-produtos-${dataArquivo()}.${formato}`;
     let conteudo: string;
     if (formato === 'json') {
       conteudo = JSON.stringify(
@@ -391,7 +404,8 @@ export class DadosService {
     query: ExportacaoPeriodoQuery,
   ): Promise<ArquivoExportado> {
     this.exigirExportar(usuario);
-    const { inicio, fim, filtros } = periodoIso(query);
+    const identidadePeriodo = await this.identidadeAtual();
+    const { inicio, fim, filtros } = periodoIso(query, identidadePeriodo.timezone);
     const colunas = colunasEscolhidas(query.columns, COLUNAS_PEDIDOS);
     const pedidos = await this.dados.pedidosNoPeriodo(inicio, fim, MAX_LINHAS_EXPORTACAO + 1);
     if (pedidos.length > MAX_LINHAS_EXPORTACAO) {
@@ -433,7 +447,7 @@ export class DadosService {
       atendente: o.attendantName,
       observacoes: o.notes,
     }));
-    const nome = `cardgraf-pedidos-${dataArquivo()}.csv`;
+    const nome = `${slugIdentidade(identidadePeriodo)}-pedidos-${dataArquivo()}.csv`;
     await this.registrar(usuario, 'exportacao', 'pedidos', 'csv', {
       filtros,
       colunas,
@@ -448,7 +462,8 @@ export class DadosService {
     query: ExportacaoPeriodoQuery,
   ): Promise<ArquivoExportado> {
     this.exigirExportar(usuario);
-    const { inicio, fim, filtros } = periodoIso(query);
+    const identidadePeriodo = await this.identidadeAtual();
+    const { inicio, fim, filtros } = periodoIso(query, identidadePeriodo.timezone);
     const colunas = colunasEscolhidas(query.columns, COLUNAS_CLIENTES);
     const [fichas, contas] = await Promise.all([
       this.dados.fichasNoPeriodo(inicio, fim, MAX_LINHAS_EXPORTACAO + 1),
@@ -500,7 +515,7 @@ export class DadosService {
         'VALIDACAO',
       );
     }
-    const nome = `cardgraf-clientes-${dataArquivo()}.csv`;
+    const nome = `${slugIdentidade(identidadePeriodo)}-clientes-${dataArquivo()}.csv`;
     await this.registrar(usuario, 'exportacao', 'clientes', 'csv', {
       filtros,
       colunas,
@@ -564,6 +579,7 @@ export class DadosService {
     const config = await this.configFeedOlx(produtos);
     const selecionados = new Set(config.includedProductIds);
     const geradoEm = agora();
+    const hojeFeed = hojeNaLoja(new Date(), (await this.identidadeAtual()).timezone);
     const percentual = (x100: number) =>
       `${(x100 / 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`;
     const reais = (centavos: number) =>
@@ -573,13 +589,16 @@ export class DadosService {
       const sizes = p.sizes as { label: string; factor: number }[];
       const colorOptions = p.colorOptions as { colors: number; factor: number }[];
       const faixasVigentes = p.priceTiers.filter((f) =>
-        faixaPrecoVigente({
-          minQuantity: f.minQuantity,
-          discountPercentX100: f.discountPercentX100,
-          active: f.active,
-          startsOn: f.startsOn,
-          endsOn: f.endsOn,
-        }),
+        faixaPrecoVigente(
+          {
+            minQuantity: f.minQuantity,
+            discountPercentX100: f.discountPercentX100,
+            active: f.active,
+            startsOn: f.startsOn,
+            endsOn: f.endsOn,
+          },
+          hojeFeed,
+        ),
       );
       const precoCatalogoCents = menorPrecoProdutoCentavos({
         pricingMode: p.pricingMode,
@@ -745,7 +764,8 @@ export class DadosService {
         'VALIDACAO',
       );
     }
-    const nome = `cardgraf-feed-olx-${dataArquivo()}.${dto.format}`;
+    const slug = await this.slugAtual();
+    const nome = `${slug}-feed-olx-${dataArquivo()}.${dto.format}`;
     let conteudo: string;
     if (dto.format === 'json') {
       conteudo = JSON.stringify(
@@ -757,7 +777,7 @@ export class DadosService {
           availabilityNote:
             'Disponibilidade por produto ativo e prazo de produção; o sistema não controla estoque.',
           products: feed.includedItems.map((i) => ({
-            externalId: `cardgraf-${i.productId}`,
+            externalId: `${slug}-${i.productId}`,
             title: i.title,
             category: i.category,
             description: i.description,
@@ -798,7 +818,7 @@ export class DadosService {
       conteudo = montarCsv(
         colunas,
         feed.includedItems.map((i) => ({
-          id_externo: `cardgraf-${i.productId}`,
+          id_externo: `${slug}-${i.productId}`,
           titulo: i.title,
           categoria: i.category,
           descricao: i.description,

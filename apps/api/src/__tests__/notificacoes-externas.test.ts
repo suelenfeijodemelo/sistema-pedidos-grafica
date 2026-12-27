@@ -74,6 +74,16 @@ function pedido(extra: Partial<PedidoExterno> = {}): PedidoExterno {
         cutOption: '',
       },
     ],
+    identidade: {
+      businessName: 'CardGraf SG',
+      shortName: 'CardGraf SG',
+      whatsapp: '5581996587414',
+      instagram: '@cardgrafsg',
+      city: 'Recife',
+      state: 'PE',
+      timezone: 'America/Recife',
+      orderPrefix: 'CG',
+    },
     ...extra,
   };
 }

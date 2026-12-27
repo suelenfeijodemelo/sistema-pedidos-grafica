@@ -947,3 +947,20 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     inventado; descrição só com fatos do cadastro (tag sem vínculo
     não anuncia acabamento). Não prometer API/publicação automática
     na OLX. São **124 rotas**; só no dev, produção só com `PUBLICAR`.
+
+62. **Identidade da instalação e nascimento neutro (Fase 5, Rodada
+    5A; manual §70).** Nome/contatos/cidade/fuso/prefixo/dados legais
+    moram em `installation_identity` (V28 aditiva, D1 + Postgres, só
+    no D1 dev); nenhum fluxo (e-mail, WhatsApp, orçamento, recibo,
+    rodapé, login, termos, favicon/manifest, erro) carrega marca ou
+    contato fixo de outra gráfica — contato vazio é omitido.
+    Instalação existente migra com o retrato dela e setup concluído;
+    banco novo nasce neutro. Setup exige token temporário (hash +
+    expiração, uso único, reivindicação atômica; expirado/repetido
+    recusado) e a administradora é criada pela gráfica, escolhendo
+    catálogo vazio, exemplo **inativo/marcado** (preço de exemplo
+    nunca ativo) ou importar depois pela tela Dados. Configurar
+    exige `site.identidade` (sensível, só administradora, servidor
+    confere); prefixo/fuso novos só valem para o futuro. São **129
+    rotas**; só no dev, produção só com `PUBLICAR`. Piloto real é a
+    Rodada 5B, não esta.

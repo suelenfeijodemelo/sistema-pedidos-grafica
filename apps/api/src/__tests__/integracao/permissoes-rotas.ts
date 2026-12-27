@@ -138,4 +138,9 @@ export const PERMISSAO_POR_ROTA: Record<string, RegraRota> = {
   'GET /api/integrations/data/products': 'publica-condicional',
   'GET /api/integrations/data/orders': 'publica-condicional',
   'GET /api/integrations/data/customers': 'publica-condicional',
+  'GET /api/installation': 'publica',
+  'GET /api/installation/settings': 'site.identidade',
+  'PUT /api/installation': 'site.identidade',
+  'GET /api/installation/icon.svg': 'publica',
+  'GET /api/installation/manifest.webmanifest': 'publica',
 };

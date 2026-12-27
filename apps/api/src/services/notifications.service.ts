@@ -13,6 +13,7 @@ import type { NotificationsRepository } from '../repositories/notifications.repo
 import type { OrdersRepository } from '../repositories/orders.repository';
 import type { UsersRepository } from '../repositories/users.repository';
 import type { TokenPayload } from '../security/auth';
+import type { ProvedorIdentidade } from './installation.service';
 
 const agora = () => new Date().toISOString();
 
@@ -43,6 +44,7 @@ export class NotificationsService {
     private notifications: NotificationsRepository,
     private users: UsersRepository,
     private orders?: OrdersRepository,
+    private instalacao?: ProvedorIdentidade,
   ) {}
 
   /** Notifica todos os envolvidos: funcionários (admin/atendentes/designers) e o cliente dono. */
@@ -174,7 +176,7 @@ export class NotificationsService {
   async gerarAtrasados(): Promise<void> {
     if (!this.orders) return;
     try {
-      const hoje = hojeISO();
+      const hoje = hojeISO(new Date(), (await this.instalacao?.identidade())?.timezone);
       const atrasados = await this.orders.pedidosAtrasados(hoje, 100);
       if (!atrasados.length) return;
       const usuarios = await this.users.listar();

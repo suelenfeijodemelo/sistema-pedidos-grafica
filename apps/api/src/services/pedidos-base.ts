@@ -36,6 +36,9 @@ import type { FinishesRepository } from '../repositories/finishes.repository';
 import type { ReceiptsRepository } from '../repositories/receipts.repository';
 import type { Storage } from '../repositories/storage';
 import type { TokenPayload } from '../security/auth';
+import type { ProvedorIdentidade } from './installation.service';
+import { IDENTIDADE_NEUTRA, type IdentidadeInstalacao } from '@cardgraf/regras/identidade';
+import { hojeISO } from '@cardgraf/regras/status';
 import {
   pedidoDto,
   reciboResumoDto,
@@ -82,7 +85,21 @@ export class PedidosBase {
     protected receipts?: ReceiptsRepository,
     // Webhooks de saída (4C): opcional p/ dublês; nunca trava pedido.
     protected integracoes?: IntegracoesService,
+    protected instalacao?: ProvedorIdentidade,
   ) {}
+
+  /** Identidade atual; dublês antigos sem provedor usam o neutro. */
+  protected async identidadeAtual(): Promise<IdentidadeInstalacao> {
+    return (await this.instalacao?.identidade()) ?? IDENTIDADE_NEUTRA;
+  }
+
+  protected async fusoAtual(): Promise<string> {
+    return (await this.identidadeAtual()).timezone;
+  }
+
+  protected async hojeAtual(): Promise<string> {
+    return hojeISO(new Date(), await this.fusoAtual());
+  }
 
   /** Enfileira webhook com payload mínimo; falha nunca derruba o pedido. */
   protected async emitirWebhook(
@@ -457,6 +474,7 @@ export class PedidosBase {
           emails.get(pedido.id) ?? { destination: null, blockedReason: null },
           retratosAcabamentos.filter((retrato) => retrato.orderId === pedido.id),
           recibos.get(pedido.id) ?? null,
+          await this.fusoAtual(),
         );
         if (!equipe && !verResponsaveis && !verRecuperacao) return dto;
         const comResponsaveis = verResponsaveis
@@ -585,7 +603,7 @@ export class PedidosBase {
       alteracoes.dueDate =
         pedido.dueDate && pedido.paymentConfirmedAt
           ? pedido.dueDate
-          : dataPrevistaEntrega(pedido.productionDays ?? 7, base);
+          : dataPrevistaEntrega(pedido.productionDays ?? 7, base, await this.fusoAtual());
     } else if (!sinalConfirmado) {
       alteracoes.dueDate = null;
     }
@@ -640,6 +658,7 @@ export class PedidosBase {
       emails.get(pedido.id) ?? { destination: null, blockedReason: null },
       retratosAcabamentos,
       recibos.get(pedido.id) ?? null,
+      await this.fusoAtual(),
     );
     if (!equipe && !verResponsaveis && !verRecuperacao) return dto;
     const comResponsaveis = verResponsaveis
@@ -672,7 +691,7 @@ export class PedidosBase {
     if (!pedidoEncerrado(productionStatus)) return;
     throw new BusinessRuleError(
       'PEDIDO_ENCERRADO',
-      `Este pedido já está ${rotuloStatusFixo(productionStatus).toLowerCase()} e não pode ${acao}. Fale com a CardGraf se precisar de um novo pedido.`,
+      `Este pedido já está ${rotuloStatusFixo(productionStatus).toLowerCase()} e não pode ${acao}. Fale com a gráfica se precisar de um novo pedido.`,
     );
   }
 }
