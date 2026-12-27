@@ -4878,6 +4878,263 @@
       ]
     },
     {
+      "name": "Operação, suporte e saída (Fase 5, Rodada 5E)",
+      "item": [
+        {
+          "name": "Status da operação/LGPD",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/operation",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "operation"
+              ]
+            },
+            "description": "Só site.operacao; minuta, suportes, saída e auditoria.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Autorizar suporte temporário",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/operation/support-grants",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "operation",
+                "support-grants"
+              ]
+            },
+            "description": "Código sup_ aparece uma vez; banco guarda só hash.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"supportName\": \"Suporte Exemplo\",\n  \"supportContact\": \"\",\n  \"scope\": \"diagnostico\",\n  \"reason\": \"Investigar erro relatado\",\n  \"durationHours\": 4,\n  \"consentConfirmed\": true\n}"
+            }
+          }
+        },
+        {
+          "name": "Revogar suporte",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/operation/support-grants/1/revoke",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "operation",
+                "support-grants",
+                "1",
+                "revoke"
+              ]
+            },
+            "description": "Revogação imediata.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Conferir código de suporte",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/operation/support-access/check",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "operation",
+                "support-access",
+                "check"
+              ]
+            },
+            "description": "Sem conta permanente e sem devolver dado; expirado/revogado recusa.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"sup_<codigo-mostrado-uma-vez>\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Abrir saída",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/operation/exit/start",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "operation",
+                "exit",
+                "start"
+              ]
+            },
+            "description": "Não apaga nada; define prazo de download.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"\",\n  \"downloadDays\": 30\n}"
+            }
+          }
+        },
+        {
+          "name": "Baixar exportação completa de saída",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/operation/exit/export",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "operation",
+                "exit",
+                "export"
+              ]
+            },
+            "description": "Arquivo com dados pessoais; guardar com acesso restrito.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Checklist/confirmar apagamento",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/operation/exit/update",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "operation",
+                "exit",
+                "update"
+              ]
+            },
+            "description": "Confirmar antes do prazo é recusado.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"checklist\": {\n    \"exportacaoBaixada\": true,\n    \"arquivosConferidos\": true,\n    \"canaisDesligados\": true,\n    \"acessosRevogados\": true,\n    \"cobrancaEncerrada\": true\n  },\n  \"confirmDeletion\": false\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "Painel central (5D, local — não publicado)",
       "description": "App separado apps/central, só metadados. Login por cookie HttpOnly; heartbeat assinado hb1 de lista fechada. Nenhum endereço real existe ainda.",
       "item": [

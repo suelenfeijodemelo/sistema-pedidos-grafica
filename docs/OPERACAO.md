@@ -929,3 +929,55 @@ intocada.
    TOTP, heartbeat ligado, cadastro real de instalação e visual no
    aparelho. Estrear o central exige decisão posterior da dona.
    Produção só com a Suelen escrever `PUBLICAR`.
+
+## Registro da publicação da Rodada 5E no dev (27/12/2026)
+
+Publicado **somente no dev** (manual §74, `docs/COMERCIAL.md`):
+minuta de termos do piloto/plano e privacidade por papéis
+(controladora/operadora, finalidade, retenção, subprocessadores
+Cloudflare/Brevo/WAHA quando ativados, direitos e encerramento),
+suporte com consentimento temporário da administradora e saída
+limpa com exportação completa, prazo, checklist e confirmação de
+apagamento. **Nenhum piloto, cobrança ou central real foi criado**;
+o central continua somente local e sem conteúdo comercial.
+Produção intocada.
+
+1. `npm run check` verde (**617 testes**, 73 arquivos, build),
+   integração verde (**242 testes**, 32 arquivos, **138 rotas**) e
+   dry-run do dev conferindo `cardgraf-db-dev`,
+   `cardgraf-arquivos-dev`, ASSETS e `APP_NAME` de dev.
+2. Migration **V30** aditiva (D1 + Postgres) aplicada **somente no
+   D1 dev** e registrada em `d1_migrations`: `support_grants`,
+   `exit_requests`, `operation_audit_log` e permissão sensível
+   `site.operacao` só no perfil Administradora. Contagens
+   preservadas antes/depois: 18 produtos, 6 pedidos, 6 itens,
+   2 usuários, 1 acabamento, 0 webhooks e 0 chaves de API;
+   suportes e saídas nasceram vazios.
+3. Worker `cardgraf-sistema-dev` publicado na versão 57
+   (`916f727a-1e81-4a81-8710-85ce40cd0a95`, deployment
+   `31fbe6ca-aa4b-406a-905f-165868c0d040`, 100% do tráfego do dev)
+   preservando D1 `cardgraf-db-dev`, R2 `cardgraf-arquivos-dev`,
+   binding `ASSETS`, `APP_NAME = "CardGraf SG (dev)"`,
+   `JWT_SECRET` herdado só pelo binding (`keep_bindings` de
+   segredos, valor nunca lido), Cron `*/30 * * * *`,
+   observability/logs, assets com tipos corretos, `_headers` em
+   `assets.config._headers` (fora do manifest), SPA com
+   `run_worker_first` só `/api/*`, canais de e-mail/WhatsApp
+   desligados e heartbeat do central desligado — nenhuma mensagem
+   nem heartbeat foi enviado.
+4. Fumaça verde com **20 conferências** contra
+   https://cardgraf-sistema-dev.cardgraf-sg.workers.dev (a primeira
+   leitura pegou index antigo em cache/propagação; repetida, verde);
+   `/api/health` com `schemaVersion 30` e
+   `centralHeartbeatEnabled: false`, `GET /api/operation` sem login
+   em 401, conferência de código de suporte inválido em 403 sem
+   devolver dado, bundle da tela Plano e licença com a operação
+   5E, catálogo com 18 produtos e canais desligados. Staging
+   temporário `_deploy_staging_5e` (15 partes, pacote conferido por
+   SHA-256) apagado após a publicação e conferido ausente, sem
+   nenhuma `_deploy_staging*` restante.
+5. Não testado: visual/logada no aparelho da dona (Plano e licença
+   → minuta, autorizar/revogar suporte e abrir/exportar saída).
+   Venda real exige revisão profissional da minuta e aceite;
+   apagar recursos de uma gráfica continua ação operacional
+   separada após prazo/checklist. Produção só com `PUBLICAR`.

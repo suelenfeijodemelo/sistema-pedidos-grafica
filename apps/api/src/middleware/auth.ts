@@ -30,6 +30,8 @@ const ROTAS_PUBLICAS = new Set([
   'POST /api/auth/resend-verification',
   'POST /api/auth/forgot-password',
   'POST /api/auth/reset-password',
+  // Conferir código temporário de suporte (5E): não cria conta nem devolve dado.
+  'POST /api/operation/support-access/check',
   // Vitrine do visitante (somente leitura):
   'GET /api/appearance',
   'GET /api/appearance/images/logo',

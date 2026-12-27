@@ -202,8 +202,7 @@ async function assinaturaEd25519Valida(
   }
 }
 
-const texto = (v: unknown, max: number) =>
-  typeof v === 'string' ? v.trim().slice(0, max) : '';
+const texto = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const dataOuNula = (v: unknown) =>
   typeof v === 'string' && Number.isFinite(Date.parse(v)) ? new Date(v).toISOString() : null;
 const erro = (codigo: string, mensagem: string, status = 400) => ({ codigo, mensagem, status });
@@ -264,11 +263,12 @@ export function criarAppCentral() {
     );
   });
   app.get('/', (c) => c.html(PAGINA));
-  app.get('/api/health', (c) =>
-    c.json({ data: { ok: true, app: 'central', metadataOnly: true } }),
-  );
+  app.get('/api/health', (c) => c.json({ data: { ok: true, app: 'central', metadataOnly: true } }));
 
-  const sessaoValida = async (c: { env: CentralBindings; req: { header(n: string): string | undefined } }) => {
+  const sessaoValida = async (c: {
+    env: CentralBindings;
+    req: { header(n: string): string | undefined };
+  }) => {
     const segredo = c.env.CENTRAL_SESSION_SECRET ?? '';
     if (segredo.length < 32) return null;
     const cookie = c.req.header('cookie') ?? '';
@@ -310,7 +310,9 @@ export function criarAppCentral() {
     const senha = typeof corpo.password === 'string' ? corpo.password : '';
     const dono = (c.env.CENTRAL_OWNER_EMAIL ?? '').toLowerCase();
     const configurado = Boolean(
-      dono && c.env.CENTRAL_OWNER_PASSWORD_HASH && (c.env.CENTRAL_SESSION_SECRET ?? '').length >= 32,
+      dono &&
+      c.env.CENTRAL_OWNER_PASSWORD_HASH &&
+      (c.env.CENTRAL_SESSION_SECRET ?? '').length >= 32,
     );
     if (!configurado) {
       return c.json(
@@ -327,14 +329,17 @@ export function criarAppCentral() {
     if (tentativa?.blocked_until && Date.parse(tentativa.blocked_until) > Date.now()) {
       return c.json({ codigo: 'LOGIN_AGUARDE', mensagem: 'Aguarde antes de tentar de novo.' }, 429);
     }
-    const senhaOk = email === dono && (await conferirSenhaCentral(senha, c.env.CENTRAL_OWNER_PASSWORD_HASH));
+    const senhaOk =
+      email === dono && (await conferirSenhaCentral(senha, c.env.CENTRAL_OWNER_PASSWORD_HASH));
     const totpOk = c.env.CENTRAL_TOTP_SECRET
       ? await conferirTotpCentral(c.env.CENTRAL_TOTP_SECRET, texto(corpo.totp, 6))
       : true;
     if (!senhaOk || !totpOk) {
       const falhas = (tentativa?.failures ?? 0) + 1;
       const bloqueio =
-        falhas >= 5 ? new Date(Date.now() + Math.min(30, 2 ** (falhas - 5)) * 60_000).toISOString() : null;
+        falhas >= 5
+          ? new Date(Date.now() + Math.min(30, 2 ** (falhas - 5)) * 60_000).toISOString()
+          : null;
       await c.env.CENTRAL_DB.prepare(
         `INSERT INTO central_login_attempts (attempt_key, failures, last_failure_at, blocked_until)
          VALUES (?, ?, ?, ?) ON CONFLICT(attempt_key) DO UPDATE SET failures=excluded.failures,
@@ -352,7 +357,9 @@ export function criarAppCentral() {
       encoder.encode(JSON.stringify({ sub: dono, exp: Date.now() + 8 * 3_600_000 })),
     );
     const assinatura = await hmacHex(c.env.CENTRAL_SESSION_SECRET!, payloadB64);
-    await auditar(c.env.CENTRAL_DB, dono, 'login', null, { totp: Boolean(c.env.CENTRAL_TOTP_SECRET) });
+    await auditar(c.env.CENTRAL_DB, dono, 'login', null, {
+      totp: Boolean(c.env.CENTRAL_TOTP_SECRET),
+    });
     c.header(
       'set-cookie',
       `central_session=${payloadB64}.${assinatura}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=28800`,
@@ -361,7 +368,10 @@ export function criarAppCentral() {
   });
   app.post('/api/auth/logout', async (c) => {
     await auditar(c.env.CENTRAL_DB, c.get('actor'), 'logout', null);
-    c.header('set-cookie', 'central_session=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0');
+    c.header(
+      'set-cookie',
+      'central_session=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0',
+    );
     return c.json({ data: { ok: true } });
   });
   app.get('/api/auth/me', (c) => c.json({ data: { email: c.get('actor') } }));
@@ -382,6 +392,12 @@ export function criarAppCentral() {
     lastHeartbeatAt: r.last_heartbeat_at,
     status: r.status,
     endedAt: r.ended_at,
+    exitDownloadUntil: r.exit_download_until ?? null,
+    exitDeletionNotBefore: r.exit_deletion_not_before ?? null,
+    exitExportCounts: JSON.parse(String(r.exit_export_counts_json || '{}')),
+    exitExportSha256: r.exit_export_sha256 || null,
+    exitChecklistConfirmed: r.exit_checklist_confirmed === 1,
+    deletionConfirmedAt: r.deletion_confirmed_at ?? null,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   });
@@ -471,6 +487,70 @@ export function criarAppCentral() {
   });
   app.post('/api/installations/:id/end', async (c) => {
     const id = c.req.param('id');
+    const corpo = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+    // 5E: central recebe só metadados da saída. Conteúdo exportado,
+    // cliente, pedido, produto ou arquivo aqui é recusado.
+    const permitidos = new Set([
+      'downloadUntil',
+      'deletionNotBefore',
+      'exportCounts',
+      'exportSha256',
+      'checklistConfirmed',
+      'confirmDeletion',
+    ]);
+    if (Object.keys(corpo).some((k) => !permitidos.has(k))) {
+      return c.json(erro('VALIDACAO', 'Central só aceita metadados da saída, sem conteúdo.'), 400);
+    }
+    const downloadUntil = dataOuNula(corpo.downloadUntil);
+    const deletionNotBefore = dataOuNula(corpo.deletionNotBefore);
+    const countsBruto = corpo.exportCounts;
+    const counts: Record<string, number> = {};
+    if (countsBruto !== undefined) {
+      if (!countsBruto || typeof countsBruto !== 'object' || Array.isArray(countsBruto)) {
+        return c.json(erro('VALIDACAO', 'exportCounts precisa ser objeto de contagens.'), 400);
+      }
+      for (const [chave, valor] of Object.entries(countsBruto as Record<string, unknown>)) {
+        if (
+          !['products', 'orders', 'customers'].includes(chave) ||
+          !Number.isInteger(valor) ||
+          Number(valor) < 0
+        ) {
+          return c.json(
+            erro('VALIDACAO', 'exportCounts só aceita products/orders/customers inteiros.'),
+            400,
+          );
+        }
+        counts[chave] = Number(valor);
+      }
+    }
+    const exportSha256 = texto(corpo.exportSha256, 64);
+    if (exportSha256 && !/^[a-f0-9]{64}$/.test(exportSha256)) {
+      return c.json(erro('VALIDACAO', 'exportSha256 inválido.'), 400);
+    }
+    const checklistConfirmed = corpo.checklistConfirmed === true;
+    const confirmDeletion = corpo.confirmDeletion === true;
+    if (confirmDeletion) {
+      if (!deletionNotBefore || Date.parse(deletionNotBefore) > Date.now()) {
+        return c.json(
+          erro(
+            'SAIDA_PRAZO_NAO_VENCEU',
+            'Prazo de download ainda não venceu; não apagar antes dele.',
+            409,
+          ),
+          409,
+        );
+      }
+      if (!checklistConfirmed || !exportSha256) {
+        return c.json(
+          erro(
+            'SAIDA_CHECKLIST_INCOMPLETO',
+            'Exportação e checklist precisam estar confirmados.',
+            409,
+          ),
+          409,
+        );
+      }
+    }
     const ativa = await c.env.CENTRAL_DB.prepare(
       "SELECT installation_id FROM central_installations WHERE installation_id=? AND status='active'",
     )
@@ -480,13 +560,34 @@ export function criarAppCentral() {
       return c.json(erro('NAO_ENCONTRADO', 'Instalação ativa não encontrada.', 404), 404);
     }
     await c.env.CENTRAL_DB.prepare(
-      `UPDATE central_installations SET status='ended', ended_at=?, updated_at=?
+      `UPDATE central_installations SET status='ended', ended_at=?, updated_at=?,
+       exit_download_until=?, exit_deletion_not_before=?, exit_export_counts_json=?,
+       exit_export_sha256=?, exit_checklist_confirmed=?, deletion_confirmed_at=?
        WHERE installation_id=? AND status='active'`,
     )
-      .bind(agora(), agora(), id)
+      .bind(
+        agora(),
+        agora(),
+        downloadUntil,
+        deletionNotBefore,
+        JSON.stringify(counts),
+        exportSha256,
+        checklistConfirmed ? 1 : 0,
+        confirmDeletion ? agora() : null,
+        id,
+      )
       .run();
-    await auditar(c.env.CENTRAL_DB, c.get('actor'), 'instalacao_encerrada', id);
-    return c.json({ data: { installationId: id, status: 'ended' } });
+    await auditar(c.env.CENTRAL_DB, c.get('actor'), 'instalacao_encerrada', id, {
+      downloadUntil,
+      deletionNotBefore,
+      counts,
+      exportSha256,
+      checklistConfirmed,
+      confirmDeletion,
+    });
+    return c.json({
+      data: { installationId: id, status: 'ended', deletionConfirmed: confirmDeletion },
+    });
   });
 
   app.post('/api/heartbeat', async (c) => {
@@ -570,7 +671,12 @@ export function criarAppCentral() {
     const corpo = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
     const plan = texto(corpo.plan, 20);
     const dias = Number(corpo.days ?? (plan === 'teste' ? 90 : 365));
-    if (!['teste', 'gratuito', 'pago'].includes(plan) || !Number.isInteger(dias) || dias < 1 || dias > 3660) {
+    if (
+      !['teste', 'gratuito', 'pago'].includes(plan) ||
+      !Number.isInteger(dias) ||
+      dias < 1 ||
+      dias > 3660
+    ) {
       return c.json(erro('VALIDACAO', 'Informe plano e dias válidos.'), 400);
     }
     const existe = await c.env.CENTRAL_DB.prepare(
@@ -644,7 +750,12 @@ export function criarAppCentral() {
       signatureVerified: verificada,
     });
     return c.json({
-      data: { licenseId: payload.licenseId, plan: payload.plan, expiresAt: payload.expiresAt, signatureVerified: verificada },
+      data: {
+        licenseId: payload.licenseId,
+        plan: payload.plan,
+        expiresAt: payload.expiresAt,
+        signatureVerified: verificada,
+      },
     });
   });
   app.post('/api/installations/:id/payments', async (c) => {
@@ -716,7 +827,9 @@ export function criarAppCentral() {
       },
     });
   });
-  app.all('/api/*', (c) => c.json({ codigo: 'NAO_ENCONTRADO', mensagem: 'Rota não encontrada.' }, 404));
+  app.all('/api/*', (c) =>
+    c.json({ codigo: 'NAO_ENCONTRADO', mensagem: 'Rota não encontrada.' }, 404),
+  );
   return app;
 }
 

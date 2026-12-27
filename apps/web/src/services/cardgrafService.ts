@@ -43,6 +43,7 @@ import type {
   IdentidadePublica,
   ModoCatalogoInstalacao,
   StatusLicenca,
+  StatusOperacao,
 } from '../types';
 import { api, apiUpload, baixarArquivo } from './apiClient';
 import { slugIdentidade } from '@cardgraf/regras/identidade';
@@ -690,4 +691,18 @@ export const integracoesService = {
 export const licencaService = {
   status: () => api<StatusLicenca>('/api/license'),
   importar: (token: string) => api<StatusLicenca>('/api/license/import', json({ token })),
+};
+
+/** Operação/LGPD/suporte/saída (5E): só administradora. */
+export const operacaoService = {
+  status: () => api<StatusOperacao>('/api/operation'),
+  criarSuporte: (dados: { supportName: string; supportContact: string; scope: string; reason: string; durationHours: number; consentConfirmed: true }) =>
+    api<{ grant: unknown; code: string; codeShownOnce: boolean }>('/api/operation/support-grants', json(dados)),
+  revogarSuporte: (id: number) => api(`/api/operation/support-grants/${id}/revoke`, json({})),
+  iniciarSaida: (dados: { reason: string; downloadDays: number }) =>
+    api('/api/operation/exit/start', json(dados)),
+  exportarSaida: () =>
+    baixarArquivo('/api/operation/exit/export', 'exportacao-saida.json', { method: 'POST', body: JSON.stringify({}) }),
+  atualizarSaida: (dados: { checklist?: Record<string, boolean>; confirmDeletion?: boolean }) =>
+    api('/api/operation/exit/update', json(dados)),
 };

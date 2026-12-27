@@ -145,4 +145,11 @@ export const PERMISSAO_POR_ROTA: Record<string, RegraRota> = {
   'GET /api/installation/manifest.webmanifest': 'publica',
   'GET /api/license': 'site.licenca',
   'POST /api/license/import': 'site.licenca',
+  'GET /api/operation': 'site.operacao',
+  'POST /api/operation/support-grants': 'site.operacao',
+  'POST /api/operation/support-grants/:id/revoke': 'site.operacao',
+  'POST /api/operation/support-access/check': 'publica-condicional',
+  'POST /api/operation/exit/start': 'site.operacao',
+  'POST /api/operation/exit/export': 'site.operacao',
+  'POST /api/operation/exit/update': 'site.operacao',
 };

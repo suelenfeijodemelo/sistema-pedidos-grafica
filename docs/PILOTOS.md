@@ -148,3 +148,13 @@ privada como segredo do ambiente dela e ligar
 `CENTRAL_HEARTBEAT_ENABLED=1` + `CENTRAL_URL` HTTPS. Sem isso, nada é
 enviado. Último backup só é informado quando o processo de backup
 registrar `CENTRAL_LAST_BACKUP_AT`; não inventar data.
+
+## Operação e saída do piloto (5E)
+
+Antes do aceite, apresentar a minuta de `docs/COMERCIAL.md` e deixar
+claro que venda real exige revisão profissional. Suporte só com
+consentimento temporário da administradora da gráfica, sem conta
+permanente. Cobrança fora do sistema, registro manual só de
+metadados. Na saída, exportação completa para a gráfica baixar,
+prazo combinado, checklist e confirmação; central nunca recebe o
+conteúdo exportado e nada é apagado antes do prazo.

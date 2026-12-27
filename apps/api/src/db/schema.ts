@@ -1034,3 +1034,66 @@ export const usageCounters = sqliteTable('usage_counters', {
   products: integer('products').notNull().default(0),
   updatedAt: text('updated_at').notNull(),
 });
+
+/** Operação/suporte/saída (V30, Rodada 5E): só hash e metadados. */
+export const supportGrants = sqliteTable(
+  'support_grants',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    supportName: text('support_name').notNull(),
+    supportContact: text('support_contact').notNull().default(''),
+    scope: text('scope').notNull(),
+    reason: text('reason').notNull(),
+    codeHash: text('code_hash').notNull(),
+    startsAt: text('starts_at').notNull(),
+    expiresAt: text('expires_at').notNull(),
+    revokedAt: text('revoked_at'),
+    revokedById: integer('revoked_by_id'),
+    revokedByName: text('revoked_by_name').notNull().default(''),
+    lastUsedAt: text('last_used_at'),
+    useCount: integer('use_count').notNull().default(0),
+    grantedById: integer('granted_by_id').notNull(),
+    grantedByName: text('granted_by_name').notNull().default(''),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [index('idx_support_grants_expires').on(t.expiresAt, t.revokedAt)],
+);
+
+export const exitRequests = sqliteTable(
+  'exit_requests',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    status: text('status').notNull().default('aberta'),
+    reason: text('reason').notNull().default(''),
+    requestedById: integer('requested_by_id').notNull(),
+    requestedByName: text('requested_by_name').notNull().default(''),
+    requestedAt: text('requested_at').notNull(),
+    downloadUntil: text('download_until').notNull(),
+    deletionNotBefore: text('deletion_not_before').notNull(),
+    exportedAt: text('exported_at'),
+    exportCountsJson: text('export_counts_json').notNull().default('{}'),
+    exportSha256: text('export_sha256').notNull().default(''),
+    checklistJson: text('checklist_json').notNull().default('{}'),
+    deletionConfirmedAt: text('deletion_confirmed_at'),
+    deletionConfirmedById: integer('deletion_confirmed_by_id'),
+    deletionConfirmedByName: text('deletion_confirmed_by_name').notNull().default(''),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [index('idx_exit_requests_status').on(t.status, t.requestedAt)],
+);
+
+export const operationAuditLog = sqliteTable(
+  'operation_audit_log',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    action: text('action').notNull(),
+    actorId: integer('actor_id'),
+    actorName: text('actor_name').notNull().default(''),
+    subjectId: integer('subject_id'),
+    detailsJson: text('details_json').notNull().default('{}'),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [index('idx_operation_audit_created').on(t.createdAt, t.id)],
+);

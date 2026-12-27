@@ -4,6 +4,7 @@ import { useToasts } from '../components/Toasts';
 import { dadosService, licencaService } from '../services/cardgrafService';
 import type { StatusLicenca } from '../types';
 import { dataHoraBR } from '../utils/format';
+import { OperacaoComercial } from './OperacaoComercial';
 
 const estadoRotulo: Record<string,string> = {
   sem_licenca_legado: 'Instalação atual sem licença — nada trancado',
@@ -86,6 +87,7 @@ export function AbaPlanoLicenca() {
           ))}
         </div>
       </div>
+      <OperacaoComercial />
     </section>
   );
 }

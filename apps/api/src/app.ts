@@ -17,6 +17,7 @@ import { rotasDados } from './routes/dados.routes';
 import { rotasIntegracoes } from './routes/integracoes.routes';
 import { rotasInstallation } from './routes/installation.routes';
 import { rotasLicense } from './routes/license.routes';
+import { rotasOperation } from './routes/operation.routes';
 import { limiteCorpoJson, rateLimit } from './middleware/rate-limit';
 import { SCHEMA_SISTEMA } from '@cardgraf/regras/identidade';
 
@@ -79,6 +80,7 @@ app.route('/api', rotasDados());
 app.route('/api', rotasIntegracoes());
 app.route('/api', rotasInstallation());
 app.route('/api', rotasLicense());
+app.route('/api', rotasOperation());
 
 app.all('/api/*', (c) =>
   c.json({ codigo: 'NAO_ENCONTRADO', mensagem: 'Rota não encontrada.' }, 404),

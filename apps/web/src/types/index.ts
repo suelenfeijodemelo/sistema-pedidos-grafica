@@ -1028,3 +1028,28 @@ export interface StatusLicenca {
   usage: { period: string; teamUsers: number; ordersThisMonth: number; ordersTotal: number; storageBytesApprox: number; integrations: number; products: number; approximate: boolean };
   history: { id: number; licenseId: string|null; plan: string|null; action: string; actorName: string; createdAt: string }[];
 }
+
+/** Operação comercial/LGPD/suporte/saída (Fase 5, Rodada 5E). */
+export interface SuporteTemporario {
+  id: number; supportName: string; supportContact: string; scope: string; reason: string;
+  status: string; startsAt: string; expiresAt: string; revokedAt: string|null;
+  lastUsedAt: string|null; useCount: number; grantedByName: string; createdAt: string;
+}
+export interface SaidaInstalacao {
+  id: number; status: string; reason: string; requestedByName: string; requestedAt: string;
+  downloadUntil: string; deletionNotBefore: string; exportedAt: string|null;
+  exportCounts: Record<string, number>; exportSha256: string|null;
+  checklist: Record<string, boolean>; checklistComplete: boolean;
+  deletionConfirmedAt: string|null;
+}
+export interface StatusOperacao {
+  terms: {
+    draft: boolean; warning: string; controller: string; purposes: string[];
+    retention: string; subprocessors: { name: string; use: string }[];
+    rights: string; support: string; billing: string; exit: string;
+  };
+  installationId: string|null;
+  supportGrants: SuporteTemporario[];
+  exit: SaidaInstalacao|null;
+  audit: { id: number; action: string; actorName: string; subjectId: number|null; createdAt: string }[];
+}

@@ -1277,6 +1277,15 @@ suporte, encerramento e auditoria. Sem acesso a cliente/pedido/
 produto/valor/arquivo de gráfica. Detalhes em
 [`docs/CENTRAL.md`](docs/CENTRAL.md) e manual §73.
 
+### Operação, suporte e saída (Fase 5, Rodada 5E)
+
+Minuta comercial/LGPD em [`docs/COMERCIAL.md`](docs/COMERCIAL.md):
+gráfica controladora, fornecedora operadora, subprocessadores só
+quando ativados, suporte temporário consentido sem conta permanente,
+cobrança externa com registro manual e saída com exportação completa,
+prazo e checklist sem apagar antes do prazo. Manual §74; sem piloto,
+cobrança ou central real nesta rodada.
+
 ## Estrutura de pastas
 
 ```

@@ -15,6 +15,9 @@ async function ambiente() {
   db.executarScript(
     readFileSync(path.resolve(aqui, '../../migrations/0001_central_metadados.sql'), 'utf8'),
   );
+  db.executarScript(
+    readFileSync(path.resolve(aqui, '../../migrations/0002_saida_metadados.sql'), 'utf8'),
+  );
   const parLicenca = (await crypto.subtle.generateKey({ name: 'Ed25519' }, true, [
     'sign',
     'verify',
@@ -81,7 +84,7 @@ describe('Fase 5, Rodada 5D — painel central só de metadados', () => {
       sentAt: new Date().toISOString(),
       nonce: 'nonce1234567890abc',
       systemVersion: '1.0.0',
-      schemaVersion: 29,
+      schemaVersion: 30,
       health: 'ok',
       plan: 'pago',
       licenseExpiresAt: null,
@@ -134,7 +137,7 @@ describe('Fase 5, Rodada 5D — painel central só de metadados', () => {
       sentAt: new Date().toISOString(),
       nonce: 'nonce1234567890abc',
       systemVersion: '1.0.0',
-      schemaVersion: 29,
+      schemaVersion: 30,
       health: 'ok',
       plan: 'teste',
       licenseExpiresAt: '2027-01-01T00:00:00.000Z',
@@ -226,6 +229,50 @@ describe('Fase 5, Rodada 5D — painel central só de metadados', () => {
     ]) {
       expect(auditoria.texto).toContain(acao);
     }
+  });
+
+  it('5E: saída no central só metadados, sem conteúdo e sem apagar antes do prazo', async () => {
+    const { chamar, cookie } = await ambiente();
+    await chamar('POST', '/api/installations', {
+      cookie,
+      corpo: { installationId: 'graficaexemplo3', businessName: 'Saída Exemplo', plan: 'pago' },
+    });
+    const comConteudo = await chamar('POST', '/api/installations/graficaexemplo3/end', {
+      cookie,
+      corpo: { exportContent: 'Cliente Secreto' },
+    });
+    expect(comConteudo.status).toBe(400);
+    const antes = await chamar('POST', '/api/installations/graficaexemplo3/end', {
+      cookie,
+      corpo: {
+        downloadUntil: '2999-01-01T00:00:00.000Z',
+        deletionNotBefore: '2999-01-01T00:00:00.000Z',
+        exportCounts: { products: 2, orders: 3, customers: 4 },
+        exportSha256: 'a'.repeat(64),
+        checklistConfirmed: true,
+        confirmDeletion: true,
+      },
+    });
+    expect(antes.status).toBe(409);
+    expect(antes.corpo.codigo).toBe('SAIDA_PRAZO_NAO_VENCEU');
+    const fim = await chamar('POST', '/api/installations/graficaexemplo3/end', {
+      cookie,
+      corpo: {
+        downloadUntil: '2020-01-01T00:00:00.000Z',
+        deletionNotBefore: '2020-01-01T00:00:00.000Z',
+        exportCounts: { products: 2, orders: 3, customers: 4 },
+        exportSha256: 'a'.repeat(64),
+        checklistConfirmed: true,
+        confirmDeletion: true,
+      },
+    });
+    expect(fim.status).toBe(200);
+    const lista = await chamar('GET', '/api/installations', { cookie });
+    expect(lista.texto).toContain('exitExportCounts');
+    expect(lista.texto).not.toContain('Cliente Secreto');
+    const auditoria = await chamar('GET', '/api/audit', { cookie });
+    expect(auditoria.texto).toContain('instalacao_encerrada');
+    expect(auditoria.texto).not.toContain('Cliente Secreto');
   });
 
   it('wrangler do central só tem o binding do próprio banco', () => {

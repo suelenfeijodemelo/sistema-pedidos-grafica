@@ -3709,3 +3709,34 @@ nenhum recurso/piloto real foi criado**; só o cliente heartbeat
 desligado entra no dev. Rotas da instalação seguem **131**; testes em
 `apps/central/src/__tests__/central-5d.test.ts` e
 `integracao/fase5-rodada5d.test.ts`. Produção só com `PUBLICAR`.
+
+## 74. Operação comercial, LGPD, suporte e saída (Fase 5, Rodada 5E; 27/12/2026, branch dev)
+
+Minuta em `docs/COMERCIAL.md` e na tela **Plano e licença**: gráfica
+controladora dos dados dos clientes dela, fornecedora operadora só
+para operar/proteger/suporte autorizado/cumprir contrato/devolver na
+saída; finalidades, retenção, subprocessadores Cloudflare/Brevo/WAHA
+(só quando ativados), direitos, cobrança fora do sistema e saída.
+É **minuta operacional, não parecer jurídico**: venda real exige
+revisão profissional, preenchimento e aceite registrado.
+
+Suporte sem conta permanente: só a administradora autoriza nome,
+contato, escopo (`diagnostico`/`configuracao`/`dados`), motivo e
+prazo de 1–72 h, com consentimento explícito. Código `sup_...`
+aparece uma vez e o banco guarda só o hash; conferir não cria conta
+nem devolve dado, registra uso e revogar/vencer fecha na hora
+(`SUPORTE_NAO_AUTORIZADO`).
+
+Saída limpa: abrir com prazo de download (padrão 30 dias) não apaga
+nada; exportação completa baixa produtos JSON + pedidos/clientes CSV
+com contagens, guardando na instalação só contagens/SHA-256.
+Checklist de exportação, arquivos, canais, acessos e cobrança;
+confirmar apagamento antes do prazo (`SAIDA_PRAZO_NAO_VENCEU`) ou
+sem exportação/checklist (`SAIDA_CHECKLIST_INCOMPLETO`) é recusado.
+Confirmar registra decisão/auditoria; apagar Worker/D1/R2/backups é
+ação operacional separada. Central local aceita na saída só datas,
+contagens, hash e checklist — conteúdo exportado é recusado e
+apagamento antes do prazo também. Migration **V30** aditiva
+D1+Postgres, permissão sensível `site.operacao` (46 permissões),
+7 rotas novas (**138 rotas**). Sem piloto/cobrança/central real;
+produção só com `PUBLICAR`.

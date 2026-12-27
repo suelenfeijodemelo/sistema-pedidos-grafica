@@ -62,7 +62,7 @@ Encerrar marca a instalação como encerrada e para de aceitar
 heartbeat; apagar ambiente/dados é processo da 5E, com exportação e
 prazo combinados.
 
-## Rotas do central (app separado, fora das 131 rotas da instalação)
+## Rotas do central (app separado, fora das 138 rotas da instalação)
 
 - `GET /` tela simples; `GET /api/health`
 - `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`
@@ -82,7 +82,8 @@ Exemplos no Postman, grupo “Painel central (5D, local)”, usando
 
 1. Conferir custo/limites da conta (D1 gratuito é da conta toda).
 2. Criar Worker/D1 próprios do central e aplicar
-   `apps/central/migrations/0001_central_metadados.sql`.
+   `apps/central/migrations/0001_central_metadados.sql` e
+   `0002_saida_metadados.sql`.
 3. Gerar hash de senha, segredo de sessão e TOTP fora do repo/chat;
    cadastrar como segredos; configurar só a chave pública de licenças.
 4. Cadastrar a primeira instalação com a chave pública de heartbeat

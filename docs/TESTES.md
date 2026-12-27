@@ -9,11 +9,11 @@ teste de fumaça do ambiente dev e registrou a decisão da dona sobre o
 status inicial do valor manual (seção 8, item 10). O Passo 8 separou
 produção/pagamento (Rodada 1), criou a tabela de pagamentos com 4 rotas
 novas (Rodada 2) e a tela "Registrar pagamento" sobre essa API
-(Rodada 3, com recusa do informado). **Todas as 131 rotas têm casos completos.** Serve para ninguém esquecer uma rota e para o
+(Rodada 3, com recusa do informado). **Todas as 138 rotas têm casos completos.** Serve para ninguém esquecer uma rota e para o
 resultado esperado de cada teste vir da **regra combinada**, não do
 comportamento atual do código.
 
-> **Contagem conferida no código em 27/12/2026:** são **131 rotas** `/api`.
+> **Contagem conferida no código em 27/12/2026:** são **138 rotas** `/api`.
 > Eram 69 até o Passo 8, Rodada 2, que acrescentou as 4 rotas de
 > pagamentos do pedido; a Fase 1, Rodada 6 acrescentou as 3 rotas de
 > restaurar padrão/cópia/desfazer do Personalizar, a Rodada 7 as 2 de
@@ -23,7 +23,7 @@ comportamento atual do código.
 > e a Rodada 3B as 6 de senha/recibo e a Fase 4 Rodada 4A as 7 do editor visual do Personalizar e a Rodada 4B as 6 de exportação/importação de dados e a Rodada 4C as 10 de integrações (webhooks/chaves) e a Rodada 4D as 3 do feed OLX e a Fase 5 Rodada 5A as 5 de identidade da instalação; a Rodada 5B não acrescenta rota (piloto em simulação, health com versão/schema, `integracao/fase5-rodada5b.test.ts`). `orders.routes.ts` tem **27**
 > rotas (inclui `GET /api/storage/status`, `GET /api/clients`,
 > `GET /api/summary`, as 4 de `payments`, as 2 de `stage-assignments`
-> e as 5 de entrega/recibo). Este documento lista as 131.
+> e as 5 de entrega/recibo). Este documento lista as 138.
 >
 > **Fase 1, Rodada 1 (20/12/2026):** contato obrigatório no pedido,
 > e-mail do cliente no DTO e mostrar/ocultar senha (manual §51), sem
@@ -311,7 +311,7 @@ Onde fica cada peça (Rodada 1, sem dependência nova — custo zero,
   pela API. E-mail/WhatsApp desligados, igual ao ambiente dev; quando o
   fluxo precisa do código de 6 dígitos, o teste grava o **hash** do
   código direto no banco real, como o envio faria.
-- `apps/api/src/__tests__/integracao/rotas.ts` — inventário das 121 rotas
+- `apps/api/src/__tests__/integracao/rotas.ts` — inventário das 138 rotas
   com cobertura/rodada de cada uma.
 - `apps/api/src/__tests__/integracao/cobertura-rotas.test.ts` — o
   guarda-chuva da seção 6 + varredura sem login de todas as rotas.
@@ -872,6 +872,20 @@ e exportação funcionando sem central; gratuito limitando equipe nova
 sem bloquear cliente/pedido/exportação; relógio para trás sem
 estender; sem chave pública sem trancar. Inventário: **131 rotas**.
 Rotas novas: `GET /api/license` e `POST /api/license/import`.
+
+> **Fase 5, Rodada 5E (27/12/2026):** operação/suporte/saída
+> (manual §74), 7 rotas novas (**138 rotas**): `GET /api/operation`,
+> `POST /api/operation/support-grants`,
+> `POST /api/operation/support-grants/:id/revoke`,
+> `POST /api/operation/support-access/check`,
+> `POST /api/operation/exit/start`,
+> `POST /api/operation/exit/export` e
+> `POST /api/operation/exit/update`. Casos em
+> `integracao/fase5-rodada5e.test.ts` (minuta/papéis/permissão,
+> suporte revogado/expirado, exportação com contagens, checklist e
+> recusa antes do prazo) e no central
+> (`apps/central/src/__tests__/central-5d.test.ts`: saída só
+> metadados, conteúdo recusado, prazo respeitado).
 
 ## Fase 5 Rodada 5D — painel central só de metadados
 

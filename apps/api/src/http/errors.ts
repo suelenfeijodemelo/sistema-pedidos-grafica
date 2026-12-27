@@ -40,6 +40,10 @@ export const CODIGOS_ERRO = {
     mensagem:
       'Outra primeira configuração está em andamento nesta instalação. Aguarde alguns minutos e tente de novo.',
   },
+  SUPORTE_NAO_AUTORIZADO: { http: 403, mensagem: 'Acesso de suporte não autorizado, expirado ou revogado.' },
+  SAIDA_NAO_ABERTA: { http: 409, mensagem: 'Abra a saída antes de exportar ou confirmar o encerramento.' },
+  SAIDA_PRAZO_NAO_VENCEU: { http: 409, mensagem: 'O prazo para baixar a exportação ainda não venceu; nada pode ser apagado antes dele.' },
+  SAIDA_CHECKLIST_INCOMPLETO: { http: 409, mensagem: 'Conclua a exportação e todo o checklist de saída antes de confirmar o apagamento.' },
   LICENCA_INVALIDA: { http: 422, mensagem: 'Licença inválida: confira se colou o token completo.' },
   LICENCA_ASSINATURA_INVALIDA: { http: 422, mensagem: 'A assinatura desta licença não conferiu.' },
   LICENCA_OUTRA_INSTALACAO: { http: 422, mensagem: 'Esta licença foi emitida para outra instalação.' },

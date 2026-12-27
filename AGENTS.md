@@ -1002,3 +1002,17 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     Central **não publicado**, nenhum recurso/piloto real; cliente
     heartbeat desligado só no dev; **131 rotas**; produção só com
     `PUBLICAR`.
+
+66. **Operação comercial/LGPD/suporte/saída (Fase 5, Rodada 5E;
+    manual §74, `docs/COMERCIAL.md`).** Termos são minuta, não parecer
+    jurídico; venda real exige revisão profissional e aceite. Gráfica
+    controladora, fornecedora operadora; subprocessadores
+    Cloudflare/Brevo/WAHA só quando ativados. Suporte sem conta
+    permanente: administradora autoriza escopo/motivo/1–72 h, código
+    uma vez com hash no banco, revogação imediata e expirado não
+    entra. Cobrança fora do sistema, central só metadados. Saída com
+    exportação completa, prazo de download, checklist e recusa de
+    apagamento antes do prazo/sem checklist; instalação/central só
+    contagens/hash, nunca conteúdo. V30 aditiva, `site.operacao`
+    sensível, **138 rotas**; sem piloto/cobrança/central real,
+    produção só com `PUBLICAR`.

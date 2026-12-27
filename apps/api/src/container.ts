@@ -15,6 +15,7 @@ import { DrizzleDadosRepository } from './repositories/dados.repository';
 import { DrizzleIntegracoesRepository } from './repositories/integracoes.repository';
 import { DrizzleInstallationRepository } from './repositories/installation.repository';
 import { DrizzleLicenseRepository } from './repositories/license.repository';
+import { DrizzleOperationRepository } from './repositories/operation.repository';
 import { NotificacoesExternasService } from './services/notificacoes-externas.service';
 import { ConfigService } from './services/config.service';
 import { AuthService } from './services/auth.service';
@@ -33,6 +34,7 @@ import { criarWhatsappCodigoService } from './services/whatsapp-codigo.service';
 import { InstallationService } from './services/installation.service';
 import { LicenseService } from './services/license.service';
 import { CentralHeartbeatService } from './services/central-heartbeat.service';
+import { OperationService } from './services/operation.service';
 
 /**
  * Injeção de dependências simples: monta repositories -> services.
@@ -112,6 +114,7 @@ export function criarServicos(
     integracoes,
     instalacao,
   );
+  const dados = new DadosService(new DrizzleDadosRepository(db), productsRepo, finishesRepo, instalacao);
   return {
     instalacao,
     licenca,
@@ -149,7 +152,8 @@ export function criarServicos(
     config: new ConfigService(configRepo, ordersRepo, notifications, usersRepo, storage, instalacao),
     cep: new CepService(),
     // Exportação/importação (4B): registro sem conteúdo do arquivo.
-    dados: new DadosService(new DrizzleDadosRepository(db), productsRepo, finishesRepo, instalacao),
+    dados,
+    operacao: new OperationService(new DrizzleOperationRepository(db), dados, instalacao),
     integracoes,
     notifications,
     notificacoesExternas,

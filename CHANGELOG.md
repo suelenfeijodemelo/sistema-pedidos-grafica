@@ -13,6 +13,22 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ### Adicionado
 
+- **Fase 5, Rodada 5E (branch dev, 27/12/2026): operação
+  comercial, LGPD, suporte e saída** (manual §74,
+  `docs/COMERCIAL.md`). Minuta de termos do piloto/plano e
+  privacidade por papéis (gráfica controladora, fornecedora
+  operadora; Cloudflare/Brevo/WAHA só quando ativados), sem fingir
+  jurídico — venda real exige revisão profissional. Suporte com
+  consentimento temporário da administradora (escopo/motivo/1–72 h,
+  código uma vez com hash, revogação imediata, expirado não entra,
+  sem conta permanente). Cobrança fora do sistema com registro
+  manual no central; saída com exportação completa, prazo de
+  download, checklist e recusa de apagamento antes do prazo, com
+  instalação/central guardando só contagens/hash. Migration V30
+  aditiva, permissão sensível `site.operacao`, 7 rotas novas
+  (**138 rotas**). Sem piloto/cobrança/central real; produção só
+  com `PUBLICAR`.
+
 - **Fase 5, Rodada 5D (branch dev, 27/12/2026): painel central só de
   metadados** (manual §73, `docs/CENTRAL.md`). App separado
   `apps/central` com Worker/D1 próprios em código/migration, auth da
