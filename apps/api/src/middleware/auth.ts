@@ -36,6 +36,11 @@ const ROTAS_PUBLICAS = new Set([
   // feitos para o cliente ver. A lista completa (todos=1, com inativos)
   // continua só da administradora, conferido na rota.
   'GET /api/pickup-points',
+  // Leituras por chave de API (4C): sem login de pessoa, mas o
+  // service exige X-Api-Key válida + escopo + limite por chave.
+  'GET /api/integrations/data/products',
+  'GET /api/integrations/data/orders',
+  'GET /api/integrations/data/customers',
 ]);
 
 /** Foto do produto/variação/acabamento é pública p/ o catálogo e o carrossel. */

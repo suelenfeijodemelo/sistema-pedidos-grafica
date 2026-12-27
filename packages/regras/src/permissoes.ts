@@ -63,6 +63,10 @@ export const PERMISSOES = [
   { chave: 'dados.exportar', area: 'Dados', rotulo: 'Exportar produtos, pedidos e clientes', descricao: 'Baixa arquivos CSV/JSON; clientes e pedidos contêm dados pessoais e ficam registrados.' },
   { chave: 'dados.importar', area: 'Dados', rotulo: 'Importar produtos', descricao: 'Prévia e confirmação de importação de produtos; produto novo nasce inativo.' },
 
+  // Integrações (webhooks/chaves de API, Fase 4 Rodada 4C): sensível,
+  // só administradora, sem delegar no início.
+  { chave: 'integracoes.gerenciar', area: 'Integrações', rotulo: 'Gerenciar webhooks e chaves de API', descricao: 'Sensível: só administradora, sem delegar nesta rodada.' },
+
   // Resumo
   { chave: 'resumo.ver', area: 'Resumo', rotulo: 'Ver resumo/relatórios agregados', descricao: 'Abre os números agregados do resumo da equipe.' },
 ] as const;
@@ -78,6 +82,7 @@ export const PERMISSOES_SENSIVEIS: PermissaoChave[] = [
   'pessoas.redefinir_senha',
   'pessoas.alterar_email',
   'pessoas.gerenciar_permissoes',
+  'integracoes.gerenciar',
 ];
 export const ehPermissaoSensivel = (chave: string) =>
   (PERMISSOES_SENSIVEIS as string[]).includes(chave);

@@ -966,6 +966,14 @@ export class CriarPedidoService extends PedidosBase {
     // E-mail (PDF do orçamento) + WhatsApp ao cliente; falha de envio
     // nunca derruba o pedido já registrado (fila V11, manual §31).
     await this.externas?.notificarPedidoRegistrado(dtoCriado);
+    await this.emitirWebhook(dtoCriado, 'order.created', `order.created:${dtoCriado.id}`);
+    if (dtoCriado.paymentConfirmed) {
+      await this.emitirWebhook(
+        dtoCriado,
+        'order.payment_confirmed',
+        `order.payment_confirmed:${dtoCriado.id}:criacao`,
+      );
+    }
     return dtoCriado;
   }
 }

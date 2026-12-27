@@ -664,3 +664,20 @@ produção só com `PUBLICAR`. Detalhe no manual §66.
     recusa sem mesclar e sobrescrever preço exige confirmação
     explícita separada. Limites de tamanho/linhas/colunas/célula
     nomeando o problema.
+
+60. **Integrações: webhooks assinados e chaves somente leitura (Fase
+    4, Rodada 4C; manual §68).** `integracoes.gerenciar` é sensível:
+    nasce só da administradora (V27) e só funciona para `role=admin`,
+    mesmo gravada em perfil personalizado; servidor confere antes de
+    validar o corpo. Webhook só para HTTPS público (sem rede
+    interna/localhost/metadata, sem redirect, timeout e resposta
+    limitados), segredo gerado exibido uma vez e guardado cifrado,
+    nunca devolvido depois; payload mínimo sem documento, endereço,
+    contato, assinatura, senha ou segredo; assinatura HMAC
+    `t=...,v1=...` sobre `timestamp.corpo`; fila com dedupe, até 5
+    tentativas com espera, Cron de 30 min e reenvio manual, sem
+    travar o pedido. Chave de API só lê por escopo
+    (`produtos.ler`/`pedidos.ler`/`clientes.ler`), aparece uma vez,
+    banco guarda prefixo+hash, limite de 60/min por chave, último uso
+    registrado e revogação imediata; nenhuma escrita com chave. São
+    **121 rotas**; só no dev, produção só com `PUBLICAR`.

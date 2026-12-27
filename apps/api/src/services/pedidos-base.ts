@@ -22,6 +22,8 @@ import {
 } from '@cardgraf/regras/status';
 import type { NotificationsService } from './notifications.service';
 import type { NotificacoesExternasService } from './notificacoes-externas.service';
+import type { IntegracoesService } from './integracoes.service';
+import type { EventoWebhook } from '../domain/integracoes';
 import type {
   OrdersRepository,
   PagamentoRegistro,
@@ -78,7 +80,48 @@ export class PedidosBase {
     // Recibos de entrega (Rodada 3B). Idem: opcional p/ dublês
     // antigos; sem ele o DTO sai com receipt null e a entrega recusa.
     protected receipts?: ReceiptsRepository,
+    // Webhooks de saída (4C): opcional p/ dublês; nunca trava pedido.
+    protected integracoes?: IntegracoesService,
   ) {}
+
+  /** Enfileira webhook com payload mínimo; falha nunca derruba o pedido. */
+  protected async emitirWebhook(
+    dto: PedidoDto,
+    evento: EventoWebhook,
+    dedupe: string,
+    extras: Record<string, unknown> = {},
+  ): Promise<void> {
+    try {
+      await this.integracoes?.emitir(
+        evento,
+        {
+          id: dto.id,
+          code: dto.code,
+          clientName: dto.clientName,
+          productionStatus: dto.productionStatus,
+          paymentStatus: dto.paymentStatus,
+          customStatusId: dto.customStatusId,
+          totalCents: dto.totalCents,
+          paidCents: dto.paidCents,
+          pendingPaymentCents: dto.pendingPaymentCents,
+          remainingCents: dto.remainingCents,
+          deliveryType: dto.deliveryType,
+          dueDate: dto.dueDate,
+          createdAt: dto.createdAt,
+          updatedAt: dto.updatedAt,
+          items: dto.items.map((item) => ({
+            productName: item.productName,
+            quantity: item.quantity,
+            variationLabel: item.variationLabel,
+          })),
+        },
+        dedupe,
+        extras,
+      );
+    } catch (erro) {
+      console.error('Falha ao emitir webhook', evento, dto.code, erro);
+    }
+  }
 
   /**
    * Resumo do recibo vigente + último e-mail dele, por pedido, em

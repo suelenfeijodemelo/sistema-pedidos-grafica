@@ -99,6 +99,22 @@ export class PagamentoPedidoService extends PedidosBase {
         `${rotuloStatus(eixosAntes.productionStatus)} · ${rotuloStatus(eixosDoPedido(atualizado).paymentStatus)}`,
       );
     }
+    if (eixosDoPedido(atualizado).paymentStatus !== eixosAntes.paymentStatus) {
+      await this.emitirWebhook(
+        dtoPedido,
+        'order.status_changed',
+        `order.status_changed:${id}:pagamento:${atualizado.updatedAt}`,
+        { previousPaymentStatus: eixosAntes.paymentStatus },
+      );
+    }
+    if (pagamento.status === 'confirmado') {
+      await this.emitirWebhook(
+        dtoPedido,
+        'order.payment_confirmed',
+        `order.payment_confirmed:${id}:pagamento:${pagamento.id}`,
+        { paymentId: pagamento.id, paymentAmountCents: pagamento.amountCents },
+      );
+    }
     return { payment: pagamentoDto(pagamento), order: dtoPedido };
   }
 
@@ -143,6 +159,20 @@ export class PagamentoPedidoService extends PedidosBase {
         `${rotuloStatus(eixosAntes.productionStatus)} · ${rotuloStatus(eixosDoPedido(atualizado).paymentStatus)}`,
       );
     }
+    if (eixosDoPedido(atualizado).paymentStatus !== eixosAntes.paymentStatus) {
+      await this.emitirWebhook(
+        dtoPedido,
+        'order.status_changed',
+        `order.status_changed:${id}:pagamento:${atualizado.updatedAt}`,
+        { previousPaymentStatus: eixosAntes.paymentStatus },
+      );
+    }
+    await this.emitirWebhook(
+      dtoPedido,
+      'order.payment_confirmed',
+      `order.payment_confirmed:${id}:pagamento:${paymentId}`,
+      { paymentId, paymentAmountCents: pagamento.amountCents },
+    );
     return { payment: pagamentoDto(confirmado ?? pagamento), order: dtoPedido };
   }
 
@@ -199,6 +229,14 @@ export class PagamentoPedidoService extends PedidosBase {
         pedido.status,
         atualizado.updatedAt,
         `${rotuloStatus(eixosAntes.productionStatus)} · ${rotuloStatus(eixosDoPedido(atualizado).paymentStatus)}`,
+      );
+    }
+    if (eixosDoPedido(atualizado).paymentStatus !== eixosAntes.paymentStatus) {
+      await this.emitirWebhook(
+        dtoPedido,
+        'order.status_changed',
+        `order.status_changed:${id}:pagamento:${atualizado.updatedAt}`,
+        { previousPaymentStatus: eixosAntes.paymentStatus },
       );
     }
     return { payment: pagamentoDto(estornado ?? pagamento), order: dtoPedido };

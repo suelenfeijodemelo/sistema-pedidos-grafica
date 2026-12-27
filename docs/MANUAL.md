@@ -3404,3 +3404,77 @@ permissão de exportar, com registro.
     permissão (401/403, perfil personalizado). Falta o teste no
     aparelho da Suelen: baixar os arquivos, abrir no Excel/planilha,
     escolher um arquivo de importação, conferir a prévia e importar.
+
+## 68. Integrações: webhooks e chaves de API (Fase 4, Rodada 4C; 27/12/2026, branch dev)
+
+Decisões A da Suelen: webhooks de eventos do pedido com assinatura e
+tentativas, chaves de API somente leitura por escopo e tela
+Integrações só da administradora.
+
+1. **Permissão sensível.** A aba **Integrações** aparece só para quem
+   tem `integracoes.gerenciar`. A permissão nasce só no perfil
+   Administradora (migration V27) e é **sensível**: mesmo gravada num
+   perfil personalizado de atendente/designer, só funciona para
+   `role=admin` — o servidor confere em cada rota, antes de validar o
+   corpo. Sem login = 401; equipe/cliente = 403.
+2. **Webhook é aviso para outro sistema.** Ao cadastrar nome, endereço
+   e eventos, o sistema mostra um **segredo uma única vez**
+   (`whsec_...`): guarde no sistema que recebe. Ele nunca aparece de
+   novo na tela nem na API; no banco fica cifrado. Perdeu ou vazou:
+   exclua o webhook e cadastre outro. Eventos: pedido criado, status
+   mudou, pagamento confirmado, pedido pronto, pedido
+   entregue/retirado e pedido abandonado.
+3. **Endereço seguro.** Só HTTPS público, porta padrão, sem
+   usuário/senha na URL. Localhost, rede interna, IP privado,
+   metadata e domínios internos são recusados nomeando o problema
+   (`WEBHOOK_URL_INVALIDA`). O envio não segue redirect, espera no
+   máximo 5 segundos e lê só o começo da resposta.
+4. **Payload mínimo.** Vai `{ id, type, createdAt, data: { order } }`
+   com código, cliente (nome), status de produção/pagamento, valores
+   em centavos, entrega/retirada, prazo, datas e itens (produto,
+   quantidade, variação). **Nunca** vão documento, endereço, WhatsApp,
+   e-mail, assinatura do recibo, senha ou segredo.
+5. **Assinatura.** Cada POST leva `X-CardGraf-Event`,
+   `X-CardGraf-Delivery` e `X-CardGraf-Signature: t=<timestamp>,v1=<hex>`,
+   onde o hex é o HMAC-SHA256 do segredo sobre `timestamp.corpo`
+   (corpo exatamente como recebido). Quem recebe confere recalculando
+   o HMAC com o segredo guardado e comparando.
+6. **Tentativas sem travar o pedido.** O evento entra numa fila com
+   chave anti-duplicação: o mesmo evento não gera duas entregas para
+   o mesmo webhook. Falha (rede, HTTP de erro, redirect) agenda nova
+   tentativa com espera crescente (1 min, 5 min, 30 min, 2 h), até 5
+   tentativas; o Cron de 30 min processa pendentes. A tela mostra
+   entregas recentes, estado, tentativas e erro, com botão
+   **Reenviar**. Webhook fora do ar nunca derruba nem atrasa o pedido.
+   Se o segredo do servidor (`JWT_SECRET`) trocar, webhooks antigos
+   param de assinar e precisam ser recriados.
+7. **Chave de API somente leitura.** Ao criar nome + escopos
+   (`produtos.ler`, `pedidos.ler`, `clientes.ler`), a chave completa
+   aparece **uma única vez**; no banco ficam prefixo e hash. Uso no
+   cabeçalho `X-Api-Key` nos GETs `/api/integrations/data/products`,
+   `/api/integrations/data/orders` e `/api/integrations/data/customers`,
+   conforme o escopo: sem chave/errada/revogada = 401
+   `CHAVE_API_INVALIDA`; escopo que falta = 403
+   `CHAVE_API_SEM_ESCOPO`. Limite de 60 chamadas por minuto por chave
+   (429 ao passar) e último uso registrado. **Nenhuma escrita** é
+   aceita com chave. Vazou: **Revogar** na tela corta na hora.
+   Produtos saem sem chave interna de foto/gabarito; pedidos e
+   clientes saem em resumo mínimo, sem documento/endereço.
+8. **Migration e rotas.** V27 aditiva no D1 e no Postgres
+   (`webhook_endpoints`, `webhook_deliveries`, `api_keys` + permissão
+   no perfil Administradora), aplicada somente no D1 dev. Dez rotas
+   novas de `/api/integrations...`, totalizando **121 rotas**, com
+   exemplos no Postman (variáveis, nunca segredo real).
+9. **Testes.** Unitário `integracoes.test.ts` (SSRF, assinatura HMAC
+   conferida com cálculo independente, cifra do segredo, payload
+   mínimo, retry/dedupe/redirect com mock, sem rede real) e
+   integração `integracao/fase4-rodada4c.test.ts`: permissão sensível
+   (401/403, perfil personalizado com a permissão gravada continua
+   403), URL interna recusada, segredo só na criação, pedido
+   criado/pronto enfileirando entrega pendente com payload mínimo,
+   escopo 401/403, chave revogada, escrita recusada e limite 429. No
+   ambiente de teste a entrega fica desligada de propósito — nenhum
+   endereço externo é chamado. Falta o teste no aparelho da Suelen:
+   abrir Integrações logada, cadastrar um webhook dela se quiser,
+   guardar o segredo, ver entregas e reenviar, criar chave, testar a
+   leitura por escopo e revogar.

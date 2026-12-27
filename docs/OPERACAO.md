@@ -667,3 +667,48 @@ produtos com prévia, novo inativo e preço sobrescrito protegido.
    confirmar preço quando houver, importar e ver o produto novo
    inativo, histórico recente). Produção intocada; produção só com
    a Suelen escrever `PUBLICAR`.
+
+## Registro da publicação da Rodada 4C no dev (27/12/2026)
+
+Publicado **somente no dev** em 27/12/2026, com as recomendações A da
+Fase 4 aprovadas pela Suelen (manual §68): webhooks de saída dos
+eventos do pedido com assinatura HMAC, fila com anti-duplicação e
+tentativas, e chaves de API somente leitura por escopo, com tela
+Integrações só da administradora.
+
+1. Testes antes de publicar: `npm run check` verde (typecheck, lint,
+   **580 testes** em 65 arquivos e build), `npm run test:integracao`
+   verde com **212 testes** em 26 arquivos (**121 rotas**) e dry-run
+   do dev conferindo `cardgraf-db-dev`, `cardgraf-arquivos-dev`,
+   ASSETS e `APP_NAME = "CardGraf SG (dev)"`.
+2. Migration **V27 aplicada somente no D1 dev** `cardgraf-db-dev`,
+   aditiva: `webhook_endpoints`, `webhook_deliveries`, `api_keys` e
+   permissão sensível `integracoes.gerenciar` só no perfil
+   Administradora. Contagens preservadas antes/depois: **18 produtos,
+   7 pedidos, 7 itens, 2 usuários, 1 acabamento, 0 webhooks e 0
+   chaves** — nenhum webhook real foi cadastrado e nenhum envio
+   externo foi feito em teste (só mock/local).
+3. Worker `cardgraf-sistema-dev` publicado na versão
+   `3f86915b-7074-4f71-995d-cebeebf261cc`, deployment
+   `94d5d00b-7624-47f5-be36-a969b7fcd603`, com **100% do tráfego do
+   dev**, preservando D1/R2 do dev, `JWT_SECRET` só pelo nome/binding
+   herdado (`keep_bindings` de segredos), Cron `*/30 * * * *`,
+   observability/logs, assets com tipos corretos e `_headers` em
+   `assets.config._headers` (fora do manifest), SPA
+   (`run_worker_first` só `/api/*`) e canais de e-mail/WhatsApp
+   desligados — nenhuma mensagem real foi enviada.
+4. Fumaça verde com **21 conferências** contra
+   https://cardgraf-sistema-dev.cardgraf-sg.workers.dev; bundle da
+   tela Integrações ao vivo; `GET /api/integrations` sem login em 401
+   e `GET /api/integrations/data/products` sem `X-Api-Key` em 401
+   `CHAVE_API_INVALIDA`; canais desligados e catálogo com 18
+   produtos.
+5. Tabela temporária de staging `_deploy_staging_4c` (9 partes,
+   pacote conferido por SHA-256) apagada após a publicação e
+   conferida ausente, sem nenhuma `_deploy_staging*` restante.
+6. Não testado: visual/logada no aparelho da dona (abrir Integrações,
+   cadastrar webhook dela se quiser e guardar o segredo uma vez, ver
+   entregas/falhas e reenviar, criar chave e guardar uma vez, testar
+   leitura por escopo, revogar e conferir que atendente/designer não
+   acessam). Produção intocada; produção só com a Suelen escrever
+   `PUBLICAR`.

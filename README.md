@@ -1006,7 +1006,7 @@ sem banco. Além deles, os **testes de integração**
 [`docs/TESTES.md`](docs/TESTES.md)) chamam a aplicação Hono de verdade
 sobre **SQLite real** (adaptador local, migrations versionadas, sem mocks
 de repositório): um guarda-chuva falha se existir rota da API sem teste,
-todas as 111 rotas têm casos completos por perfil (conta/acesso,
+todas as 121 rotas têm casos completos por perfil (conta/acesso,
 catálogo/status, pedidos/pagamento/arte/anexos/exclusão/responsáveis
 por etapa, personalização/editor visual com rascunho e versões/restaurar padrão/pontos/clientes,
 notificações, CEP, acabamentos, abandonados/recuperação, permissões, senha temporária, recibo assinado e exportação/importação de dados), incluindo fluxos
@@ -1179,7 +1179,7 @@ Passo a passo completo na seção 9 de [INSTALACAO.md](docs/INSTALACAO.md). Resu
   por código de e-mail existe (manual §21).
 - **Frete não é calculado** (entrega é combinada; retirada usa pontos
   cadastrados).
-- **Testes**: unitários de domínio/services e integração das 111 rotas
+- **Testes**: unitários de domínio/services e integração das 121 rotas
   da API com SQLite real (sem mocks de repositório, `docs/TESTES.md`);
   falta suíte end-to-end no navegador e teste com D1/R2 reais além da
   fumaça pública do ambiente dev.

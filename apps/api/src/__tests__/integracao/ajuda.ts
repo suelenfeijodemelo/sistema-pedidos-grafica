@@ -136,6 +136,7 @@ export function criarAmbiente(opcoesAmbiente: { semArmazenamento?: boolean } = {
     ASSETS: { fetch: async () => new Response('nao encontrado', { status: 404 }) },
     JWT_SECRET: SEGREDO_TESTE,
     APP_NAME: 'CardGraf SG (teste)',
+    WEBHOOKS_DESATIVADOS: '1',
     // Sem EMAIL_*/WAHA_*: canal desligado, nada é fingido (igual ao dev).
   };
 

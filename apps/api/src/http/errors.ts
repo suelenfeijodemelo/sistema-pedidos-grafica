@@ -347,6 +347,22 @@ export const CODIGOS_ERRO = {
     mensagem:
       'Nada foi importado: produtos existentes teriam o preço sobrescrito. Confirme explicitamente a troca de preços.',
   },
+  // Integrações: webhooks e chaves de API (Fase 4, Rodada 4C).
+  WEBHOOK_NAO_ENCONTRADO: { http: 404, mensagem: 'Webhook não encontrado.' },
+  WEBHOOK_URL_INVALIDA: {
+    http: 422,
+    mensagem: 'Confira o endereço do webhook: precisa ser HTTPS público, sem endereço interno.',
+  },
+  WEBHOOK_ENTREGA_NAO_ENCONTRADA: { http: 404, mensagem: 'Entrega de webhook não encontrada.' },
+  CHAVE_API_NAO_ENCONTRADA: { http: 404, mensagem: 'Chave de API não encontrada.' },
+  CHAVE_API_INVALIDA: {
+    http: 401,
+    mensagem: 'Chave de API inválida, revogada ou ausente. Envie no cabeçalho X-Api-Key.',
+  },
+  CHAVE_API_SEM_ESCOPO: {
+    http: 403,
+    mensagem: 'Esta chave de API não tem o escopo de leitura necessário.',
+  },
   // Recibo de entrega/retirada (Rodada 3B).
   RECIBO_NAO_ENCONTRADO: { http: 404, mensagem: 'Recibo não encontrado para este pedido.' },
   RECIBO_VERSAO_NAO_ENCONTRADA: {
@@ -478,6 +494,9 @@ export function notFound(recurso = 'Recurso'): NotFoundError {
     Cliente: 'CLIENTE_NAO_ENCONTRADO',
     Notificação: 'NOTIFICACAO_NAO_ENCONTRADA',
     Acabamento: 'ACABAMENTO_NAO_ENCONTRADO',
+    Webhook: 'WEBHOOK_NAO_ENCONTRADO',
+    'Entrega de webhook': 'WEBHOOK_ENTREGA_NAO_ENCONTRADA',
+    'Chave de API': 'CHAVE_API_NAO_ENCONTRADA',
   };
   return new NotFoundError(mapa[recurso] ?? 'NAO_ENCONTRADO', `${recurso} não encontrado.`);
 }

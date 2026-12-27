@@ -24,7 +24,9 @@
  * - Fase 4, Rodada 4A: +7 rotas do editor visual (105 no total;
  *   casos completos em `fase4-rodada4a.test.ts`).
  * - Fase 4, Rodada 4B: +6 rotas de dados (111 no total; casos
- *   completos em `fase4-rodada4b.test.ts`). casos
+ *   completos em `fase4-rodada4b.test.ts`).
+ * - Fase 4, Rodada 4C: +10 rotas de integrações (121 no total;
+ *   casos completos em `fase4-rodada4c.test.ts`). casos
  *   completos em `fase3-rodada3b.test.ts`).
  */
 export interface RotaApi {
@@ -33,6 +35,8 @@ export interface RotaApi {
   rota: string;
   /** Pública = visitante sem login pode chamar (middleware/auth.ts). */
   publica: boolean;
+  /** Leitura por X-Api-Key: sem JWT, mas 401 sem chave válida. */
+  chaveApi?: boolean;
   cobertura:
     | 'conta-e-acesso'
     | 'catalogo-pedidos'
@@ -42,7 +46,8 @@ export interface RotaApi {
     | 'permissoes-fase3'
     | 'senha-recibo-fase3'
     | 'editor-visual-fase4'
-    | 'dados-fase4';
+    | 'dados-fase4'
+    | 'integracoes-fase4';
   /** Rodada em que os casos completos entram. */
   rodada: 1 | 2 | 3 | 8 | 9 | 10 | 11;
 }
@@ -113,6 +118,20 @@ const dadosFase4 = (metodo: RotaApi['metodo'], rota: string): RotaApi => ({
   rota,
   publica: false,
   cobertura: 'dados-fase4',
+  rodada: 11,
+});
+
+const integracoesFase4 = (
+  metodo: RotaApi['metodo'],
+  rota: string,
+  publica = false,
+): RotaApi => ({
+  metodo,
+  rota,
+  // Leitura por chave não é pública: sem X-Api-Key responde 401.
+  publica: false,
+  chaveApi: publica,
+  cobertura: 'integracoes-fase4',
   rodada: 11,
 });
 
@@ -259,6 +278,19 @@ export const TODAS_ROTAS_API: RotaApi[] = [
   dadosFase4('GET', '/api/data/history'),
   dadosFase4('POST', '/api/data/imports/products/preview'),
   dadosFase4('POST', '/api/data/imports/products/confirm'),
+
+  // Integrações — integracoes.routes.ts (Fase 4, Rodada 4C): gestão
+  // só administradora; leituras /data só com X-Api-Key + escopo.
+  integracoesFase4('GET', '/api/integrations'),
+  integracoesFase4('POST', '/api/integrations/webhooks'),
+  integracoesFase4('PATCH', '/api/integrations/webhooks/:id'),
+  integracoesFase4('DELETE', '/api/integrations/webhooks/:id'),
+  integracoesFase4('POST', '/api/integrations/webhook-deliveries/:id/resend'),
+  integracoesFase4('POST', '/api/integrations/api-keys'),
+  integracoesFase4('DELETE', '/api/integrations/api-keys/:id'),
+  integracoesFase4('GET', '/api/integrations/data/products', true),
+  integracoesFase4('GET', '/api/integrations/data/orders', true),
+  integracoesFase4('GET', '/api/integrations/data/customers', true),
 ];
 
 /** Troca os parâmetros por valores concretos para a varredura sem login. */

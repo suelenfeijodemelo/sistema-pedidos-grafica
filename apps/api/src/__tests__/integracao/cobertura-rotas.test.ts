@@ -62,7 +62,13 @@ describe('varredura sem login — todas as rotas', () => {
       const r = await amb.chamar(rota.metodo, caminhoConcreto(rota.rota), {
         corpo: rota.metodo === 'GET' || rota.metodo === 'DELETE' ? undefined : {},
       });
-      if (rota.publica) {
+      if (rota.chaveApi) {
+        if (r.status !== 401 || r.corpo.codigo !== 'CHAVE_API_INVALIDA') {
+          problemas.push(
+            `${rota.metodo} ${rota.rota}: sem chave deveria ser 401 CHAVE_API_INVALIDA, foi ${r.status} ${r.corpo.codigo ?? ''}`,
+          );
+        }
+      } else if (rota.publica) {
         if (r.status === 401) {
           problemas.push(`${rota.metodo} ${rota.rota}: pública, mas respondeu 401`);
         }

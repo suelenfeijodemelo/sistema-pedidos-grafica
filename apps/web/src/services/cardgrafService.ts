@@ -28,6 +28,11 @@ import type {
   PreviaImportacaoProdutos,
   ResultadoImportacaoProdutos,
   RegistroTransferenciaDados,
+  ChaveApiIntegracao,
+  EntregaWebhook,
+  EscopoApi,
+  EventoWebhook,
+  WebhookIntegracao,
   Resumo,
   Notificacao,
   StatusCopiaRestauracao,
@@ -609,4 +614,27 @@ export const dadosService = {
       '/api/data/imports/products/confirm',
       json(dados),
     ),
+};
+
+/** Integrações (4C): segredo/chave completa só voltam na criação. */
+export const integracoesService = {
+  listar: () =>
+    api<{ webhooks: WebhookIntegracao[]; deliveries: EntregaWebhook[]; apiKeys: ChaveApiIntegracao[] }>(
+      '/api/integrations',
+    ),
+  criarWebhook: (dados: { name: string; url: string; events: EventoWebhook[] }) =>
+    api<{ webhook: WebhookIntegracao; secret: string }>('/api/integrations/webhooks', json(dados)),
+  atualizarWebhook: (
+    id: number,
+    dados: { name?: string; url?: string; events?: EventoWebhook[]; active?: boolean },
+  ) =>
+    api<{ webhook: WebhookIntegracao }>(`/api/integrations/webhooks/${id}`, jsonPatch(dados)),
+  excluirWebhook: (id: number) =>
+    api<{ ok: boolean }>(`/api/integrations/webhooks/${id}`, { method: 'DELETE' }),
+  reenviarEntrega: (id: number) =>
+    api<{ delivery: EntregaWebhook }>(`/api/integrations/webhook-deliveries/${id}/resend`, json({})),
+  criarChave: (dados: { name: string; scopes: EscopoApi[] }) =>
+    api<{ apiKey: ChaveApiIntegracao; key: string }>('/api/integrations/api-keys', json(dados)),
+  revogarChave: (id: number) =>
+    api<{ ok: boolean }>(`/api/integrations/api-keys/${id}`, { method: 'DELETE' }),
 };

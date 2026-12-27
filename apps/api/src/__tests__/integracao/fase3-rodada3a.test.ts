@@ -11,7 +11,7 @@ const dados = (r: RespostaTeste): Dados => (r.corpo.data ?? {}) as Dados;
 describe('Fase 3 Rodada 3A — matriz de rotas', () => {
   it('toda rota tem permissão ou regra fixa; rota sem mapa falha', () => {
     const inventario = TODAS_ROTAS_API.map((rota) => `${rota.metodo} ${rota.rota}`).sort();
-    expect(inventario).toHaveLength(111);
+    expect(inventario).toHaveLength(121);
     expect(Object.keys(PERMISSAO_POR_ROTA).sort()).toEqual(inventario);
   });
 });

@@ -622,6 +622,16 @@ export class ReciboPedidoService extends PedidosBase {
       await this.externas?.notificarStatusAlterado(dtoDepois, pedido.status, carimbo, undefined, {
         somenteWhatsapp: true,
       });
+      await this.emitirWebhook(
+        dtoDepois,
+        'order.delivered',
+        `order.delivered:${pedido.id}:v${version}`,
+      );
+      await this.emitirWebhook(
+        dtoDepois,
+        'order.status_changed',
+        `order.status_changed:${pedido.id}:entregue:${carimbo}`,
+      );
     }
     await this.externas?.agendarProcessamento();
     return this.resposta(usuario, pedido.id, gravado);

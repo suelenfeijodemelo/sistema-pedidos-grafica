@@ -883,3 +883,71 @@ export const dataTransferLog = sqliteTable(
     index('idx_data_transfer_log_actor').on(t.actorId, t.createdAt),
   ],
 );
+
+/**
+ * Integrações (V27, Fase 4 Rodada 4C): webhooks de saída com segredo
+ * cifrado (nunca sai em DTO depois da criação), fila de entregas com
+ * dedupe/retry e chaves de API somente leitura guardadas como hash.
+ */
+export const webhookEndpoints = sqliteTable(
+  'webhook_endpoints',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    name: text('name').notNull(),
+    url: text('url').notNull(),
+    eventsJson: text('events_json').notNull().default('[]'),
+    secretCiphertext: text('secret_ciphertext').notNull(),
+    active: integer('active').notNull().default(1),
+    createdById: integer('created_by_id'),
+    createdByName: text('created_by_name').notNull().default(''),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [index('idx_webhook_endpoints_active').on(t.active, t.id)],
+);
+
+export const webhookDeliveries = sqliteTable(
+  'webhook_deliveries',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    endpointId: integer('endpoint_id').notNull(),
+    orderId: integer('order_id'),
+    eventType: text('event_type').notNull(),
+    eventId: text('event_id').notNull(),
+    dedupeKey: text('dedupe_key').notNull().unique(),
+    payloadJson: text('payload_json').notNull(),
+    status: text('status').notNull().default('pendente'),
+    attempts: integer('attempts').notNull().default(0),
+    responseStatus: integer('response_status'),
+    lastError: text('last_error'),
+    nextAttemptAt: text('next_attempt_at'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+    sentAt: text('sent_at'),
+  },
+  (t) => [
+    index('idx_webhook_deliveries_fila').on(t.status, t.nextAttemptAt, t.id),
+    index('idx_webhook_deliveries_endpoint').on(t.endpointId, t.createdAt, t.id),
+    index('idx_webhook_deliveries_order').on(t.orderId, t.createdAt, t.id),
+  ],
+);
+
+export const apiKeys = sqliteTable(
+  'api_keys',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    name: text('name').notNull(),
+    prefix: text('prefix').notNull().unique(),
+    keyHash: text('key_hash').notNull().unique(),
+    scopesJson: text('scopes_json').notNull().default('[]'),
+    rateWindowStartedAt: text('rate_window_started_at'),
+    rateWindowCount: integer('rate_window_count').notNull().default(0),
+    lastUsedAt: text('last_used_at'),
+    revokedAt: text('revoked_at'),
+    createdById: integer('created_by_id'),
+    createdByName: text('created_by_name').notNull().default(''),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [index('idx_api_keys_revoked').on(t.revokedAt, t.id)],
+);

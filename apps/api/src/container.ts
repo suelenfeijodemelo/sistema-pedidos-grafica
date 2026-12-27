@@ -12,6 +12,7 @@ import { DrizzleNotificationsRepository } from './repositories/notifications.rep
 import { DrizzleExternalNotificationsRepository } from './repositories/external-notifications.repository';
 import { DrizzleReceiptsRepository } from './repositories/receipts.repository';
 import { DrizzleDadosRepository } from './repositories/dados.repository';
+import { DrizzleIntegracoesRepository } from './repositories/integracoes.repository';
 import { NotificacoesExternasService } from './services/notificacoes-externas.service';
 import { ConfigService } from './services/config.service';
 import { AuthService } from './services/auth.service';
@@ -24,6 +25,7 @@ import { AccessProfilesService } from './services/access-profiles.service';
 import { NotificationsService } from './services/notifications.service';
 import { CepService } from './services/cep.service';
 import { DadosService } from './services/dados.service';
+import { IntegracoesService } from './services/integracoes.service';
 import { criarEmailService } from './services/email.service';
 import { criarWhatsappCodigoService } from './services/whatsapp-codigo.service';
 
@@ -68,6 +70,13 @@ export function criarServicos(
   // Recibo de entrega (3B): repositório próprio + fonte do PDF p/ o
   // worker da fila conferir vigente/hash antes de anexar no e-mail.
   const receiptsRepo = new DrizzleReceiptsRepository(db);
+  const integracoes = new IntegracoesService(
+    new DrizzleIntegracoesRepository(db),
+    env.JWT_SECRET,
+    agendarPosResposta,
+    undefined,
+    env.WEBHOOKS_DESATIVADOS === '1',
+  );
   notificacoesExternas.definirFonteRecibo(storage, receiptsRepo);
   const orders = new OrdersService(
     ordersRepo,
@@ -79,6 +88,7 @@ export function criarServicos(
     notificacoesExternas,
     finishesRepo,
     receiptsRepo,
+    integracoes,
   );
   return {
     auth: new AuthService(
@@ -112,6 +122,7 @@ export function criarServicos(
     cep: new CepService(),
     // Exportação/importação (4B): registro sem conteúdo do arquivo.
     dados: new DadosService(new DrizzleDadosRepository(db), productsRepo, finishesRepo),
+    integracoes,
     notifications,
     notificacoesExternas,
     armazenamentoDisponivel: Boolean(env.FILES),

@@ -14,6 +14,7 @@ import { rotasConfig } from './routes/config.routes';
 import { rotasNotifications } from './routes/notifications.routes';
 import { rotasCep } from './routes/cep.routes';
 import { rotasDados } from './routes/dados.routes';
+import { rotasIntegracoes } from './routes/integracoes.routes';
 import { limiteCorpoJson, rateLimit } from './middleware/rate-limit';
 
 /**
@@ -60,6 +61,7 @@ app.route('/api', rotasNotifications());
 // CEP autenticado (fora das rotas públicas) + rate limit próprio.
 app.route('/api', rotasCep());
 app.route('/api', rotasDados());
+app.route('/api', rotasIntegracoes());
 
 app.all('/api/*', (c) =>
   c.json({ codigo: 'NAO_ENCONTRADO', mensagem: 'Rota não encontrada.' }, 404),

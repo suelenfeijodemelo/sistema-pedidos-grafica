@@ -132,6 +132,19 @@ export class ArtePedidoService extends PedidosBase {
         atualizado!.updatedAt,
         `Arte aprovada · ${rotuloStatus(pagamentoAprovacao)}`,
       );
+      await this.emitirWebhook(
+        dtoAprovado,
+        'order.status_changed',
+        `order.status_changed:${id}:arte_aprovada:${atualizado!.updatedAt}`,
+        { previousProductionStatus: eixosAprovacao.productionStatus },
+      );
+      if (confirmadoEm && !pedido.paymentConfirmedAt) {
+        await this.emitirWebhook(
+          dtoAprovado,
+          'order.payment_confirmed',
+          `order.payment_confirmed:${id}:arte:${atualizado!.updatedAt}`,
+        );
+      }
     }
     return dtoAprovado;
   }
@@ -310,6 +323,15 @@ export class ArtePedidoService extends PedidosBase {
         pedido.status,
         atualizado!.updatedAt,
         `${rotuloStatus(novaProducao)} · ${rotuloStatus(novoPagamento)}`,
+      );
+      await this.emitirWebhook(
+        dtoContratado,
+        'order.status_changed',
+        `order.status_changed:${id}:arte-contratada:${atualizado!.updatedAt}`,
+        {
+          previousProductionStatus: eixosArte.productionStatus,
+          previousPaymentStatus: eixosArte.paymentStatus,
+        },
       );
     }
     return dtoContratado;

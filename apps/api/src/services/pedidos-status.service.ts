@@ -671,6 +671,28 @@ export class StatusPedidoService extends PedidosBase {
           ? 'Status atualizado'
           : `${rotuloStatus(eixosDepois.productionStatus)} · ${rotuloStatus(eixosDepois.paymentStatus)}`,
       );
+      await this.emitirWebhook(
+        dtoDepois,
+        'order.status_changed',
+        `order.status_changed:${id}:${eixosDepois.productionStatus}:${eixosDepois.paymentStatus}:${depois.customStatusId ?? ''}:${carimbo}`,
+        {
+          previousProductionStatus: eixosAntes.productionStatus,
+          previousPaymentStatus: eixosAntes.paymentStatus,
+        },
+      );
+      if (eixosDepois.productionStatus === 'pronto' && eixosAntes.productionStatus !== 'pronto') {
+        await this.emitirWebhook(dtoDepois, 'order.ready', `order.ready:${id}:${carimbo}`);
+      }
+      if (
+        ['pago_50', 'pago'].includes(eixosDepois.paymentStatus) &&
+        !['pago_50', 'pago'].includes(eixosAntes.paymentStatus)
+      ) {
+        await this.emitirWebhook(
+          dtoDepois,
+          'order.payment_confirmed',
+          `order.payment_confirmed:${id}:${carimbo}`,
+        );
+      }
     }
     return dtoDepois;
   }

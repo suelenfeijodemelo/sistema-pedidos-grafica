@@ -927,3 +927,47 @@ export interface RegistroTransferenciaDados {
   fileName: string;
   createdAt: string;
 }
+
+/** Integrações: webhooks e chaves de API (Fase 4, Rodada 4C). */
+export type EventoWebhook =
+  | 'order.created'
+  | 'order.status_changed'
+  | 'order.payment_confirmed'
+  | 'order.ready'
+  | 'order.delivered'
+  | 'order.abandoned';
+export type EscopoApi = 'produtos.ler' | 'pedidos.ler' | 'clientes.ler';
+export interface WebhookIntegracao {
+  id: number;
+  name: string;
+  url: string;
+  events: EventoWebhook[];
+  active: boolean;
+  createdByName: string;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface EntregaWebhook {
+  id: number;
+  endpointId: number;
+  orderId: number | null;
+  eventType: string;
+  eventId: string;
+  status: string;
+  attempts: number;
+  responseStatus: number | null;
+  lastError: string | null;
+  nextAttemptAt: string | null;
+  createdAt: string;
+  sentAt: string | null;
+}
+export interface ChaveApiIntegracao {
+  id: number;
+  name: string;
+  prefix: string;
+  scopes: EscopoApi[];
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+  createdByName: string;
+  createdAt: string;
+}

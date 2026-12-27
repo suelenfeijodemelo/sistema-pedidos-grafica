@@ -262,6 +262,9 @@ export default function App() {
     ...(temAlgumaPermissao(usuario, ['dados.exportar', 'dados.importar'])
       ? [{ chave: 'dados', rotulo: 'Dados' }]
       : []),
+    ...(temPermissao(usuario, 'integracoes.gerenciar')
+      ? [{ chave: 'integracoes', rotulo: 'Integrações' }]
+      : []),
     ...(temAlgumaPermissao(usuario, [
       'site.personalizar',
       'site.restaurar_padrao',

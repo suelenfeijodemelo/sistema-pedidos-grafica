@@ -216,6 +216,28 @@ export class RecuperacaoPedidosService extends PedidosBase {
           orderId: pedido.id,
         },
       );
+      try {
+        await this.integracoes?.emitir(
+          'order.abandoned',
+          {
+            id: pedido.id,
+            code: pedido.code,
+            clientName: pedido.clientName,
+            productionStatus: pedido.productionStatus,
+            paymentStatus: pedido.paymentStatus,
+            customStatusId: pedido.customStatusId,
+            totalCents: pedido.totalCents,
+            deliveryType: pedido.deliveryType,
+            dueDate: pedido.dueDate,
+            createdAt: pedido.createdAt,
+            updatedAt: agoraISO,
+          },
+          `order.abandoned:${pedido.id}:${inicioCicloRecuperacao(pedido)}`,
+          { abandonedAt: agoraISO },
+        );
+      } catch (erro) {
+        console.error('Falha ao emitir webhook de abandonado', pedido.code, erro);
+      }
     }
 
     let enfileiradas = 0;

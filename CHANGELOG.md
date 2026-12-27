@@ -13,6 +13,20 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ### Adicionado
 
+- **Fase 4, Rodada 4C (branch dev, 27/12/2026): integrações —
+  webhooks e chaves de API** (manual §68). Tela **Integrações** só
+  da administradora (permissão sensível `integracoes.gerenciar`, sem
+  delegar): webhooks de saída dos eventos do pedido (criado, status,
+  pagamento confirmado, pronto, entregue, abandonado) só para HTTPS
+  público, segredo exibido uma vez e guardado cifrado, assinatura
+  HMAC, payload mínimo sem documento/contato/assinatura, fila com
+  anti-duplicação, até 5 tentativas com espera, Cron, entregas/
+  falhas com reenvio e sem travar o pedido; chaves de API somente
+  leitura por escopo (produtos/pedidos/clientes), mostradas uma vez,
+  hash + prefixo, revogáveis, último uso e limite de 60/min.
+  Migration V27 aditiva (D1 + Postgres), aplicada só no D1 dev. Dez
+  rotas novas, **121 rotas** no total.
+
 - **Fase 4, Rodada 4B (branch dev, 27/12/2026): exportação e
   importação de dados** (manual §67). Tela **Dados** com exportar
   produtos CSV/JSON completos (faixas, acabamentos, arte, área

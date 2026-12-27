@@ -31,6 +31,10 @@ export default {
           .catch((erro) => console.error('Falha no Cron de recuperação', erro))
           .then(() => servicos.notificacoesExternas.processarPendentes(10)),
         servicos.notifications.gerarAtrasados(),
+        // Webhooks (4C): entregas pendentes/retry no mesmo Cron.
+        servicos.integracoes
+          .processarPendentes(10)
+          .catch((erro) => console.error('Falha no Cron de webhooks', erro)),
         // Rodada D: contadores de falha de login expirados saem da
         // tabela (não cresce sem limite).
         servicos.auth.limparTentativasLoginExpiradas(),

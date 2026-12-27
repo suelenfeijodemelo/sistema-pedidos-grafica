@@ -918,3 +918,18 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     recusa sem mesclar e sobrescrever preço exige confirmação
     explícita separada. Limites de tamanho/linhas/colunas/célula
     nomeando o problema.
+
+60. **Integrações: webhooks assinados e chaves somente leitura (Fase
+    4, Rodada 4C; manual §68, só no dev, migration V27 só no D1 dev).**
+    `integracoes.gerenciar` é sensível: nasce só da administradora e
+    só funciona para `role=admin`, mesmo gravada em perfil
+    personalizado; servidor confere antes de validar o corpo.
+    Webhook só para HTTPS público (sem rede interna/localhost/
+    metadata, sem redirect, timeout/resposta limitados), segredo
+    exibido uma vez e guardado cifrado, payload mínimo sem documento/
+    endereço/contato/assinatura/senha/segredo, HMAC `t=...,v1=...`
+    sobre `timestamp.corpo`, fila com dedupe, até 5 tentativas com
+    espera, Cron e reenvio manual sem travar o pedido. Chave de API
+    só lê por escopo, aparece uma vez, prefixo+hash no banco,
+    60/min por chave, último uso e revogação imediata; nenhuma
+    escrita com chave. São **121 rotas**; produção só com `PUBLICAR`.
