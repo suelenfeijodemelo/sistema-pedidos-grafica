@@ -203,6 +203,31 @@ export class EmailService {
     });
   }
 
+  /**
+   * Aviso de senha redefinida pela administradora (Rodada 3B): NUNCA
+   * leva a senha temporária — ela é informada pela equipe por outro
+   * caminho e trocada no primeiro acesso.
+   */
+  enviarAvisoSenhaRedefinida(para: string, nome: string): Promise<ResultadoEnvio> {
+    const primeiroNome = nome.trim().split(/\s+/)[0] || nome;
+    return this.enviar({
+      para,
+      assunto: 'CardGraf SG — sua senha foi redefinida',
+      texto:
+        `Olá, ${primeiroNome}!\n\n` +
+        'A administradora da CardGraf redefiniu a senha da sua conta e encerrou as sessões abertas.\n' +
+        'Entre com a senha temporária informada pela equipe e troque por uma senha definitiva ' +
+        'logo no primeiro acesso: o sistema só libera o uso depois da troca.\n' +
+        'Se você não reconhece essa redefinição, fale com a CardGraf agora.',
+      html:
+        `<p>Olá, ${escaparHtml(primeiroNome)}!</p>` +
+        '<p>A administradora da CardGraf redefiniu a senha da sua conta e encerrou as sessões abertas.</p>' +
+        '<p>Entre com a senha temporária informada pela equipe e troque por uma senha definitiva ' +
+        'logo no primeiro acesso: o sistema só libera o uso depois da troca.</p>' +
+        '<p>Se você não reconhece essa redefinição, fale com a CardGraf agora.</p>',
+    });
+  }
+
   /** Código de recuperação de senha (vale 30 minutos). */
   enviarCodigoRecuperacao(para: string, nome: string, codigo: string): Promise<ResultadoEnvio> {
     const primeiroNome = nome.trim().split(/\s+/)[0] || nome;

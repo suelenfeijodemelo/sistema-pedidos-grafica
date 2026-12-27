@@ -1,9 +1,12 @@
 import type {
   Acabamento,
   Aparencia,
+  AvisosRedefinicaoSenha,
   ClienteCadastrado,
   ClienteResumo,
   ConfiguracaoRecuperacao,
+  DadosEntregaPedido,
+  DadosRedefinirSenha,
   ModoCobrancaAcabamento,
   ModoSelecaoAcabamento,
   EnderecoCep,
@@ -15,6 +18,7 @@ import type {
   AuditoriaPermissao,
   PontoRetirada,
   Produto,
+  ReciboPedido,
   ResponsaveisPedido,
   ResultadoRestauracaoPersonalizar,
   Resumo,
@@ -68,7 +72,11 @@ export interface DadosMeuPerfil {
   address?: string | null;
 }
 
-/** PATCH /api/users/:id (painel da administradora, inclui e-mail). */
+/**
+ * PATCH /api/users/:id (painel da administradora, inclui e-mail).
+ * Senha NÃO vai aqui (Rodada 3B): trocar a senha de outra pessoa é a
+ * rota própria resetPassword, com identidade conferida e motivo.
+ */
 export interface DadosUsuarioAdmin {
   name?: string;
   username?: string;
@@ -83,7 +91,31 @@ export interface DadosUsuarioAdmin {
   personType?: string | null;
   addresses?: EnderecoUsuario[];
   address?: string | null;
-  password?: string;
+}
+
+/**
+ * POST /api/users (administradora criando conta): a senha informada é
+ * temporária — a pessoa é obrigada a trocá-la no primeiro acesso.
+ */
+export interface DadosCriarUsuarioAdmin {
+  name: string;
+  username: string;
+  email: string;
+  password: string;
+  role: string;
+  canDelete?: boolean;
+}
+
+/** Resposta da redefinição: pessoa atualizada + aviso por canal. */
+export interface ResultadoRedefinirSenha {
+  user: Perfil;
+  notices: AvisosRedefinicaoSenha;
+}
+
+/** Entrega/correção devolvem o recibo gerado (e o pedido, quando vem). */
+export interface ResultadoEntregaPedido {
+  receipt: ReciboPedido;
+  order?: Pedido;
 }
 
 export const authService = {
@@ -157,7 +189,15 @@ export const authService = {
 
 export const usersService = {
   listar: () => api<{ users: Perfil[] }>('/api/users'),
-  criar: (dados: unknown) => api('/api/users', json(dados)),
+  criar: (dados: DadosCriarUsuarioAdmin) => api<{ user: Perfil }>('/api/users', json(dados)),
+  /**
+   * Redefine a senha de outra pessoa (só administradora com
+   * pessoas.redefinir_senha): exige identidade conferida + motivo,
+   * revoga as sessões da pessoa e a temporária só vale até o próximo
+   * acesso, quando a troca é obrigatória. Avisos nunca levam a senha.
+   */
+  resetPassword: (id: number, dados: DadosRedefinirSenha) =>
+    api<ResultadoRedefinirSenha>(`/api/users/${id}/reset-password`, json(dados)),
   atualizar: (id: number, dados: DadosUsuarioAdmin) =>
     api<{ user: Perfil }>(`/api/users/${id}`, jsonPatch(dados)),
   /** Mesmo PATCH /users/:id, nome explícito p/ o painel de Perfis. */
@@ -335,6 +375,32 @@ export const ordersService = {
     eixos: { productionStatus?: string; paymentStatus?: string; status?: string },
   ) => api(`/api/orders/${id}`, jsonPatch(eixos)),
   aprovarArte: (id: number) => api(`/api/orders/${id}/approve`, json({})),
+  /**
+   * Entrega o pedido com recibo assinado (Rodada 3B): é o único
+   * caminho para "Entregue" — recebedor + assinatura, sem PATCH
+   * direto. Também gera o recibo retroativo de pedido antigo já
+   * entregue sem recibo (deliveredAt opcional; vazio = não registrado).
+   */
+  deliverOrder: (id: number, dados: DadosEntregaPedido) =>
+    api<ResultadoEntregaPedido>(`/api/orders/${id}/deliver`, json(dados)),
+  /** Recibo vigente + histórico de versões (equipe c/ permissão ou dono). */
+  getReceipt: (id: number) =>
+    api<{ receipt: ReciboPedido | null; history: ReciboPedido[] }>(`/api/orders/${id}/receipt`),
+  /** Baixa o PDF do recibo (versão específica ou a vigente). */
+  downloadReceipt: (id: number, version?: number, nomeArquivo?: string) =>
+    baixarArquivo(
+      `/api/orders/${id}/receipt/download${version != null ? `?version=${version}` : ''}`,
+      nomeArquivo ?? `recibo-pedido-${id}${version != null ? `-v${version}` : ''}.pdf`,
+    ),
+  /** Reenvia o recibo por e-mail (nova tentativa; status volta honesto). */
+  resendReceiptEmail: (id: number) =>
+    api<{ receipt: ReciboPedido; email: string | null }>(
+      `/api/orders/${id}/receipt/resend-email`,
+      json({}),
+    ),
+  /** Correção do recibo: nova versão com motivo + nova assinatura. */
+  correctReceipt: (id: number, dados: DadosEntregaPedido) =>
+    api<ResultadoEntregaPedido>(`/api/orders/${id}/receipt/versions`, json(dados)),
   excluir: (id: number) => api(`/api/orders/${id}`, { method: 'DELETE' }),
   /** Exclusão em massa da seleção; servidor pula quem não tem permissão e conta. */
   excluirEmLote: (ids: number[]) =>

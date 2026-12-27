@@ -6,6 +6,7 @@ export type UsuarioRegistro = typeof schema.users.$inferSelect;
 export type EnderecoRegistro = typeof schema.userAddresses.$inferSelect;
 export type PerfilAcessoRegistro = typeof schema.accessProfiles.$inferSelect;
 export type AuditoriaPermissaoRegistro = typeof schema.permissionAuditLog.$inferSelect;
+export type AuditoriaSegurancaRegistro = typeof schema.securityAuditLog.$inferSelect;
 
 export interface UsersRepository {
   /** Endereços (até 2) de vários usuários em 1 consulta (sem N+1). */
@@ -53,10 +54,12 @@ export interface UsersRepository {
     dados: Partial<typeof schema.accessProfiles.$inferInsert>,
   ): Promise<void>;
   substituirPermissoesPerfil?(profileId: number, chaves: string[]): Promise<void>;
-  registrarAuditoriaPermissao?(
-    dados: typeof schema.permissionAuditLog.$inferInsert,
-  ): Promise<void>;
+  registrarAuditoriaPermissao?(dados: typeof schema.permissionAuditLog.$inferInsert): Promise<void>;
   listarAuditoriaPermissoes?(limite: number): Promise<AuditoriaPermissaoRegistro[]>;
+  // Auditoria de segurança (V23): sem FK, sobrevive à exclusão de
+  // contas; nunca guarda senha/documento.
+  registrarAuditoriaSeguranca?(dados: typeof schema.securityAuditLog.$inferInsert): Promise<void>;
+  listarAuditoriaSeguranca?(limite: number): Promise<AuditoriaSegurancaRegistro[]>;
 }
 
 export class DrizzleUsersRepository implements UsersRepository {
@@ -158,6 +161,17 @@ export class DrizzleUsersRepository implements UsersRepository {
       .update(schema.users)
       .set({ recoveryOptOutById: null })
       .where(eq(schema.users.recoveryOptOutById, id));
+    // Entrega/recibo (V23): desvincula quem entregou e preserva o
+    // nome retratado no pedido e no recibo, p/ a FK não travar a
+    // exclusão da conta nem apagar a prova de entrega.
+    await this.db
+      .update(schema.orders)
+      .set({ deliveredById: null })
+      .where(eq(schema.orders.deliveredById, id));
+    await this.db
+      .update(schema.orderReceipts)
+      .set({ deliveredById: null })
+      .where(eq(schema.orderReceipts.deliveredById, id));
     await this.db
       .update(schema.customers)
       .set({ userId: null, archivedAt: new Date().toISOString() })
@@ -232,10 +246,7 @@ export class DrizzleUsersRepository implements UsersRepository {
     return perfil;
   }
   listarPerfisAcesso() {
-    return this.db
-      .select()
-      .from(schema.accessProfiles)
-      .orderBy(asc(schema.accessProfiles.id));
+    return this.db.select().from(schema.accessProfiles).orderBy(asc(schema.accessProfiles.id));
   }
   async permissoesDoPerfil(profileId: number) {
     const linhas = await this.db
@@ -311,10 +322,7 @@ export class DrizzleUsersRepository implements UsersRepository {
     id: number,
     dados: Partial<typeof schema.accessProfiles.$inferInsert>,
   ) {
-    await this.db
-      .update(schema.accessProfiles)
-      .set(dados)
-      .where(eq(schema.accessProfiles.id, id));
+    await this.db.update(schema.accessProfiles).set(dados).where(eq(schema.accessProfiles.id, id));
   }
   async substituirPermissoesPerfil(profileId: number, chaves: string[]) {
     await this.db
@@ -334,6 +342,16 @@ export class DrizzleUsersRepository implements UsersRepository {
       .select()
       .from(schema.permissionAuditLog)
       .orderBy(desc(schema.permissionAuditLog.id))
+      .limit(limite);
+  }
+  async registrarAuditoriaSeguranca(dados: typeof schema.securityAuditLog.$inferInsert) {
+    await this.db.insert(schema.securityAuditLog).values(dados);
+  }
+  listarAuditoriaSeguranca(limite: number) {
+    return this.db
+      .select()
+      .from(schema.securityAuditLog)
+      .orderBy(desc(schema.securityAuditLog.id))
       .limit(limite);
   }
 }

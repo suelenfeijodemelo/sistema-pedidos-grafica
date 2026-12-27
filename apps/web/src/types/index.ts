@@ -309,6 +309,70 @@ export interface ResponsaveisPedido {
   employees: FuncionarioResponsavel[];
 }
 
+/** E-mail do recibo de entrega (Rodada 3B): status honesto do envio. */
+export interface EmailReciboPedido {
+  status: string;
+  reason: string | null;
+  attempts: number;
+  sentAt: string | null;
+  nextAttemptAt: string | null;
+}
+
+/**
+ * Recibo de entrega/retirada assinado (Rodada 3B). O pedido traz o
+ * resumo da versão vigente em `receipt`; GET /receipt traz a versão
+ * completa + histórico. Documento só existe mascarado aqui.
+ */
+export interface ReciboPedido {
+  id: number;
+  orderId: number;
+  version: number;
+  status: string;
+  verificationCode: string;
+  /** Nulo no recibo retroativo sem data informada (não registrado). */
+  deliveredAt: string | null;
+  deliveredByName: string | null;
+  receiverName: string;
+  receiverDocumentMasked: string | null;
+  deliveryType: string;
+  pickupPointName: string | null;
+  pickupPointAddress: string | null;
+  signedAt: string | null;
+  generatedAt: string;
+  correctionReason: string | null;
+  email: EmailReciboPedido | null;
+}
+
+/** Resumo do recibo que acompanha o pedido (mesma forma da versão). */
+export type ResumoReciboPedido = ReciboPedido;
+
+/** Ponto da assinatura no quadro, normalizado de 0 a 1 (x/y). */
+export interface PontoAssinatura {
+  x: number;
+  y: number;
+}
+
+/** Assinatura desenhada: lista de traços, cada um com seus pontos. */
+export interface AssinaturaRecibo {
+  strokes: PontoAssinatura[][];
+}
+
+/**
+ * Entrega com recibo (POST /deliver), recibo retroativo de pedido já
+ * entregue e correção (POST /receipt/versions, com correctionReason).
+ * idempotencyKey é estável por tentativa: retry reenvia a mesma chave.
+ */
+export interface DadosEntregaPedido {
+  receiverName: string;
+  receiverDocument?: string;
+  signature: AssinaturaRecibo;
+  idempotencyKey: string;
+  /** Só no retroativo; ausente = data da entrega não registrada. */
+  deliveredAt?: string;
+  /** Só na correção: motivo de gerar uma nova versão. */
+  correctionReason?: string;
+}
+
 export interface Pedido {
   id: number;
   code: string;
@@ -401,6 +465,13 @@ export interface Pedido {
   approvedBy: string | null;
   approvedAt: string | null;
   createdAt: string;
+  /** Recibo de entrega vigente (resumo); null = ainda sem recibo. */
+  receipt: ResumoReciboPedido | null;
+  /** Entrega registrada (recibo); null = não entregue/sem registro. */
+  deliveredAt: string | null;
+  deliveredByName: string | null;
+  receiverName: string | null;
+  receiverDocumentMasked: string | null;
   items: ItemPedido[];
   files: ArquivoPedido[];
 }
@@ -428,6 +499,34 @@ export interface PerfilAcesso {
   updatedAt: string;
 }
 
+/** Como a identidade foi conferida numa redefinição de senha (3B). */
+export type MetodoIdentidadeRedefinicao =
+  'presencial' | 'whatsapp_cadastrado' | 'email_verificado' | 'documento' | 'outro';
+
+/** Situação de cada aviso de redefinição de senha (nunca leva a senha). */
+export type StatusAvisoRedefinicao =
+  | 'enviado'
+  | 'nao_configurado'
+  | 'sem_email_verificado'
+  | 'sem_whatsapp'
+  | 'falhou'
+  | 'registrado'
+  | string;
+
+export interface AvisosRedefinicaoSenha {
+  internal: StatusAvisoRedefinicao;
+  email: StatusAvisoRedefinicao;
+  whatsapp: StatusAvisoRedefinicao;
+}
+
+/** POST /api/users/:id/reset-password (só administradora, sensível). */
+export interface DadosRedefinirSenha {
+  identityConfirmed: true;
+  identityMethod: MetodoIdentidadeRedefinicao;
+  reason: string;
+  temporaryPassword: string;
+}
+
 export interface AuditoriaPermissao {
   id: number;
   actorUserId: number | null;
@@ -439,6 +538,9 @@ export interface AuditoriaPermissao {
   before: unknown;
   after: unknown;
   createdAt: string;
+  /** Eventos de senha (3B): método de identidade e motivo, sem senha. */
+  identityMethod?: MetodoIdentidadeRedefinicao | string | null;
+  reason?: string | null;
 }
 
 export interface Perfil {
@@ -473,6 +575,9 @@ export interface Perfil {
   pendingEmail?: string | null;
   lastEditedBy?: string | null;
   lastEditedAt?: string | null;
+  /** Senha temporária: a pessoa só usa o sistema depois de trocá-la. */
+  mustChangePassword: boolean;
+  passwordChangedAt: string | null;
 }
 
 export interface Usuario {
@@ -504,6 +609,9 @@ export interface Usuario {
   pendingEmail?: string | null;
   lastEditedBy?: string | null;
   lastEditedAt?: string | null;
+  /** Senha temporária: a pessoa só usa o sistema depois de trocá-la. */
+  mustChangePassword: boolean;
+  passwordChangedAt: string | null;
 }
 export interface ClienteCadastrado {
   id: number;

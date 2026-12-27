@@ -1,9 +1,10 @@
 import { Hono } from 'hono';
-import { atualizarUsuarioSchema, criarUsuarioSchema } from '../dto/users.dto';
 import {
-  atualizarPerfilAcessoSchema,
-  criarPerfilAcessoSchema,
-} from '../dto/access-profiles.dto';
+  atualizarUsuarioSchema,
+  criarUsuarioSchema,
+  redefinirSenhaUsuarioSchema,
+} from '../dto/users.dto';
+import { atualizarPerfilAcessoSchema, criarPerfilAcessoSchema } from '../dto/access-profiles.dto';
 import { ok } from '../http/responses';
 import { idDaRota, validarCorpo } from '../http/validate';
 import type { AppEnv } from '../middleware/auth';
@@ -33,6 +34,18 @@ export function rotasUsers() {
     );
     return ok(c, { ok: true });
   });
+  // Redefinir senha de outra pessoa: ação separada e sensível
+  // (identidade + motivo + temporária), nunca pela edição geral.
+  app.post('/users/:id/reset-password', async (c) =>
+    ok(
+      c,
+      await servicosDe(c).users.redefinirSenha(
+        c.get('user'),
+        idDaRota(c),
+        await validarCorpo(c, redefinirSenhaUsuarioSchema),
+      ),
+    ),
+  );
   app.delete('/users/:id', async (c) => {
     await servicosDe(c).users.excluir(c.get('user'), idDaRota(c));
     return ok(c, { ok: true });

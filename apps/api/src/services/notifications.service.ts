@@ -104,6 +104,39 @@ export class NotificationsService {
     }
   }
 
+  /**
+   * Aviso direto a UMA pessoa (ex.: senha redefinida pela
+   * administradora, Rodada 3B): sininho só do destinatário, sem
+   * pedido ligado e sem a senha no texto. Devolve se registrou, para
+   * quem chama reportar o status honesto do canal interno — falha
+   * aqui nunca desfaz a ação principal já gravada.
+   */
+  async notificarUsuario(
+    ator: { sub: number; name: string },
+    destinatarioId: number,
+    evento: Omit<EventoPedido, 'incluirAtor' | 'orderId'>,
+  ): Promise<boolean> {
+    try {
+      await this.notifications.criarVarias([
+        {
+          userId: destinatarioId,
+          type: evento.tipo,
+          title: evento.titulo,
+          message: evento.mensagem,
+          orderId: null,
+          actorName: ator.name,
+          dedupeKey: evento.dedupe,
+          isRead: 0,
+          createdAt: agora(),
+        },
+      ]);
+      return true;
+    } catch (erro) {
+      console.error('Falha ao gerar notificação direta', evento.tipo, erro);
+      return false;
+    }
+  }
+
   /** Notifica a equipe (evento sem pedido, ex.: cliente novo). */
   async notificarEquipe(
     ator: { sub: number; name: string },

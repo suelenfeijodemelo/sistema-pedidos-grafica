@@ -10,6 +10,7 @@ import { DrizzleLoginAttemptsRepository } from './repositories/login-attempts.re
 import { DrizzleConfigRepository } from './repositories/config.repository';
 import { DrizzleNotificationsRepository } from './repositories/notifications.repository';
 import { DrizzleExternalNotificationsRepository } from './repositories/external-notifications.repository';
+import { DrizzleReceiptsRepository } from './repositories/receipts.repository';
 import { NotificacoesExternasService } from './services/notificacoes-externas.service';
 import { ConfigService } from './services/config.service';
 import { AuthService } from './services/auth.service';
@@ -62,6 +63,10 @@ export function criarServicos(
     usersRepo,
     ordersRepo,
   );
+  // Recibo de entrega (3B): repositório próprio + fonte do PDF p/ o
+  // worker da fila conferir vigente/hash antes de anexar no e-mail.
+  const receiptsRepo = new DrizzleReceiptsRepository(db);
+  notificacoesExternas.definirFonteRecibo(storage, receiptsRepo);
   const orders = new OrdersService(
     ordersRepo,
     productsRepo,
@@ -71,6 +76,7 @@ export function criarServicos(
     notifications,
     notificacoesExternas,
     finishesRepo,
+    receiptsRepo,
   );
   return {
     auth: new AuthService(
@@ -88,7 +94,13 @@ export function criarServicos(
       // Contador persistente de falhas de login (Rodada D, V16).
       new DrizzleLoginAttemptsRepository(db),
     ),
-    users: new UsersService(usersRepo, notifications, emailService, env.JWT_SECRET),
+    users: new UsersService(
+      usersRepo,
+      notifications,
+      emailService,
+      env.JWT_SECRET,
+      whatsappService,
+    ),
     accessProfiles: new AccessProfilesService(usersRepo),
     products,
     finishes: new FinishesService(finishesRepo, storage),

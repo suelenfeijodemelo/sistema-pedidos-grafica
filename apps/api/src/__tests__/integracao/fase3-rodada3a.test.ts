@@ -11,7 +11,7 @@ const dados = (r: RespostaTeste): Dados => (r.corpo.data ?? {}) as Dados;
 describe('Fase 3 Rodada 3A — matriz de rotas', () => {
   it('toda rota tem permissão ou regra fixa; rota sem mapa falha', () => {
     const inventario = TODAS_ROTAS_API.map((rota) => `${rota.metodo} ${rota.rota}`).sort();
-    expect(inventario).toHaveLength(92);
+    expect(inventario).toHaveLength(98);
     expect(Object.keys(PERMISSAO_POR_ROTA).sort()).toEqual(inventario);
   });
 });
@@ -93,9 +93,7 @@ describe('Fase 3 Rodada 3A — perfil personalizado', () => {
     });
     expect(criado.status).toBe(201);
     const perfil = dados(criado).profile as Dados;
-    const permissoes = (perfil.permissions as string[]).filter(
-      (chave) => chave !== 'resumo.ver',
-    );
+    const permissoes = (perfil.permissions as string[]).filter((chave) => chave !== 'resumo.ver');
     permissoes.push('produtos.precos', 'pessoas.gerenciar_permissoes');
     const editado = await amb.chamar('PATCH', `/api/access-profiles/${perfil.id}`, {
       token: admin.token,
@@ -139,9 +137,9 @@ describe('Fase 3 Rodada 3A — perfil personalizado', () => {
       token: admin.token,
       corpo: { permissions: semClientes },
     });
-    expect(
-      (await amb.chamar('GET', '/api/customers', { token: atendente.token })).status,
-    ).toBe(403);
+    expect((await amb.chamar('GET', '/api/customers', { token: atendente.token })).status).toBe(
+      403,
+    );
 
     const historico = dados(
       await amb.chamar('GET', '/api/access-profiles/audit', { token: admin.token }),
@@ -197,8 +195,8 @@ describe('Fase 3 Rodada 3A — anti-lockout', () => {
         })
       ).status,
     ).toBe(200);
-    expect(
-      (await amb.chamar('GET', '/api/access-profiles', { token: admin.token })).status,
-    ).toBe(200);
+    expect((await amb.chamar('GET', '/api/access-profiles', { token: admin.token })).status).toBe(
+      200,
+    );
   });
 });

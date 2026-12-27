@@ -7,11 +7,16 @@ import {
   type PedidoExterno,
 } from '../domain/notificacoes-externas';
 import { normalizarWhatsappBr } from '../domain/whatsapp';
+import { dataHoraRecife, sha256Hex } from '../domain/recibo';
+import { reais } from '../domain/notificacoes-externas';
 import type { ConfigRepository } from '../repositories/config.repository';
 import type {
   ExternalNotificationsRepository,
   NotificacaoExternaRegistro,
+  NovaNotificacaoExterna,
 } from '../repositories/external-notifications.repository';
+import type { ReceiptsRepository } from '../repositories/receipts.repository';
+import type { Storage } from '../repositories/storage';
 import type { UsersRepository } from '../repositories/users.repository';
 import type { EmailService } from './email.service';
 import type { WhatsappCodigoService } from './whatsapp-codigo.service';
@@ -53,6 +58,37 @@ interface PayloadExterno {
   comPdf?: boolean;
   /** Recuperação (4.6): ciclo e destinatário p/ revalidar antes de enviar. */
   recuperacao?: { cycleStartedAt: string; recipientUserId: number };
+  /**
+   * Recibo de entrega (3B): PDF pinado por id/versão/hash/chave.
+   * O worker baixa esse objeto exato do R2 e confere hash/tamanho
+   * antes de anexar — nunca regenera nem envia versão substituída.
+   */
+  recibo?: {
+    receiptId: number;
+    version: number;
+    pdfHash: string;
+    pdfR2Key: string;
+    pdfSizeBytes: number;
+    fileName: string;
+  };
+}
+
+/** Dados do recibo p/ montar o e-mail (sem assinatura/documento). */
+export interface DadosEmailRecibo {
+  orderId: number;
+  code: string;
+  clientName: string;
+  clientUserId: number | null;
+  receiptId: number;
+  version: number;
+  pdfHash: string;
+  pdfR2Key: string;
+  pdfSizeBytes: number;
+  fileName: string;
+  deliveredAt: string | null;
+  receiverName: string | null;
+  deliveryType: string;
+  remainingCents: number;
 }
 
 export interface PedidoRecuperacaoExterno {
@@ -105,6 +141,33 @@ export class NotificacoesExternasService {
     this.validadorRecuperacao = validador;
   }
 
+  private fonteRecibo?: { storage: Storage; recibos: ReceiptsRepository };
+
+  /**
+   * Liga a fonte do PDF do recibo (R2 + repositório) p/ o worker
+   * conferir vigente/hash antes de anexar. Sem fonte, e-mail de
+   * recibo vira 'nao_enviado' honesto, nunca anexo inventado.
+   */
+  definirFonteRecibo(storage: Storage, recibos: ReceiptsRepository) {
+    this.fonteRecibo = { storage, recibos };
+  }
+
+  /** Linhas de e-mail de recibo dos pedidos (resumo no DTO, em lote). */
+  async ultimosEmailsRecibo(orderIds: number[]) {
+    return (await this.fila.ultimosRecibo?.(orderIds)) ?? [];
+  }
+
+  /** Processa a fila fora do caminho da resposta (quando há waitUntil). */
+  async agendarProcessamento(): Promise<void> {
+    return this.despachar(async () => {
+      try {
+        await this.processarPendentes();
+      } catch (erro) {
+        console.error('Falha ao processar fila de notificações externas', erro);
+      }
+    });
+  }
+
   /** Últimas mensagens de recuperação p/ o detalhe da equipe. */
   async ultimasRecuperacao(orderIds: number[]) {
     return (await this.fila.ultimasRecuperacao?.(orderIds)) ?? [];
@@ -146,12 +209,18 @@ export class NotificacoesExternasService {
     });
   }
 
-  /** Cada atualização de status avisa o cliente nos dois canais. */
+  /**
+   * Cada atualização de status avisa o cliente nos dois canais.
+   * Na entrega com recibo (3B), `somenteWhatsapp` evita o segundo
+   * e-mail genérico de "entregue": o e-mail da entrega é o do
+   * recibo, com o PDF assinado anexo. WhatsApp segue como sempre.
+   */
   async notificarStatusAlterado(
     pedido: PedidoExterno,
     statusAnterior: string,
     carimbo: string,
     rotuloNovo?: string,
+    opcoes: { somenteWhatsapp?: boolean } = {},
   ): Promise<void> {
     return this.despachar(async () => {
       try {
@@ -161,6 +230,7 @@ export class NotificacoesExternasService {
           'status_alterado',
           `status:${pedido.id}:${pedido.customStatusId ? `custom:${pedido.customStatusId}` : `${pedido.productionStatus ?? pedido.status}:${pedido.paymentStatus ?? ''}`}:${carimbo}`,
           { mensagem },
+          opcoes.somenteWhatsapp,
         );
         await this.processarPendentes();
       } catch (erro) {
@@ -225,6 +295,115 @@ export class NotificacoesExternasService {
     return linha !== null;
   }
 
+  /**
+   * Monta a linha do e-mail do recibo (3B) sem gravar: quem grava é
+   * o batch da entrega (automático) ou o reenvio manual. Automático
+   * só com conta do cliente + e-mail verificado + LGPD + canal
+   * ativo; senão a linha nasce 'nao_enviado' com o motivo, sem
+   * fingir envio. Dedupe automático:
+   * recibo:<orderId>:v<versao>:<pdfHash>:email.
+   */
+  async prepararEmailRecibo(
+    dados: DadosEmailRecibo,
+    dedupeKey = `recibo:${dados.orderId}:v${dados.version}:${dados.pdfHash}:email`,
+  ): Promise<NovaNotificacaoExterna> {
+    const [ativos, conta] = await Promise.all([
+      this.canaisAtivos(),
+      dados.clientUserId ? this.users?.buscarPorId(dados.clientUserId) : undefined,
+    ]);
+    const emailVerificado =
+      conta?.email && conta.emailVerifiedAt && EMAIL_VALIDO.test(conta.email) ? conta.email : null;
+    const motivo = !ativos.email
+      ? 'DESLIGADO_NO_PERSONALIZAR'
+      : !conta
+        ? 'SEM_CONTA_CLIENTE'
+        : !conta.lgpdAcceptedAt
+          ? 'SEM_CONSENTIMENTO_LGPD'
+          : !emailVerificado
+            ? 'SEM_EMAIL_VERIFICADO'
+            : !this.email.configurado
+              ? 'EMAIL_NAO_CONFIGURADO'
+              : null;
+    const retirada = dados.deliveryType === 'retirada';
+    const primeiroNome = dados.clientName.trim().split(/\s+/)[0] || dados.clientName;
+    const linhas = [
+      `Olá, ${primeiroNome}! Seu pedido ${dados.code} foi ${retirada ? 'retirado' : 'entregue'}.`,
+      '',
+      dados.deliveredAt
+        ? `${retirada ? 'Retirada' : 'Entrega'} em: ${dataHoraRecife(dados.deliveredAt)}.`
+        : 'Recibo gerado para a entrega já registrada deste pedido.',
+      ...(dados.receiverName ? [`Recebido por: ${dados.receiverName}.`] : []),
+      ...(dados.remainingCents > 0
+        ? [
+            `Atenção: ainda falta pagar ${reais(dados.remainingCents)} deste pedido. ` +
+              'O recibo anexo mostra o saldo pendente e não quita esse valor.',
+          ]
+        : ['Pagamento: nada falta pagar.']),
+      '',
+      `O recibo assinado (versão ${dados.version}) vai anexo a este e-mail em PDF.`,
+      'Guarde o arquivo: ele é a prova da entrega/retirada.',
+      'Instagram: @cardgrafsg',
+    ];
+    const escapar = (valor: string) =>
+      valor
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    const mensagem: MensagemExterna = {
+      assunto: `CardGraf SG — recibo de ${retirada ? 'retirada' : 'entrega'} do pedido ${dados.code}`,
+      texto: linhas.join('\n'),
+      html: linhas
+        .map((linha) => (linha === '' ? '<br>' : `<p style="margin:4px 0">${escapar(linha)}</p>`))
+        .join(''),
+      whatsapp: `Seu pedido *${dados.code}* foi ${retirada ? 'retirado' : 'entregue'}. O recibo assinado foi enviado por e-mail.`,
+    };
+    const carimbo = agora();
+    return {
+      orderId: dados.orderId,
+      channel: 'email',
+      eventType: 'recibo_entrega',
+      dedupeKey,
+      recipientUserId: dados.clientUserId,
+      destination: emailVerificado ?? '',
+      status: motivo ? 'nao_enviado' : 'pendente',
+      attempts: 0,
+      lastError: motivo,
+      nextAttemptAt: motivo ? null : carimbo,
+      payload: JSON.stringify({
+        mensagem,
+        recibo: {
+          receiptId: dados.receiptId,
+          version: dados.version,
+          pdfHash: dados.pdfHash,
+          pdfR2Key: dados.pdfR2Key,
+          pdfSizeBytes: dados.pdfSizeBytes,
+          fileName: dados.fileName,
+        },
+      } satisfies PayloadExterno),
+      createdAt: carimbo,
+      updatedAt: carimbo,
+      sentAt: null,
+    };
+  }
+
+  /**
+   * Reenvio manual do recibo (permissão conferida no service de
+   * pedidos): nova linha com dedupe novo por tentativa, sem criar
+   * recibo novo. Sem elegibilidade, registra 'nao_enviado' igual.
+   */
+  async enfileirarReenvioRecibo(
+    dados: DadosEmailRecibo,
+  ): Promise<NotificacaoExternaRegistro | null> {
+    const dedupeKey =
+      `recibo:${dados.orderId}:v${dados.version}:${dados.pdfHash}:email` +
+      `:reenvio:${crypto.randomUUID()}`;
+    const linha = await this.fila.reservar(await this.prepararEmailRecibo(dados, dedupeKey));
+    await this.agendarProcessamento();
+    // Relê p/ devolver o estado após a tentativa imediata (inline).
+    return linha ? ((await this.fila.buscarPorDedupe(dedupeKey)) ?? linha) : null;
+  }
+
   /** Interruptores do Personalizar (JSON da aparência; ausente = ligado). */
   /** Interruptores atuais (recuperação revalida antes de enviar). */
   async canaisRecuperacaoAtivos() {
@@ -278,6 +457,7 @@ export class NotificacoesExternasService {
     evento: string,
     dedupeBase: string,
     payload: PayloadExterno,
+    somenteWhatsapp = false,
   ): Promise<void> {
     const [ativos, destino] = await Promise.all([this.canaisAtivos(), this.destinatario(pedido)]);
     const canais = [
@@ -299,6 +479,7 @@ export class NotificacoesExternasService {
       },
     ];
     for (const canal of canais) {
+      if (somenteWhatsapp && canal.channel === 'email') continue;
       const motivo = !canal.ativo
         ? 'DESLIGADO_NO_PERSONALIZAR'
         : destino.bloqueio
@@ -396,7 +577,7 @@ export class NotificacoesExternasService {
           });
           return;
         }
-        const anexos =
+        let anexos: { nome: string; conteudoBase64: string; tipo: string }[] | undefined =
           payload.comPdf && payload.pedido
             ? [
                 {
@@ -406,6 +587,17 @@ export class NotificacoesExternasService {
                 },
               ]
             : undefined;
+        if (payload.recibo) {
+          // Recibo (3B): só a versão vigente, com o PDF exato do R2
+          // conferido por hash/tamanho. Substituído/divergente nunca
+          // é anexado nem enviado.
+          const resultadoRecibo = await this.anexoRecibo(payload.recibo);
+          if ('naoEnviado' in resultadoRecibo)
+            return this.marcarNaoEnviado(linha, resultadoRecibo.naoEnviado);
+          if ('falhou' in resultadoRecibo)
+            return this.marcarFalhou(linha, resultadoRecibo.falhou, tentativas);
+          anexos = [resultadoRecibo.anexo];
+        }
         const resultado = await this.email.enviar({
           para: linha.destination,
           assunto: payload.mensagem.assunto,
@@ -474,6 +666,59 @@ export class NotificacoesExternasService {
         updatedAt: agora(),
       });
     }
+  }
+
+  /**
+   * Anexo do recibo conferido: vigente + objeto do R2 com hash e
+   * tamanho iguais aos pinados no payload/registro. Qualquer
+   * divergência bloqueia o envio com motivo claro.
+   */
+  private async anexoRecibo(
+    recibo: NonNullable<PayloadExterno['recibo']>,
+  ): Promise<
+    | { naoEnviado: string }
+    | { falhou: string }
+    | { anexo: { nome: string; conteudoBase64: string; tipo: string } }
+  > {
+    if (!this.fonteRecibo) return { naoEnviado: 'RECIBO_ARMAZENAMENTO_INDISPONIVEL' } as const;
+    const registro = await this.fonteRecibo.recibos.buscarPorId(recibo.receiptId);
+    if (!registro) return { naoEnviado: 'RECIBO_NAO_ENCONTRADO' } as const;
+    if (registro.status !== 'vigente') return { naoEnviado: 'RECIBO_SUBSTITUIDO' } as const;
+    if (
+      registro.version !== recibo.version ||
+      registro.pdfHash !== recibo.pdfHash ||
+      registro.pdfR2Key !== recibo.pdfR2Key ||
+      registro.pdfSizeBytes !== recibo.pdfSizeBytes
+    ) {
+      return { falhou: 'RECIBO_PDF_DIVERGENTE' } as const;
+    }
+    const objeto = await this.fonteRecibo.storage.get(recibo.pdfR2Key).catch(() => null);
+    if (!objeto) return { falhou: 'RECIBO_PDF_AUSENTE' } as const;
+    const bytes = new Uint8Array(await new Response(objeto.body).arrayBuffer());
+    if (bytes.length !== recibo.pdfSizeBytes || (await sha256Hex(bytes)) !== recibo.pdfHash) {
+      return { falhou: 'RECIBO_PDF_DIVERGENTE' } as const;
+    }
+    return {
+      anexo: {
+        nome: recibo.fileName,
+        conteudoBase64: bytesParaBase64(bytes),
+        tipo: 'application/pdf',
+      },
+    } as const;
+  }
+
+  private async marcarFalhou(
+    linha: NotificacaoExternaRegistro,
+    motivo: string,
+    tentativas: number,
+  ) {
+    await this.fila.atualizar(linha.id, {
+      status: 'falhou',
+      attempts: tentativas,
+      lastError: motivo,
+      nextAttemptAt: null,
+      updatedAt: agora(),
+    });
   }
 
   private async marcarNaoEnviado(linha: NotificacaoExternaRegistro, motivo: string) {

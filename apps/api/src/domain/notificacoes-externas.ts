@@ -469,12 +469,26 @@ function bytesLatin1(texto: string): Uint8Array {
   return bytes;
 }
 
-const escaparPdf = (texto: string) =>
+export const escaparPdf = (texto: string) =>
   texto.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
 
 /** Gera o PDF do orçamento (bytes). Determinístico p/ os mesmos dados. */
 export function gerarPdfOrcamento(pedido: PedidoExterno): Uint8Array {
-  const linhas = linhasOrcamentoPdf(pedido).flatMap(quebrarLinha);
+  return gerarPdfTexto(linhasOrcamentoPdf(pedido));
+}
+
+/**
+ * Gerador genérico de PDF de texto (orçamento e recibo de entrega,
+ * Rodada 3B): mesmas páginas/fonte do orçamento, com comandos
+ * vetoriais opcionais desenhados na última página (assinatura do
+ * recibo). Determinístico p/ as mesmas linhas/desenho — sem data nem
+ * aleatoriedade nos bytes, p/ o hash endereçar o conteúdo no R2.
+ */
+export function gerarPdfTexto(
+  linhasBrutas: string[],
+  opcoes: { desenhoUltimaPagina?: string[] } = {},
+): Uint8Array {
+  const linhas = linhasBrutas.flatMap(quebrarLinha);
   const paginas: string[][] = [];
   for (let i = 0; i < linhas.length; i += LINHAS_POR_PAGINA) {
     paginas.push(linhas.slice(i, i + LINHAS_POR_PAGINA));
@@ -501,6 +515,11 @@ export function gerarPdfOrcamento(pedido: PedidoExterno): Uint8Array {
       comandos.push(`(${escaparPdf(linha)}) Tj`);
     });
     comandos.push('ET');
+    // Desenho vetorial (assinatura) só na última página, abaixo do
+    // texto: a caixa fica em y<=160 e o texto nunca desce de y=175.
+    if (indice === paginas.length - 1 && opcoes.desenhoUltimaPagina?.length) {
+      comandos.push(...opcoes.desenhoUltimaPagina);
+    }
     const conteudo = comandos.join('\n');
     objetos[idConteudo] =
       `<< /Length ${bytesLatin1(conteudo).length} >>\nstream\n${conteudo}\nendstream`;

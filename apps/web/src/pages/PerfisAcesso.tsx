@@ -1,20 +1,57 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  PERMISSOES,
-  ehPermissaoSensivel,
-  type PermissaoChave,
-} from '@cardgraf/regras/permissoes';
+import { PERMISSOES, ehPermissaoSensivel, type PermissaoChave } from '@cardgraf/regras/permissoes';
 import { Botao, Campo, classeInput } from '../components/ui';
 import { useToasts } from '../components/Toasts';
 import { accessProfilesService, usersService } from '../services/cardgrafService';
 import type { AuditoriaPermissao, Perfil, PerfilAcesso, Usuario } from '../types';
-import { dataBR } from '../utils/format';
+import { dataHoraBR } from '../utils/format';
+import { ROTULOS_METODO_IDENTIDADE } from '../components/RedefinirSenhaModal';
 import { temPermissao } from '../utils/permissoes';
 
 interface Props {
   usuario?: Usuario | null;
   usuarios: Perfil[];
   aoRecarregarUsuarios: () => Promise<void> | void;
+}
+
+/** Rótulos dos eventos de senha no histórico (Rodada 3B), sem senha. */
+const ROTULOS_EVENTO_SENHA: Record<string, string> = {
+  senha_redefinida: 'redefiniu a senha',
+  redefinir_senha: 'redefiniu a senha',
+  senha_temporaria_definida: 'definiu uma senha temporária',
+  senha_temporaria_criada: 'criou a conta com senha temporária',
+  conta_criada_senha_temporaria: 'criou a conta com senha temporária',
+  senha_alterada: 'alterou a própria senha',
+  troca_senha_obrigatoria_concluida: 'trocou a senha temporária',
+  senha_temporaria_trocada: 'trocou a senha temporária',
+};
+
+function ehEventoSenha(item: AuditoriaPermissao): boolean {
+  return (
+    item.action.toLowerCase().includes('senha') ||
+    Boolean(item.identityMethod) ||
+    Boolean(item.reason)
+  );
+}
+
+/** Método/motivo podem vir no item ou dentro de antes/depois. */
+function campoAuditoria(item: AuditoriaPermissao, campo: 'identityMethod' | 'reason'): string {
+  const direto = item[campo];
+  if (typeof direto === 'string' && direto.trim()) return direto;
+  for (const retrato of [item.after, item.before]) {
+    if (retrato && typeof retrato === 'object') {
+      const valor = (retrato as Record<string, unknown>)[campo];
+      if (typeof valor === 'string' && valor.trim()) return valor;
+    }
+  }
+  return '';
+}
+
+function rotuloMetodoIdentidade(metodo: string): string {
+  return (
+    ROTULOS_METODO_IDENTIDADE[metodo as keyof typeof ROTULOS_METODO_IDENTIDADE] ??
+    metodo.replaceAll('_', ' ')
+  );
 }
 
 /** Perfis personalizados da equipe (Fase 3, Rodada 3A). */
@@ -105,14 +142,19 @@ export function PerfisAcesso({ usuario, usuarios, aoRecarregarUsuarios }: Props)
     );
     const mudouPessoas =
       pessoas.size !== pessoasAntes.size || [...pessoas].some((id) => !pessoasAntes.has(id));
-    if ((removidas.length > 0 || (perfil.active && !ativo) || mudouPessoas) && perfil.userCount > 0) {
+    if (
+      (removidas.length > 0 || (perfil.active && !ativo) || mudouPessoas) &&
+      perfil.userCount > 0
+    ) {
       const rotulos = PERMISSOES.filter((item) => removidas.includes(item.chave)).map(
         (item) => item.rotulo,
       );
       const aviso = [
         `Este perfil é usado por ${perfil.userCount} pessoa(s).`,
         rotulos.length ? `Acesso que será retirado: ${rotulos.join(', ')}.` : '',
-        perfil.active && !ativo ? 'O perfil será desativado e a equipe dele perderá os acessos.' : '',
+        perfil.active && !ativo
+          ? 'O perfil será desativado e a equipe dele perderá os acessos.'
+          : '',
         mudouPessoas ? 'A lista de pessoas deste perfil também será alterada.' : '',
         'A mudança vale na hora, mesmo para quem já está logado. Continuar?',
       ]
@@ -154,16 +196,13 @@ export function PerfisAcesso({ usuario, usuarios, aoRecarregarUsuarios }: Props)
         <h3 className="cg-titulo">Perfis de acesso da equipe</h3>
         <p className="cg-descricao">
           Atendente e designer começam iguais, mas podem ficar diferentes. Cliente e visitante são
-          fixos. Permissões sensíveis — gerenciar permissões, redefinir senha e alterar e-mail —
-          só funcionam para administradora.
+          fixos. Permissões sensíveis — gerenciar permissões, redefinir senha e alterar e-mail — só
+          funcionam para administradora.
         </p>
       </div>
 
       {podeGerenciar && (
-        <form
-          onSubmit={criar}
-          className="cg-card min-w-0 space-y-3 rounded-3xl p-4 shadow sm:p-5"
-        >
+        <form onSubmit={criar} className="cg-card min-w-0 space-y-3 rounded-3xl p-4 shadow sm:p-5">
           <h4 className="font-bold">Criar perfil personalizado</h4>
           <div className="grid gap-3 sm:grid-cols-3">
             <Campo rotulo="Nome do perfil">
@@ -213,8 +252,8 @@ export function PerfisAcesso({ usuario, usuarios, aoRecarregarUsuarios }: Props)
               <p className="font-bold break-words">
                 {perfil.name}{' '}
                 <span className="cg-descricao font-normal">
-                  ({perfil.systemKey ? 'perfil do sistema' : 'personalizado'} •{' '}
-                  {perfil.userCount} pessoa(s) • {perfil.active ? 'ativo' : 'inativo'})
+                  ({perfil.systemKey ? 'perfil do sistema' : 'personalizado'} • {perfil.userCount}{' '}
+                  pessoa(s) • {perfil.active ? 'ativo' : 'inativo'})
                 </span>
               </p>
               <p className="cg-descricao break-words">
@@ -363,20 +402,34 @@ export function PerfisAcesso({ usuario, usuarios, aoRecarregarUsuarios }: Props)
       ))}
 
       <article className="cg-card min-w-0 rounded-3xl p-4 shadow sm:p-5">
-        <h4 className="font-bold">Histórico de alterações de acesso</h4>
+        <h4 className="font-bold">Histórico de alterações de acesso e de senha</h4>
         {historico.length === 0 ? (
           <p className="cg-descricao">Nenhuma alteração registrada ainda.</p>
         ) : (
           <ul className="mt-2 space-y-2">
-            {historico.slice(0, 30).map((item) => (
-              <li key={item.id} className="border-b cg-borda pb-2 last:border-0">
-                <p className="break-words">
-                  <strong>{item.actorName}</strong> — {item.action.replaceAll('_', ' ')}:{' '}
-                  {item.targetName}
-                </p>
-                <p className="cg-descricao">{dataBR(item.createdAt)}</p>
-              </li>
-            ))}
+            {historico.slice(0, 30).map((item) => {
+              const eventoSenha = ehEventoSenha(item);
+              const metodo = campoAuditoria(item, 'identityMethod');
+              const motivo = campoAuditoria(item, 'reason');
+              const acao = ROTULOS_EVENTO_SENHA[item.action] ?? item.action.replaceAll('_', ' ');
+              return (
+                <li key={item.id} className="border-b cg-borda pb-2 last:border-0">
+                  <p className="break-words">
+                    <strong>{item.actorName}</strong> — {acao}
+                    {eventoSenha ? ' de ' : ': '}
+                    <strong>{item.targetName}</strong>
+                  </p>
+                  {eventoSenha && (metodo || motivo) && (
+                    <p className="cg-descricao break-words">
+                      {metodo ? `Identidade conferida: ${rotuloMetodoIdentidade(metodo)}` : ''}
+                      {metodo && motivo ? ' • ' : ''}
+                      {motivo ? `Motivo: ${motivo}` : ''}
+                    </p>
+                  )}
+                  <p className="cg-descricao">{dataHoraBR(item.createdAt)}</p>
+                </li>
+              );
+            })}
           </ul>
         )}
       </article>

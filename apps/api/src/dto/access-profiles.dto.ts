@@ -34,6 +34,13 @@ export interface PerfilAcessoDto {
 
 export interface AuditoriaPermissaoDto {
   id: number;
+  /**
+   * De qual auditoria veio o item: permissões (V22) ou segurança
+   * (V23, ex.: redefinição de senha). Os ids são de tabelas
+   * diferentes — a chave única do item é source + id. Evento de
+   * segurança só aparece para quem tem pessoas.redefinir_senha.
+   */
+  source: 'permissoes' | 'seguranca';
   actorUserId: number | null;
   actorName: string;
   action: string;
@@ -42,5 +49,9 @@ export interface AuditoriaPermissaoDto {
   targetName: string;
   before: unknown;
   after: unknown;
+  /** Só em evento de segurança: como a identidade foi conferida. */
+  identityMethod: string | null;
+  /** Só em evento de segurança: motivo informado (nunca a senha). */
+  reason: string | null;
   createdAt: string;
 }

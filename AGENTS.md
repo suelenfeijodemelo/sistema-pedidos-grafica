@@ -431,7 +431,7 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     pedido registrado ⇒ e-mail Brevo com orçamento em PDF anexo +
     WhatsApp WAHA (PDF via `/api/sendFile`, reserva texto+link); cada
     mudança de status (atualizar/aprovar arte/contratar arte) ⇒ e-mail
-    + WhatsApp com etapa atual, falta pagar e próximo passo. Fila
+    - WhatsApp com etapa atual, falta pagar e próximo passo. Fila
     `external_notifications` com `dedupe_key` único (anti-duplicação),
     retry com backoff processado oportunisticamente, teto de 290
     e-mails/dia (Brevo gratuito = 300 c/ códigos). Só o cliente do
@@ -488,8 +488,7 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     criar pedido; tamanho/cores/variação informados fora das opções
     cadastradas ⇒ 422 `OPCAO_PRODUTO_INVALIDA` no servidor, nunca fator
     1 silencioso; status personalizado inexistente no PATCH confere
-    existência antes de gravar ⇒ 404 `STATUS_NAO_ENCONTRADO`, nunca
-    500. Erros conhecidos nº 7–9 (pedido fechado não reabre sozinho)
+    existência antes de gravar ⇒ 404 `STATUS_NAO_ENCONTRADO`, nunca 500. Erros conhecidos nº 7–9 (pedido fechado não reabre sozinho)
     foram **corrigidos** na Rodada 3 de correções (14/12/2026): editar
     entrega/retirada valida o estado final antes de gravar (retirada só
     com ponto existente/ativo ⇒ 422 `PONTO_RETIRADA_INVALIDO` sem
@@ -795,7 +794,6 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     21:11) porque o painel passava do fim da viewport; teste de menu
     precisa medir geometria, não procurar palavra no CSS.
 
-
 54. **Fase 2, 4.3+4.5+4.6 — status do cliente, abandonados e
     recuperação** (manual §62, 25/12/2026, só no dev, migration V21):
     cliente vê Recebido/Arte/Produção/Pronto/Entregue com subtexto e
@@ -824,7 +822,6 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     São **88 rotas**; 19 testes novos (13 unitários + 6 integração).
     Produção só com `PUBLICAR`.
 
-
 55. **Fase 3, Rodada 3A — permissões por perfil personalizado**
     (manual §63, 25/12/2026, só no dev, migration V22): tipo-base
     (`users.role`) continua sendo a trava estrutural — cliente só nos
@@ -846,5 +843,30 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     inválido/inativo nega. Auditoria antes/depois sem senha/segredo.
     Matriz das **92 rotas** em
     `integracao/permissoes-rotas.ts`: rota nova sem permissão/regra
-    fixa nomeada faz teste falhar. Rodada 3B aprovada pendente;
-    produção só com `PUBLICAR`.
+    fixa nomeada faz teste falhar. Produção só com `PUBLICAR`.
+56. **Fase 3, Rodada 3B — senha temporária e recibo assinado**
+    (manual §64, 25/12/2026, publicada só no dev em 27/12/2026,
+    migration V23 só no D1 dev): recuperação
+    por e-mail verificado com canal escolhido estrito (WhatsApp sem
+    número/inativo nunca cai p/ e-mail e vice-versa), canal inativo
+    honesto e ativo genérico sem revelar conta/promete entrega.
+    Redefinição administrativa é rota própria sensível só da
+    administradora, com identidade+motivo, temporária definida por
+    ela, sessões revogadas, aviso sem senha, auditoria visível sem
+    senha e troca obrigatória antes de usar o sistema (middleware
+    libera só `GET /api/me` + `POST /api/auth/change-password`, 403
+    `SENHA_TEMPORARIA_TROCA_OBRIGATORIA`); conta criada pela adm
+    nasce temporária, PATCH geral recusa `password` e a principal
+    não é redefinida por outra pessoa. Entregue só pelo fluxo de
+    entrega com recebedor+assinatura em traços vetoriais validados;
+    documento só mascarado; snapshot congelado + PDF determinístico
+    com assinatura e código de conferência, R2 endereçado por
+    conteúdo, hash conferido antes de baixar/anexar, um vigente por
+    pedido com idempotência/unicidade (clique duplo/concorrência não
+    duplicam), correção = nova versão sem sobrescrever assinado,
+    pedido com recibo não exclui. E-mail do recibo pela fila com
+    dedupe pedido+versão+canal e payload pinado em
+    receiptId/versão/hash; sem e-mail verificado/LGPD/canal =
+    `nao_enviado` com motivo; reenvio manual é nova tentativa.
+    Pedido antigo entregue gera retroativo sem inventar
+    data/recebedor. São **98 rotas**; produção só com `PUBLICAR`.

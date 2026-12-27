@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Botao, Campo, classeInput } from '../components/ui';
 import { EditorEnderecos, normalizarEnderecos } from '../components/EditorEnderecos';
-import { InputSenha } from '../components/CampoSenha';
+import { FormularioTrocaSenha } from '../components/FormularioTrocaSenha';
+import { SeloTrocaSenhaPendente } from '../components/ui';
 import { useToasts } from '../components/Toasts';
-import { salvarSessao } from '../services/apiClient';
 import { authService, type DadosMeuPerfil } from '../services/cardgrafService';
 import type { EnderecoUsuario, Usuario } from '../types';
 import { dataBR, maiorDeIdade } from '../utils/format';
@@ -63,10 +63,6 @@ export function MeuPerfil({
   const [tipoPessoa, setTipoPessoa] = useState(usuario.personType ?? '');
   const [enderecos, setEnderecos] = useState<EnderecoUsuario[]>(() => enderecosDoUsuario(usuario));
   const [salvando, setSalvando] = useState(false);
-  const [senhaAtual, setSenhaAtual] = useState('');
-  const [novaSenha, setNovaSenha] = useState('');
-  const [confirmarSenha, setConfirmarSenha] = useState('');
-  const [trocandoSenha, setTrocandoSenha] = useState(false);
   // Troca única de e-mail com código.
   const [novoEmail, setNovoEmail] = useState('');
   const [codigoEmail, setCodigoEmail] = useState('');
@@ -130,9 +126,15 @@ export function MeuPerfil({
       ),
     );
     const principal = enderecosSalvar.find((end) => end.principal) ?? enderecosSalvar[0];
-    if (usuarioEntrada.trim() && usuarioEntrada.trim().toLowerCase() !== perfil.username && /\s/.test(usuarioEntrada.trim())) {
+    if (
+      usuarioEntrada.trim() &&
+      usuarioEntrada.trim().toLowerCase() !== perfil.username &&
+      /\s/.test(usuarioEntrada.trim())
+    ) {
       toasts.erro(
-        new Error('O usuário não pode ter espaços. Use letras, números, ponto ou underline, sem espaços (ex.: maria.silva).'),
+        new Error(
+          'O usuário não pode ter espaços. Use letras, números, ponto ou underline, sem espaços (ex.: maria.silva).',
+        ),
         'Usuário com espaço',
       );
       return;
@@ -216,32 +218,6 @@ export function MeuPerfil({
     }
   }
 
-  async function trocarSenha(e: React.FormEvent) {
-    e.preventDefault();
-    if (novaSenha !== confirmarSenha) {
-      toasts.erro(new Error('A nova senha e a confirmação não são iguais.'), 'Senhas diferentes');
-      return;
-    }
-    setTrocandoSenha(true);
-    try {
-      const resposta = await authService.alterarSenha({
-        currentPassword: senhaAtual,
-        newPassword: novaSenha,
-      });
-      salvarSessao(resposta.token, resposta.user);
-      preencher(resposta.user);
-      aoAtualizarUsuario(resposta.user, resposta.token);
-      setSenhaAtual('');
-      setNovaSenha('');
-      setConfirmarSenha('');
-      toasts.sucesso('Senha alterada com sucesso!');
-    } catch (err) {
-      toasts.erro(err, 'Não foi possível alterar a senha');
-    } finally {
-      setTrocandoSenha(false);
-    }
-  }
-
   const permissaoExcluir =
     perfil.role === 'admin'
       ? 'Pode excluir pedidos em qualquer status'
@@ -308,6 +284,14 @@ export function MeuPerfil({
           },
         ]
       : []),
+    {
+      rotulo: 'Senha',
+      valor: perfil.mustChangePassword
+        ? 'temporária — troca pendente no próximo acesso'
+        : perfil.passwordChangedAt
+          ? `alterada em ${dataBR(perfil.passwordChangedAt)}`
+          : 'definida no cadastro',
+    },
     { rotulo: 'Permissão de excluir', valor: permissaoExcluir },
   ];
 
@@ -321,6 +305,11 @@ export function MeuPerfil({
         aria-label="Meu perfil"
       >
         <h2 className="cg-titulo">Meu perfil</h2>
+        {perfil.mustChangePassword && (
+          <p className="mt-1">
+            <SeloTrocaSenhaPendente />
+          </p>
+        )}
         <p className="cg-descricao">
           {perfil.name} • {ROTULO_PERFIL[perfil.role] ?? perfil.role}
           {perfil.email
@@ -434,8 +423,8 @@ export function MeuPerfil({
         </div>
         <EditorEnderecos enderecos={enderecos} aoMudar={setEnderecos} />
         <p id="ajuda-usuario" className="cg-descricao">
-          O usuário foi gerado do seu e-mail no cadastro e pode ser trocado aqui, sem espaços.
-          Você também pode entrar usando seu e-mail.
+          O usuário foi gerado do seu e-mail no cadastro e pode ser trocado aqui, sem espaços. Você
+          também pode entrar usando seu e-mail.
         </p>
         <Botao type="submit" className="min-h-11 w-full sm:w-auto" disabled={salvando}>
           {salvando ? 'Salvando...' : 'Salvar meus dados'}
@@ -475,8 +464,8 @@ export function MeuPerfil({
               >
                 Atenção: o envio de e-mail ainda não foi ativado pela CardGraf, então o código{' '}
                 <strong>não vai chegar agora</strong> — não adianta esperar nem reenviar. Fale
-                conosco pelo botão de WhatsApp no rodapé para a administradora
-                resolver seu e-mail em Perfis.
+                conosco pelo botão de WhatsApp no rodapé para a administradora resolver seu e-mail
+                em Perfis.
               </p>
             )}
             <div className="grid gap-3 sm:grid-cols-2">
@@ -542,28 +531,19 @@ export function MeuPerfil({
         )}
       </section>
 
-      <form
-        onSubmit={trocarSenha}
+      <section
         className="cg-card min-w-0 space-y-3 rounded-3xl p-4 shadow sm:p-5 lg:p-6"
         aria-label="Alterar senha"
       >
         <h3 className="cg-titulo">Alterar senha</h3>
-        <div className="grid gap-3 sm:grid-cols-3">
-          <Campo rotulo="Senha atual">
-            <InputSenha value={senhaAtual} onChange={setSenhaAtual} required autoComplete="current-password" />
-          </Campo>
-          <Campo rotulo="Nova senha">
-            <InputSenha value={novaSenha} onChange={setNovaSenha} required autoComplete="new-password" />
-          </Campo>
-          <Campo rotulo="Confirmar nova senha">
-            <InputSenha value={confirmarSenha} onChange={setConfirmarSenha} required autoComplete="new-password" />
-          </Campo>
-        </div>
-        <Botao type="submit" className="min-h-11 w-full sm:w-auto" disabled={trocandoSenha}>
-          {trocandoSenha ? 'Alterando...' : 'Alterar senha'}
-        </Botao>
+        <FormularioTrocaSenha
+          aoSucesso={(u, token) => {
+            preencher(u);
+            aoAtualizarUsuario(u, token);
+          }}
+        />
         <p className="cg-descricao">Ao trocar, você continua logado(a) neste aparelho.</p>
-      </form>
+      </section>
     </div>
   );
 }

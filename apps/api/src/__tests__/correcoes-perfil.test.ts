@@ -97,8 +97,11 @@ describe('excluir cliente/funcionário com referências (bug ERRO_INTERNO)', () 
         client_name TEXT NOT NULL DEFAULT '',
         attendant_name TEXT NOT NULL DEFAULT '',
         abandoned_recovered_by_id INTEGER REFERENCES users(id),
-        recovery_opt_out_by_id INTEGER REFERENCES users(id)
+        recovery_opt_out_by_id INTEGER REFERENCES users(id),
+        delivered_by_id INTEGER REFERENCES users(id),
+        delivered_by_name TEXT
       );
+      CREATE TABLE order_receipts (id INTEGER PRIMARY KEY, order_id INTEGER REFERENCES orders(id), delivered_by_id INTEGER REFERENCES users(id), delivered_by_name TEXT);
       CREATE TABLE customers (id INTEGER PRIMARY KEY, user_id INTEGER UNIQUE REFERENCES users(id), name TEXT, archived_at TEXT, recovery_opt_out_by_id INTEGER REFERENCES users(id));
       CREATE TABLE lgpd_acceptances (id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users(id), version TEXT, accepted_at TEXT);
       CREATE TABLE notifications (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, type TEXT, title TEXT, message TEXT, order_id INTEGER, actor_name TEXT DEFAULT '', dedupe_key TEXT, is_read INTEGER DEFAULT 0, created_at TEXT, read_at TEXT);
@@ -174,7 +177,9 @@ describe('excluir cliente/funcionário com referências (bug ERRO_INTERNO)', () 
     });
     // Responsável por etapa (V18): vínculo sai, retrato do nome fica.
     const responsavel = await d1
-      .prepare('SELECT responsible_user_id, responsible_name, assigned_by_id FROM order_stage_assignments')
+      .prepare(
+        'SELECT responsible_user_id, responsible_name, assigned_by_id FROM order_stage_assignments',
+      )
       .all();
     expect(responsavel.results[0]).toMatchObject({
       responsible_user_id: null,

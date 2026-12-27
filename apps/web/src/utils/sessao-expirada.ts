@@ -20,6 +20,24 @@ export function ehSessaoExpirada(
   return tinhaToken && status === 401 && codigo === 'NAO_AUTENTICADO';
 }
 
+/**
+ * Senha temporária (Rodada 3B): o token temporário só acessa
+ * GET /me e POST /auth/change-password; o resto responde 403
+ * SENHA_TEMPORARIA_TROCA_OBRIGATORIA. Isso NÃO é sessão expirada:
+ * a sessão fica guardada e o App leva direto à tela de troca
+ * obrigatória (sem limpar token, sem toast repetido, sem loop).
+ */
+export const EVENTO_TROCA_SENHA_OBRIGATORIA = 'cardgraf:troca-senha-obrigatoria';
+export const CODIGO_TROCA_SENHA_OBRIGATORIA = 'SENHA_TEMPORARIA_TROCA_OBRIGATORIA';
+
+export function ehTrocaSenhaObrigatoria(
+  codigo: string | undefined,
+  status: number,
+  tinhaToken: boolean,
+): boolean {
+  return tinhaToken && status === 403 && codigo === CODIGO_TROCA_SENHA_OBRIGATORIA;
+}
+
 export interface ToastComparavel {
   titulo: string;
   mensagem: string;

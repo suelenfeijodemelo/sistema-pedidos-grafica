@@ -32,6 +32,7 @@ export const TIPOS_NOTIFICACAO = [
   'pedido_excluido',
   'responsavel_etapa',
   'pedido_abandonado',
+  'senha_redefinida',
 ] as const;
 export type TipoNotificacao = (typeof TIPOS_NOTIFICACAO)[number];
 

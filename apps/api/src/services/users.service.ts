@@ -17,13 +17,22 @@ import { tipoPessoaPorDocumento } from '@cardgraf/regras/pagamento';
 import type { UsersRepository, UsuarioRegistro } from '../repositories/users.repository';
 import { gerarCodigo6Digitos, hashCodigo, hashSenha, type TokenPayload } from '../security/auth';
 import { EmailService } from './email.service';
+import { WhatsappCodigoService } from './whatsapp-codigo.service';
 import type { NotificationsService } from './notifications.service';
-import { CODIGOS_LIMPOS } from './auth.service';
+import {
+  CODIGO_RECUPERACAO_LIMPO,
+  CODIGOS_LIMPOS,
+  TROCA_EMAIL_PENDENTE_LIMPA,
+} from './auth.service';
 import {
   perfilDto,
   type AtualizarUsuarioDto,
   type CriarUsuarioDto,
   type PerfilDto,
+  type RedefinirSenhaUsuarioDto,
+  type StatusAvisoEmail,
+  type StatusAvisoInterno,
+  type StatusAvisoWhatsapp,
 } from '../dto/users.dto';
 
 const agora = () => new Date().toISOString();
@@ -31,14 +40,19 @@ const agora = () => new Date().toISOString();
 /** Perfis de login — somente o administrador gerencia (painel completo). */
 export class UsersService {
   private readonly email: EmailService;
+  private readonly whatsapp: WhatsappCodigoService;
 
   constructor(
     private users: UsersRepository,
     private notifications?: NotificationsService,
     email?: EmailService,
     private jwtSecret = '',
+    whatsapp?: WhatsappCodigoService,
   ) {
     this.email = email ?? new EmailService();
+    // Sem serviço injetado = WhatsApp não configurado (aviso honesto
+    // 'nao_configurado' na redefinição, sem fingir envio).
+    this.whatsapp = whatsapp ?? new WhatsappCodigoService();
   }
 
   private exigirAdmin(usuario: TokenPayload) {
@@ -78,9 +92,9 @@ export class UsersService {
     const [enderecos, perfis, permissoes, excecoes] = await Promise.all([
       this.users.enderecosDosUsuarios?.(lista.map((u) => u.id)) ?? Promise.resolve([]),
       this.users.listarPerfisAcesso?.() ?? Promise.resolve([]),
-      this.users.permissoesDosPerfis?.(
-        [...new Set(lista.map((u) => u.accessProfileId).filter((id): id is number => !!id))],
-      ) ?? Promise.resolve([]),
+      this.users.permissoesDosPerfis?.([
+        ...new Set(lista.map((u) => u.accessProfileId).filter((id): id is number => !!id)),
+      ]) ?? Promise.resolve([]),
       this.users.excecoesPermissaoUsuarios?.(lista.map((u) => u.id)) ?? Promise.resolve([]),
     ]);
     return lista.map((u) => {
@@ -89,15 +103,16 @@ export class UsersService {
       if (u.role === 'admin' && u.isPrimaryAdmin === 1) efetivas = [...CHAVES_PERMISSAO];
       else if (u.role !== 'cliente' && perfil?.active === 1) {
         const conjunto = new Set<string>(
-          permissoes.filter((item) => item.profileId === perfil.id).map((item) => item.permissionKey),
+          permissoes
+            .filter((item) => item.profileId === perfil.id)
+            .map((item) => item.permissionKey),
         );
         for (const excecao of excecoes.filter((item) => item.userId === u.id)) {
           if (excecao.allowed === 1) conjunto.add(excecao.permissionKey);
           else conjunto.delete(excecao.permissionKey);
         }
         efetivas = CHAVES_PERMISSAO.filter(
-          (chave) =>
-            conjunto.has(chave) && (u.role === 'admin' || !ehPermissaoSensivel(chave)),
+          (chave) => conjunto.has(chave) && (u.role === 'admin' || !ehPermissaoSensivel(chave)),
         );
       }
       return perfilDto(
@@ -192,12 +207,16 @@ export class UsersService {
     if (donoEmail) {
       // Só a adm chega aqui: pode ver de quem é o e-mail e usar o
       // cadastro existente em vez de duplicar a pessoa.
-      throw erroClienteDuplicado('email', {
+      throw erroClienteDuplicado(
+        'email',
+        {
         userId: donoEmail.id,
         name: donoEmail.name,
         whatsapp: donoEmail.whatsapp ?? undefined,
         email: donoEmail.email,
-      }, 'EMAIL_JA_CADASTRADO');
+        },
+        'EMAIL_JA_CADASTRADO',
+      );
     }
     const quando = agora();
     const novo = await this.users.criar({
@@ -211,6 +230,10 @@ export class UsersService {
       // o código enviado ao e-mail.
       emailVerifiedAt: quando,
       passwordHash: await hashSenha(dto.password),
+      // Senha definida pela administradora é TEMPORÁRIA (Rodada 3B):
+      // a pessoa só usa o sistema depois de trocar no primeiro acesso.
+      mustChangePassword: 1,
+      passwordChangedAt: quando,
       role: dto.role,
       accessProfileId: await this.resolverPerfilAcesso(dto.role, dto.accessProfileId),
       isPrimaryAdmin: 0,
@@ -242,18 +265,20 @@ export class UsersService {
       await this.users.atualizar(novo.id, { address: gravados.principalTexto });
     }
     if ((dto.role === 'atendente' || dto.role === 'designer') && dto.canDelete) {
-      await this.users.definirExcecaoPermissao?.(
-        novo.id,
-        'pedidos.excluir_cancelado',
-        true,
-      );
+      await this.users.definirExcecaoPermissao?.(novo.id, 'pedidos.excluir_cancelado', true);
     }
     await this.auditar(usuario, novo.id, ['criacao']);
-    await this.auditarPermissao(usuario, novo, 'criar_usuario', {}, {
+    await this.auditarPermissao(
+      usuario,
+      novo,
+      'criar_usuario',
+      {},
+      {
       role: novo.role,
       accessProfileId: novo.accessProfileId ?? null,
       canDelete: novo.canDelete === 1,
-    });
+      },
+    );
     if (novo.role === 'cliente') {
       await this.notifications?.notificarEquipe(usuario, {
         tipo: 'cliente_novo',
@@ -288,8 +313,15 @@ export class UsersService {
         'Só a administradora pode alterar e-mail. Fale com a CardGraf.',
       );
     }
-    if (dto.password && !temPermissao(usuario, 'pessoas.redefinir_senha')) {
-      throw forbidden('Só a administradora redefine a senha de outra pessoa.');
+    // Senha NÃO se altera na edição geral (Rodada 3B) — nem pela
+    // administradora: o caminho é a ação específica "Redefinir
+    // senha" (POST /api/users/:id/reset-password), com confirmação
+    // de identidade, motivo, auditoria e troca obrigatória. Campo
+    // vazio é o formulário antigo sem intenção de trocar: ignora.
+    if (dto.password) {
+      throw new AppError('SENHA_SOMENTE_ACAO_REDEFINIR', undefined, [
+        { campo: 'password', mensagem: 'Use a ação específica "Redefinir senha" em Perfis.' },
+      ]);
     }
     this.exigirGerenciarUsuarios(usuario);
     const existente = await this.users.buscarPorId(id);
@@ -298,11 +330,38 @@ export class UsersService {
       if (dto.role && dto.role !== 'admin') {
         throw forbidden('A administradora principal não pode ser rebaixada.');
       }
-      if (
-        dto.accessProfileId !== undefined &&
-        dto.accessProfileId !== existente.accessProfileId
-      ) {
+      if (dto.accessProfileId !== undefined && dto.accessProfileId !== existente.accessProfileId) {
         throw forbidden('A administradora principal não pode perder o controle do sistema.');
+      }
+    }
+    // Anti-autopromoção (Rodada 3B): quem só tem
+    // pessoas.gerenciar_usuarios edita dados, mas NÃO muda role,
+    // perfil de acesso nem a exceção de exclusão (canDelete) de
+    // ninguém — isso é só da administradora (role admin). E ninguém,
+    // nem a administradora, muda o PRÓPRIO role/perfil/canDelete
+    // pelo painel: outra administradora faz, ou fica como está.
+    const mudaRole = Boolean(dto.role && dto.role !== existente.role);
+    const mudaPerfilAcesso =
+      // Cliente tem perfil fixo: accessProfileId enviado p/ cliente
+      // é ignorado pela regra, não é mudança de acesso.
+      (dto.role ?? existente.role) !== 'cliente' &&
+      dto.accessProfileId !== undefined &&
+      dto.accessProfileId !== (existente.accessProfileId ?? null);
+    const mudaCanDelete =
+      typeof dto.canDelete === 'boolean' &&
+      (dto.canDelete ? 1 : 0) !== existente.canDelete &&
+      // Admin sempre pode e cliente nunca: nesses papéis o valor é
+      // forçado pela regra, não é escolha de quem edita.
+      (dto.role ?? existente.role) !== 'admin' &&
+      (dto.role ?? existente.role) !== 'cliente';
+    if (mudaRole || mudaPerfilAcesso || mudaCanDelete) {
+      if (id === usuario.sub) {
+        throw forbidden('Você não pode mudar o seu próprio perfil de acesso pelo painel.');
+      }
+      if (usuario.role !== 'admin') {
+        throw forbidden(
+          'Só a administradora muda o perfil de acesso, o tipo de conta ou a permissão de excluir de outra pessoa.',
+        );
       }
     }
     if (existente.role === 'admin' && dto.role && dto.role !== 'admin') {
@@ -331,7 +390,10 @@ export class UsersService {
       if (dono && dono.id !== id) throw new ConflictError('USUARIO_JA_EXISTE');
       definir('username', dto.username);
     }
-    if (dto.email !== undefined && normalizarEmail(dto.email) !== normalizarEmail(existente.email)) {
+    if (
+      dto.email !== undefined &&
+      normalizarEmail(dto.email) !== normalizarEmail(existente.email)
+    ) {
       if (!dto.email) {
         // Remover o e-mail (dto.email null): só a adm, vale na hora e
         // limpa qualquer troca pendente. Não há código para enviar.
@@ -347,12 +409,16 @@ export class UsersService {
         const novoEmail = normalizarEmail(dto.email) ?? dto.email;
         const dono = await this.users.buscarPorEmail(novoEmail);
         if (dono && dono.id !== id)
-          throw erroClienteDuplicado('email', {
+          throw erroClienteDuplicado(
+            'email',
+            {
             userId: dono.id,
             name: dono.name,
             whatsapp: dono.whatsapp ?? undefined,
             email: dono.email,
-          }, 'EMAIL_JA_CADASTRADO');
+            },
+            'EMAIL_JA_CADASTRADO',
+          );
         // Troca pedida pela adm NÃO vale na hora: o e-mail atual
         // continua valendo, um código vai para o NOVO e-mail e o
         // ANTIGO recebe aviso. A troca só se completa quando a pessoa
@@ -431,16 +497,12 @@ export class UsersService {
       definir('personType', dto.personType);
       alteracoes.personTypeLockedAt = dto.personType ? agora() : null;
     }
-    if (dto.password) {
-      definir('password', await hashSenha(dto.password));
-      alteracoes.passwordHash = alteracoes.password;
-      delete alteracoes.password;
-    }
     // Passo 7: mudar perfil (role) ou permissão de exclusão
-    // (canDelete) — e senha trocada pela adm — incrementa a versão da
-    // sessão: qualquer acesso aberto antes da mudança deixa de valer
-    // e a pessoa precisa entrar de novo.
-    if (campos.includes('role') || campos.includes('canDelete') || campos.includes('password')) {
+    // (canDelete) incrementa a versão da sessão: qualquer acesso
+    // aberto antes da mudança deixa de valer e a pessoa precisa
+    // entrar de novo. Senha não entra aqui: é a ação específica
+    // redefinirSenha, que também revoga as sessões.
+    if (campos.includes('role') || campos.includes('canDelete')) {
       alteracoes.sessionVersion = (existente.sessionVersion ?? 0) + 1;
     }
     if (dto.addresses !== undefined) {
@@ -456,11 +518,7 @@ export class UsersService {
     alteracoes.lastEditedAt = agora();
     await this.users.atualizar(id, alteracoes as Partial<UsuarioRegistro>);
     if (typeof dto.canDelete === 'boolean' && papelFinal !== 'cliente') {
-      await this.users.definirExcecaoPermissao?.(
-        id,
-        'pedidos.excluir_cancelado',
-        dto.canDelete,
-      );
+      await this.users.definirExcecaoPermissao?.(id, 'pedidos.excluir_cancelado', dto.canDelete);
     }
     if (papelFinal === 'cliente') {
       await this.users.definirExcecaoPermissao?.(id, 'pedidos.excluir_cancelado', false);
@@ -486,6 +544,173 @@ export class UsersService {
         },
       );
     }
+  }
+
+  /**
+   * Redefine a senha de OUTRA pessoa (ação separada e sensível,
+   * Rodada 3B — POST /api/users/:id/reset-password).
+   *
+   * Regras do alvo, para ninguém tomar a conta da dona:
+   * - ninguém redefine a PRÓPRIA senha por este painel (use Meu
+   *   perfil ou "esqueci minha senha");
+   * - outra administradora só a principal redefine;
+   * - a principal ninguém além dela mesma — logo, a principal NÃO é
+   *   redefinível por este painel.
+   * Cliente e equipe (atendente/designer) podem ser alvo.
+   *
+   * A temporária definida pela administradora só é gravada como
+   * hash, obriga troca no primeiro acesso, revoga as sessões
+   * (sessionVersion+1), limpa o código de recuperação e cancela
+   * troca de e-mail pendente. Auditoria de segurança registra quem,
+   * em quem, método de identidade e motivo — nunca a senha nem
+   * documento. Avisos (sininho, e-mail verificado, WhatsApp
+   * cadastrado) vão SEM a senha e com status honesto por canal;
+   * falha de aviso não desfaz a redefinição.
+   */
+  async redefinirSenha(
+    usuario: TokenPayload,
+    id: number,
+    dto: RedefinirSenhaUsuarioDto,
+  ): Promise<{
+    user: PerfilDto;
+    notices: {
+      internal: StatusAvisoInterno;
+      email: StatusAvisoEmail;
+      whatsapp: StatusAvisoWhatsapp;
+    };
+  }> {
+    // Sensível e não delegável: role admin + gerenciar usuários +
+    // redefinir senha (temPermissao já barra a sensível p/ não-admin;
+    // o role é conferido de novo aqui, sem depender só do perfil).
+    if (
+      usuario.role !== 'admin' ||
+      !temPermissao(usuario, 'pessoas.gerenciar_usuarios') ||
+      !temPermissao(usuario, 'pessoas.redefinir_senha')
+    ) {
+      throw forbidden('Só a administradora redefine a senha de outra pessoa.');
+    }
+    // Segunda trava além do Zod da rota (chamada direta ao service).
+    if (dto.identityConfirmed !== true) {
+      throw badRequest('Confirme que você conferiu a identidade da pessoa.');
+    }
+    const motivo = dto.reason?.trim() ?? '';
+    if (motivo.length < 3 || motivo.length > 500) {
+      throw badRequest('Escreva o motivo da redefinição (de 3 a 500 caracteres).');
+    }
+    if (
+      !dto.temporaryPassword ||
+      dto.temporaryPassword.length < 6 ||
+      dto.temporaryPassword.length > 128
+    ) {
+      throw badRequest('Senha temporária com 6 a 128 caracteres.');
+    }
+    const alvo = await this.users.buscarPorId(id);
+    if (!alvo) throw notFound('Perfil');
+    if (id === usuario.sub) {
+      throw forbidden(
+        'Você não redefine a própria senha por este painel. Use Meu perfil ou "esqueci minha senha".',
+      );
+    }
+    if (alvo.isPrimaryAdmin === 1) {
+      throw forbidden(
+        'A senha da administradora principal não é redefinida pelo painel: só ela mesma, em Meu perfil ou pelo "esqueci minha senha".',
+      );
+    }
+    if (alvo.role === 'admin') {
+      // Outra administradora: só a principal. O banco manda (token
+      // pode estar velho); sem registro do ator, vale o payload.
+      const ator = await this.users.buscarPorId(usuario.sub).catch(() => undefined);
+      const atorEhPrincipal = ator
+        ? ator.role === 'admin' && ator.isPrimaryAdmin === 1
+        : usuario.isPrimaryAdmin === true;
+      if (!atorEhPrincipal) {
+        throw forbidden('Só a administradora principal redefine a senha de outra administradora.');
+      }
+    }
+    const quando = agora();
+    const novaVersaoSessao = (alvo.sessionVersion ?? 0) + 1;
+    // Auditoria ANTES de trocar: redefinição sem registro não
+    // acontece (se gravar a auditoria falhar, a senha não muda).
+    await this.users.registrarAuditoriaSeguranca?.({
+      actorId: usuario.sub,
+      actorName: usuario.name,
+      targetId: alvo.id,
+      targetName: alvo.name,
+      action: 'redefinir_senha_usuario',
+      identityMethod: dto.identityMethod,
+      reason: motivo,
+      detailsJson: JSON.stringify({
+        mustChangePassword: true,
+        sessionsRevoked: true,
+        pendingEmailChangeCancelled: Boolean(alvo.pendingEmail),
+      }),
+      createdAt: quando,
+    });
+    await this.users.atualizar(id, {
+      passwordHash: await hashSenha(dto.temporaryPassword),
+      mustChangePassword: 1,
+      passwordChangedAt: quando,
+      sessionVersion: novaVersaoSessao,
+      ...CODIGO_RECUPERACAO_LIMPO,
+      ...TROCA_EMAIL_PENDENTE_LIMPA,
+      lastEditedBy: usuario.name,
+      lastEditedAt: quando,
+    });
+    await this.auditar(usuario, id, ['password']);
+    // Avisos sem a senha, status honesto por canal; falha de aviso
+    // não desfaz a redefinição já gravada e auditada.
+    const internal: StatusAvisoInterno =
+      this.notifications &&
+      (await this.notifications.notificarUsuario(usuario, id, {
+        tipo: 'senha_redefinida',
+        titulo: 'Sua senha foi redefinida',
+        mensagem:
+          'A administradora redefiniu a sua senha e encerrou as sessões abertas. ' +
+          'Entre com a senha temporária informada pela equipe e troque por uma ' +
+          'definitiva no primeiro acesso.',
+        dedupe: `senha_redefinida:usuario:${id}:sv${novaVersaoSessao}`,
+      }))
+        ? 'registrado'
+        : 'falhou';
+    let email: StatusAvisoEmail;
+    if (!alvo.email || !alvo.emailVerifiedAt) {
+      email = 'sem_email_verificado';
+    } else if (!this.email.configurado) {
+      email = 'nao_configurado';
+    } else {
+      try {
+        email = (await this.email.enviarAvisoSenhaRedefinida(alvo.email, alvo.name)).enviado
+          ? 'enviado'
+          : 'falhou';
+      } catch {
+        email = 'falhou';
+      }
+    }
+    let whatsapp: StatusAvisoWhatsapp;
+    if (!alvo.whatsapp || !normalizarWhatsappBr(alvo.whatsapp)) {
+      whatsapp = 'sem_whatsapp';
+    } else if (!this.whatsapp.configurado) {
+      whatsapp = 'nao_configurado';
+    } else {
+      try {
+        whatsapp = (await this.whatsapp.enviarAvisoSenhaRedefinida(alvo.whatsapp, alvo.name))
+          .enviado
+          ? 'enviado'
+          : 'falhou';
+      } catch {
+        whatsapp = 'falhou';
+      }
+    }
+    const recarregado = (await this.users.buscarPorId(id)) ?? {
+      ...alvo,
+      mustChangePassword: 1,
+      passwordChangedAt: quando,
+      sessionVersion: novaVersaoSessao,
+      lastEditedBy: usuario.name,
+      lastEditedAt: quando,
+    };
+    const [user] = await this.enriquecerPerfis([recarregado]);
+    return { user, notices: { internal, email, whatsapp } };
   }
 
   async excluir(usuario: TokenPayload, id: number): Promise<void> {

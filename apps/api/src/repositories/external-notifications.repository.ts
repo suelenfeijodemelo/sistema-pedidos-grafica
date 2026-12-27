@@ -24,6 +24,8 @@ export interface ExternalNotificationsRepository {
   contarEnviadosDesde(canal: string, desdeISO: string): Promise<number>;
   /** Últimas linhas de recuperação dos pedidos (registro p/ equipe). */
   ultimasRecuperacao?(orderIds: number[]): Promise<NotificacaoExternaRegistro[]>;
+  /** Linhas de e-mail de recibo dos pedidos, recentes primeiro (3B). */
+  ultimosRecibo?(orderIds: number[]): Promise<NotificacaoExternaRegistro[]>;
 }
 
 export class DrizzleExternalNotificationsRepository implements ExternalNotificationsRepository {
@@ -105,6 +107,22 @@ export class DrizzleExternalNotificationsRepository implements ExternalNotificat
             and(
               inArray(schema.externalNotifications.orderId, orderIds),
               eq(schema.externalNotifications.eventType, 'recuperacao_pagamento'),
+            ),
+          )
+          .orderBy(desc(schema.externalNotifications.id))
+      : Promise.resolve([]);
+  }
+
+  ultimosRecibo(orderIds: number[]) {
+    return orderIds.length
+      ? this.db
+          .select()
+          .from(schema.externalNotifications)
+          .where(
+            and(
+              inArray(schema.externalNotifications.orderId, orderIds),
+              eq(schema.externalNotifications.eventType, 'recibo_entrega'),
+              eq(schema.externalNotifications.channel, 'email'),
             ),
           )
           .orderBy(desc(schema.externalNotifications.id))

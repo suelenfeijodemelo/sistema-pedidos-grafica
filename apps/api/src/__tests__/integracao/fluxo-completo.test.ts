@@ -34,8 +34,31 @@ async function patchPedido(amb: AmbienteTeste, token: string, id: number, corpo:
   return dados(r).order as Dados;
 }
 
+async function entregarPedido(amb: AmbienteTeste, token: string, id: number) {
+  const r = await amb.chamar('POST', `/api/orders/${id}/deliver`, {
+    token,
+    corpo: {
+      receiverName: 'Cliente Fluxo',
+      signature: {
+        strokes: [
+          [
+            { x: 0.08, y: 0.72 },
+            { x: 0.3, y: 0.28 },
+            { x: 0.52, y: 0.66 },
+            { x: 0.74, y: 0.34 },
+            { x: 0.92, y: 0.58 },
+          ],
+        ],
+      },
+      idempotencyKey: `fluxo-entrega-${id}`,
+    },
+  });
+  if (r.status !== 200) throw new Error(`entrega falhou: ${r.status} ${r.texto}`);
+  return dados(r).order as Dados;
+}
+
 describe('fluxo completo sem criação de arte (cliente envia a arte)', () => {
-  it('cadastro → verificação → pedido 50% → layout → pagamento → aprovação → produção → entrega → exclusão', async () => {
+  it('cadastro → verificação → pedido 50% → layout → pagamento → aprovação → produção → entrega assinada', async () => {
     const amb = criarAmbiente();
     const admin = await amb.criarAdmin();
     const atendente = await amb.criarPerfil(admin.token, 'atendente');
@@ -157,19 +180,21 @@ describe('fluxo completo sem criação de arte (cliente envia a arte)', () => {
       status: 'pagamento_confirmado_final',
     });
     expect(pedido.status).toBe('pagamento_confirmado_final');
-    pedido = await patchPedido(amb, atendente.token, pedido.id, { status: 'entregue' });
+    pedido = await entregarPedido(amb, atendente.token, pedido.id);
     expect(pedido).toMatchObject({ status: 'entregue', deadlineState: 'entregue' });
     expect(pedido.flow.currentStep).toBe(8);
 
-    // Cliente acompanha o próprio pedido entregue; adm exclui no fim.
+    // Cliente acompanha o próprio pedido entregue; com recibo
+    // assinado, nem a adm exclui (histórico da entrega preservado).
     const meus = await amb.chamar('GET', '/api/orders?status=entregue', { token: tokenCliente });
     expect((dados(meus).orders as Dados[]).map((p) => p.id)).toEqual([pedido.id]);
+    expect(pedido.receipt).toMatchObject({ version: 1, status: 'vigente' });
     expect(
       (await amb.chamar('DELETE', `/api/orders/${pedido.id}`, { token: admin.token })).status,
-    ).toBe(200);
+    ).toBe(422);
     expect(
       (await amb.chamar('GET', `/api/orders/${pedido.id}`, { token: admin.token })).status,
-    ).toBe(404);
+    ).toBe(200);
   });
 });
 
@@ -246,7 +271,7 @@ describe('fluxo completo com criação de arte contratada', () => {
     pedido = await patchPedido(amb, admin.token, pedido.id, {
       status: 'pagamento_confirmado_final',
     });
-    pedido = await patchPedido(amb, atendente.token, pedido.id, { status: 'entregue' });
+    pedido = await entregarPedido(amb, atendente.token, pedido.id);
     expect(pedido.status).toBe('entregue');
     expect(pedido.flow.currentStep).toBe(11);
   });

@@ -555,9 +555,7 @@ describe('registrar pedido e pagamento (POST /api/orders)', () => {
     const valido = await amb.chamar('POST', '/api/orders', {
       token: cliente.token,
       corpo: {
-        items: [
-          { productId: produto.id, quantity: 1, size: 'M', colors: 4, variationId: 'fosco' },
-        ],
+        items: [{ productId: produto.id, quantity: 1, size: 'M', colors: 4, variationId: 'fosco' }],
         paidOption: 'pago_50',
         artOption: 'enviar',
       },
@@ -1082,9 +1080,23 @@ describe('aprovar arte (POST /api/orders/:id/approve)', () => {
       token: atendente.token,
     });
     const aprovadoAntes = dados(aprovacao).order as Dados;
-    await amb.chamar('PATCH', `/api/orders/${entregue.id}`, {
+    await amb.chamar('POST', `/api/orders/${entregue.id}/deliver`, {
       token: atendente.token,
-      corpo: { status: 'entregue' },
+      corpo: {
+        receiverName: 'Cliente Entregue',
+        signature: {
+          strokes: [
+            [
+              { x: 0.08, y: 0.72 },
+              { x: 0.3, y: 0.28 },
+              { x: 0.52, y: 0.66 },
+              { x: 0.74, y: 0.34 },
+              { x: 0.92, y: 0.58 },
+            ],
+          ],
+        },
+        idempotencyKey: `pagamento-entrega-${entregue.id}`,
+      },
     });
     const rEntregue = await amb.chamar('POST', `/api/orders/${entregue.id}/approve`, {
       token: atendente.token,
@@ -1388,9 +1400,23 @@ describe('contratar arte em pedido já criado (art-service)', () => {
       arquivo: arquivo('layout-entregue.pdf'),
     });
     await amb.chamar('POST', `/api/orders/${entregue.id}/approve`, { token: atendente.token });
-    await amb.chamar('PATCH', `/api/orders/${entregue.id}`, {
+    await amb.chamar('POST', `/api/orders/${entregue.id}/deliver`, {
       token: atendente.token,
-      corpo: { status: 'entregue' },
+      corpo: {
+        receiverName: 'Cliente Entregue',
+        signature: {
+          strokes: [
+            [
+              { x: 0.08, y: 0.72 },
+              { x: 0.3, y: 0.28 },
+              { x: 0.52, y: 0.66 },
+              { x: 0.74, y: 0.34 },
+              { x: 0.92, y: 0.58 },
+            ],
+          ],
+        },
+        idempotencyKey: `pagamento-entrega-${entregue.id}`,
+      },
     });
     const rEntregue = await amb.chamar('POST', `/api/orders/${entregue.id}/art-service`, {
       token: cliente.token,

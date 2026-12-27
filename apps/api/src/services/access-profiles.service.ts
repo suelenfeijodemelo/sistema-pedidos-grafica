@@ -5,10 +5,7 @@ import {
 } from '@cardgraf/regras/permissoes';
 import { badRequest, ConflictError, forbidden, notFound } from '../http/errors';
 import { temPermissao } from '../domain/permissions';
-import type {
-  PerfilAcessoRegistro,
-  UsersRepository,
-} from '../repositories/users.repository';
+import type { PerfilAcessoRegistro, UsersRepository } from '../repositories/users.repository';
 import type { TokenPayload } from '../security/auth';
 import type {
   AtualizarPerfilAcessoDto,
@@ -50,9 +47,7 @@ export class AccessProfilesService {
     }
   }
 
-  private async montar(
-    perfis: PerfilAcessoRegistro[],
-  ): Promise<PerfilAcessoDto[]> {
+  private async montar(perfis: PerfilAcessoRegistro[]): Promise<PerfilAcessoDto[]> {
     const repo = this.repo();
     const [permissoes, usuarios] = await Promise.all([
       repo.permissoesDosPerfis!(perfis.map((p) => p.id)),
@@ -176,13 +171,19 @@ export class AccessProfilesService {
       updatedAt: quando,
     });
     await repo.substituirPermissoesPerfil!(perfil.id, permissoes);
-    await this.auditar(usuario, 'criar_perfil_acesso', perfil, {}, {
+    await this.auditar(
+      usuario,
+      'criar_perfil_acesso',
+      perfil,
+      {},
+      {
       name: perfil.name,
       description: perfil.description,
       active: true,
       permissions: permissoes,
       cloneFromId: dto.cloneFromId ?? null,
-    });
+      },
+    );
     return (await this.montar([perfil]))[0];
   }
 
@@ -249,7 +250,6 @@ export class AccessProfilesService {
 
   async historico(usuario: TokenPayload): Promise<AuditoriaPermissaoDto[]> {
     this.exigirVer(usuario);
-    const linhas = (await this.users.listarAuditoriaPermissoes?.(100)) ?? [];
     const ler = (texto: string) => {
       try {
         return JSON.parse(texto) as unknown;
@@ -257,8 +257,11 @@ export class AccessProfilesService {
         return {};
       }
     };
-    return linhas.map((linha) => ({
+    const permissoes: AuditoriaPermissaoDto[] = (
+      (await this.users.listarAuditoriaPermissoes?.(100)) ?? []
+    ).map((linha) => ({
       id: linha.id,
+      source: 'permissoes' as const,
       actorUserId: linha.actorUserId,
       actorName: linha.actorName,
       action: linha.action,
@@ -267,8 +270,36 @@ export class AccessProfilesService {
       targetName: linha.targetName,
       before: ler(linha.beforeJson),
       after: ler(linha.afterJson),
+      identityMethod: null,
+      reason: null,
       createdAt: linha.createdAt,
     }));
+    // Auditoria de segurança (redefinição de senha, V23) só entra
+    // para quem tem pessoas.redefinir_senha: quem só vê perfis não
+    // vê evento nem motivo de senha. Nunca traz a senha/documento.
+    if (!temPermissao(usuario, 'pessoas.redefinir_senha')) return permissoes;
+    const seguranca: AuditoriaPermissaoDto[] = (
+      (await this.users.listarAuditoriaSeguranca?.(100)) ?? []
+    ).map((linha) => ({
+      id: linha.id,
+      source: 'seguranca' as const,
+      actorUserId: linha.actorId,
+      actorName: linha.actorName,
+      action: linha.action,
+      targetType: 'user',
+      targetId: linha.targetId,
+      targetName: linha.targetName,
+      before: {},
+      after: ler(linha.detailsJson),
+      identityMethod: linha.identityMethod,
+      reason: linha.reason,
+      createdAt: linha.createdAt,
+    }));
+    return [...permissoes, ...seguranca]
+      .sort((a, b) =>
+        a.createdAt === b.createdAt ? b.id - a.id : a.createdAt < b.createdAt ? 1 : -1,
+      )
+      .slice(0, 100);
   }
 }
 

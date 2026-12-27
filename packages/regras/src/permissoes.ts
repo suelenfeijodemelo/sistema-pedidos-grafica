@@ -25,8 +25,8 @@ export const PERMISSOES = [
   { chave: 'pedidos.recuperacao_optout', area: 'Pedidos', rotulo: 'Ligar/desligar recuperação por pedido/cliente', descricao: 'Registra que a pessoa não quer mensagem automática de recuperação.' },
   { chave: 'pedidos.excluir_cancelado', area: 'Pedidos', rotulo: 'Excluir pedido cancelado', descricao: 'Exclui somente pedido cancelado, sem status personalizado.' },
   { chave: 'pedidos.excluir_qualquer', area: 'Pedidos', rotulo: 'Excluir pedido em qualquer status', descricao: 'Exclui pedido mesmo que não esteja cancelado.' },
-  { chave: 'pedidos.recibo_gerar', area: 'Pedidos', rotulo: 'Gerar/baixar recibo de retirada', descricao: 'Reserva da Rodada 3B: gerar e baixar o recibo do pedido entregue.' },
-  { chave: 'pedidos.recibo_enviar', area: 'Pedidos', rotulo: 'Enviar recibo por e-mail', descricao: 'Reserva da Rodada 3B: enviar/reenviar o recibo por e-mail.' },
+  { chave: 'pedidos.recibo_gerar', area: 'Pedidos', rotulo: 'Gerar/baixar recibo de retirada', descricao: 'Baixa o recibo vigente/histórico e corrige criando nova versão.' },
+  { chave: 'pedidos.recibo_enviar', area: 'Pedidos', rotulo: 'Enviar recibo por e-mail', descricao: 'Envia/reenvia o recibo vigente por e-mail, com registro da tentativa.' },
 
   // Clientes
   { chave: 'clientes.ver', area: 'Clientes', rotulo: 'Ver fichas de clientes', descricao: 'Abre listas e fichas de clientes da equipe.' },

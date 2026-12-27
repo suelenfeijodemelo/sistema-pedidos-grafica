@@ -22,7 +22,8 @@ import {
   type AcabamentosItemSalvo,
 } from './utils/carrinho';
 import { aplicarTema, normalizarAparencia, variaveisTema } from './utils/tema';
-import { EVENTO_SESSAO_EXPIRADA } from './utils/sessao-expirada';
+import { EVENTO_SESSAO_EXPIRADA, EVENTO_TROCA_SENHA_OBRIGATORIA } from './utils/sessao-expirada';
+import { TrocaSenhaObrigatoria } from './pages/TrocaSenhaObrigatoria';
 
 /**
  * Componente principal: guarda o estado e a navegação e decide a tela
@@ -111,12 +112,16 @@ export default function App() {
   // Aparência em uso: na prévia vale a dela (salva ou ainda não salva).
   const aparenciaEfetiva = previa?.aparencia ?? aparencia;
 
+  const precisaTrocarSenha = usuario?.mustChangePassword === true;
   useEffect(() => {
+    // Senha temporária: só /me e a troca de senha respondem; a
+    // aparência carrega depois da troca (sem gerar 403 à toa).
+    if (precisaTrocarSenha) return;
     configService
       .aparencia()
       .then((r) => setAparencia(normalizarAparencia(r.appearance)))
       .catch(() => undefined);
-  }, []);
+  }, [precisaTrocarSenha]);
   // Tema modular: variáveis --cg-* na página inteira a partir da aparência.
   useEffect(() => {
     aplicarTema(aparenciaEfetiva);
@@ -134,6 +139,25 @@ export default function App() {
     window.addEventListener(EVENTO_SESSAO_EXPIRADA, aoExpirar);
     return () => window.removeEventListener(EVENTO_SESSAO_EXPIRADA, aoExpirar);
   }, []);
+  // Senha temporária descoberta numa sessão antiga (403 do servidor):
+  // marca a troca como pendente e mostra só a tela de troca, sem
+  // limpar a sessão (o token ainda serve para trocar a senha) e sem
+  // loop — marcar de novo o que já está marcado não muda nada.
+  useEffect(() => {
+    const aoExigirTroca = () => {
+      setPrevia(null);
+      setUsuario((atual) => {
+        if (!atual || atual.mustChangePassword) return atual;
+        const marcado = { ...atual, mustChangePassword: true };
+        const sessao = lerSessaoAtual();
+        if (sessao) salvarSessao(sessao.token, marcado);
+        return marcado;
+      });
+      window.scrollTo({ top: 0 });
+    };
+    window.addEventListener(EVENTO_TROCA_SENHA_OBRIGATORIA, aoExigirTroca);
+    return () => window.removeEventListener(EVENTO_TROCA_SENHA_OBRIGATORIA, aoExigirTroca);
+  }, []);
   // Perfil completo (dados do cliente logado + aceite LGPD registrado).
   useEffect(() => {
     if (!usuario) return;
@@ -146,6 +170,40 @@ export default function App() {
       })
       .catch(() => undefined);
   }, [usuario?.id]);
+
+  const sairDaConta = () => {
+    sair();
+    setUsuario(null);
+    setQuantidadeCarrinhoCliente(0);
+    setIdsCarrinhoEquipe([]);
+    setTotalCarrinhoConfigurado(null);
+    setBuscaCatalogo('');
+    setCategoriaCatalogo('');
+    setPrevia(null);
+    setTelaVisitante('boas-vindas');
+  };
+
+  // Senha temporária (login novo, sessão restaurada ou 403 de sessão
+  // antiga): SOMENTE a tela de troca, antes de qualquer tela do
+  // sistema — sem topo, menu, catálogo, rodapé ou modal de LGPD.
+  if (usuario && precisaTrocarSenha) {
+    return (
+      <div className="cg-container min-h-screen" style={variaveisTema(aparenciaEfetiva)}>
+        <TrocaSenhaObrigatoria
+          usuario={usuario}
+          aoConcluir={(u, token) => {
+            aoAtualizarUsuario(u, token);
+            if (u.role !== 'cliente') setAba('inicio');
+            window.scrollTo({ top: 0 });
+          }}
+          aoSair={() => {
+            sairDaConta();
+            setTelaVisitante('login');
+          }}
+        />
+      </div>
+    );
+  }
 
   if (!usuario && telaVisitante === 'login') {
     // Rodapé também no login: é ele que traz o único "Fale por WhatsApp"
@@ -345,18 +403,6 @@ export default function App() {
     window.scrollTo({ top: 0 });
   };
   const bloquearAcaoPrevia = () => setAvisoPrevia(true);
-
-  const sairDaConta = () => {
-    sair();
-    setUsuario(null);
-    setQuantidadeCarrinhoCliente(0);
-    setIdsCarrinhoEquipe([]);
-    setTotalCarrinhoConfigurado(null);
-    setBuscaCatalogo('');
-    setCategoriaCatalogo('');
-    setPrevia(null);
-    setTelaVisitante('boas-vindas');
-  };
 
   /** Aceite LGPD do modal da casca: registra e atualiza a sessão. */
   const aoAceitarLgpd = async () => {

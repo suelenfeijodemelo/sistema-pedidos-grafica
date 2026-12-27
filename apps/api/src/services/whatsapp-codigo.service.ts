@@ -136,6 +136,25 @@ export class WhatsappCodigoService {
     );
   }
 
+  /**
+   * Aviso de senha redefinida pela administradora (Rodada 3B): NUNCA
+   * leva a senha temporária — ela é informada pela equipe por outro
+   * caminho e trocada no primeiro acesso.
+   */
+  enviarAvisoSenhaRedefinida(
+    numeroWhatsapp: string,
+    nome: string,
+  ): Promise<ResultadoEnvioWhatsapp> {
+    return this.enviarTexto(
+      numeroWhatsapp,
+      `Olá, ${primeiroNome(nome)}! A administradora da CardGraf redefiniu a senha da sua conta ` +
+        'e encerrou as sessões abertas.\n' +
+        'Entre com a senha temporária informada pela equipe e troque por uma senha definitiva ' +
+        'logo no primeiro acesso: o sistema só libera o uso depois da troca.\n' +
+        'Se você não reconhece essa redefinição, fale com a CardGraf agora.',
+    );
+  }
+
   enviarCodigoRecuperacao(
     numeroWhatsapp: string,
     nome: string,

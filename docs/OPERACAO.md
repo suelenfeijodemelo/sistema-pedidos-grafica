@@ -490,3 +490,49 @@ real antes de qualquer escrita nova.
    personalizado, entrar como equipe e conferir menu/ações e
    anti-lockout). Produção intocada; produção só com a Suelen
    escrever `PUBLICAR`. Rodada 3B aprovada segue pendente.
+
+## Registro da publicação da Fase 3, Rodada 3B no dev (27/12/2026)
+
+Publicado **somente no dev** em 27/12/2026, rodada aprovada pela
+Suelen com todas as recomendações A: senha temporária com troca
+obrigatória e recibo de entrega assinado (manual §64). As tentativas
+anteriores pararam em cartões de aprovação expirados; na retomada,
+com a dona atenta aos cartões, conferiu-se o estado real antes de
+qualquer escrita nova e o pacote foi retomado da parte 1, sem repetir
+a parte 0 já gravada no staging.
+
+1. Testes antes de publicar: `npm run check` verde (typecheck, lint,
+   **547 testes** e build), `npm run test:integracao` verde com
+   **192 testes** em 23 arquivos (98 rotas) e dry-run do dev
+   conferindo `cardgraf-db-dev`, `cardgraf-arquivos-dev`, ASSETS e
+   `APP_NAME = "CardGraf SG (dev)"`.
+2. Migration **V23 aplicada somente no D1 dev** `cardgraf-db-dev`,
+   aditiva e sem backfill inventado: troca obrigatória de senha,
+   campos de entrega no pedido, `order_receipts` e
+   `security_audit_log`. A V21 já estava aplicada no schema e só o
+   registro em `d1_migrations` foi completado, sem reaplicar V21 nem
+   V22. Contagens preservadas: **18 produtos, 6 pedidos, 6 itens,
+   2 usuários e 1 acabamento** (pedido/item/acabamento a mais são do
+   teste da dona no dev).
+3. Worker `cardgraf-sistema-dev` publicado na versão
+   `bbf23df8-e644-4ba5-a034-7c2274250f95` (versão 44), deployment
+   `65b807ef-fd09-461f-86a0-ef4b748cd1c5`, com **100% do tráfego do
+   dev**, preservando D1/R2 do dev, `JWT_SECRET` só pelo nome/binding
+   herdado (`keep_bindings` de segredos, conferência estrita), Cron
+   `*/30 * * * *`, observability/logs, assets/`_headers` (11 regras),
+   SPA (`run_worker_first` só `/api/*`) e canais de e-mail/WhatsApp
+   desligados no dev — nenhuma mensagem real foi enviada.
+4. Fumaça verde com **21 conferências** contra
+   https://cardgraf-sistema-dev.cardgraf-sg.workers.dev (a primeira
+   leitura da raiz ainda veio de cache de borda antigo; repetida, os
+   assets novos `index-DfebEXuM.js`/`index-JOJ49uwi.css` responderam
+   com hash idêntico ao pacote); bundle ao vivo contém recibo e
+   senha temporária/troca obrigatória; as 6 rotas novas sem login
+   respondem 401 e canais de código seguem desligados.
+5. Tabela temporária de staging `_deploy_staging_3b` (8 partes,
+   pacote conferido por SHA-256) apagada após a publicação e
+   conferida ausente, sem nenhuma `_deploy_staging*` restante.
+6. Não testado: visual/logada no aparelho da dona (redefinir senha,
+   entrar com temporária e trocar, marcar entregue assinando, baixar
+   recibo, reenviar e-mail e corrigir para validar a v2). Produção
+   intocada; produção só com a Suelen escrever `PUBLICAR`.

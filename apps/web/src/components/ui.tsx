@@ -1,4 +1,5 @@
 import type React from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { criarAcoesConfirmacao } from '../utils/confirmacao';
 import type { Pedido, StatusPersonalizado } from '../types';
 import {
@@ -146,6 +147,114 @@ export function ModalConfirmacao(props: {
             {props.processando ? 'Aguarde...' : props.rotuloConfirmar}
           </Botao>
         </div>
+      </div>
+    </div>
+  );
+}
+
+/** Selo de senha temporária aguardando troca no próximo acesso (3B). */
+export function SeloTrocaSenhaPendente() {
+  return (
+    <span className="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-950">
+      Troca de senha pendente
+    </span>
+  );
+}
+
+/**
+ * Modal de formulário acessível e responsivo (mesma casca .cg-modal*):
+ * foco inicial no primeiro campo, Tab preso no modal, Escape/clique
+ * fora fecham (nunca durante o envio) e o miolo rola no celular.
+ * Quem chama monta o <form> dentro e decide o que acontece no envio.
+ */
+export function ModalFormulario(props: {
+  titulo: string;
+  descricao?: string;
+  tamanho?: 'sm' | 'md' | 'lg' | 'xl';
+  processando?: boolean;
+  aoFechar: () => void;
+  children: React.ReactNode;
+}) {
+  const idTitulo = useId();
+  const idDescricao = useId();
+  const painelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const painel = painelRef.current;
+    if (!painel) return;
+    const alvo =
+      painel.querySelector<HTMLElement>('[data-autofocus]') ??
+      painel.querySelector<HTMLElement>(
+        'input:not(:disabled), select:not(:disabled), textarea:not(:disabled)',
+      ) ??
+      painel.querySelector<HTMLElement>('button:not(:disabled)');
+    alvo?.focus();
+  }, []);
+
+  const fechar = () => {
+    if (!props.processando) props.aoFechar();
+  };
+
+  return (
+    <div
+      className={`${classeModalFundo} z-[80] items-center bg-black/60`}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={idTitulo}
+      aria-describedby={props.descricao ? idDescricao : undefined}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) fechar();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          fechar();
+          return;
+        }
+        if (e.key !== 'Tab') return;
+        const focaveis = Array.from(
+          e.currentTarget.querySelectorAll<HTMLElement>(
+            'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])',
+          ),
+        ).filter((el) => el.offsetParent !== null || el === document.activeElement);
+        if (focaveis.length === 0) return;
+        const primeiro = focaveis[0];
+        const ultimo = focaveis[focaveis.length - 1];
+        if (e.shiftKey && document.activeElement === primeiro) {
+          e.preventDefault();
+          ultimo.focus();
+        } else if (!e.shiftKey && document.activeElement === ultimo) {
+          e.preventDefault();
+          primeiro.focus();
+        }
+      }}
+    >
+      <div
+        ref={painelRef}
+        className={`${classeModal(props.tamanho ?? 'lg')} cg-modal-coluna cg-card rounded-3xl p-5 shadow-xl sm:p-6`}
+      >
+        <div className="mb-3 flex shrink-0 items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 id={idTitulo} className="cg-titulo">
+              {props.titulo}
+            </h2>
+            {props.descricao && (
+              <p id={idDescricao} className="cg-descricao mt-1">
+                {props.descricao}
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={fechar}
+            disabled={props.processando}
+            aria-label={`Fechar: ${props.titulo}`}
+            className="cg-painel min-h-11 min-w-11 shrink-0 rounded-xl px-3 font-black disabled:opacity-50"
+          >
+            ×
+          </button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">{props.children}</div>
       </div>
     </div>
   );

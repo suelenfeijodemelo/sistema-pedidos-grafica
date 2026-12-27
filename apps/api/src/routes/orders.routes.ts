@@ -3,8 +3,10 @@ import {
   atualizarPedidoSchema,
   atribuirResponsavelSchema,
   criarPedidoSchema,
+  entregarPedidoSchema,
   estornarPagamentoSchema,
   excluirPedidosLoteSchema,
+  novaVersaoReciboSchema,
   optOutRecuperacaoSchema,
   registrarPagamentoSchema,
   listarPedidosQuerySchema,
@@ -181,6 +183,58 @@ export function rotasOrders() {
   );
   app.post('/orders/:id/art-service', async (c) =>
     ok(c, { order: await servicosDe(c).orders.contratarArte(c.get('user'), idDaRota(c)) }),
+  );
+  // Entrega com recibo assinado (Rodada 3B): entregar, ver vigente+
+  // histórico, baixar PDF (vigente ou ?version=), reenviar e-mail e
+  // corrigir gerando nova versão. Permissões conferidas no service.
+  app.post('/orders/:id/deliver', async (c) =>
+    ok(
+      c,
+      await servicosDe(c).orders.entregar(
+        c.get('user'),
+        idDaRota(c),
+        await validarCorpo(c, entregarPedidoSchema),
+      ),
+    ),
+  );
+  app.get('/orders/:id/receipt', async (c) =>
+    ok(c, await servicosDe(c).orders.obterRecibo(c.get('user'), idDaRota(c))),
+  );
+  app.get('/orders/:id/receipt/download', async (c) => {
+    const versaoBruta = c.req.query('version');
+    let version: number | undefined;
+    if (versaoBruta !== undefined && versaoBruta !== '') {
+      version = Number(versaoBruta);
+      if (!Number.isInteger(version) || version < 1) {
+        throw new ValidationError(
+          'Versão do recibo inválida. Informe um número inteiro a partir de 1.',
+        );
+      }
+    }
+    const arquivo = await servicosDe(c).orders.baixarRecibo(c.get('user'), idDaRota(c), version);
+    return new Response(arquivo.bytes as BodyInit, {
+      headers: {
+        'Content-Type': 'application/pdf',
+        'Content-Disposition': `attachment; filename="${arquivo.fileName}"`,
+        'Content-Length': String(arquivo.sizeBytes),
+        ETag: `"${arquivo.pdfHash}"`,
+        'Cache-Control': 'private, no-store',
+        'X-Content-Type-Options': 'nosniff',
+      },
+    });
+  });
+  app.post('/orders/:id/receipt/resend-email', async (c) =>
+    ok(c, await servicosDe(c).orders.reenviarEmailRecibo(c.get('user'), idDaRota(c))),
+  );
+  app.post('/orders/:id/receipt/versions', async (c) =>
+    ok(
+      c,
+      await servicosDe(c).orders.novaVersaoRecibo(
+        c.get('user'),
+        idDaRota(c),
+        await validarCorpo(c, novaVersaoReciboSchema),
+      ),
+    ),
   );
   app.get('/storage/status', (c) => ok(c, { disponivel: servicosDe(c).armazenamentoDisponivel }));
   app.get('/clients', async (c) =>

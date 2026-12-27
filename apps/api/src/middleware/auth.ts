@@ -1,7 +1,7 @@
 import type { MiddlewareHandler } from 'hono';
 import type { Servicos } from '../container';
 import type { Bindings } from '../env';
-import { unauthorized } from '../http/errors';
+import { AppError, unauthorized } from '../http/errors';
 import { validarToken, type TokenPayload } from '../security/auth';
 
 export type AppVariables = { user: TokenPayload; servicos: Servicos };
@@ -49,6 +49,15 @@ export function ehRotaPublica(metodo: string, caminho: string): boolean {
   return metodo === 'GET' && (FOTO_PUBLICA.test(caminho) || IMAGEM_VITRINE_PUBLICA.test(caminho));
 }
 
+/**
+ * Únicas rotas autenticadas liberadas com senha temporária (V23):
+ * ver o próprio perfil (a tela mostra quem entrou e o aviso) e
+ * trocar a senha. Todo o resto responde 403
+ * SENHA_TEMPORARIA_TROCA_OBRIGATORIA — não é 401, porque a sessão é
+ * válida; falta só trocar a senha definida por outra pessoa.
+ */
+const ROTAS_SENHA_TEMPORARIA = new Set(['GET /api/me', 'POST /api/auth/change-password']);
+
 export const autenticacao: MiddlewareHandler<AppEnv> = async (c, next) => {
   const caminho = new URL(c.req.url).pathname;
   const token = (c.req.header('Authorization') ?? '').replace(/^Bearer\s+/i, '');
@@ -71,8 +80,17 @@ export const autenticacao: MiddlewareHandler<AppEnv> = async (c, next) => {
       usuario = null;
     }
   }
-  if (usuario) c.set('user', usuario);
-  if (ehRotaPublica(c.req.method, caminho)) return next();
+  if (ehRotaPublica(c.req.method, caminho)) {
+    // Rota pública com senha temporária: trata como visitante, sem
+    // expor o DTO completo de quem ainda não trocou a senha (ex.:
+    // catálogo volta ao DTO público, pontos só os ativos).
+    if (usuario && !usuario.mustChangePassword) c.set('user', usuario);
+    return next();
+  }
   if (!usuario) throw unauthorized();
+  if (usuario.mustChangePassword && !ROTAS_SENHA_TEMPORARIA.has(`${c.req.method} ${caminho}`)) {
+    throw new AppError('SENHA_TEMPORARIA_TROCA_OBRIGATORIA');
+  }
+  c.set('user', usuario);
   return next();
 };

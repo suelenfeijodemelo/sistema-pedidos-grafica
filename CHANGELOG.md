@@ -11,6 +11,19 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ## [Não lançado]
 
+### Testes
+
+- **Rodada agendada de testes de integração (25/12/2026, branch
+  `dev`)**: 98 rotas conferidas pelo guarda-chuva (14 novas desde
+  23/12, já com casos completos), nenhum erro conhecido novo e
+  nenhum `it.fails` ativo. Integração com **192 testes** em 23
+  arquivos, `npm run check` com **547 testes** em 58 arquivos e
+  fumaça verde no dev (21 conferências, só leitura, canais
+  desligados). Na época a fumaça provava o dev publicado até a
+  Rodada 3A; a Rodada 3B foi publicada só no dev em 27/12/2026.
+  Só documentação atualizada; produção intocada. Detalhe em
+  `docs/TESTES.md`.
+
 ### Corrigido
 
 - **Sessão expirada no celular e Sair no menu (22/12/2026, branch
@@ -29,12 +42,41 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ### Adicionado
 
+- **Fase 3, Rodada 3B — senha temporária e recibo assinado
+  (25/12/2026, branch `dev`; publicada só no dev em 27/12/2026)**: recuperação localizada pelo e-mail
+  verificado, código por Brevo ativo ou WhatsApp cadastrado quando o
+  WAHA do sistema estiver ativo, canal escolhido estrito (sem cair
+  silenciosamente para o outro), canal inativo avisado sem fingir
+  envio e canal ativo com resposta genérica sem revelar a conta nem
+  prometer entrega absoluta; mostrar/ocultar mantido. Redefinição em
+  Perfis só da administradora (sensível, sem delegar), com confirmação
+  de identidade + motivo, senha temporária definida por ela, sessões
+  revogadas, aviso pelos canais sem a senha, auditoria visível de
+  quem/quem/quando/método/motivo sem senha e troca obrigatória por
+  definitiva diferente no próximo login antes de usar o sistema;
+  conta criada pela administradora nasce temporária, edição geral não
+  troca senha e a principal não é redefinida por outra pessoa.
+  Entrega pede quem recebeu + assinatura desenhada na tela (documento
+  opcional só mascarado), registra data/hora/funcionário/recebedor/
+  retirada-ou-entrega e gera recibo em PDF completo com código de
+  conferência, um vigente por pedido no R2 com hash, idempotência e
+  concorrência sem duplicar, correção como nova versão com histórico
+  sem sobrescrever assinado, download por equipe com permissão ou
+  cliente dono, e-mail automático só com e-mail verificado/LGPD/canal
+  pela fila com dedupe pedido+versão+canal (reenvio é nova tentativa;
+  sem condição, “não enviado” com motivo) e pedido antigo entregue
+  gerando sob demanda sem inventar dados. Migration V23 aditiva
+  (D1/Postgres) e 6 rotas novas (98 no total), com Postman. Manual
+  §64. Publicada somente no dev em 27/12/2026 (Worker versão 44,
+  V23 só no D1 dev, fumaça de 21 conferências verde e 6 rotas novas
+  sem login em 401); produção intocada.
+
 - **Fase 3, Rodada 3A — permissões por perfil personalizado
   (25/12/2026, branch `dev`)**: perfis de acesso editáveis só para a
   equipe, clonando atendente/designer/administradora; os dois primeiros
   nascem iguais (20 permissões) e podem diferir depois, cliente e
   visitante fixos. Catálogo de 40 permissões (pedidos/pagamentos/
-  responsáveis/abandonados/recuperação/excluir/recibo futuro,
+  responsáveis/abandonados/recuperação/excluir/recibo,
   clientes, produtos/preços/arte/faixas/área/acabamentos/gabarito,
   status, Personalizar/restaurar/pontos/recuperação, usuários e
   resumo; sem inventar exportação), tela Perfis com lista/contagem,
@@ -48,7 +90,7 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
   25/12/2026 (Worker versão `d57e9df4-d09e-4b24-9c32-b762c6e5c8e5`,
   V22 já aplicada no D1 dev sem reaplicar, 186 de integração e
   fumaça de 21 conferências verde); falta o teste no aparelho,
-  produção intocada e Rodada 3B aprovada pendente como próxima.
+  produção intocada.
 
 - **Fase 2, 4.3+4.5+4.6 — status do cliente, abandonados e
   recuperação (25/12/2026, branch `dev`, só no dev)**: cliente vê
@@ -241,6 +283,7 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
   mostrar/ocultar. Sem migration nem dependência nova. Validação:
   `npm run check` verde (433 testes; integração 133), publicação só
   no dev e fumaça verde. Detalhe no manual §51.
+
 ### Publicado
 
 - **Cadastro menor e Passo 12 em produção (20/12/2026, PUBLICAR da
@@ -350,7 +393,6 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
   senha, WhatsApp e nascimento), tirando endereço/CPF do cadastro e
   gerando o usuário a partir do e-mail — só proposta, aguardando a
   decisão da Suelen, sem alterar código nem cadastro.
-
 
 ### Publicado
 

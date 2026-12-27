@@ -6,6 +6,7 @@
  * migration em ../migrations/0001_inicial.sql — os dois arquivos precisam
  * estar sempre de acordo.
  */
+import { sql } from 'drizzle-orm';
 import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 export const users = sqliteTable(
@@ -48,6 +49,13 @@ export const users = sqliteTable(
     // tokens antigos (claim `sv` do JWT). Contas existentes = 0, e token
     // antigo sem `sv` também vale 0 — ninguém é deslogado na migração.
     sessionVersion: integer('session_version').notNull().default(0),
+    // Senha temporária (V23, Rodada 3B): senha definida por outra
+    // pessoa (criação administrativa/redefinição no painel) obriga a
+    // troca no primeiro acesso — o middleware só libera GET /api/me e
+    // POST /api/auth/change-password até trocar. passwordChangedAt é
+    // quando a senha atual foi definida (nulo nas contas antigas).
+    mustChangePassword: integer('must_change_password').notNull().default(0),
+    passwordChangedAt: text('password_changed_at'),
     // Perfil com edição única (V9): nascimento/estado civil/tipo de
     // pessoa travam após a 1ª definição pelo usuário; troca de e-mail
     // pelo usuário é única e com reverificação (pending_email até o
@@ -214,6 +222,16 @@ export const orders = sqliteTable(
     recoveryOptOutAt: text('recovery_opt_out_at'),
     recoveryOptOutById: integer('recovery_opt_out_by_id'),
     recoveryOptOutByName: text('recovery_opt_out_by_name'),
+    // Entrega/recibo vigente (V23, Rodada 3B): retrato da entrega
+    // para leitura rápida; a prova completa é a versão vigente em
+    // order_receipts. Documento do recebedor só mascarado, nunca o
+    // documento inteiro. Pedido antigo nasce nulo (sem backfill).
+    deliveredAt: text('delivered_at'),
+    deliveredById: integer('delivered_by_id'),
+    deliveredByName: text('delivered_by_name'),
+    receiverName: text('receiver_name'),
+    receiverDocumentMasked: text('receiver_document_masked'),
+    deliveryReceiptCurrentId: integer('delivery_receipt_current_id'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
@@ -230,6 +248,61 @@ export const orders = sqliteTable(
     index('idx_orders_production_payment').on(t.productionStatus, t.paymentStatus),
     index('idx_orders_abandoned_recovery').on(t.abandonedAt, t.productionStatus, t.createdAt),
     index('idx_orders_recovery_candidates').on(t.productionStatus, t.paymentStatus, t.createdAt),
+    index('idx_orders_delivered_at').on(t.deliveredAt),
+  ],
+);
+
+/**
+ * Recibo de entrega/retirada (V23, Rodada 3B): cada versão é um
+ * retrato imutável do pedido na entrega (snapshotJson + hash), com
+ * assinatura e PDF por referência (R2; a chave nunca sai em DTO).
+ * Correção gera nova versão apontando supersedesId; só uma versão
+ * fica 'vigente' por pedido (índice único parcial, igual à
+ * migration) e idempotencyKey única impede duplicar no reenvio.
+ * Documento do recebedor só mascarado.
+ */
+export const orderReceipts = sqliteTable(
+  'order_receipts',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    orderId: integer('order_id').notNull(),
+    version: integer('version').notNull(),
+    // 'vigente' | 'substituido' | ... (só uma vigente por pedido)
+    status: text('status').notNull(),
+    idempotencyKey: text('idempotency_key').notNull().unique(),
+    requestHash: text('request_hash').notNull(),
+    snapshotJson: text('snapshot_json').notNull(),
+    snapshotHash: text('snapshot_hash').notNull(),
+    verificationCode: text('verification_code').notNull(),
+    signatureJson: text('signature_json'),
+    signatureHash: text('signature_hash'),
+    pdfR2Key: text('pdf_r2_key'),
+    pdfHash: text('pdf_hash'),
+    pdfSizeBytes: integer('pdf_size_bytes'),
+    // Nulo = não registrado (recibo retroativo sem data/recebedor
+    // informados; nunca inventar dado antigo).
+    deliveredAt: text('delivered_at'),
+    deliveredById: integer('delivered_by_id'),
+    deliveredByName: text('delivered_by_name').notNull().default(''),
+    receiverName: text('receiver_name'),
+    receiverDocumentMasked: text('receiver_document_masked'),
+    deliveryType: text('delivery_type').notNull(),
+    pickupPointName: text('pickup_point_name'),
+    pickupPointAddress: text('pickup_point_address'),
+    signedAt: text('signed_at'),
+    generatedAt: text('generated_at').notNull(),
+    supersedesId: integer('supersedes_id'),
+    correctionReason: text('correction_reason'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('idx_order_receipts_order_version').on(t.orderId, t.version),
+    uniqueIndex('idx_order_receipts_vigente')
+      .on(t.orderId)
+      .where(sql`${t.status} = 'vigente'`),
+    index('idx_order_receipts_order_status').on(t.orderId, t.status),
+    index('idx_order_receipts_verification_code').on(t.verificationCode),
   ],
 );
 
@@ -666,7 +739,6 @@ export const loginAttemptCounters = sqliteTable(
   (t) => [index('idx_login_attempt_counters_expires').on(t.expiresAt)],
 );
 
-
 /** Perfis de acesso editáveis da equipe (V22, Fase 3 Rodada 3A). */
 export const accessProfiles = sqliteTable(
   'access_profiles',
@@ -719,5 +791,33 @@ export const permissionAuditLog = sqliteTable(
   (t) => [
     index('idx_permission_audit_created').on(t.createdAt, t.id),
     index('idx_permission_audit_target').on(t.targetType, t.targetId, t.createdAt),
+  ],
+);
+
+/**
+ * Auditoria de segurança (V23, Rodada 3B): redefinição de senha pela
+ * administradora e eventos sensíveis futuros. SEM chave estrangeira
+ * de propósito (histórico sobrevive à exclusão de contas) e NUNCA
+ * guarda senha nem documento — só ator, alvo, método de confirmação
+ * de identidade, motivo e detalhes seguros em JSON.
+ */
+export const securityAuditLog = sqliteTable(
+  'security_audit_log',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    actorId: integer('actor_id'),
+    actorName: text('actor_name').notNull().default(''),
+    targetId: integer('target_id'),
+    targetName: text('target_name').notNull().default(''),
+    action: text('action').notNull(),
+    identityMethod: text('identity_method'),
+    reason: text('reason'),
+    detailsJson: text('details_json').notNull().default('{}'),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [
+    index('idx_security_audit_created').on(t.createdAt, t.id),
+    index('idx_security_audit_target').on(t.targetId, t.createdAt),
+    index('idx_security_audit_action').on(t.action, t.createdAt),
   ],
 );

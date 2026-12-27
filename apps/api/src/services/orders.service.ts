@@ -6,6 +6,7 @@ import type { NotificacoesExternasService } from './notificacoes-externas.servic
 import type { OrdersRepository } from '../repositories/orders.repository';
 import type { ProductsRepository } from '../repositories/products.repository';
 import type { FinishesRepository } from '../repositories/finishes.repository';
+import type { ReceiptsRepository } from '../repositories/receipts.repository';
 import type { Storage } from '../repositories/storage';
 import type { TokenPayload } from '../security/auth';
 import type {
@@ -19,6 +20,8 @@ import type {
   OptOutRecuperacaoDto,
   RegistrarPagamentoDto,
   TipoArquivoPedido,
+  EntregarPedidoDto,
+  NovaVersaoReciboDto,
 } from '../dto/orders.dto';
 import { CriarPedidoService } from './pedidos-criar.service';
 import { StatusPedidoService } from './pedidos-status.service';
@@ -26,6 +29,7 @@ import { ArtePedidoService } from './pedidos-arte.service';
 import { PagamentoPedidoService } from './pedidos-pagamento.service';
 import { ResponsaveisPedidoService } from './pedidos-responsaveis.service';
 import { RecuperacaoPedidosService } from './pedidos-recuperacao.service';
+import { ReciboPedidoService } from './pedidos-recibo.service';
 
 /**
  * Fachada dos pedidos (Passo 12, Rodada 2): mantém a API pública de
@@ -41,6 +45,7 @@ export class OrdersService {
   private artePedido: ArtePedidoService;
   private pagamentoPedido: PagamentoPedidoService;
   private responsaveisPedido: ResponsaveisPedidoService;
+  private reciboPedido: ReciboPedidoService;
   readonly recuperacao: RecuperacaoPedidosService;
 
   constructor(
@@ -56,6 +61,7 @@ export class OrdersService {
     notifications?: NotificationsService,
     externas?: NotificacoesExternasService,
     finishes?: FinishesRepository,
+    receipts?: ReceiptsRepository,
   ) {
     const deps = [
       orders,
@@ -66,12 +72,14 @@ export class OrdersService {
       notifications,
       externas,
       finishes,
+      receipts,
     ] as const;
     this.criarPedido = new CriarPedidoService(...deps);
     this.statusPedido = new StatusPedidoService(...deps);
     this.artePedido = new ArtePedidoService(...deps);
     this.pagamentoPedido = new PagamentoPedidoService(...deps);
     this.responsaveisPedido = new ResponsaveisPedidoService(...deps);
+    this.reciboPedido = new ReciboPedidoService(...deps);
     this.recuperacao = new RecuperacaoPedidosService(...deps);
     this.recuperacao.ligarValidador();
   }
@@ -160,6 +168,27 @@ export class OrdersService {
 
   optOutRecuperacao(usuario: TokenPayload, id: number, dto: OptOutRecuperacaoDto) {
     return this.recuperacao.optOutRecuperacao(usuario, id, dto);
+  }
+
+  /** Entrega com recibo assinado (Rodada 3B). */
+  entregar(usuario: TokenPayload, id: number, dto: EntregarPedidoDto) {
+    return this.reciboPedido.entregar(usuario, id, dto);
+  }
+
+  obterRecibo(usuario: TokenPayload, id: number) {
+    return this.reciboPedido.obterRecibo(usuario, id);
+  }
+
+  baixarRecibo(usuario: TokenPayload, id: number, version?: number) {
+    return this.reciboPedido.baixarRecibo(usuario, id, version);
+  }
+
+  reenviarEmailRecibo(usuario: TokenPayload, id: number) {
+    return this.reciboPedido.reenviarEmail(usuario, id);
+  }
+
+  novaVersaoRecibo(usuario: TokenPayload, id: number, dto: NovaVersaoReciboDto) {
+    return this.reciboPedido.novaVersao(usuario, id, dto);
   }
 
   clientes(usuario: TokenPayload) {

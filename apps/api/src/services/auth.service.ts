@@ -78,6 +78,27 @@ export const CODIGOS_LIMPOS = {
 } as const;
 
 /**
+ * Só o código de recuperação limpo: qualquer troca/redefinição de
+ * senha bem-sucedida invalida o código de "esqueci minha senha"
+ * pendente, sem mexer no código de verificação de e-mail.
+ */
+export const CODIGO_RECUPERACAO_LIMPO = {
+  passwordResetCodeHash: null,
+  passwordResetExpiresAt: null,
+  passwordResetAttempts: 0,
+  passwordResetLastSentAt: null,
+} as const;
+
+/** Troca de e-mail pendente cancelada (redefinição pela adm, V23). */
+export const TROCA_EMAIL_PENDENTE_LIMPA = {
+  pendingEmail: null,
+  pendingEmailCodeHash: null,
+  pendingEmailExpiresAt: null,
+  pendingEmailAttempts: 0,
+  pendingEmailLastSentAt: null,
+} as const;
+
+/**
  * Regras de autenticação e primeiro acesso.
  *
  * E-mail (V7): cadastro público e setup (com provedor configurado) exigem
@@ -120,15 +141,14 @@ export class AuthService {
   }
 
   /**
-   * Canal efetivo: o escolhido, se estiver ativo (WhatsApp exige número
-   * cadastrado); senão o outro canal ativo; senão o escolhido/e-mail
-   * (resposta honesta de indisponível, sem fingir envio).
+   * Canal ESTRITO (Rodada 3B): o canal escolhido é o canal usado —
+   * WhatsApp escolhido sem número cadastrado ou com WAHA inativo NÃO
+   * cai silenciosamente para o e-mail, e e-mail escolhido inativo
+   * NÃO cai para o WhatsApp. Sem escolha explícita (cliente antigo),
+   * vale a preferência histórica: e-mail ativo, senão WhatsApp ativo,
+   * senão e-mail (resposta honesta de indisponível).
    */
-  /** Canal das respostas genéricas (reenvio/esqueci): NÃO depende da
-   * conta existir/ter WhatsApp, p/ não vazar existência na resposta. */
-  private canalGenerico(escolhido: CanalCodigo | undefined): CanalCodigo {
-    if (escolhido === 'whatsapp' && this.whatsappCodigo.configurado) return 'whatsapp';
-    if (escolhido === 'email' && this.email.configurado) return 'email';
+  private canalEscolhido(escolhido: CanalCodigo | undefined): CanalCodigo {
     if (escolhido) return escolhido;
     return this.email.configurado
       ? 'email'
@@ -137,12 +157,33 @@ export class AuthService {
         : 'email';
   }
 
-  private canalEfetivo(escolhido: CanalCodigo | undefined, usuario: UsuarioRegistro): CanalCodigo {
-    const emailOk = this.email.configurado && Boolean(usuario.email);
-    const whatsOk = this.whatsappCodigo.configurado && Boolean(usuario.whatsapp);
-    if (escolhido === 'whatsapp') return whatsOk ? 'whatsapp' : emailOk ? 'email' : 'whatsapp';
-    if (escolhido === 'email') return emailOk ? 'email' : whatsOk ? 'whatsapp' : 'email';
-    return emailOk ? 'email' : whatsOk ? 'whatsapp' : 'email';
+  /** O provedor do canal está configurado/ativo? (não diz nada da conta) */
+  private canalAtivo(canal: CanalCodigo): boolean {
+    return canal === 'whatsapp' ? this.whatsappCodigo.configurado : this.email.configurado;
+  }
+
+  /**
+   * A conta consegue receber pelo canal? WhatsApp exige número
+   * cadastrado; e-mail exige endereço. Nas respostas genéricas
+   * (reenvio/esqueci) isto NUNCA aparece: canal ativo responde igual
+   * exista a conta ou não, tenha número ou não.
+   */
+  private contaRecebeNoCanal(canal: CanalCodigo, usuario: UsuarioRegistro): boolean {
+    return canal === 'whatsapp' ? Boolean(usuario.whatsapp) : Boolean(usuario.email);
+  }
+
+  /**
+   * Mensagem honesta do canal inativo: nenhum código foi enviado por
+   * ele, sem revelar se a conta existe. Canal ativo usa a mensagem
+   * genérica de cada fluxo, sem prometer entrega absoluta (o
+   * provedor pode falhar/demorar mesmo com o pedido aceito).
+   */
+  private mensagemCanalInativo(canal: CanalCodigo): string {
+    const rotulo = canal === 'whatsapp' ? 'WhatsApp' : 'e-mail';
+    return (
+      `O canal escolhido (${rotulo}) não está ativo no momento, então nenhum código ` +
+      'foi enviado por ele. Escolha o outro canal, se estiver disponível, ou fale com a CardGraf.'
+    );
   }
 
   async precisaAdmin(): Promise<boolean> {
@@ -233,6 +274,7 @@ export class AuthService {
       accessProfileId: acesso.accessProfileId,
       accessProfileName: acesso.accessProfileName,
       isPrimaryAdmin: acesso.isPrimaryAdmin,
+      mustChangePassword: usuario.mustChangePassword === 1,
       sv: usuario.sessionVersion ?? 0,
     };
     const enderecos = await this.users.enderecosDoUsuario(usuario.id);
@@ -275,6 +317,10 @@ export class AuthService {
       accessProfileId: acesso.accessProfileId,
       accessProfileName: acesso.accessProfileName,
       isPrimaryAdmin: acesso.isPrimaryAdmin,
+      // Senha temporária também é relida do banco: redefinir a senha
+      // de alguém restringe a sessão dela na hora (além de revogar
+      // pelo sv), e trocar a senha libera sem esperar o token vencer.
+      mustChangePassword: registro.mustChangePassword === 1,
     };
   }
 
@@ -304,7 +350,9 @@ export class AuthService {
     usuario: UsuarioRegistro,
     canal: CanalCodigo = 'email',
   ): Promise<boolean> {
-    if (!usuario.email) return false;
+    // Canal estrito também aqui dentro: sem destino no canal
+    // escolhido, nada sai pelo outro canal.
+    if (!usuario.email || !this.contaRecebeNoCanal(canal, usuario)) return false;
     const codigo = gerarCodigo6Digitos();
     await this.users.atualizar(usuario.id, {
       emailVerificationCodeHash: await hashCodigo(codigo, this.jwtSecret, usuario.id, 'verificar'),
@@ -333,7 +381,7 @@ export class AuthService {
     usuario: UsuarioRegistro,
     canal: CanalCodigo = 'email',
   ): Promise<boolean> {
-    if (!usuario.email) return false;
+    if (!usuario.email || !this.contaRecebeNoCanal(canal, usuario)) return false;
     const codigo = gerarCodigo6Digitos();
     await this.users.atualizar(usuario.id, {
       passwordResetCodeHash: await hashCodigo(codigo, this.jwtSecret, usuario.id, 'reset'),
@@ -376,6 +424,9 @@ export class AuthService {
       // e-mail. É a única exceção, e só vale para o primeiro administrador.
       emailVerifiedAt: configurado ? null : agora(),
       passwordHash: await hashSenha(dto.password),
+      // Senha definida pela própria pessoa: sem troca obrigatória.
+      mustChangePassword: 0,
+      passwordChangedAt: agora(),
       role: 'admin',
       canDelete: 1,
       accessProfileId: (await this.users.buscarPerfilAcessoPorChave?.('admin'))?.id ?? null,
@@ -554,6 +605,9 @@ export class AuthService {
       email: dto.email,
       emailVerifiedAt: null,
       passwordHash: await hashSenha(dto.password),
+      // Cadastro público: senha da própria pessoa, sem troca obrigatória.
+      mustChangePassword: 0,
+      passwordChangedAt: agora(),
       role: 'cliente',
       canDelete: 0,
       accessProfileId: (await this.users.buscarPerfilAcessoPorChave?.('cliente'))?.id ?? null,
@@ -598,10 +652,14 @@ export class AuthService {
         dedupe: `cliente_novo:usuario:${cliente.id}`,
       },
     );
-    const canal = this.canalEfetivo(dto.canalCodigo, cliente);
-    const canalAtivo =
-      canal === 'whatsapp' ? this.whatsappCodigo.configurado : this.email.configurado;
-    const codigoEnviado = canalAtivo ? await this.emitirCodigoVerificacao(cliente, canal) : false;
+    // Canal escolhido é estrito: inativo não cai para o outro canal
+    // e nenhum código é fingido — a resposta avisa com honestidade.
+    const canal = this.canalEscolhido(dto.canalCodigo);
+    const canalAtivo = this.canalAtivo(canal);
+    const codigoEnviado =
+      canalAtivo && this.contaRecebeNoCanal(canal, cliente)
+        ? await this.emitirCodigoVerificacao(cliente, canal)
+        : false;
     return {
       needsEmailVerification: true,
       email: cliente.email,
@@ -609,7 +667,15 @@ export class AuthService {
       emailSent: canal === 'email' ? codigoEnviado : false,
       ...this.canaisCodigo(),
       canalCodigo: canal,
+      canalAtivo,
       codigoEnviado,
+      mensagem: !canalAtivo
+        ? this.mensagemCanalInativo(canal)
+        : codigoEnviado
+          ? 'Solicitamos o envio do código pelo canal escolhido. A entrega depende do ' +
+            'provedor e pode demorar ou falhar; se não chegar, peça o reenvio.'
+          : 'Sua conta foi criada, mas não foi possível enviar o código agora pelo canal ' +
+            'escolhido. Peça o reenvio ou fale com a CardGraf.',
     };
   }
 
@@ -659,14 +725,17 @@ export class AuthService {
    */
   async reenviarVerificacao(email: string, canalEscolhido?: CanalCodigo) {
     const usuario = await this.users.buscarPorEmail(email.trim().toLowerCase());
-    const canal = this.canalGenerico(canalEscolhido);
-    const canalAtivo =
-      canal === 'whatsapp' ? this.whatsappCodigo.configurado : this.email.configurado;
+    // Canal escolhido é estrito e a resposta NÃO depende da conta
+    // existir/ter WhatsApp: canal ativo = genérica; inativo = aviso
+    // honesto de que nada foi enviado por ele.
+    const canal = this.canalEscolhido(canalEscolhido);
+    const canalAtivo = this.canalAtivo(canal);
     if (
       canalAtivo &&
       usuario &&
       usuario.email &&
       !usuario.emailVerifiedAt &&
+      this.contaRecebeNoCanal(canal, usuario) &&
       this.podeReenviar(usuario.emailCodeLastSentAt)
     ) {
       await this.emitirCodigoVerificacao(usuario, canal);
@@ -676,6 +745,12 @@ export class AuthService {
       emailDeliveryConfigured: this.email.configurado,
       ...this.canaisCodigo(),
       canalCodigo: canal,
+      canalAtivo,
+      mensagem: canalAtivo
+        ? 'Se houver uma conta aguardando confirmação com esse e-mail, um código pode ' +
+          'ser enviado pelo canal escolhido. A entrega depende do provedor e pode ' +
+          'demorar ou falhar; se não chegar, tente de novo ou fale com a CardGraf.'
+        : this.mensagemCanalInativo(canal),
     };
   }
 
@@ -684,15 +759,18 @@ export class AuthService {
    * Só conta com e-mail verificado recebe código de recuperação.
    */
   async esqueciSenha(email: string, canalEscolhido?: CanalCodigo) {
+    // Conta localizada pelo e-mail VERIFICADO; o código vai pelo
+    // canal escolhido, estrito: WhatsApp sem número/inativo não cai
+    // para o e-mail e e-mail inativo não cai para o WhatsApp.
     const usuario = await this.users.buscarPorEmail(email.trim().toLowerCase());
-    const canal = this.canalGenerico(canalEscolhido);
-    const canalAtivo =
-      canal === 'whatsapp' ? this.whatsappCodigo.configurado : this.email.configurado;
+    const canal = this.canalEscolhido(canalEscolhido);
+    const canalAtivo = this.canalAtivo(canal);
     if (
       canalAtivo &&
       usuario &&
       usuario.email &&
       usuario.emailVerifiedAt &&
+      this.contaRecebeNoCanal(canal, usuario) &&
       this.podeReenviar(usuario.passwordResetLastSentAt)
     ) {
       await this.emitirCodigoRecuperacao(usuario, canal);
@@ -702,6 +780,12 @@ export class AuthService {
       emailDeliveryConfigured: this.email.configurado,
       ...this.canaisCodigo(),
       canalCodigo: canal,
+      canalAtivo,
+      mensagem: canalAtivo
+        ? 'Se houver uma conta com esse e-mail verificado, um código de recuperação ' +
+          'pode ser enviado pelo canal escolhido. A entrega depende do provedor e ' +
+          'pode demorar ou falhar; se não chegar, tente de novo ou fale com a CardGraf.'
+        : this.mensagemCanalInativo(canal),
     };
   }
 
@@ -739,8 +823,15 @@ export class AuthService {
       });
       throw new AppError('RESET_CODIGO_INVALIDO');
     }
+    // Nova igual à atual não vale — em especial, não limpa a troca
+    // obrigatória mantendo a senha temporária que outra pessoa sabe.
+    if (await conferirSenha(dto.password, usuario.passwordHash)) {
+      throw new AppError('SENHA_NOVA_IGUAL_ATUAL');
+    }
     await this.users.atualizar(usuario.id, {
       passwordHash: await hashSenha(dto.password),
+      mustChangePassword: 0,
+      passwordChangedAt: agora(),
       sessionVersion: (usuario.sessionVersion ?? 0) + 1,
       ...CODIGOS_LIMPOS,
     });
@@ -757,12 +848,29 @@ export class AuthService {
     if (!(await conferirSenha(dto.currentPassword, registro.passwordHash))) {
       throw new AppError('SENHA_ATUAL_INVALIDA');
     }
+    // Nova igual à atual é recusada: com senha temporária, manter a
+    // mesma não encerra a troca obrigatória.
+    if (dto.newPassword === dto.currentPassword) {
+      throw new AppError('SENHA_NOVA_IGUAL_ATUAL');
+    }
     const novaVersao = (registro.sessionVersion ?? 0) + 1;
+    const quando = agora();
     await this.users.atualizar(registro.id, {
       passwordHash: await hashSenha(dto.newPassword),
+      mustChangePassword: 0,
+      passwordChangedAt: quando,
       sessionVersion: novaVersao,
+      // Troca bem-sucedida invalida código de recuperação pendente.
+      ...CODIGO_RECUPERACAO_LIMPO,
     });
-    return this.sessao({ ...registro, sessionVersion: novaVersao });
+    // Sessão devolvida já liberada (flag limpa, sv novo).
+    return this.sessao({
+      ...registro,
+      mustChangePassword: 0,
+      passwordChangedAt: quando,
+      sessionVersion: novaVersao,
+      ...CODIGO_RECUPERACAO_LIMPO,
+    });
   }
 
   /** Dados do usuário logado (perfil cliente usa daqui, sem recadastrar). */

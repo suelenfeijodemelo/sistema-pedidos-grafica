@@ -124,6 +124,8 @@ describe('tentativas de login — conta', () => {
 });
 
 describe('tentativas de login — rede compartilhada e teto por IP', () => {
+  // 12 contas × criação temporária + troca obrigatória + logins
+  // repetidos (hash de senha em cada passo): teto maior só p/ este caso.
   it('muita gente logando certo do mesmo IP não bloqueia ninguém nem grava contador', async () => {
     const amb = criarAmbiente();
     const admin = await amb.criarAdmin();
@@ -146,7 +148,7 @@ describe('tentativas de login — rede compartilhada e teto por IP', () => {
     for (const pessoa of pessoas) {
       expect((await amb.login(pessoa.username)).status).toBe(200);
     }
-  });
+  }, 20_000);
 
   it('teto agregado do IP só atrasa (teto curto) e a janela vencida libera', async () => {
     const amb = criarAmbiente();

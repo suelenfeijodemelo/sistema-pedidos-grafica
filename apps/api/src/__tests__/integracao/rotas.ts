@@ -20,6 +20,8 @@
  *   total; casos completos em `fase2-status-recuperacao.test.ts`).
  * - Fase 3, Rodada 3A: +4 rotas de perfis de acesso (92 no total;
  *   casos completos em `fase3-rodada3a.test.ts`).
+ * - Fase 3, Rodada 3B: +6 rotas de senha/recibo (98 no total; casos
+ *   completos em `fase3-rodada3b.test.ts`).
  */
 export interface RotaApi {
   metodo: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -33,7 +35,8 @@ export interface RotaApi {
     | 'personalizar-notificacoes-cep'
     | 'acabamentos-rodada8b'
     | 'recuperacao-fase2'
-    | 'permissoes-fase3';
+    | 'permissoes-fase3'
+    | 'senha-recibo-fase3';
   /** Rodada em que os casos completos entram. */
   rodada: 1 | 2 | 3 | 8 | 9 | 10;
 }
@@ -83,6 +86,14 @@ const permissoesFase3 = (metodo: RotaApi['metodo'], rota: string): RotaApi => ({
   rodada: 10,
 });
 
+const senhaReciboFase3 = (metodo: RotaApi['metodo'], rota: string): RotaApi => ({
+  metodo,
+  rota,
+  publica: false,
+  cobertura: 'senha-recibo-fase3',
+  rodada: 10,
+});
+
 export const TODAS_ROTAS_API: RotaApi[] = [
   // Saúde do sistema (app.ts)
   conta('GET', '/api/health', true),
@@ -109,6 +120,7 @@ export const TODAS_ROTAS_API: RotaApi[] = [
   conta('POST', '/api/users'),
   conta('PATCH', '/api/users/:id'),
   conta('DELETE', '/api/users/:id'),
+  senhaReciboFase3('POST', '/api/users/:id/reset-password'),
   permissoesFase3('GET', '/api/access-profiles'),
   permissoesFase3('GET', '/api/access-profiles/audit'),
   permissoesFase3('POST', '/api/access-profiles'),
@@ -155,6 +167,12 @@ export const TODAS_ROTAS_API: RotaApi[] = [
   // configuração só da administradora; opt-out é da equipe.
   recuperacaoFase2('POST', '/api/orders/:id/recover-abandoned'),
   recuperacaoFase2('PATCH', '/api/orders/:id/recovery-opt-out'),
+  // Entrega assinada/recibo (Fase 3, Rodada 3B).
+  senhaReciboFase3('POST', '/api/orders/:id/deliver'),
+  senhaReciboFase3('GET', '/api/orders/:id/receipt'),
+  senhaReciboFase3('GET', '/api/orders/:id/receipt/download'),
+  senhaReciboFase3('POST', '/api/orders/:id/receipt/resend-email'),
+  senhaReciboFase3('POST', '/api/orders/:id/receipt/versions'),
   catalogoPedidos('GET', '/api/storage/status'),
   catalogoPedidos('GET', '/api/clients'),
   catalogoPedidos('GET', '/api/summary'),

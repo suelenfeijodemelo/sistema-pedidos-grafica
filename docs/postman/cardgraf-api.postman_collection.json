@@ -3502,6 +3502,228 @@
           }
         }
       ]
+    },
+    {
+      "name": "Senha e recibo (Fase 3, Rodada 3B)",
+      "item": [
+        {
+          "name": "Redefinir senha de outra pessoa (administradora)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/{{userId}}/reset-password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "{{userId}}",
+                "reset-password"
+              ]
+            },
+            "description": "Sensível: só administradora com pessoas.gerenciar_usuarios + pessoas.redefinir_senha. Exige identidade confirmada e motivo; define senha temporária, revoga sessões e obriga troca no próximo login. Nunca coloque senha real salva na coleção.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identityConfirmed\": true,\n  \"identityMethod\": \"presencial\",\n  \"reason\": \"Pessoa esqueceu a senha e confirmou a identidade presencialmente.\",\n  \"temporaryPassword\": \"trocar-esta-temporaria\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Marcar entregue com assinatura e gerar recibo",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/{{orderId}}/deliver",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "{{orderId}}",
+                "deliver"
+              ]
+            },
+            "description": "Equipe com pedidos.alterar_status. Assinatura em traços normalizados 0..1; documento opcional e guardado só mascarado; mesma idempotencyKey no retry não duplica.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"receiverName\": \"Nome de quem recebeu\",\n  \"receiverDocument\": \"\",\n  \"signature\": {\n    \"strokes\": [\n      [\n        {\n          \"x\": 0.1,\n          \"y\": 0.7\n        },\n        {\n          \"x\": 0.35,\n          \"y\": 0.3\n        },\n        {\n          \"x\": 0.6,\n          \"y\": 0.65\n        },\n        {\n          \"x\": 0.9,\n          \"y\": 0.4\n        }\n      ]\n    ]\n  },\n  \"idempotencyKey\": \"entrega-exemplo-0001\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Consultar recibo vigente e histórico",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/{{orderId}}/receipt",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "{{orderId}}",
+                "receipt"
+              ]
+            },
+            "description": "Cliente dono ou equipe autorizada; sem chave R2, assinatura crua ou documento completo."
+          },
+          "response": []
+        },
+        {
+          "name": "Baixar PDF do recibo",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/{{orderId}}/receipt/download?version=1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "{{orderId}}",
+                "receipt",
+                "download"
+              ],
+              "query": [
+                {
+                  "key": "version",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Cliente dono ou equipe com pedidos.recibo_gerar. Use version para uma versão histórica."
+          },
+          "response": []
+        },
+        {
+          "name": "Reenviar recibo por e-mail",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/{{orderId}}/receipt/resend-email",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "{{orderId}}",
+                "receipt",
+                "resend-email"
+              ]
+            },
+            "description": "Equipe com pedidos.recibo_enviar. Nova tentativa registrada; sem e-mail verificado/LGPD/canal retorna não enviado com motivo.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Corrigir recibo criando nova versão",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/{{orderId}}/receipt/versions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "{{orderId}}",
+                "receipt",
+                "versions"
+              ]
+            },
+            "description": "Equipe com pedidos.recibo_gerar. Nunca sobrescreve PDF assinado: cria versão nova e preserva a anterior como substituída.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"receiverName\": \"Nome corrigido de quem recebeu\",\n  \"receiverDocument\": \"\",\n  \"signature\": {\n    \"strokes\": [\n      [\n        {\n          \"x\": 0.1,\n          \"y\": 0.7\n        },\n        {\n          \"x\": 0.35,\n          \"y\": 0.3\n        },\n        {\n          \"x\": 0.6,\n          \"y\": 0.65\n        },\n        {\n          \"x\": 0.9,\n          \"y\": 0.4\n        }\n      ]\n    ]\n  },\n  \"idempotencyKey\": \"correcao-recibo-0001\",\n  \"correctionReason\": \"Nome de quem recebeu estava incompleto.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
     }
   ]
 }

@@ -7,7 +7,7 @@ quem cita "manual §X" continua achando a seção pelo número.
 ## Onde está cada coisa
 
 | Documento | Para quê |
-| --- | --- |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [INSTALACAO.md](INSTALACAO.md) | Instalar e rodar (seções 1 a 14): versões, bibliotecas, primeira execução com e sem Docker, variáveis, migrations, testes, Postman, publicar na Cloudflare e no GitHub, Windows e Linux Mint, erros reais e instalação local completa (PostgreSQL/SQLite) |
 | [MANUAL.md](MANUAL.md) (este arquivo) | Uso e histórico do sistema (seções 15 a 47): notificações, tema, carrinho, pagamento, CEP, vitrine, rodapé, perfis, arte, lista de pedidos, avisos ao cliente, backup, testes de integração e os Passos 7 a 12 |
 | [GUIA-ATENDENTE.md](GUIA-ATENDENTE.md) | Guia curto, sem termos técnicos, para quem atende no balcão e no WhatsApp |
@@ -54,7 +54,7 @@ cada evento tem uma chave anti-duplicação no banco
 
 **Como a tela busca:** polling espaçado da contagem — **~60 segundos**
 para a equipe e **~120 segundos** para a cliente, com variação
-aleatória de ±20% (*jitter*, para as abas não buscarem todas no mesmo
+aleatória de ±20% (_jitter_, para as abas não buscarem todas no mesmo
 segundo; Passo 10, Rodada A, §45). Aba escondida é **pausa de
 verdade**: o relógio é cancelado e nenhuma requisição sai; ao voltar
 para a aba, a busca é imediata. Poll que falha **não repete na hora**
@@ -807,7 +807,7 @@ personalização** (seção 22.1).
 ### 22.8 Limites, erros e conferência rápida
 
 | O quê                | Limite                            |
-| -------------------- | --------------------------------- |
+| -------------------- | ---------------------------------- |
 | Mensagens da faixa   | 8 (texto curto; apague as vazias) |
 | Banners editáveis    | 6                                 |
 | Seções rolantes      | 10                                |
@@ -1007,7 +1007,7 @@ sem mudar as regras de fluxo/prazo. Nada disso está ligado hoje.
 
 ## 24. Funcionários separados de clientes e perfil designer gráfico
 
-Pedido da Suelen: *"Precisamos dividir funcionários de clientes"* e um
+Pedido da Suelen: _"Precisamos dividir funcionários de clientes"_ e um
 perfil novo de **designer gráfico** com as **mesmas permissões do
 atendente**.
 
@@ -1046,10 +1046,10 @@ atendente**.
 
 ## 25. Criação de arte: pedido entra em verificação
 
-Pedido da Suelen: *"no fluxo de trabalho em todos os perfis, na opção
+Pedido da Suelen: _"no fluxo de trabalho em todos os perfis, na opção
 contratar criação de artes, independente do valor pago no pedido, entra
 em pedidos com o status 'pedido em verificação', ficando depois da etapa
-3 'pagamento confirmado'."*
+3 'pagamento confirmado'."_
 
 - **Fluxo com criação de arte (12 etapas):** 1 Aguardando pagamento →
   2 Pago 50% → 3 Pagamento confirmado → **4 Pedido em verificação** →
@@ -1074,10 +1074,10 @@ em pedidos com o status 'pedido em verificação', ficando depois da etapa
 
 ## 26. Lista de pedidos: seleção em massa, ordenação e cards compactos
 
-Pedido da Suelen: *"em pedidos, adicionar a opção para selecionar todos
+Pedido da Suelen: _"em pedidos, adicionar a opção para selecionar todos
 os pedidos de um status selecionado e ter as opções de excluir, ordenar
 por data, nome, e diminuir mais um pouco os cards para caber mais em
-página"*.
+página"_.
 
 - **Selecionar todos de um status:** filtre pelo status desejado e marque
   **"Selecionar todos de '<status>'"** — marca todos os pedidos exibidos
@@ -1106,8 +1106,8 @@ página"*.
 
 ## 27. Limpar carrinho e limpar notificações lidas
 
-Pedido da Suelen: *"precisamos adicionar a opção de limpar pedidos do
-carrinho e notificação do sininho após ler mensagem"*.
+Pedido da Suelen: _"precisamos adicionar a opção de limpar pedidos do
+carrinho e notificação do sininho após ler mensagem"_.
 
 - **Limpar carrinho:** botão **"Limpar carrinho"** ao lado de
   "Seu carrinho / Itens do pedido" no formulário (cliente, atendente,
@@ -1128,12 +1128,12 @@ carrinho e notificação do sininho após ler mensagem"*.
 
 ## 28. Selecionar itens do carrinho, valor do pedido, R2 e código por e-mail/WhatsApp
 
-Pedidos da Suelen: *"antes de tudo, coloque opção de selecionar
-adicionados para remover do carrinho"*, *"vamos fazer esse passo a passo
-comigo para ativar o R2 — já cadastrei o R2"*, *"um pedido não pode ser
-registrado se for igual ou menor que 0"* e *"vamos configurar o e-mail
+Pedidos da Suelen: _"antes de tudo, coloque opção de selecionar
+adicionados para remover do carrinho"_, _"vamos fazer esse passo a passo
+comigo para ativar o R2 — já cadastrei o R2"_, _"um pedido não pode ser
+registrado se for igual ou menor que 0"_ e _"vamos configurar o e-mail
 para chegar os códigos de verificação, e também com opção para chegar o
-código por WhatsApp utilizando WAHA"*.
+código por WhatsApp utilizando WAHA"_.
 
 ### 28.1 Selecionar itens adicionados para remover do carrinho
 
@@ -1402,7 +1402,7 @@ somente quando ela escrever `PUBLICAR`**.
 Ambiente dev criado na Cloudflare gratuita, separado da produção:
 
 | Recurso | Dev | Produção |
-| --- | --- | --- |
+| --------------- | --------------------------- | -------------------------------- |
 | Worker | `cardgraf-sistema-dev` | `cardgraf-sistema` |
 | Banco D1 | `cardgraf-db-dev` | `cardgraf-db` |
 | Bucket R2 | `cardgraf-arquivos-dev` | `cardgraf-arquivos` |
@@ -1429,6 +1429,7 @@ Ambiente dev criado na Cloudflare gratuita, separado da produção:
   `env.APP_NAME ("CardGraf SG (dev)")`. O aviso de que as vars de e-mail
   do topo não existem em `env.dev.vars` é esperado: e-mail fica
   desligado no dev.
+
 - Publicar no dev: `npx wrangler deploy --env dev`. Nunca usar o deploy
   sem `--env dev` sem a palavra `PUBLICAR` da Suelen.
 - O catálogo padrão de produtos pode ser semeado pelo próprio sistema no
@@ -1697,6 +1698,20 @@ há teste com D1/R2 reais da Cloudflare, consulta de CEP real
 Nenhuma dependência nova foi instalada (custo zero) e produção não foi
 tocada: é só teste e documentação, na branch `dev`.
 
+**Rodada agendada de 25/12/2026:** a conferência das rotas do dia
+confirmou **98 rotas** (14 novas desde 23/12: Fase 2, Fase 3 Rodadas
+3A e 3B, já com casos completos), sem erro conhecido novo. Rodaram
+de verdade: `npm run test:integracao` (**192 testes** em 23
+arquivos), `npm run check` (typecheck, lint, **547 testes** em 58
+arquivos e build) e `npm run test:fumaca` no link dev, só leitura
+(21 conferências), com canais desligados e rota protegida barrando
+visitante. A fumaça prova o dev publicado até a Rodada 3A; a Rodada
+3B segue só na branch `dev`, aguardando publicação só no dev. Só
+documentação foi atualizada; nenhum código mudou, nada foi publicado
+e produção não foi tocada. Não foram testados: leitura visual/logada
+no aparelho, D1/R2 reais além da fumaça pública, consulta real de
+CEP e envio real de e-mail/WhatsApp.
+
 **Rodada agendada de 23/12/2026:** a conferência das rotas do dia
 confirmou as mesmas **84 rotas** (nenhuma nova ou alterada desde a
 Rodada 8B da Fase 1), sem erro conhecido novo. Rodaram de verdade:
@@ -1756,7 +1771,6 @@ foram testados nesta rodada: leitura visual/logada no aparelho, D1/R2
 reais além da fumaça pública do dev, consulta real de CEP e envio real
 de e-mail/WhatsApp. Nenhum código mudou, nada foi publicado e produção
 não foi tocada.
-
 
 ## 40. Passo 7 — correções pequenas (15/12/2026)
 
@@ -1851,7 +1865,6 @@ pagamento" com histórico e estorno na Rodada 3 (§43).
 Produção continua com o comportamento antigo até a Suelen escrever
 `PUBLICAR` (aí: backup antes, CI verde, migrations V13/V14 listadas e
 conferência no ar).
-
 
 ## 42. Passo 8, Rodada 2 — tabela de pagamentos (15/12/2026)
 
@@ -2043,7 +2056,7 @@ expõe essa contagem por rota); linhas lidas/escritas do dia vieram
 das métricas do D1.
 
 | O que foi medido | Resultado | Teto gratuito | Leitura |
-| --- | --- | --- | --- |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Login (10 logins seguidos no dev) | CPU p50 **39,7 ms**, p90 57,4 ms, p99 64,9 ms; parede mediana ~0,70 s no lote e 220 ms nos 5 primeiros | CPU **10 ms/invocação** | ⚠️ **Acima do teto**: PBKDF2 de 100 mil iterações. Funcionou (0 erros), mas a Cloudflare admite só alguma folga ocasional; é o primeiro limite a apertar. 2 consultas D1 por login |
 | Requisições do dev no dia da medição | 177 com sucesso + 4 desconectadas pelo cliente; CPU geral p50 4,4 ms, p99 57,4 ms | **100 mil/dia na conta toda** | Folga enorme hoje; o risco é crescimento (sininho/assets), não o uso atual |
 | Consultas por requisição (local, mesmo código) | login 2; aparência 1; produtos 2; lista de pedidos 3 (vazia) a 6 (com pedido de 50 itens); resumo 2; clientes 4; sininho 3; lista de notificações 5; detalhe do pedido grande 5; pagamentos 3 | D1: **5 milhões de linhas lidas/dia** e **100 mil escritas/dia** (conta toda) | Sem N+1 nas telas principais. Autenticação relê o usuário no D1 em toda chamada logada (revogação imediata) e entra nessa conta |
@@ -2208,7 +2221,6 @@ de código e rota protegida sem login. Detalhe em `docs/OPERACAO.md`
 §8 e no CHANGELOG. Continua pendente o teste visual/logado da Suelen
 no aparelho dela; o Passo 11 não começou nesta rodada.
 
-
 ## 46. Cadastro menor do cliente (20/12/2026, só no dev)
 
 Decisão da Suelen após ver as 3 recomendações da
@@ -2318,7 +2330,7 @@ Organização do código, **sem mudar comportamento nem tela**: o arquivo
 dividido por assunto, com os corpos dos métodos movidos na íntegra:
 
 | Arquivo | Linhas | O que guarda |
-| --- | ---: | --- |
+| ------------------------------ | -----: | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `orders.service.ts` | 139 | Fachada `OrdersService`: mesmo construtor e mesmos métodos que rotas e testes já usavam; só delega |
 | `pedidos-criar.service.ts` | 504 | Criar pedido: cálculo no servidor, entradas, arte contratada, idempotência, gravação atômica e avisos |
 | `pedidos-status.service.ts` | 642 | Listar/obter, atualizar eixos produção × pagamento (travas de arte/sinal), excluir individual e em lote, clientes e resumo |
@@ -2351,7 +2363,7 @@ CEP, validações e envio continuam no `FormularioPedido.tsx`, que passa
 tudo aos blocos por props:
 
 | Arquivo | Linhas | O que guarda |
-| --- | ---: | --- |
+| ------------------------------- | -----: | ---------------------------------------------------------------------------------------------------------------------------------- |
 | `FormularioPedido.tsx` | 834 | Estado do formulário, cálculo/prévia, CEP, envio (idempotência), cabeçalho do cliente, fluxo, observações, resumo e pop-up de arte |
 | `FormularioPedidoItens.tsx` | 417 | Carrinho item a item: cards compactos, seleção/remoção, produto/variação, banner/adesivo por m² e quantidade |
 | `FormularioPedidoPagamento.tsx` | 283 | Sinal/valor manual, parcela única, caixas total/1ª/2ª entrada e seletor de forma/parcelas |
@@ -2389,7 +2401,7 @@ responsividade idênticos). Estado, navegação e regras de perfil
 continuam no `App.tsx`, que passa tudo por props:
 
 | Arquivo | Linhas | O que guarda |
-| --- | ---: | --- |
+| --------------------------- | -----: | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `App.tsx` | 567 | Estado (usuário, abas, carrinho, prévia, busca/categoria), navegação por perfil, itens do menu, ações do rodapé, tema e composição da casca |
 | `components/TopoApp.tsx` | 415 | Faixa do topo, logomarca clicável, busca, entrar/perfil, carrinho no topo, sininho, menu hambúrguer, linha de categorias com dropdown e barra da prévia |
 | `components/TelasApp.tsx` | 303 | Telas/rotas por perfil (prévia visitante/cliente, visitante, cliente e abas da equipe, incl. Personalizar) com o mesmo code splitting (`React.lazy`) de antes |
@@ -2583,7 +2595,6 @@ estado civil no aparelho da dona. Produção intocada até a Suelen
 escrever `PUBLICAR`.
 Link de teste: https://cardgraf-sistema-dev.cardgraf-sg.workers.dev
 
-
 ## 55. Fase 1, Rodada 5 — arte por produto editável (21/12/2026, só no dev)
 
 Decisão da Suelen: os valores da arte por produto são editados por ela
@@ -2624,7 +2635,6 @@ dev com contagens conferidas antes/depois, publicação só no dev e
 fumaça verde. Não testado: editar a arte no painel/cadastro e contratar
 no aparelho da dona. Produção intocada até a Suelen escrever `PUBLICAR`.
 Link de teste: https://cardgraf-sistema-dev.cardgraf-sg.workers.dev
-
 
 ## 56. Fase 1, Rodada 6 — restaurar padrão do Personalizar com desfazer (21/12/2026, só no dev)
 
@@ -2849,7 +2859,6 @@ campos novos, e `/api/orders` sem login responde 401. Não testado
 logada no aparelho da dona. Produção intocada.
 Link de teste: https://cardgraf-sistema-dev.cardgraf-sg.workers.dev
 
-
 ## 59. Fase 1, Rodada 8B — acabamentos configuráveis (22/12/2026, publicada só no dev)
 
 Decisões aprovadas pela Suelen: **6A** (estrutura vazia, sem seed),
@@ -2907,7 +2916,7 @@ Produção intocada até a Suelen escrever `PUBLICAR`.
    base; depois os acabamentos, que ficam **fora da faixa e fora do
    desconto geral**; por último a criação de arte, também sem
    desconto. Total do pedido = subtotal − descontos (faixas + geral)
-   + acabamentos + arte. Formas de cobrança do acabamento:
+   - acabamentos + arte. Formas de cobrança do acabamento:
    **linha** = preço × quantidade própria da linha, uma vez por linha
    do carrinho; **unidade** = preço × peças × quantidade por peça;
    **m²** = preço por m² × área cobrada exata das peças × quantidade
@@ -3087,13 +3096,12 @@ Produção intocada; publicação somente no dev.
    Suelen (Meus pedidos simplificado, aba de abandonados, recuperar,
    opt-out e seção do Personalizar).
 
-
 ## 63. Permissões por perfil personalizado (Fase 3, Rodada 3A; 25/12/2026, branch dev)
 
 Rodada aprovada pela Suelen com todas as decisões A recomendadas.
 Produção intocada; publicação somente no dev. A Rodada 3B
-(senha + recibo de retirada) continua aprovada e pendente como
-próxima rodada.
+(senha + recibo de retirada) foi implementada em seguida e está
+descrita no §64.
 
 1. **Modelo.** O tipo-base da conta continua sendo administradora,
    atendente, designer ou cliente, porque ele sustenta regras que não
@@ -3156,3 +3164,84 @@ próxima rodada.
    `integracao/fase3-rodada3a.test.ts`. Falta o teste visual/logado no
    aparelho da Suelen: editar perfil personalizado e entrar como
    atendente/designer/perfil personalizado conferindo menu e ações.
+
+## 64. Senha temporária e recibo assinado (Fase 3, Rodada 3B; 25/12/2026, branch dev)
+
+Rodada aprovada pela Suelen com todas as decisões A. Publicação
+somente no dev; produção intocada até ela escrever `PUBLICAR`.
+
+1. **Recuperação de senha.** A conta é localizada pelo e-mail
+   verificado e o código de 6 dígitos vai pelo canal escolhido: e-mail
+   Brevo quando ativo ou WhatsApp cadastrado quando o WAHA do sistema
+   estiver ativo. Canal inativo é avisado com honestidade, sem fingir
+   reenvio; canal ativo responde de forma genérica, sem revelar se a
+   conta existe e sem prometer entrega absoluta se o provedor falhar.
+   O canal escolhido é estrito: escolher WhatsApp sem número
+   cadastrado não faz o código cair silenciosamente no e-mail (e o
+   contrário também não). Mostrar/ocultar senha continua em login,
+   cadastro, redefinição, Meu perfil e nos campos administrativos.
+2. **Redefinir senha de outra pessoa.** Em Perfis, a ação separada
+   “Redefinir senha” só funciona para administradora (permissão
+   sensível `pessoas.redefinir_senha`, sem delegar). Ela confirma como
+   conferiu a identidade, escreve o motivo e define uma senha
+   temporária. As sessões antigas são revogadas, a pessoa é avisada
+   pelos canais disponíveis **sem a senha** e, no próximo login, só
+   consegue usar o sistema depois de trocar a temporária por uma
+   definitiva diferente. A edição geral do perfil não troca mais
+   senha — o desvio pelo formulário antigo foi fechado no servidor.
+   Conta criada pela administradora também nasce com senha temporária
+   e troca obrigatória no primeiro acesso. A administradora principal
+   não é redefinida por outra pessoa pelo painel. Cada redefinição
+   fica na auditoria visível para quem pode redefinir: quem fez, para
+   quem, quando, método de identidade e motivo — nunca a senha.
+3. **Entrega com assinatura.** Ao marcar **Entregue**, a tela pede
+   quem recebeu, documento opcional e a assinatura desenhada na tela
+   (celular, tablet ou mouse), com limpar/desfazer. O documento fica
+   guardado e exibido só mascarado. O servidor registra data/hora,
+   funcionário que entregou, quem recebeu e se foi retirada ou
+   entrega no endereço (balcão com nome/endereço congelados no ato).
+   Marcar entregue pelo status genérico, sem esse fluxo, é recusado.
+   Saldo pendente não bloqueia a entrega, mas o recibo mostra o falta
+   pagar com clareza: assinar confirma o recebimento, não a quitação.
+4. **Recibo em PDF.** Gera automaticamente ao entregar, com
+   identificação CardGraf, pedido, cliente/contatos, itens,
+   quantidades, variações, medidas, acabamentos, arte, valores, pago
+   confirmado, pendente/estornado, falta pagar, entrega/retirada,
+   funcionário, quem recebeu, assinatura e código de conferência.
+   Fica um recibo vigente por pedido, guardado no R2 com hash SHA-256
+   e registro de geração; clique duplo, retry e concorrência não
+   duplicam (chave de idempotência + unicidade no banco). Correção
+   cria **nova versão** com motivo e nova assinatura, preservando a
+   anterior como substituída — PDF assinado nunca é sobrescrito.
+   Pedido com recibo não é excluído, para o histórico não sumir.
+5. **Download e e-mail.** Equipe baixa com `pedidos.recibo_gerar` e
+   reenvia com `pedidos.recibo_enviar` (permissões da Rodada 3A, agora
+   em uso de verdade); o cliente dono baixa o próprio recibo. O
+   e-mail automático só sai com e-mail verificado, aceite LGPD e canal
+   ativo, pela fila com dedupe por pedido + versão + canal e o PDF
+   exato conferido pelo hash antes de anexar. Sem e-mail/LGPD/canal,
+   fica registrado “não enviado” com o motivo — nada é fingido.
+   Reenvio manual é uma nova tentativa registrada, não um recibo novo.
+   No dev os canais seguem desligados: nenhuma mensagem real sai.
+6. **Pedido antigo já entregue.** Sem recibo, ele pode ser gerado sob
+   demanda pedindo quem recebeu e a assinatura; a data de entrega só
+   entra se a equipe informar — sem informação, o recibo diz “não
+   registrado”, sem inventar dado. A data da assinatura é separada.
+7. **Migration e rotas.** V23 aditiva no D1 e no Postgres
+   (`must_change_password`/`password_changed_at`, campos de entrega no
+   pedido, `order_receipts` e `security_audit_log`), aplicada somente
+   no D1 dev. Seis rotas novas (`POST /api/users/:id/reset-password`,
+   `POST /api/orders/:id/deliver`, `GET /api/orders/:id/receipt`,
+   `GET /api/orders/:id/receipt/download`,
+   `POST /api/orders/:id/receipt/resend-email` e
+   `POST /api/orders/:id/receipt/versions`), totalizando **98 rotas**,
+   com exemplos no Postman.
+8. **Testes.** Integração em `integracao/fase3-rodada3b.test.ts`:
+   canal desligado/ativo/falha e canal estrito, código, redefinição
+   administrativa com identidade/motivo/auditoria, sessão revogada,
+   troca obrigatória antes de usar o sistema, entregar duas vezes e
+   concorrência sem duplicar, PDF/hash/R2, download por dono/equipe/
+   outro cliente, e-mail com dedupe/reenvio e pedido antigo sem
+   inventar dados. Falta o teste no aparelho da Suelen: redefinir
+   senha, entrar com a temporária, trocar, marcar entregue assinando
+   na tela, baixar o recibo e reenviar o e-mail.

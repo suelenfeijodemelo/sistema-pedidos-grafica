@@ -1,7 +1,10 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
 import { ApiError } from '../services/apiClient';
 import { classeModal, classeModalFundo } from './ui';
-import { adicionarToastSemDuplicar } from '../utils/sessao-expirada';
+import {
+  CODIGO_TROCA_SENHA_OBRIGATORIA,
+  adicionarToastSemDuplicar,
+} from '../utils/sessao-expirada';
 
 /**
  * Avisos ao usuário: toast para sucesso/erro comum e modal para erro
@@ -82,6 +85,9 @@ export function ToastsProvider({ children }: { children: ReactNode }) {
               mensagem:
                 falha instanceof Error ? falha.message : 'Algo deu errado. Tente novamente.',
             };
+      // Senha temporária: o App já leva à tela de troca obrigatória;
+      // toast/modal por cima só atrapalharia (e repetiria a cada chamada).
+      if (toast.codigo === CODIGO_TROCA_SENHA_OBRIGATORIA) return;
       if (toast.codigo && CODIGOS_MODAL.has(toast.codigo)) {
         setModal(toast);
       } else {

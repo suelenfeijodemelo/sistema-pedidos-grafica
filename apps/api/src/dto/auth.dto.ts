@@ -138,7 +138,13 @@ export const atualizarMeuPerfilSchema = z.object({
   // reverificação é POST /auth/me/email-change. Admin enviando o
   // próprio e-mail aqui = confirmação manual (compatibilidade).
   email: emailSchema.optional(),
-  whatsapp: z.string().trim().max(30).refine(whatsappBrValido, 'Informe um WhatsApp válido com DDD, ex.: (81) 99999-9999.').nullable().optional(),
+  whatsapp: z
+    .string()
+    .trim()
+    .max(30)
+    .refine(whatsappBrValido, 'Informe um WhatsApp válido com DDD, ex.: (81) 99999-9999.')
+    .nullable()
+    .optional(),
   address: z.string().trim().max(300).nullable().optional(),
   // Até 2 endereços, editáveis sempre (regra/tetos no service).
   addresses: z
@@ -182,6 +188,10 @@ export interface UsuarioDto {
   accessProfileName: string | null;
   isPrimaryAdmin: boolean;
   permissions: PermissaoChave[];
+  /** Senha temporária: precisa trocar antes de usar o sistema (V23). */
+  mustChangePassword: boolean;
+  /** Quando a senha atual foi definida (nulo em conta antiga). */
+  passwordChangedAt: string | null;
   whatsapp: string | null;
   address: string | null;
   document: string | null;
@@ -213,6 +223,8 @@ export function usuarioDto(u: {
   accessProfileName?: string | null;
   isPrimaryAdmin?: number | boolean;
   permissions?: PermissaoChave[];
+  mustChangePassword?: number | boolean;
+  passwordChangedAt?: string | null;
   whatsapp?: string | null;
   address?: string | null;
   document?: string | null;
@@ -241,6 +253,8 @@ export function usuarioDto(u: {
     accessProfileName: u.accessProfileName ?? null,
     isPrimaryAdmin: u.isPrimaryAdmin === true || u.isPrimaryAdmin === 1,
     permissions: u.permissions ?? [],
+    mustChangePassword: u.mustChangePassword === true || u.mustChangePassword === 1,
+    passwordChangedAt: u.passwordChangedAt ?? null,
     whatsapp: u.whatsapp ?? null,
     address: u.address ?? null,
     document: u.document ?? null,

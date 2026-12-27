@@ -20,7 +20,7 @@ funcionários (administradora, atendente e designer gráfico) e clientes podem f
 ![Testes](https://img.shields.io/badge/testes-Vitest-6E9F18?logo=vitest&logoColor=white)
 
 |                     |                                                                                                                     |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Demonstração**    | https://cardgraf-sistema.cardgraf-sg.workers.dev (visitante vê boas-vindas e catálogo; concluir pedido exige login) |
 | **Ambiente dev**     | https://cardgraf-sistema-dev.cardgraf-sg.workers.dev (branch `dev`; recursos próprios, sem e-mail/WhatsApp e sem dados de clientes) |
 | **Regras de trabalho** | [docs/REGRAS.md](docs/REGRAS.md) — custo zero, até 3 itens por rodada, dev primeiro, produção só com `PUBLICAR` (backup + CI verde + migrations listadas antes) e relatório final obrigatório com CHANGELOG atualizado |
@@ -428,6 +428,23 @@ o pedido (não dá para se passar por outro cliente).
   `VALIDACAO` genérico — a mensagem diz o campo inválido — e excluir
   cliente/funcionário remove só a conta de acesso, preservando pedidos
   e ficha (desvinculados), sem `ERRO_INTERNO` de chave estrangeira.
+
+- **Senha temporária e recibo assinado** (manual §64, Fase 3,
+  Rodada 3B, 25/12/2026, branch dev): recuperação pelo e-mail
+  verificado com código por Brevo ativo ou WhatsApp cadastrado (WAHA
+  do sistema ativo), canal escolhido estrito e honesto quando
+  inativo; redefinição em Perfis só da administradora, com identidade
+  confirmada + motivo, senha temporária, sessões revogadas, aviso sem
+  a senha, auditoria visível e troca obrigatória no próximo login
+  (conta criada pela adm também nasce temporária). Marcar Entregue
+  pede quem recebeu + assinatura desenhada na tela (documento
+  opcional só mascarado) e gera recibo em PDF com itens/valores/pago/
+  falta pagar/entrega/assinatura/código de conferência, um vigente
+  por pedido no R2 com hash, sem duplicar em clique duplo/
+  concorrência, correção como nova versão com histórico, download
+  por equipe com permissão ou cliente dono e e-mail pela fila com
+  dedupe (sem e-mail verificado/LGPD/canal = não enviado com motivo).
+  Migration V23 e 6 rotas novas (98 no total).
 
 - **Permissões por perfil personalizado** (manual §63, Fase 3,
   Rodada 3A, 25/12/2026, branch dev): perfis de acesso editáveis só
@@ -842,7 +859,7 @@ aplicados em ordem e registrados no banco — igual no local, no Docker e em
 produção. Nunca se edita migration aplicada; cria-se a próxima.
 
 | Migration | Conteúdo                                                                  |
-| --------- | ------------------------------------------------------------------------- |
+| --------- | --------------------------------------------------------------------------- |
 | `V1`      | Estrutura inicial (usuários, produtos, pedidos, itens, arquivos, status)  |
 | `V2`      | Índices de performance                                                    |
 | `V3`      | Fase 2: clientes, duas entradas/parcelas, arte, retirada, variações, LGPD |
@@ -865,7 +882,7 @@ produção. Nunca se edita migration aplicada; cria-se a próxima.
 | `V20`     | Acabamentos configuráveis e retrato no item, sem seed (Fase 1, Rodada 8B)  |
 | `V21`     | Abandonados/recuperação: carimbo, recuperação manual e opt-out (Fase 2)    |
 | `V22`     | Perfis de acesso, permissões, exceções e auditoria (Fase 3, Rodada 3A)     |
-
+| `V23`     | Senha temporária, entrega assinada, recibos e auditoria (Fase 3, Rodada 3B) |
 
 ```bash
 npm run db:migrate:local          # aplicar no banco local
@@ -986,10 +1003,10 @@ sem banco. Além deles, os **testes de integração**
 [`docs/TESTES.md`](docs/TESTES.md)) chamam a aplicação Hono de verdade
 sobre **SQLite real** (adaptador local, migrations versionadas, sem mocks
 de repositório): um guarda-chuva falha se existir rota da API sem teste,
-todas as 92 rotas têm casos completos por perfil (conta/acesso,
+todas as 98 rotas têm casos completos por perfil (conta/acesso,
 catálogo/status, pedidos/pagamento/arte/anexos/exclusão/responsáveis
 por etapa, personalização/restaurar padrão/pontos/clientes,
-notificações, CEP, acabamentos, abandonados/recuperação e permissões), incluindo fluxos
+notificações, CEP, acabamentos, abandonados/recuperação, permissões, senha temporária e recibo assinado), incluindo fluxos
 ponta a ponta com e sem criação de arte, e o guarda-chuva de cobertura
 falha se rota nova entrar sem teste. Depois de publicar no dev,
 `npm run test:fumaca` confere o link publicado com poucas requisições
@@ -1011,6 +1028,16 @@ com o D1/R2 reais da Cloudflare (a integração usa SQLite local real e a
 consulta de CEP é substituída por resposta falsa); a validação visual
 continua manual no link publicado, com a fumaça conferindo que ele
 responde.
+
+Na rodada agendada de testes de **25/12/2026**, o guarda-chuva
+confirmou **98 rotas** (14 novas desde 23/12: Fase 2 e Fase 3
+Rodadas 3A/3B, já com casos completos), sem erro conhecido novo:
+integração com **192 testes** em 23 arquivos, `npm run check` com
+**547 testes** em 58 arquivos e fumaça verde no dev (21
+conferências, só leitura). A fumaça prova o dev publicado até a
+Rodada 3A; a 3B segue só na branch `dev`. Foi só teste e
+documentação; nenhum código mudou, nada foi publicado e produção
+não foi tocada.
 
 Na rodada agendada de testes de **23/12/2026**, o guarda-chuva
 confirmou as mesmas **84 rotas** (nenhuma nova ou alterada desde a
@@ -1122,7 +1149,7 @@ Passo a passo completo na seção 9 de [INSTALACAO.md](docs/INSTALACAO.md). Resu
 ## Decisões técnicas e trade-offs
 
 | Decisão                                                | Alternativa considerada                  | Por quê / custo aceito                                                                                                                                                                                                                                                                                                                                                           |
-| ------------------------------------------------------ | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ------------------------------------------------------------------------------------ | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Hono** na API                                        | Express / NestJS                         | Hono roda nativo no Worker e é leve de ler; perde-se o ecossistema/middleware do Express e a estrutura opinativa do Nest — compensado pelas camadas próprias.                                                                                                                                                                                                                    |
 | **D1 (SQLite) em produção**                            | PostgreSQL gerenciado                    | Custo zero e operação simples na Cloudflare; SQLite limita concorrência de escrita — aceitável no volume de uma gráfica. O modo local com Postgres mantém a porta aberta.                                                                                                                                                                                                        |
 | **Camadas + interfaces de repositório**                | Rotas chamando o banco direto            | Mais arquivos, mas regras testáveis com mock e troca de banco (D1/SQLite/Postgres) sem tocar nos services.                                                                                                                                                                                                                                                                       |
@@ -1149,7 +1176,7 @@ Passo a passo completo na seção 9 de [INSTALACAO.md](docs/INSTALACAO.md). Resu
   por código de e-mail existe (manual §21).
 - **Frete não é calculado** (entrega é combinada; retirada usa pontos
   cadastrados).
-- **Testes**: unitários de domínio/services e integração das 92 rotas
+- **Testes**: unitários de domínio/services e integração das 98 rotas
   da API com SQLite real (sem mocks de repositório, `docs/TESTES.md`);
   falta suíte end-to-end no navegador e teste com D1/R2 reais além da
   fumaça pública do ambiente dev.
@@ -1284,7 +1311,6 @@ online da qual o sistema é a ferramenta de pedidos e orçamentos. Código
 exposto como portfólio de desenvolvimento Node/TypeScript (backend) e
 React/TypeScript (frontend); dados reais de clientes e segredos não fazem
 parte do repositório.
-
 
 ## Pontos de retirada (só administradora)
 

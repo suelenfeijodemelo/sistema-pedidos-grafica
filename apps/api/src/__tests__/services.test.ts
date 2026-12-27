@@ -153,6 +153,8 @@ describe('UsersService/AuthService — perfis', () => {
     recoveryOptOutAt: null,
     recoveryOptOutById: null,
     recoveryOptOutByName: null,
+    mustChangePassword: 0,
+    passwordChangedAt: null,
     createdAt: 'x',
     ...extra,
   });

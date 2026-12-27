@@ -23,6 +23,7 @@ import { hashCodigo } from '../../security/auth';
 
 export const SEGREDO_TESTE = 'segredo-so-dos-testes-de-integracao';
 export const SENHA_TESTE = 'senha-falsa-123';
+export const SENHA_TEMPORARIA_TESTE = 'temporaria-falsa-123';
 
 const aqui = path.dirname(fileURLToPath(import.meta.url));
 const pastaMigrations = path.resolve(aqui, '../../../migrations');
@@ -98,7 +99,11 @@ export interface AmbienteTeste {
   ) => Promise<RespostaTeste>;
   /** Cria a administradora pelo setup real e devolve sessão + dados. */
   criarAdmin: () => Promise<{ token: string; user: Record<string, unknown> }>;
-  /** Cria perfil pelo painel da adm (POST /api/users) e já faz login. */
+  /**
+   * Cria perfil pelo painel da adm (POST /api/users), entra com a
+   * senha temporária, cumpre a troca obrigatória da Rodada 3B e
+   * devolve a sessão liberada já com SENHA_TESTE como definitiva.
+   */
   criarPerfil: (
     tokenAdmin: string,
     perfil: 'admin' | 'atendente' | 'designer' | 'cliente',
@@ -230,7 +235,7 @@ export function criarAmbiente(opcoesAmbiente: { semArmazenamento?: boolean } = {
           name: `Pessoa ${perfil} ${contadorPerfil}`,
           username,
           email,
-          password: SENHA_TESTE,
+          password: SENHA_TEMPORARIA_TESTE,
           role: perfil,
           // Cadastro real de cliente exige WhatsApp (manual §46): o
           // perfil de teste nasce com contato ÚNICO por pessoa (mesmo
@@ -243,13 +248,25 @@ export function criarAmbiente(opcoesAmbiente: { semArmazenamento?: boolean } = {
         },
       });
       if (r.status !== 201) throw new Error(`criar perfil falhou: ${r.status} ${r.texto}`);
-      const sessao = await login(username);
-      if (sessao.status !== 200 || !sessao.corpo.data?.token) {
-        throw new Error(`login do perfil falhou: ${sessao.status} ${sessao.texto}`);
+      const sessaoTemporaria = await login(username, SENHA_TEMPORARIA_TESTE);
+      if (sessaoTemporaria.status !== 200 || !sessaoTemporaria.corpo.data?.token) {
+        throw new Error(
+          `login temporário do perfil falhou: ${sessaoTemporaria.status} ${sessaoTemporaria.texto}`,
+        );
+      }
+      const troca = await chamar('POST', '/api/auth/change-password', {
+        token: sessaoTemporaria.corpo.data.token,
+        corpo: { currentPassword: SENHA_TEMPORARIA_TESTE, newPassword: SENHA_TESTE },
+      });
+      if (troca.status !== 200 || !troca.corpo.data?.token) {
+        throw new Error(`troca obrigatória do perfil falhou: ${troca.status} ${troca.texto}`);
       }
       return {
-        token: sessao.corpo.data.token,
-        user: (r.corpo.data?.user ?? {}) as Record<string, unknown>,
+        token: troca.corpo.data.token,
+        user: {
+          ...((r.corpo.data?.user ?? {}) as Record<string, unknown>),
+          mustChangePassword: false,
+        },
         username,
         email,
       };

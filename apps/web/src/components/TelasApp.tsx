@@ -132,6 +132,8 @@ export function TelasApp({
     role: 'cliente',
     canDelete: false,
     lgpdAcceptedAt: 'previa',
+    mustChangePassword: false,
+    passwordChangedAt: null,
   };
 
   return (

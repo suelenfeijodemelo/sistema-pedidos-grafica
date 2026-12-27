@@ -1,5 +1,13 @@
 import { z } from 'zod';
-import type { orderFiles, orderItemFinishes, orderItems, orders, payments } from '../db/schema';
+import type {
+  orderFiles,
+  orderItemFinishes,
+  orderItems,
+  orderReceipts,
+  orders,
+  payments,
+} from '../db/schema';
+import { ASSINATURA_LIMITES } from '../domain/recibo';
 import { orderItemFinishDto, type OrderItemFinishDto } from './finishes.dto';
 
 export type { OrderItemFinishDto } from './finishes.dto';
@@ -282,6 +290,143 @@ export const estornarPagamentoSchema = z.object({
 });
 export type EstornarPagamentoDto = z.infer<typeof estornarPagamentoSchema>;
 
+/**
+ * Entrega com recibo assinado (Rodada 3B). A assinatura é vetor:
+ * traços de pontos normalizados 0..1 desenhados na tela. O servidor
+ * valida tetos/comprimento, canonicaliza e resume em hash — imagem
+ * de assinatura nunca é aceita nem gravada. Documento do recebedor
+ * é opcional e só o mascarado é gravado/exibido.
+ */
+const pontoAssinaturaSchema = z.object({
+  x: z
+    .number({ message: 'Assinatura inválida: ponto sem coordenada x.' })
+    .finite('Assinatura inválida: coordenada fora do desenho.')
+    .min(0, 'Assinatura inválida: coordenada fora do desenho.')
+    .max(1, 'Assinatura inválida: coordenada fora do desenho.'),
+  y: z
+    .number({ message: 'Assinatura inválida: ponto sem coordenada y.' })
+    .finite('Assinatura inválida: coordenada fora do desenho.')
+    .min(0, 'Assinatura inválida: coordenada fora do desenho.')
+    .max(1, 'Assinatura inválida: coordenada fora do desenho.'),
+});
+export const assinaturaReciboSchema = z
+  .object({
+    strokes: z
+      .array(
+        z
+          .array(pontoAssinaturaSchema, {
+            message: 'Assinatura inválida: traço sem pontos.',
+          })
+          .min(1, 'Assinatura inválida: traço vazio.')
+          .max(
+            ASSINATURA_LIMITES.maxPontosPorTraco,
+            'Assinatura grande demais. Assine de novo, com traço mais simples.',
+          ),
+        { message: 'Peça para o recebedor assinar para gerar o recibo.' },
+      )
+      .min(1, 'Peça para o recebedor assinar para gerar o recibo.')
+      .max(
+        ASSINATURA_LIMITES.maxTracos,
+        'Assinatura com traços demais. Assine de novo, com traço mais simples.',
+      ),
+  })
+  .refine(
+    (assinatura) =>
+      assinatura.strokes.reduce((soma, traco) => soma + traco.length, 0) <=
+      ASSINATURA_LIMITES.maxPontosTotal,
+    'Assinatura grande demais. Assine de novo, com traço mais simples.',
+  );
+const baseReciboSchema = {
+  // Obrigatório na entrega normal e na correção; no retroativo de
+  // pedido antigo já entregue pode vir vazio (não inventar recebedor)
+  // — quem decide é o service, que conhece o estado do pedido.
+  receiverName: z.string().trim().max(120).optional().default(''),
+  receiverDocument: z.string().trim().max(30).optional(),
+  signature: assinaturaReciboSchema,
+  idempotencyKey: z
+    .string({ message: 'Chave de idempotência da entrega é obrigatória.' })
+    .trim()
+    .min(8, 'Chave de idempotência da entrega é obrigatória.')
+    .max(128)
+    .regex(/^[A-Za-z0-9._-]+$/, 'Chave de idempotência inválida.'),
+  deliveredAt: z.iso
+    .datetime({ offset: true, message: 'Data/hora da entrega inválida. Use o formato ISO.' })
+    .optional(),
+};
+export const entregarPedidoSchema = z.object({
+  ...baseReciboSchema,
+  correctionReason: z.string().trim().max(500).optional(),
+});
+export type EntregarPedidoDto = z.infer<typeof entregarPedidoSchema>;
+/** Correção = nova versão: motivo + nova assinatura/recebedor. */
+export const novaVersaoReciboSchema = z.object({
+  ...baseReciboSchema,
+  correctionReason: z
+    .string({ message: 'Informe o motivo da correção do recibo.' })
+    .trim()
+    .min(3, 'Informe o motivo da correção do recibo.')
+    .max(500),
+});
+export type NovaVersaoReciboDto = z.infer<typeof novaVersaoReciboSchema>;
+
+/** Registro do e-mail do recibo (fila externa), sem destino interno. */
+export interface EmailReciboDto {
+  status: string;
+  reason: string | null;
+  attempts: number;
+  sentAt: string | null;
+  nextAttemptAt: string | null;
+}
+/**
+ * Resumo do recibo vigente (ou de uma versão do histórico). Nunca
+ * expõe chave do R2, assinatura crua nem documento completo.
+ */
+export interface ReciboResumoDto {
+  id: number;
+  orderId: number;
+  version: number;
+  status: string;
+  verificationCode: string;
+  /** Null = entrega antiga sem data registrada (retroativo). */
+  deliveredAt: string | null;
+  deliveredByName: string;
+  /** Null = recebedor não registrado (retroativo sem nome). */
+  receiverName: string | null;
+  receiverDocumentMasked: string | null;
+  deliveryType: string;
+  pickupPointName: string | null;
+  pickupPointAddress: string | null;
+  signedAt: string | null;
+  generatedAt: string;
+  correctionReason: string | null;
+  email: EmailReciboDto | null;
+}
+export function reciboResumoDto(
+  recibo: typeof orderReceipts.$inferSelect,
+  email: EmailReciboDto | null = null,
+): ReciboResumoDto {
+  return {
+    id: recibo.id,
+    orderId: recibo.orderId,
+    version: recibo.version,
+    status: recibo.status,
+    verificationCode: recibo.verificationCode,
+    // A coluna é NOT NULL (V23); '' é o "não registrado" do
+    // retroativo e sai como null, sem inventar data/recebedor.
+    deliveredAt: recibo.deliveredAt || null,
+    deliveredByName: recibo.deliveredByName,
+    receiverName: recibo.receiverName || null,
+    receiverDocumentMasked: recibo.receiverDocumentMasked,
+    deliveryType: recibo.deliveryType,
+    pickupPointName: recibo.pickupPointName,
+    pickupPointAddress: recibo.pickupPointAddress,
+    signedAt: recibo.signedAt,
+    generatedAt: recibo.generatedAt,
+    correctionReason: recibo.correctionReason,
+    email,
+  };
+}
+
 export const TIPOS_ARQUIVO_PEDIDO = ['layout_aprovacao', 'producao', 'comprovante'] as const;
 export type TipoArquivoPedido = (typeof TIPOS_ARQUIVO_PEDIDO)[number];
 
@@ -437,7 +582,13 @@ export interface PedidoDto extends Omit<
   | 'recoveryOptOutAt'
   | 'recoveryOptOutById'
   | 'recoveryOptOutByName'
+  // Entrega (V23): ids internos não saem; o resumo do recibo
+  // vigente vai em `receipt` e os nomes/datas nos campos abaixo.
+  | 'deliveredById'
+  | 'deliveryReceiptCurrentId'
 > {
+  /** Recibo vigente resumido (Rodada 3B); null sem recibo. */
+  receipt: ReciboResumoDto | null;
   /** Status simplificado do cliente (4.3), sempre presente. */
   clientStatus: StatusCliente;
   /** Interno da equipe (4.5/4.6); ausente p/ cliente/visitante. */
@@ -513,6 +664,7 @@ export function pedidoDto(
   pagamentos?: (typeof payments.$inferSelect)[],
   clientEmail: string | null = null,
   retratosAcabamentos: (typeof orderItemFinishes.$inferSelect)[] = [],
+  recibo: ReciboResumoDto | null = null,
 ): PedidoDto {
   const criadoEm = new Date(pedido.createdAt);
   const arteContratada = pedido.artOption === 'contratar' && !Number.isNaN(criadoEm.getTime());
@@ -544,10 +696,18 @@ export function pedidoDto(
     recoveryOptOutAt: _optOutInterno,
     recoveryOptOutById: _optOutPorInterno,
     recoveryOptOutByName: _optOutNomeInterno,
+    deliveredById: _entreguePorInterno,
+    deliveryReceiptCurrentId: _reciboAtualInterno,
     ...pedidoPublico
   } = comEixos;
   return {
     ...pedidoPublico,
+    // Entrega (V23): pedido antigo/fixture sem os campos = null.
+    deliveredAt: pedido.deliveredAt ?? null,
+    deliveredByName: pedido.deliveredByName ?? null,
+    receiverName: pedido.receiverName ?? null,
+    receiverDocumentMasked: pedido.receiverDocumentMasked ?? null,
+    receipt: recibo,
     clientStatus: statusCliente({
       ...comEixos,
       totalCents: pedido.totalCents,

@@ -102,6 +102,8 @@ class UsuariosMemoria implements UsersRepository {
       recoveryOptOutAt: null,
       recoveryOptOutById: null,
       recoveryOptOutByName: null,
+      mustChangePassword: 0,
+      passwordChangedAt: null,
       createdAt: dados.createdAt,
     };
     this.lista.push(registro);
@@ -197,7 +199,10 @@ describe('cadastro público com verificação de e-mail', () => {
       emailSent: false,
       canaisCodigo: { email: false, whatsapp: false },
       canalCodigo: 'email',
+      canalAtivo: false,
       codigoEnviado: false,
+      mensagem:
+        'O canal escolhido (e-mail) não está ativo no momento, então nenhum código foi enviado por ele. Escolha o outro canal, se estiver disponível, ou fale com a CardGraf.',
     });
     expect(resposta).not.toHaveProperty('token');
     expect(enviados).toHaveLength(0);
@@ -211,6 +216,9 @@ describe('cadastro público com verificação de e-mail', () => {
       emailDeliveryConfigured: false,
       canaisCodigo: { email: false, whatsapp: false },
       canalCodigo: 'email',
+      canalAtivo: false,
+      mensagem:
+        'O canal escolhido (e-mail) não está ativo no momento, então nenhum código foi enviado por ele. Escolha o outro canal, se estiver disponível, ou fale com a CardGraf.',
     });
   });
 
@@ -294,6 +302,9 @@ describe('cadastro público com verificação de e-mail', () => {
       emailDeliveryConfigured: true,
       canaisCodigo: { email: true, whatsapp: false },
       canalCodigo: 'email',
+      canalAtivo: true,
+      mensagem:
+        'Se houver uma conta aguardando confirmação com esse e-mail, um código pode ser enviado pelo canal escolhido. A entrega depende do provedor e pode demorar ou falhar; se não chegar, tente de novo ou fale com a CardGraf.',
     });
     expect(enviados).toHaveLength(1); // cooldown: não reenviou
     await expect(auth.reenviarVerificacao('ninguem@exemplo.com')).resolves.toEqual({
@@ -301,6 +312,9 @@ describe('cadastro público com verificação de e-mail', () => {
       emailDeliveryConfigured: true,
       canaisCodigo: { email: true, whatsapp: false },
       canalCodigo: 'email',
+      canalAtivo: true,
+      mensagem:
+        'Se houver uma conta aguardando confirmação com esse e-mail, um código pode ser enviado pelo canal escolhido. A entrega depende do provedor e pode demorar ou falhar; se não chegar, tente de novo ou fale com a CardGraf.',
     });
     expect(enviados).toHaveLength(1); // e-mail inexistente: mesma resposta, sem envio
 
@@ -414,6 +428,9 @@ describe('recuperação e troca de senha', () => {
       emailDeliveryConfigured: true,
       canaisCodigo: { email: true, whatsapp: false },
       canalCodigo: 'email',
+      canalAtivo: true,
+      mensagem:
+        'Se houver uma conta com esse e-mail verificado, um código de recuperação pode ser enviado pelo canal escolhido. A entrega depende do provedor e pode demorar ou falhar; se não chegar, tente de novo ou fale com a CardGraf.',
     });
     expect(desconhecido).toEqual(conhecido);
     const codigo = codigoDoUltimoEnvio();
@@ -447,6 +464,9 @@ describe('recuperação e troca de senha', () => {
       emailDeliveryConfigured: true,
       canaisCodigo: { email: true, whatsapp: false },
       canalCodigo: 'email',
+      canalAtivo: true,
+      mensagem:
+        'Se houver uma conta com esse e-mail verificado, um código de recuperação pode ser enviado pelo canal escolhido. A entrega depende do provedor e pode demorar ou falhar; se não chegar, tente de novo ou fale com a CardGraf.',
     });
     expect(enviados).toHaveLength(antes);
   });
@@ -755,6 +775,12 @@ describe('fluxo do pedido e prazo após aprovação', () => {
       recoveryOptOutAt: null,
       recoveryOptOutById: null,
       recoveryOptOutByName: null,
+      deliveredAt: null,
+      deliveredById: null,
+      deliveredByName: null,
+      receiverName: null,
+      receiverDocumentMasked: null,
+      deliveryReceiptCurrentId: null,
       createdAt: '2026-12-13T00:00:00Z',
       updatedAt: '2026-12-13T00:00:00Z',
       ...extra,
@@ -901,10 +927,15 @@ describe('fluxo do pedido e prazo após aprovação', () => {
 
   it('mudança de status (inclusive personalizado) notifica com o evento certo', async () => {
     const { service, eventos } = montarOrders(
-      pedidoBase({ status: 'pronto', productionStatus: 'pronto', paymentStatus: 'pago_50' }),
+      pedidoBase({
+        status: 'em_producao',
+        productionStatus: 'em_producao',
+        paymentStatus: 'pago_50',
+        approvedAt: '2026-12-13T00:00:00Z',
+      }),
       true,
     );
-    await service.atualizar(admin, 1, atualizarPedidoSchema.parse({ status: 'entregue' }));
+    await service.atualizar(admin, 1, atualizarPedidoSchema.parse({ status: 'pronto' }));
     await service.atualizar(admin, 1, atualizarPedidoSchema.parse({ status: 'custom:9' }));
     expect(eventos.map((e) => e.tipo)).toEqual(['status_alterado', 'status_alterado']);
   });

@@ -166,6 +166,11 @@ export interface TokenPayload {
   accessProfileName?: string | null;
   isPrimaryAdmin?: boolean;
   /**
+   * Senha temporária (V23): relido do banco a cada requisição; com
+   * true, o middleware só libera GET /api/me e a troca de senha.
+   */
+  mustChangePassword?: boolean;
+  /**
    * Versão da sessão (users.session_version). Trocar/redefinir a senha
    * incrementa a versão no banco e os tokens antigos param de valer.
    * Token emitido antes desta regra não tem `sv` e vale 0 — igual às

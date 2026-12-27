@@ -1,7 +1,12 @@
 import type { Usuario } from '../types';
 import { retryAfterMsDe } from '../utils/sininho';
 import { podeRepetirLeitura } from '../utils/retryLeitura';
-import { EVENTO_SESSAO_EXPIRADA, ehSessaoExpirada } from '../utils/sessao-expirada';
+import {
+  EVENTO_SESSAO_EXPIRADA,
+  EVENTO_TROCA_SENHA_OBRIGATORIA,
+  ehSessaoExpirada,
+  ehTrocaSenhaObrigatoria,
+} from '../utils/sessao-expirada';
 
 /**
  * Cliente HTTP da API REST.
@@ -55,6 +60,12 @@ export function sair() {
  * tela de login, em vez de empilhar erro vermelho sobre erro vermelho.
  */
 function tratarSessaoExpirada(codigo: string | undefined, status: number, tinhaToken: boolean) {
+  if (ehTrocaSenhaObrigatoria(codigo, status, tinhaToken)) {
+    // Senha temporária: mantém a sessão (o token ainda troca a senha)
+    // e avisa o App para mostrar só a tela de troca obrigatória.
+    window.dispatchEvent(new CustomEvent(EVENTO_TROCA_SENHA_OBRIGATORIA));
+    return;
+  }
   if (!ehSessaoExpirada(codigo, status, tinhaToken)) return;
   sair();
   window.dispatchEvent(new CustomEvent(EVENTO_SESSAO_EXPIRADA));

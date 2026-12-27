@@ -601,6 +601,12 @@ describe('pedido: CEP gravado e sinal do cliente', () => {
       recoveryOptOutAt: null,
       recoveryOptOutById: null,
       recoveryOptOutByName: null,
+      deliveredAt: null,
+      deliveredById: null,
+      deliveredByName: null,
+      receiverName: null,
+      receiverDocumentMasked: null,
+      deliveryReceiptCurrentId: null,
       createdAt: '2026-12-13T00:00:00Z',
       updatedAt: '2026-12-13T00:00:00Z',
     };

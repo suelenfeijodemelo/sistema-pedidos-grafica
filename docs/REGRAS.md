@@ -198,7 +198,6 @@ cartão de aprovação da Cloudflare expirar em 21/12/2026; fumaça verde
 com 21 conferências e rotas novas barrando visitante com 401.
 Produção só com `PUBLICAR`. Detalhe no manual §57.
 
-
 ## Fase 1, Rodada 8A — faixas de preço e área mínima (22/12/2026)
 
 Aprovadas pela Suelen as decisões **1A, 2A, 3A, 4A, 5A e 9A**: faixa é
@@ -221,7 +220,6 @@ separação dos descontos preservam pedido antigo. Migration V19 só no
 dev; produção só com `PUBLICAR`. A Rodada 8B (acabamentos, decisões
 6A/7A/8A) está na seção seguinte; a decisão 10 (cartão “até 3x sem
 juros”) continua pendente. Detalhe no manual §58.
-
 
 ## Fase 1, Rodada 8B — acabamentos configuráveis (22/12/2026)
 
@@ -250,7 +248,6 @@ integração; suíte de 511 no total/176 de integração). Publicada só
 no dev em 22/12/2026 junto da simplificação (registro em
 `docs/OPERACAO.md`); produção só com `PUBLICAR`. Detalhe no manual
 §59.
-
 
 ## Fase 2, 4.3+4.5+4.6 — status do cliente, abandonados e recuperação (25/12/2026)
 
@@ -283,9 +280,37 @@ segurança (cliente só nos próprios pedidos), permissão é relida do
 banco a cada requisição, tela só esconde e servidor trava rota/campo,
 `canDelete` migra individual, anti-lockout e auditoria antes/depois
 sem segredo. Migration V22 aditiva, 4 rotas novas (92 no total) e
-matriz de rotas em teste. Rodada 3B (senha + recibo) aprovada e
-pendente como próxima; produção só com `PUBLICAR`. Detalhe no
+matriz de rotas em teste. Produção só com `PUBLICAR`. Detalhe no
 manual §63.
+
+## Fase 3, Rodada 3B — senha temporária e recibo assinado (25/12/2026)
+
+Aprovadas pela Suelen todas as decisões A. Recuperação localiza a
+conta pelo e-mail verificado; código por Brevo ativo ou WhatsApp
+cadastrado com WAHA do sistema ativo, canal escolhido estrito (sem
+cair silenciosamente para o outro), canal inativo avisado sem fingir
+envio e canal ativo com resposta genérica sem revelar a conta nem
+prometer entrega absoluta. Redefinir senha de outra pessoa é ação
+separada em Perfis, só administradora (sensível, sem delegar), com
+confirmação de identidade + motivo; ela define a temporária, as
+sessões antigas são revogadas, o aviso vai sem a senha e a troca por
+definitiva diferente é obrigatória no próximo login antes de usar o
+sistema (403 próprio, sem derrubar a sessão da troca). Conta criada
+pela administradora nasce temporária; PATCH geral não troca senha;
+principal não é redefinida por outra pessoa pelo painel; auditoria
+visível de quem/quem/quando/método/motivo, sem senha. Recibo nasce ao
+marcar Entregue pedindo quem recebeu + assinatura desenhada na tela,
+documento opcional só mascarado, registrando data/hora, funcionário,
+recebedor e retirada/entrega; PDF completo com código de conferência,
+um vigente por pedido no R2 com hash, idempotência/concorrência sem
+duplicar, correção como nova versão com histórico, download por
+equipe com permissão ou cliente dono, e-mail pela fila com dedupe
+pedido+versão+canal (reenvio é nova tentativa) e “não enviado” com
+motivo sem e-mail verificado/LGPD/canal. Pedido antigo entregue gera
+sob demanda sem inventar data/recebedor. Saldo pendente não bloqueia
+entrega, mas aparece no recibo. Migration V23 aditiva só no D1 dev,
+6 rotas novas (98 no total); produção só com `PUBLICAR`. Detalhe no
+manual §64.
 
 ## Tabelas de regras do negócio (levantadas em 15/12/2026)
 
@@ -300,7 +325,7 @@ manual §63.
 ### Tabela 1 — Preço
 
 | Regra | Exemplo com valores | Onde está no código |
-| --- | --- | --- |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | O servidor recalcula tudo; valor vindo da tela não é confiado. | Tela manda total R$ 1,00, mas os itens somam R$ 200,00: o pedido grava R$ 200,00. | `apps/api/src/services/pedidos-criar.service.ts` — `OrdersService.criar` |
 | Produto por unidade: unitário = preço-base × fator do tamanho × fator das cores, arredondado ao centavo. | Sacola kraft base R$ 1,80, tamanho M (×1,25), 2 cores (×1,25) = R$ 2,81 por peça. | `packages/regras/src/pricing.ts` — `precoUnitarioCentavos`; fatores iniciais em `apps/api/src/domain/catalogo.ts` |
 | Variação multiplica o unitário pelo fator dela (padrão ×1). | Base R$ 10,00 com variação fator 1,2 = R$ 12,00 por peça. | `apps/api/src/services/pedidos-criar.service.ts` — `fatorVariacao` em `criar`; `ProductVariation.factor` em `domain/catalogo.ts` |
@@ -319,7 +344,7 @@ manual §63.
 ### Tabela 2 — Pagamento
 
 | Regra | Exemplo com valores | Onde está no código |
-| --- | --- | --- |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Pagamento em duas entradas no registro, cada uma com forma própria; entrada zerada não tem forma e não vira pagamento. Cada entrada registrada vira uma linha da tabela `payments` (Passo 8, Rodada 2, migration V14), e depois o pedido aceita várias parcelas/formas misturadas. | Total R$ 200,00: 1ª entrada R$ 100,00 no Pix e 2ª entrada R$ 100,00 em dinheiro = 2 linhas em `payments`. Depois podem entrar mais, ex.: R$ 50,00 Pix + R$ 50,00 dinheiro. | `montarDuasEntradas` em `packages/regras/src/pagamento.ts`; tabela em `db/schema.ts`; rotas em `routes/orders.routes.ts`; service em `pedidos-pagamento.service.ts` — `registrarPagamento`/`confirmarPagamento`/`estornarPagamento` |
 | **Só pagamento confirmado conta como pago.** Pendente é valor informado aguardando a equipe e não abate; estornado sai da conta sem apagar o histórico. `paidCents` = soma confirmada, `pendingPaymentCents` = soma pendente e falta pagar/a receber = total − confirmado. | Total R$ 200,00, confirmado R$ 100,00, pendente R$ 50,00 e estornado R$ 20,00: pago R$ 100,00, aguardando confirmação R$ 50,00, falta pagar R$ 100,00. | `resumirPagamentos` em `packages/regras/src/pagamento.ts`; DTO em `dto/orders.dto.ts`; resumo/a receber em `repositories/orders.repository.ts` |
 | Status de pagamento é calculado da soma **confirmada**: total confirmado = Pago; 50% ou mais = Pago 50%; confirmado abaixo do sinal, pendente informado ou manual zerado = Pagamento pendente de aprovação; nada consta = Aguardando pagamento. | Total R$ 200,00: confirmado R$ 0,00 com pendente R$ 100,00 = pendente de aprovação; confirmado R$ 100,00 = Pago 50%; confirmado R$ 200,00 = Pago. | `statusPagamentoPorConfirmado` em `packages/regras/src/status.ts`; sincronização em `pedidos-base.ts` — `sincronizarPagamentoDoPedido` |
@@ -355,7 +380,7 @@ em `apps/api/migrations-postgres/V14__tabela_pagamentos.sql`.
 ### Tabela 3 — Status
 
 | Regra | Exemplo com valores | Onde está no código |
-| --- | --- | --- |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Fluxo sem criação de arte, 9 etapas: Aguardando pagamento → Pago 50% → Pagamento confirmado → Pedido em verificação → Em produção → Pronto → Pago → Pagamento confirmado → Entregue. | Pedido de R$ 200,00 com arte enviada pelo cliente segue essas 9 etapas na linha do tempo. | `FLUXO_SEM_CRIACAO_ARTE` em `packages/regras/src/status.ts` |
 | Fluxo com criação de arte, 12 etapas: as 9 acima com Pedido em verificação na etapa 4 e Arte em processo de criação → Arte em aprovação → Arte aprovada antes de Em produção. | Pedido de R$ 240,00 com arte contratada (R$ 200,00 + R$ 40,00) mostra 12 etapas. | `FLUXO_COM_CRIACAO_ARTE` em `packages/regras/src/status.ts` |
 | Arte contratada nasce em **Pedido em verificação** sempre, independente do valor pago e do perfil. | Total R$ 240,00 com arte contratada e manual zerado pela equipe: nasce em verificação, não em pagamento pendente. | `statusInicialPedido` em `packages/regras/src/status.ts`; uso em `pedidos-criar.service.ts` — `criar` |
@@ -381,7 +406,7 @@ A coluna antiga `status` é preservada. Cada pedido existente é convertido assi
 (espelho testável em `migrarStatusLegado`, `packages/regras/src/status.ts`):
 
 | Status antigo | Produção nova | Pagamento novo |
-| --- | --- | --- |
+| ---------------------------------- | --------------------- | --------------------------------------------------- |
 | Orçamento enviado | Orçamento enviado | Derivado dos valores (aguardando se nada consta) |
 | Aguardando pagamento | Orçamento enviado | Aguardando pagamento |
 | Pagamento pendente de aprovação | Orçamento enviado | Pagamento pendente de aprovação |
@@ -405,7 +430,7 @@ produção + pagamento Pago 50%, falta pagar R$ 100,00.
 ### Tabela 4 — Prazo
 
 | Regra | Exemplo com valores | Onde está no código |
-| --- | --- | --- |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Prazo de produção vem do produto; prazo da variação escolhida vence o do produto; sem prazo cadastrado, o padrão é 7 dias. O prazo do pedido é o maior prazo entre os itens. Cliente não escolhe prazo. | Item A com 3 dias e item B com variação de 10 dias: prazo do pedido é 10 dias úteis. Produto sem prazo: 7 dias úteis. | `prazoProducaoDias` em `packages/regras/src/pagamento.ts`; maior prazo em `pedidos-criar.service.ts` — `criar` |
 | Prazo conta em dias úteis no fuso America/Recife: sábado, domingo e feriado nacional não contam. | Sexta-feira + 1 dia útil = segunda-feira. Domingo + 5 dias úteis = sexta-feira. | `dataPrevistaEntrega` em `packages/regras/src/pagamento.ts` sobre `packages/regras/src/datas.ts` |
 | O prazo de produção só começa a contar após **arte aprovada e pagamento confirmado**; antes das duas, não há data e nada fica atrasado. A contagem parte da confirmação que chegou por último. | Pedido de R$ 200,00, arte aprovada na segunda e pagamento confirmado na quarta, prazo de 5 dias úteis: previsão nasce contando da quarta. | `estadoPrazo` em `packages/regras/src/status.ts`; nascimento da data em `pedidos-arte.service.ts` — `atualizar`/`aprovarArte`; exibição em `apps/api/src/dto/orders.dto.ts` |
@@ -422,7 +447,7 @@ Perfis: **administradora** (`admin`), **atendente**, **designer gráfico**
 (sem login). Funcionário = administradora, atendente e designer.
 
 | Ação | Adm | Atendente/Designer | Cliente | Visitante | Exemplo | Onde está no código |
-| --- | --- | --- | --- | --- | --- | --- |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ | ------------------------------------------- | -------------------------------------------------------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Ver vitrine/catálogo, aparência, fotos e pontos de retirada ativos | ✅ | ✅ | ✅ | ✅ somente leitura | Visitante vê sacola de R$ 1,80 e monta carrinho, sem concluir. | `ROTAS_PUBLICAS` em `apps/api/src/middleware/auth.ts` |
 | Concluir/registrar pedido | ✅ todos | ✅ todos | ✅ só os próprios, pagando no mínimo 50% | ❌ (401) | Cliente registra pedido de R$ 200,00 pagando R$ 100,00; visitante é levado ao login. | `criar` em `pedidos-criar.service.ts`; `middleware/auth.ts` |
 | Ver pedidos | ✅ todos | ✅ todos | ✅ só os próprios | ❌ | Cliente tentando abrir pedido de outra pessoa recebe recusa de acesso. | `podeAcessarPedido` em `domain/permissions.ts`; `listar`/`buscarAcessivel` em `pedidos-status.service.ts` |
@@ -589,7 +614,7 @@ desligar depois da medição para não disputar a cota da conta.
 ## Ambientes
 
 | Ambiente   | Branch | Worker                 | Banco D1          | Bucket R2                | E-mail/WhatsApp |
-| ---------- | ------ | ---------------------- | ----------------- | ------------------------ | --------------- |
+| -------- | ------ | ---------------------- | ----------------- | ----------------------- | --------------- |
 | dev        | `dev`  | `cardgraf-sistema-dev` | `cardgraf-db-dev` | `cardgraf-arquivos-dev`  | desligados      |
 | produção   | `main` | `cardgraf-sistema`     | `cardgraf-db`     | `cardgraf-arquivos`      | conforme a dona |
 

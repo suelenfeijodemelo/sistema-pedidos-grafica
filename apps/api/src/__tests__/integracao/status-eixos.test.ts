@@ -32,6 +32,29 @@ async function patchPedido(amb: AmbienteTeste, token: string, id: number, corpo:
   return dados(r).order as Dados;
 }
 
+async function entregarPedido(amb: AmbienteTeste, token: string, id: number) {
+  const r = await amb.chamar('POST', `/api/orders/${id}/deliver`, {
+    token,
+    corpo: {
+      receiverName: 'Cliente Eixos',
+      signature: {
+        strokes: [
+          [
+            { x: 0.08, y: 0.72 },
+            { x: 0.3, y: 0.28 },
+            { x: 0.52, y: 0.66 },
+            { x: 0.74, y: 0.34 },
+            { x: 0.92, y: 0.58 },
+          ],
+        ],
+      },
+      idempotencyKey: `eixos-entrega-${id}`,
+    },
+  });
+  if (r.status !== 200) throw new Error(`entrega falhou: ${r.status} ${r.texto}`);
+  return dados(r).order as Dados;
+}
+
 describe('eixos independentes no fluxo do pedido', () => {
   it('em produção + pago 50% ao mesmo tempo; pagar o restante não volta a produção', async () => {
     const amb = criarAmbiente();
@@ -138,7 +161,7 @@ describe('eixos independentes no fluxo do pedido', () => {
       paymentStatus: 'pago',
       status: 'pagamento_confirmado_final',
     });
-    pedido = await patchPedido(amb, atendente.token, pedido.id, { productionStatus: 'entregue' });
+    pedido = await entregarPedido(amb, atendente.token, pedido.id);
     expect(pedido).toMatchObject({ productionStatus: 'entregue', paymentStatus: 'pago' });
     expect(pedido.flow.currentStep).toBe(8);
   });

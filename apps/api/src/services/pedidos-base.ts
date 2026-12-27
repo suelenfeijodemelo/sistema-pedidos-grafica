@@ -1,5 +1,10 @@
 import { BusinessRuleError, forbidden, notFound } from '../http/errors';
-import { ehFuncionario, podeAcessarPedido, rotuloPerfil, temPermissao } from '../domain/permissions';
+import {
+  ehFuncionario,
+  podeAcessarPedido,
+  rotuloPerfil,
+  temPermissao,
+} from '../domain/permissions';
 import { dataPrevistaEntrega, resumirPagamentos } from '@cardgraf/regras/pagamento';
 import { inicioCicloRecuperacao, pedidoAbandonado } from '@cardgraf/regras/recuperacao';
 import type { ConfigRepository } from '../repositories/config.repository';
@@ -26,13 +31,17 @@ import type {
 import type { UsuarioRegistro } from '../repositories/users.repository';
 import type { ProductsRepository } from '../repositories/products.repository';
 import type { FinishesRepository } from '../repositories/finishes.repository';
+import type { ReceiptsRepository } from '../repositories/receipts.repository';
 import type { Storage } from '../repositories/storage';
 import type { TokenPayload } from '../security/auth';
 import {
   pedidoDto,
+  reciboResumoDto,
+  type EmailReciboDto,
   type FuncionarioResponsavelDto,
   type HistoricoResponsavelDto,
   type PedidoDto,
+  type ReciboResumoDto,
   type RecuperacaoPedidoDto,
   type ResponsavelEtapaDto,
 } from '../dto/orders.dto';
@@ -66,7 +75,51 @@ export class PedidosBase {
     // Acabamentos (Rodada 8B). Opcional só p/ dublês unitários antigos;
     // no sistema real o container sempre injeta o repositório.
     protected finishes?: FinishesRepository,
+    // Recibos de entrega (Rodada 3B). Idem: opcional p/ dublês
+    // antigos; sem ele o DTO sai com receipt null e a entrega recusa.
+    protected receipts?: ReceiptsRepository,
   ) {}
+
+  /**
+   * Resumo do recibo vigente + último e-mail dele, por pedido, em
+   * lote (2 consultas, sem N+1). Cliente dono e equipe com acesso ao
+   * pedido veem o resumo; ele não carrega chave R2, assinatura crua
+   * nem documento completo.
+   */
+  protected async resumosRecibo(pedidos: PedidoRegistro[]): Promise<Map<number, ReciboResumoDto>> {
+    if (!this.receipts || !pedidos.length) return new Map();
+    const ids = pedidos.map((p) => p.id);
+    const [vigentes, emails] = await Promise.all([
+      this.receipts.vigentesDosPedidos(ids),
+      this.externas?.ultimosEmailsRecibo(ids) ?? Promise.resolve([]),
+    ]);
+    const emailPorRecibo = new Map<number, EmailReciboDto>();
+    for (const linha of emails) {
+      // Linhas vêm da mais nova p/ a mais antiga: a primeira de cada
+      // recibo é o estado atual do e-mail dele.
+      let receiptId: number | undefined;
+      try {
+        receiptId = (JSON.parse(linha.payload) as { recibo?: { receiptId?: number } }).recibo
+          ?.receiptId;
+      } catch {
+        receiptId = undefined;
+      }
+      if (receiptId === undefined || emailPorRecibo.has(receiptId)) continue;
+      emailPorRecibo.set(receiptId, {
+        status: linha.status,
+        reason: linha.lastError,
+        attempts: linha.attempts,
+        sentAt: linha.sentAt,
+        nextAttemptAt: linha.nextAttemptAt,
+      });
+    }
+    return new Map(
+      vigentes.map((recibo) => [
+        recibo.orderId,
+        reciboResumoDto(recibo, emailPorRecibo.get(recibo.id) ?? null),
+      ]),
+    );
+  }
 
   /** E-mails das contas dos clientes dos pedidos, em 1 consulta. */
   protected async emailsDosClientes(
@@ -268,28 +321,38 @@ export class PedidosBase {
     const verResponsaveis = Boolean(usuario && temPermissao(usuario, 'pedidos.responsaveis'));
     const verRecuperacao = Boolean(
       usuario &&
-        (temPermissao(usuario, 'pedidos.recuperar_abandonado') ||
-          temPermissao(usuario, 'pedidos.recuperacao_optout') ||
-          temPermissao(usuario, 'site.recuperacao_automatica')),
+      (temPermissao(usuario, 'pedidos.recuperar_abandonado') ||
+        temPermissao(usuario, 'pedidos.recuperacao_optout') ||
+        temPermissao(usuario, 'site.recuperacao_automatica')),
     );
-    const [itens, arquivos, pagamentos, emails, responsaveis, retratosAcabamentos, recuperacao] =
-      await Promise.all([
-        this.orders.itensDosPedidos(ids),
-        this.orders.arquivosDosPedidos(ids),
-        // Pagamentos em lote (sem N+1): paidCents/falta pagar saem só
-        // dos confirmados da tabela payments.
-        this.orders.pagamentosDosPedidos?.(ids),
-        this.emailsDosClientes(pedidos),
-        // Responsáveis são internos: só busca/monta p/ equipe.
-        verResponsaveis
-          ? this.responsaveisResumidos(pedidos)
-          : Promise.resolve(new Map<number, ResponsavelEtapaDto[]>()),
-        // Retratos de acabamento em lote (sem N+1); pedido antigo = [].
-        this.orders.acabamentosDosPedidos?.(ids) ?? Promise.resolve([]),
-        verRecuperacao
-          ? this.dadosRecuperacao(pedidos)
-          : Promise.resolve({ contextoPorPedido: new Map(), mensagemPorPedido: new Map() }),
-      ]);
+    const [
+      itens,
+      arquivos,
+      pagamentos,
+      emails,
+      responsaveis,
+      retratosAcabamentos,
+      recuperacao,
+      recibos,
+    ] = await Promise.all([
+      this.orders.itensDosPedidos(ids),
+      this.orders.arquivosDosPedidos(ids),
+      // Pagamentos em lote (sem N+1): paidCents/falta pagar saem só
+      // dos confirmados da tabela payments.
+      this.orders.pagamentosDosPedidos?.(ids),
+      this.emailsDosClientes(pedidos),
+      // Responsáveis são internos: só busca/monta p/ equipe.
+      verResponsaveis
+        ? this.responsaveisResumidos(pedidos)
+        : Promise.resolve(new Map<number, ResponsavelEtapaDto[]>()),
+      // Retratos de acabamento em lote (sem N+1); pedido antigo = [].
+      this.orders.acabamentosDosPedidos?.(ids) ?? Promise.resolve([]),
+      verRecuperacao
+        ? this.dadosRecuperacao(pedidos)
+        : Promise.resolve({ contextoPorPedido: new Map(), mensagemPorPedido: new Map() }),
+      // Recibo vigente resumido em lote (3B), sem N+1.
+      this.resumosRecibo(pedidos),
+    ]);
     return Promise.all(
       pedidos.map(async (pedido) => {
         const dto = pedidoDto(
@@ -299,6 +362,7 @@ export class PedidosBase {
           pagamentos?.filter((pagamento) => pagamento.orderId === pedido.id),
           pedido.clientUserId != null ? (emails.get(pedido.clientUserId) ?? null) : null,
           retratosAcabamentos.filter((retrato) => retrato.orderId === pedido.id),
+          recibos.get(pedido.id) ?? null,
         );
         if (!equipe && !verResponsaveis && !verRecuperacao) return dto;
         const comResponsaveis = verResponsaveis
@@ -444,26 +508,35 @@ export class PedidosBase {
     const verResponsaveis = Boolean(usuario && temPermissao(usuario, 'pedidos.responsaveis'));
     const verRecuperacao = Boolean(
       usuario &&
-        (temPermissao(usuario, 'pedidos.recuperar_abandonado') ||
-          temPermissao(usuario, 'pedidos.recuperacao_optout') ||
-          temPermissao(usuario, 'site.recuperacao_automatica')),
+      (temPermissao(usuario, 'pedidos.recuperar_abandonado') ||
+        temPermissao(usuario, 'pedidos.recuperacao_optout') ||
+        temPermissao(usuario, 'site.recuperacao_automatica')),
     );
-    const [itens, arquivos, pagamentos, emails, responsaveis, retratosAcabamentos, recuperacao] =
-      await Promise.all([
-        this.orders.itensDosPedidos([pedido.id]),
-        this.orders.arquivosDosPedidos([pedido.id]),
-        pagamentosFornecidos === undefined
-          ? this.pagamentosDoPedido(pedido.id)
-          : Promise.resolve(pagamentosFornecidos),
-        this.emailsDosClientes([pedido]),
-        verResponsaveis
-          ? this.responsaveisResumidos([pedido])
-          : Promise.resolve(new Map<number, ResponsavelEtapaDto[]>()),
-        this.orders.acabamentosDosPedidos?.([pedido.id]) ?? Promise.resolve([]),
-        verRecuperacao
-          ? this.dadosRecuperacao([pedido])
-          : Promise.resolve({ contextoPorPedido: new Map(), mensagemPorPedido: new Map() }),
-      ]);
+    const [
+      itens,
+      arquivos,
+      pagamentos,
+      emails,
+      responsaveis,
+      retratosAcabamentos,
+      recuperacao,
+      recibos,
+    ] = await Promise.all([
+      this.orders.itensDosPedidos([pedido.id]),
+      this.orders.arquivosDosPedidos([pedido.id]),
+      pagamentosFornecidos === undefined
+        ? this.pagamentosDoPedido(pedido.id)
+        : Promise.resolve(pagamentosFornecidos),
+      this.emailsDosClientes([pedido]),
+      verResponsaveis
+        ? this.responsaveisResumidos([pedido])
+        : Promise.resolve(new Map<number, ResponsavelEtapaDto[]>()),
+      this.orders.acabamentosDosPedidos?.([pedido.id]) ?? Promise.resolve([]),
+      verRecuperacao
+        ? this.dadosRecuperacao([pedido])
+        : Promise.resolve({ contextoPorPedido: new Map(), mensagemPorPedido: new Map() }),
+      this.resumosRecibo([pedido]),
+    ]);
     const dto = pedidoDto(
       pedido,
       itens,
@@ -471,6 +544,7 @@ export class PedidosBase {
       pagamentos,
       pedido.clientUserId != null ? (emails.get(pedido.clientUserId) ?? null) : null,
       retratosAcabamentos,
+      recibos.get(pedido.id) ?? null,
     );
     if (!equipe && !verResponsaveis && !verRecuperacao) return dto;
     const comResponsaveis = verResponsaveis

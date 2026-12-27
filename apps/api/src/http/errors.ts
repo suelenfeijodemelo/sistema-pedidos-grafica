@@ -89,6 +89,19 @@ export const CODIGOS_ERRO = {
     mensagem: 'Não foi possível enviar o e-mail agora. Tente de novo em instantes.',
   },
   SENHA_ATUAL_INVALIDA: { http: 400, mensagem: 'A senha atual está incorreta.' },
+  SENHA_NOVA_IGUAL_ATUAL: {
+    http: 400,
+    mensagem: 'A nova senha precisa ser diferente da senha atual.',
+  },
+  SENHA_TEMPORARIA_TROCA_OBRIGATORIA: {
+    http: 403,
+    mensagem: 'Sua senha é temporária: troque por uma senha definitiva para usar o sistema.',
+  },
+  SENHA_SOMENTE_ACAO_REDEFINIR: {
+    http: 400,
+    mensagem:
+      'Senha não se altera na edição geral do perfil. Use a ação específica "Redefinir senha" em Perfis, com confirmação de identidade e motivo.',
+  },
   RESET_CODIGO_INVALIDO: {
     http: 400,
     mensagem: 'Código de recuperação inválido. Confira o código ou peça um novo.',
@@ -307,6 +320,58 @@ export const CODIGOS_ERRO = {
     http: 409,
     mensagem:
       'Não há cópia de segurança da personalização para desfazer. Restaure o padrão primeiro ou salve a personalização atual.',
+  },
+  // Recibo de entrega/retirada (Rodada 3B).
+  RECIBO_NAO_ENCONTRADO: { http: 404, mensagem: 'Recibo não encontrado para este pedido.' },
+  RECIBO_VERSAO_NAO_ENCONTRADA: {
+    http: 404,
+    mensagem: 'Essa versão do recibo não existe para este pedido.',
+  },
+  RECIBO_JA_EMITIDO: {
+    http: 409,
+    mensagem:
+      'Este pedido já foi entregue com recibo assinado. Para corrigir recebedor ou assinatura, gere uma nova versão do recibo com o motivo da correção.',
+  },
+  RECIBO_IDEMPOTENCIA_CONFLITO: {
+    http: 409,
+    mensagem:
+      'Essa tentativa de entrega já foi registrada com dados diferentes. Confira o recibo atual antes de tentar de novo.',
+  },
+  RECIBO_ASSINATURA_INVALIDA: {
+    http: 422,
+    mensagem: 'A assinatura está vazia ou curta demais. Peça para o recebedor assinar de novo.',
+  },
+  RECIBO_RECEBEDOR_OBRIGATORIO: {
+    http: 422,
+    mensagem: 'Informe o nome de quem recebeu o pedido para gerar o recibo.',
+  },
+  RECIBO_CORRECAO_MOTIVO_OBRIGATORIO: {
+    http: 422,
+    mensagem: 'Informe o motivo da correção para gerar uma nova versão do recibo.',
+  },
+  RECIBO_PEDIDO_CANCELADO: {
+    http: 422,
+    mensagem: 'Pedido cancelado não pode ser entregue nem gerar recibo de entrega.',
+  },
+  PEDIDO_ENTREGA_REQUER_RECIBO: {
+    http: 422,
+    mensagem:
+      'Para marcar como entregue, use a entrega com recibo assinado (nome de quem recebeu + assinatura). O status não muda sem o recibo.',
+  },
+  PEDIDO_COM_RECIBO_NAO_EXCLUI: {
+    http: 422,
+    mensagem:
+      'Este pedido tem recibo de entrega assinado e não pode ser excluído, para preservar o histórico da entrega.',
+  },
+  RECIBO_ARQUIVO_DIVERGENTE: {
+    http: 502,
+    mensagem:
+      'O arquivo do recibo guardado não confere com o registro (hash/tamanho). Ele não foi baixado nem enviado; fale com a CardGraf.',
+  },
+  RECIBO_ARQUIVO_AUSENTE: {
+    http: 502,
+    mensagem:
+      'O arquivo do recibo não foi encontrado no armazenamento. Ele não foi baixado nem enviado; fale com a CardGraf.',
   },
   ERRO_INTERNO: { http: 500, mensagem: 'Algo deu errado. Tente novamente.' },
 } as const;

@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Botao, Campo, classeInput } from '../components/ui';
+import { Botao, Campo, SeloTrocaSenhaPendente, classeInput } from '../components/ui';
+import { InputSenha } from '../components/CampoSenha';
+import { RedefinirSenhaModal } from '../components/RedefinirSenhaModal';
+import { temPermissao } from '../utils/permissoes';
 import { EditorEnderecos, normalizarEnderecos } from '../components/EditorEnderecos';
 import { useToasts } from '../components/Toasts';
 import { configService, ordersService, usersService } from '../services/cardgrafService';
@@ -329,6 +332,10 @@ export function AbaPerfis({ usuario }: { usuario?: Usuario | null } = {}) {
   const [usuarioNovo, setUsuarioNovo] = useState('');
   const [emailNovo, setEmailNovo] = useState('');
   const [senha, setSenha] = useState('');
+  const [confirmarSenha, setConfirmarSenha] = useState('');
+  const [criando, setCriando] = useState(false);
+  // Pessoa com o modal "Redefinir senha" aberto (só administradora).
+  const [redefinindo, setRedefinindo] = useState<Perfil | null>(null);
   const [perfil, setPerfil] = useState('atendente');
   const [podeExcluir, setPodeExcluir] = useState(false);
   // Edição de um usuário (nome, e-mail, perfil, permissão e senha).
@@ -343,7 +350,6 @@ export function AbaPerfis({ usuario }: { usuario?: Usuario | null } = {}) {
   const [edNascimento, setEdNascimento] = useState('');
   const [edTipoPessoa, setEdTipoPessoa] = useState('');
   const [edEnderecos, setEdEnderecos] = useState<EnderecoUsuario[]>([]);
-  const [edSenha, setEdSenha] = useState('');
   const [salvandoEdicao, setSalvandoEdicao] = useState(false);
 
   const recarregar = useCallback(async () => {
@@ -377,6 +383,14 @@ export function AbaPerfis({ usuario }: { usuario?: Usuario | null } = {}) {
       );
       return;
     }
+    if (!senha || senha !== confirmarSenha) {
+      toasts.erro(
+        new Error('A senha temporária e a confirmação não são iguais. Confira e tente de novo.'),
+        'Senhas diferentes',
+      );
+      return;
+    }
+    setCriando(true);
     try {
       await usersService.criar({
         name: nome,
@@ -390,10 +404,15 @@ export function AbaPerfis({ usuario }: { usuario?: Usuario | null } = {}) {
       setUsuarioNovo('');
       setEmailNovo('');
       setSenha('');
-      toasts.sucesso('Perfil criado!');
+      setConfirmarSenha('');
+      toasts.sucesso(
+        'Perfil criado! A senha é temporária: no primeiro acesso, a pessoa terá de trocá-la antes de usar o sistema.',
+      );
       recarregar();
     } catch (err) {
       toasts.erro(err, 'Erro ao criar perfil');
+    } finally {
+      setCriando(false);
     }
   }
 
@@ -428,7 +447,6 @@ export function AbaPerfis({ usuario }: { usuario?: Usuario | null } = {}) {
             ]
           : [],
     );
-    setEdSenha('');
   }
 
   async function salvarEdicao(p: Perfil) {
@@ -478,8 +496,7 @@ export function AbaPerfis({ usuario }: { usuario?: Usuario | null } = {}) {
         personType: edTipoPessoa || null,
         addresses: enderecosSalvar,
         address: principal?.endereco || null,
-        // Senha vazia = mantém a atual.
-        ...(edSenha ? { password: edSenha } : {}),
+        // Senha não muda na edição (3B): é a ação "Redefinir senha".
       });
       setEditandoId(null);
       toasts.sucesso(`Perfil de ${edNome} atualizado!`);
@@ -546,15 +563,34 @@ export function AbaPerfis({ usuario }: { usuario?: Usuario | null } = {}) {
     </>
   );
 
+  // Redefinir senha de outra pessoa: só administradora com a
+  // permissão sensível (o servidor confere de novo).
+  const podeRedefinirSenha =
+    usuario?.role === 'admin' && temPermissao(usuario, 'pessoas.redefinir_senha');
+
   return (
     <div className="space-y-3">
+      {redefinindo && (
+        <RedefinirSenhaModal
+          pessoa={redefinindo}
+          aoFechar={() => setRedefinindo(null)}
+          aoConcluir={(resultado) => {
+            setPerfis((atuais) =>
+              atuais.map((item) => (item.id === resultado.user.id ? resultado.user : item)),
+            );
+            recarregar().catch(() => undefined);
+          }}
+        />
+      )}
       <form
         onSubmit={criar}
         className="space-y-3 cg-card min-w-0 rounded-3xl p-4 shadow sm:p-5 lg:p-6"
       >
         <h3 className="cg-titulo">Criar perfil de login</h3>
         <p className="cg-descricao">
-          O e-mail é obrigatório: a pessoa confirma a conta por ele e usa para recuperar a senha.
+          O e-mail é obrigatório: a pessoa confirma a conta por ele e usa para recuperar a senha. A
+          senha definida aqui é <strong>temporária</strong>: no primeiro acesso, a pessoa é obrigada
+          a trocá-la antes de usar o sistema.
         </p>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           <Campo rotulo="Nome">
@@ -586,14 +622,22 @@ export function AbaPerfis({ usuario }: { usuario?: Usuario | null } = {}) {
               placeholder="pessoa@exemplo.com"
             />
           </Campo>
-          <Campo rotulo="Senha">
-            <input
-              type="password"
-              className={classeInput}
+          <Campo rotulo="Senha temporária">
+            <InputSenha
               value={senha}
-              onChange={(e) => setSenha(e.target.value)}
+              onChange={setSenha}
               required
               autoComplete="new-password"
+              rotuloMostrarOcultar="senha temporária"
+            />
+          </Campo>
+          <Campo rotulo="Confirmar senha temporária">
+            <InputSenha
+              value={confirmarSenha}
+              onChange={setConfirmarSenha}
+              required
+              autoComplete="new-password"
+              rotuloMostrarOcultar="confirmação da senha temporária"
             />
           </Campo>
           <Campo rotulo="Perfil">
@@ -608,7 +652,8 @@ export function AbaPerfis({ usuario }: { usuario?: Usuario | null } = {}) {
         </div>
         <p className="cg-descricao">
           Funcionários (atendente, designer gráfico e administrador) ficam separados dos clientes. O
-          designer gráfico começa com as mesmas permissões do atendente; depois, os perfis de acesso abaixo podem deixar os dois diferentes.
+          designer gráfico começa com as mesmas permissões do atendente; depois, os perfis de acesso
+          abaixo podem deixar os dois diferentes.
         </p>
         {(perfil === 'atendente' || perfil === 'designer') && (
           <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
@@ -621,8 +666,8 @@ export function AbaPerfis({ usuario }: { usuario?: Usuario | null } = {}) {
             Permitir excluir pedidos cancelados
           </label>
         )}
-        <Botao type="submit" className="min-h-11">
-          Criar perfil
+        <Botao type="submit" className="min-h-11" disabled={criando}>
+          {criando ? 'Criando...' : 'Criar perfil'}
         </Botao>
       </form>
 
@@ -659,7 +704,9 @@ export function AbaPerfis({ usuario }: { usuario?: Usuario | null } = {}) {
             <article key={p.id} className="cg-card min-w-0 rounded-3xl p-4 shadow sm:p-5">
               <div className="flex flex-wrap items-center gap-2">
                 <div className="min-w-0 flex-1">
-                  <p className="font-bold break-words">{p.name}</p>
+                  <p className="font-bold break-words">
+                    {p.name} {p.mustChangePassword && <SeloTrocaSenhaPendente />}
+                  </p>
                   <p className="cg-descricao break-words">
                     @{p.username} • {rotuloPerfil[p.role] ?? p.role}
                     {p.accessProfileName ? ` • acesso: ${p.accessProfileName}` : ''}
@@ -691,6 +738,16 @@ export function AbaPerfis({ usuario }: { usuario?: Usuario | null } = {}) {
                 >
                   {editandoId === p.id ? 'Fechar edição' : 'Editar'}
                 </Botao>
+                {podeRedefinirSenha && !(p.isPrimaryAdmin && usuario?.id !== p.id) && (
+                  <Botao
+                    variante="claro"
+                    className="min-h-11"
+                    aria-label={`Redefinir senha de ${p.name}`}
+                    onClick={() => setRedefinindo(p)}
+                  >
+                    Redefinir senha
+                  </Botao>
+                )}
                 <Botao
                   variante="claro"
                   className="min-h-11 !text-red-600"
@@ -790,16 +847,21 @@ export function AbaPerfis({ usuario }: { usuario?: Usuario | null } = {}) {
                         {opcoesPerfil}
                       </select>
                     </Campo>
-                    <Campo rotulo="Nova senha (deixe vazio p/ manter)">
-                      <input
-                        type="password"
-                        className={classeInput}
-                        value={edSenha}
-                        onChange={(e) => setEdSenha(e.target.value)}
-                        autoComplete="new-password"
-                      />
-                    </Campo>
                   </div>
+                  {p.mustChangePassword && (
+                    <p className="flex flex-wrap items-center gap-2">
+                      <SeloTrocaSenhaPendente />
+                      <span className="cg-descricao">
+                        A senha atual é temporária e será trocada no próximo acesso.
+                      </span>
+                    </p>
+                  )}
+                  <p className="cg-descricao">
+                    A senha não é alterada nesta edição.
+                    {podeRedefinirSenha
+                      ? ' Para trocar a senha desta pessoa, use o botão “Redefinir senha” (com identidade conferida e motivo).'
+                      : ' Só a administradora pode redefinir a senha de outra pessoa.'}
+                  </p>
                   <p className="cg-descricao">
                     {p.email
                       ? p.emailVerified

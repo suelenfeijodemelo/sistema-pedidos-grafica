@@ -70,7 +70,11 @@ export const atualizarUsuarioSchema = z.object({
   role: z.enum(['admin', 'atendente', 'designer', 'cliente']).optional(),
   canDelete: z.boolean().optional(),
   accessProfileId: z.number().int().positive().nullable().optional(),
-  password: z.string().min(6, 'Senha com pelo menos 6 caracteres.').optional(),
+  // Senha NÃO se altera na edição geral (Rodada 3B): o campo continua
+  // aceito no schema só para o service recusar com erro claro
+  // orientando a ação específica "Redefinir senha" — sem isso, o Zod
+  // descartaria o campo em silêncio e a tela acharia que trocou.
+  password: z.string().optional(),
   whatsapp: z
     .string()
     .trim()
@@ -95,6 +99,39 @@ export type CriarUsuarioDto = z.infer<typeof criarUsuarioSchema>;
 export type AtualizarUsuarioDto = z.infer<typeof atualizarUsuarioSchema>;
 
 /**
+ * Redefinição de senha de outra pessoa (ação separada e sensível,
+ * Rodada 3B): a administradora confirma como conferiu a identidade,
+ * escreve o motivo (fica na auditoria) e define a senha TEMPORÁRIA —
+ * a pessoa troca por uma definitiva no primeiro acesso. A senha
+ * temporária nunca vai para auditoria, notificação, e-mail ou
+ * WhatsApp: só o hash é gravado.
+ */
+export const redefinirSenhaUsuarioSchema = z.object({
+  identityConfirmed: z.literal(true, {
+    error: 'Confirme que você conferiu a identidade da pessoa antes de redefinir a senha.',
+  }),
+  identityMethod: z.enum(
+    ['presencial', 'whatsapp_cadastrado', 'email_verificado', 'documento', 'outro'],
+    { error: 'Informe como a identidade foi conferida.' },
+  ),
+  reason: z
+    .string()
+    .trim()
+    .min(3, 'Escreva o motivo da redefinição (pelo menos 3 caracteres).')
+    .max(500, 'O motivo pode ter no máximo 500 caracteres.'),
+  temporaryPassword: z
+    .string()
+    .min(6, 'Senha temporária com pelo menos 6 caracteres.')
+    .max(128, 'Senha temporária com no máximo 128 caracteres.'),
+});
+export type RedefinirSenhaUsuarioDto = z.infer<typeof redefinirSenhaUsuarioSchema>;
+
+/** Status honesto de cada aviso da redefinição (sem a senha). */
+export type StatusAvisoInterno = 'registrado' | 'falhou';
+export type StatusAvisoEmail = 'enviado' | 'nao_configurado' | 'sem_email_verificado' | 'falhou';
+export type StatusAvisoWhatsapp = 'enviado' | 'nao_configurado' | 'sem_whatsapp' | 'falhou';
+
+/**
  * DTO de saída do perfil (lista do admin) — campos explícitos, nunca
  * hash de senha/código nem versão de sessão. Conta antiga sem e-mail
  * vem com email=null.
@@ -115,6 +152,10 @@ export interface PerfilDto {
   accessProfileName: string | null;
   isPrimaryAdmin: boolean;
   permissions: PermissaoChave[];
+  /** Senha temporária aguardando troca no primeiro acesso (V23). */
+  mustChangePassword: boolean;
+  /** Quando a senha atual foi definida (nulo em conta antiga). */
+  passwordChangedAt: string | null;
   whatsapp: string | null;
   document: string | null;
   address: string | null;
@@ -145,6 +186,8 @@ export function perfilDto(
     accessProfileName?: string | null;
     isPrimaryAdmin?: number | boolean;
     permissions?: PermissaoChave[];
+    mustChangePassword?: number | boolean;
+    passwordChangedAt?: string | null;
     whatsapp?: string | null;
     document?: string | null;
     address?: string | null;
@@ -177,6 +220,8 @@ export function perfilDto(
     accessProfileName: u.accessProfileName ?? null,
     isPrimaryAdmin: u.isPrimaryAdmin === true || u.isPrimaryAdmin === 1,
     permissions: u.permissions ?? [],
+    mustChangePassword: u.mustChangePassword === true || u.mustChangePassword === 1,
+    passwordChangedAt: u.passwordChangedAt ?? null,
     whatsapp: u.whatsapp ?? null,
     document: u.document ?? null,
     address: u.address ?? null,

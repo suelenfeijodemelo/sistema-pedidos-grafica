@@ -41,7 +41,8 @@ import { PedidosBase, agora, formatarReais } from './pedidos-base';
 export class StatusPedidoService extends PedidosBase {
   async listar(usuario: TokenPayload, query: ListarPedidosQuery) {
     const equipe = temPermissao(usuario, 'pedidos.ver_todos');
-    if (ehEquipe(usuario) && !equipe) throw forbidden('Você não tem permissão para ver todos os pedidos.');
+    if (ehEquipe(usuario) && !equipe)
+      throw forbidden('Você não tem permissão para ver todos os pedidos.');
     const agoraISO = agora();
     // Filtro por status efetivo resolvido NO BANCO (índices), paginado:
     // nada de buscar 1000 pedidos e filtrar em memória com muita gente.
@@ -99,8 +100,7 @@ export class StatusPedidoService extends PedidosBase {
       (dto.address !== undefined && dto.address !== pedido.address) ||
       (dto.cep !== undefined && dto.cep !== pedido.cep) ||
       (dto.addressNumber !== undefined && dto.addressNumber !== pedido.addressNumber) ||
-      (dto.addressReference !== undefined &&
-        dto.addressReference !== pedido.addressReference) ||
+      (dto.addressReference !== undefined && dto.addressReference !== pedido.addressReference) ||
       (dto.whatsapp !== undefined && dto.whatsapp !== pedido.whatsapp) ||
       dto.dueDate !== undefined;
     if (mexeuGeral && !temPermissao(usuario, 'pedidos.editar')) {
@@ -138,8 +138,42 @@ export class StatusPedidoService extends PedidosBase {
     if (reduziuEntrada && !temPermissao(usuario, 'pedidos.pagamentos_estornar')) {
       throw forbidden('Você não tem permissão para estornar pagamentos.');
     }
-    if (!mexeuGeral && !mexeuStatus && !mexeuPagamentoDto && !temPermissao(usuario, 'pedidos.editar')) {
+    if (
+      !mexeuGeral &&
+      !mexeuStatus &&
+      !mexeuPagamentoDto &&
+      !temPermissao(usuario, 'pedidos.editar')
+    ) {
       throw forbidden('Você não tem permissão para editar dados do pedido.');
+    }
+    // Entrega só com recibo assinado (Rodada 3B): o PATCH genérico
+    // não marca entregue, nem tira pedido de entregue/cancelado.
+    // Pagamento sozinho continua editável em pedido entregue
+    // (confirmar saldo depois da entrega é legítimo); cancelado não
+    // muda de eixo por PATCH comum.
+    const producaoAntesTrava = eixosDoPedido(pedido).productionStatus;
+    const producaoPedidaTrava =
+      dto.productionStatus ?? (dto.status && ehStatusProducao(dto.status) ? dto.status : undefined);
+    if (producaoPedidaTrava === 'entregue') {
+      throw new BusinessRuleError('PEDIDO_ENTREGA_REQUER_RECIBO');
+    }
+    if (
+      producaoAntesTrava === 'cancelado' &&
+      (dto.status || dto.productionStatus || dto.paymentStatus)
+    ) {
+      throw new BusinessRuleError(
+        'PEDIDO_ENCERRADO',
+        'Este pedido está cancelado e não muda de status pela edição comum. Fale com a CardGraf se precisar de um novo pedido.',
+      );
+    }
+    if (
+      producaoAntesTrava === 'entregue' &&
+      (producaoPedidaTrava !== undefined || dto.status?.startsWith('custom:'))
+    ) {
+      throw new BusinessRuleError(
+        'PEDIDO_ENCERRADO',
+        'Este pedido já foi entregue com recibo e não volta de etapa pela edição comum. Para corrigir o recibo, gere uma nova versão.',
+      );
     }
     const alteracoes: Record<string, unknown> = { updatedAt: agora() };
     // Rodada 2: trabalha numa projeção dos pagamentos e só grava
@@ -150,11 +184,7 @@ export class StatusPedidoService extends PedidosBase {
     const pagamentosProjetados: PagamentoRegistro[] = pagamentosAntes.map((pagamento) => ({
       ...pagamento,
     }));
-    const statusConfirmaPendente = Boolean(
-      dto.status ||
-        dto.productionStatus ||
-        dto.paymentStatus,
-    );
+    const statusConfirmaPendente = Boolean(dto.status || dto.productionStatus || dto.paymentStatus);
     if (
       statusConfirmaPendente &&
       pagamentosAntes.some((pagamento) => pagamento.status === 'pendente') &&
@@ -651,6 +681,11 @@ export class StatusPedidoService extends PedidosBase {
     if (!podeExcluirPedido(usuario, pedido)) {
       throw new ForbiddenError(undefined, 'PEDIDO_NAO_PODE_EXCLUIR');
     }
+    // Recibo assinado é prova da entrega (3B): pedido com recibo
+    // nunca exclui, p/ preservar o histórico. Sem recibo, nada muda.
+    if (this.receipts && (await this.receipts.pedidosComRecibo([id])).length) {
+      throw new BusinessRuleError('PEDIDO_COM_RECIBO_NAO_EXCLUI');
+    }
     const arquivos = await this.orders.arquivosDoPedido(id);
     for (const arquivo of arquivos) await this.storage.delete(arquivo.r2Key);
     await this.orders.excluir(id);
@@ -668,12 +703,22 @@ export class StatusPedidoService extends PedidosBase {
     const ids = [...new Set(dto.ids)];
     const pedidos = await this.orders.buscarPorIds(ids);
     const porId = new Map(pedidos.map((p) => [p.id, p]));
+    // Pedido com recibo assinado não exclui nem em lote (3B): entra
+    // nos não excluídos com o motivo, sem derrubar os demais.
+    const comRecibo = new Set(this.receipts ? await this.receipts.pedidosComRecibo(ids) : []);
     const excluidos: PedidoRegistro[] = [];
     const naoExcluidos: { id: number; codigo: string | null; motivo: string }[] = [];
     for (const id of ids) {
       const pedido = porId.get(id);
       if (!pedido) {
         naoExcluidos.push({ id, codigo: null, motivo: 'Pedido não encontrado (já excluído?).' });
+      } else if (comRecibo.has(id)) {
+        naoExcluidos.push({
+          id,
+          codigo: pedido.code,
+          motivo:
+            'Pedido com recibo de entrega assinado não pode ser excluído, para preservar o histórico da entrega.',
+        });
       } else if (!podeExcluirPedido(usuario, pedido)) {
         naoExcluidos.push({
           id,

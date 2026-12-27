@@ -4,6 +4,7 @@ import { Botao, CaixaEntrega, Campo, SeloStatus, classeInput } from '../componen
 import { FluxoPedido } from '../components/FluxoPedido';
 import { PagamentosPedido } from '../components/PagamentosPedido';
 import { ResponsaveisPedido } from '../components/ResponsaveisPedido';
+import { CardReciboPedido, ModalEntregaPedido } from '../components/ReciboPedido';
 import { useToasts } from '../components/Toasts';
 import { ordersService, productsService } from '../services/cardgrafService';
 import type { Pedido, StatusPersonalizado, Usuario } from '../types';
@@ -59,6 +60,8 @@ function DetalhePedido({
   const equipe = usuario.role !== 'cliente';
   const [erro, setErro] = useState('');
   const [aviso, setAviso] = useState('');
+  // Entrega com recibo assinado (3B): selecionar Entregue abre o modal.
+  const [modalEntrega, setModalEntrega] = useState(false);
   const temLayout = pedido.files.some((f) => f.kind === 'layout_aprovacao');
   const toasts = useToasts();
   // Valor atual da arte p/ contratar depois: soma por item do pedido
@@ -95,6 +98,11 @@ function DetalhePedido({
         : 'grátis';
 
   async function mudarStatus(status: string) {
+    // Entregue nunca é PATCH direto: abre o modal do recibo assinado.
+    if (status === 'entregue') {
+      setModalEntrega(true);
+      return;
+    }
     setErro('');
     try {
       await ordersService.atualizarStatus(pedido.id, status);
@@ -105,6 +113,10 @@ function DetalhePedido({
   }
 
   async function mudarEixo(eixos: { productionStatus?: string; paymentStatus?: string }) {
+    if (eixos.productionStatus === 'entregue') {
+      setModalEntrega(true);
+      return;
+    }
     setErro('');
     try {
       await ordersService.atualizarEixos(pedido.id, eixos);
@@ -410,10 +422,33 @@ function DetalhePedido({
       <CaixaEntrega pedido={pedido} />
 
       {(!equipe || temPermissao(usuario, 'pedidos.pagamentos_ver')) && (
-        <PagamentosPedido pedido={pedido} equipe={equipe} usuario={usuario} recarregar={recarregar} />
+        <PagamentosPedido
+          pedido={pedido}
+          equipe={equipe}
+          usuario={usuario}
+          recarregar={recarregar}
+        />
       )}
 
-      {equipe && temPermissao(usuario, 'pedidos.responsaveis') && <ResponsaveisPedido pedido={pedido} usuario={usuario} recarregar={recarregar} />}
+      <CardReciboPedido pedido={pedido} usuario={usuario} recarregar={recarregar} />
+
+      {modalEntrega && (
+        <ModalEntregaPedido
+          pedido={pedido}
+          modo="entrega"
+          reciboAtual={pedido.receipt}
+          aoFechar={() => setModalEntrega(false)}
+          aoConcluir={() => {
+            setModalEntrega(false);
+            setAviso('Pedido entregue com recibo assinado. O recibo aparece no card acima.');
+            recarregar();
+          }}
+        />
+      )}
+
+      {equipe && temPermissao(usuario, 'pedidos.responsaveis') && (
+        <ResponsaveisPedido pedido={pedido} usuario={usuario} recarregar={recarregar} />
+      )}
 
       {equipe && pedido.recovery && (
         <section
@@ -459,11 +494,12 @@ function DetalhePedido({
             </p>
           )}
           <div className="flex flex-wrap gap-2">
-            {pedido.recovery.isAbandoned && temPermissao(usuario, 'pedidos.recuperar_abandonado') && (
-              <Botao className="min-h-11" onClick={() => void recuperarAbandonado()}>
-                Recuperar pedido
-              </Botao>
-            )}
+            {pedido.recovery.isAbandoned &&
+              temPermissao(usuario, 'pedidos.recuperar_abandonado') && (
+                <Botao className="min-h-11" onClick={() => void recuperarAbandonado()}>
+                  Recuperar pedido
+                </Botao>
+              )}
             <Botao
               variante="claro"
               className="min-h-11"
@@ -490,9 +526,12 @@ function DetalhePedido({
                 : 'Não enviar recuperação para o cliente'}
             </Botao>
           </div>
-          {pedido.recovery.isAbandoned && !temPermissao(usuario, 'pedidos.recuperar_abandonado') && (
-            <p className="cg-descricao">Você não tem permissão para recuperar pedido abandonado.</p>
-          )}
+          {pedido.recovery.isAbandoned &&
+            !temPermissao(usuario, 'pedidos.recuperar_abandonado') && (
+              <p className="cg-descricao">
+                Você não tem permissão para recuperar pedido abandonado.
+              </p>
+            )}
         </section>
       )}
 
@@ -579,7 +618,11 @@ function DetalhePedido({
                     ? 'Layout anexado. Se a arte estiver ok, aprove abaixo: o pedido vai para “Arte aprovada”. O prazo de produção conta após a aprovação da arte e confirmação de pagamento. Depois, quando começar a produzir, mude o status para “Em produção”.'
                     : 'Anexe o layout da arte abaixo para poder aprovar. Sem layout anexado, a aprovação fica bloqueada. Ao aprovar, o pedido vai para “Arte aprovada” e o prazo de produção conta após a aprovação da arte e confirmação de pagamento.'}
                 </p>
-                <Botao className="mt-2 min-h-11 w-full" disabled={!temLayout || !temPermissao(usuario, 'pedidos.aprovar_arte')} onClick={aprovarArte}>
+                <Botao
+                  className="mt-2 min-h-11 w-full"
+                  disabled={!temLayout || !temPermissao(usuario, 'pedidos.aprovar_arte')}
+                  onClick={aprovarArte}
+                >
                   Aprovar arte
                 </Botao>
               </div>
@@ -609,19 +652,19 @@ function DetalhePedido({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-sm font-semibold">{rotulo}</span>
                   {temPermissao(usuario, 'pedidos.arquivos_enviar') && (
-                  <label className="cursor-pointer rounded-lg cg-primaria px-3 py-1.5 text-sm font-bold text-white">
-                    + Adicionar
-                    <input
-                      type="file"
-                      className="hidden"
-                      accept={
-                        kind === 'layout_aprovacao'
-                          ? '.jpg,.jpeg,.png,.webp,.pdf,.cdr,.ai,.eps,.psd'
-                          : undefined
-                      }
-                      onChange={(e) => anexar(kind, e.target.files?.[0] ?? null)}
-                    />
-                  </label>
+                    <label className="cursor-pointer rounded-lg cg-primaria px-3 py-1.5 text-sm font-bold text-white">
+                      + Adicionar
+                      <input
+                        type="file"
+                        className="hidden"
+                        accept={
+                          kind === 'layout_aprovacao'
+                            ? '.jpg,.jpeg,.png,.webp,.pdf,.cdr,.ai,.eps,.psd'
+                            : undefined
+                        }
+                        onChange={(e) => anexar(kind, e.target.files?.[0] ?? null)}
+                      />
+                    </label>
                   )}
                 </div>
                 {kind === 'layout_aprovacao' && (
@@ -774,12 +817,32 @@ function DetalhePedido({
             E-mail do cliente
           </a>
         )}
-        {equipe && temAlgumaPermissao(usuario, ['pedidos.excluir_cancelado', 'pedidos.excluir_qualquer']) && (
-          <Botao variante="claro" className="!text-red-600" onClick={excluirPedido}>
-            Excluir pedido
-          </Botao>
-        )}
+        {equipe &&
+          temAlgumaPermissao(usuario, [
+            'pedidos.excluir_cancelado',
+            'pedidos.excluir_qualquer',
+          ]) && (
+            <Botao
+              variante="claro"
+              className="!text-red-600"
+              disabled={Boolean(pedido.receipt)}
+              title={
+                pedido.receipt
+                  ? 'Pedido com recibo de entrega assinado não pode ser excluído'
+                  : undefined
+              }
+              onClick={excluirPedido}
+            >
+              Excluir pedido
+            </Botao>
+          )}
       </div>
+      {equipe && pedido.receipt && (
+        <p className="cg-descricao">
+          Pedido com recibo de entrega assinado não pode ser excluído (o recibo é o comprovante da
+          entrega).
+        </p>
+      )}
       {equipe &&
         temPermissao(usuario, 'pedidos.excluir_cancelado') &&
         !temPermissao(usuario, 'pedidos.excluir_qualquer') &&
