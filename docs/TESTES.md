@@ -720,6 +720,17 @@ filtro/DTO sem vazamento, bloco/recuperar/permissões, configuração/
 marco/restaurar visual, opt-out, Cron com dedupe/canal desligado sem
 mensagem real e revalidação antes do envio).
 
+Correção 27/12/2026 (manual §65): regressão do e-mail do cliente
+cadastrado em `fase3-rodada3b.test.ts` — equipe selecionando
+cadastrado grava retrato/vínculo e e-mail explícito não é
+sobrescrito; pedido antigo só com ficha resolve e-mail/destino do
+recibo pela conta (sem `SEM_CONTA_CLIENTE`); balcão sem conta fica
+sem destino com motivo claro. Unitário
+`recibo-email-mensagem.test.ts` garante motivo traduzido sem
+código técnico nem `[object Object]`. Integração com **195
+testes** em 23 arquivos e `npm run check` com **551 testes** em
+59 arquivos; nenhum `it.fails` novo.
+
 ## 8. Erros conhecidos (`it.fails`)
 
 Quando um teste de integração mostra o código quebrando uma regra, o

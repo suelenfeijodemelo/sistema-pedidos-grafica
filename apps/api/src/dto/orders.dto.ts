@@ -98,6 +98,17 @@ export const criarPedidoSchema = z.object({
     .regex(/^[A-Za-z0-9._-]+$/, 'Chave de idempotência inválida.')
     .optional(),
   clientName: z.string().trim().max(120).optional(),
+  // Retrato do e-mail do cliente (V24): a tela preenche ao selecionar
+  // cadastrado; vazio é completado no servidor pela conta vinculada.
+  clientEmail: z
+    .string()
+    .trim()
+    .max(160)
+    .refine((v) => v === '' || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v), {
+      message: 'Informe um e-mail válido do cliente ou deixe o campo vazio.',
+    })
+    .optional()
+    .default(''),
   customerId: z.number().int().positive().nullable().optional(),
   // Contato obrigatório no pedido (Fase 1, Rodada 1): vazio aqui pode
   // ser completado pelo perfil/ficha no service; preenchido precisa
@@ -369,10 +380,11 @@ export const novaVersaoReciboSchema = z.object({
 });
 export type NovaVersaoReciboDto = z.infer<typeof novaVersaoReciboSchema>;
 
-/** Registro do e-mail do recibo (fila externa), sem destino interno. */
+/** Registro do e-mail do recibo (fila externa) + destino usado. */
 export interface EmailReciboDto {
   status: string;
   reason: string | null;
+  destination: string | null;
   attempts: number;
   sentAt: string | null;
   nextAttemptAt: string | null;
@@ -574,6 +586,7 @@ export interface RecuperacaoPedidoDto {
 export interface PedidoDto extends Omit<
   typeof orders.$inferSelect,
   | 'dueDate'
+  | 'clientEmail'
   | 'idempotencyKey'
   | 'abandonedAt'
   | 'abandonedRecoveredAt'
@@ -605,10 +618,15 @@ export interface PedidoDto extends Omit<
   needsResponsible?: boolean;
   effectiveStatus: string;
   /**
-   * E-mail da conta do cliente (Fase 1, Rodada 1), p/ a equipe falar
-   * com ele pelo detalhe do pedido. Null em pedido de balcão sem conta.
+   * E-mail do cliente no pedido (V24): retrato informado/selecionado
+   * na criação; pedido antigo sem retrato resolve pela ficha/conta
+   * vinculada. Null só quando não há e-mail em nenhum dos dois.
    */
   clientEmail: string | null;
+  /** Destino válido p/ e-mail do recibo: conta verificada + LGPD. */
+  receiptEmailDestination: string | null;
+  /** Motivo amigável quando o recibo não pode ir por e-mail. */
+  receiptEmailBlockedReason: string | null;
   /** Rótulos pt-BR dos dois eixos (Passo 8), p/ tela/orçamento/e-mail. */
   productionStatusLabel: string;
   paymentStatusLabel: string;
@@ -663,6 +681,10 @@ export function pedidoDto(
   files: (typeof orderFiles.$inferSelect)[],
   pagamentos?: (typeof payments.$inferSelect)[],
   clientEmail: string | null = null,
+  destinoRecibo: { destination: string | null; blockedReason: string | null } = {
+    destination: null,
+    blockedReason: null,
+  },
   retratosAcabamentos: (typeof orderItemFinishes.$inferSelect)[] = [],
   recibo: ReciboResumoDto | null = null,
 ): PedidoDto {
@@ -722,6 +744,8 @@ export function pedidoDto(
       pedido.finishesTotalCents ??
       retratosAcabamentos.reduce((soma, retrato) => soma + (retrato.totalCents ?? 0), 0),
     clientEmail,
+    receiptEmailDestination: destinoRecibo.destination,
+    receiptEmailBlockedReason: destinoRecibo.blockedReason,
     productionStatusLabel: rotuloStatusFixo(eixos.productionStatus),
     paymentStatusLabel: rotuloStatusFixo(eixos.paymentStatus),
     // Prazo só com arte aprovada + pagamento confirmado (ver dueDate).

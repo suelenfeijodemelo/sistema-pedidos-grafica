@@ -3245,3 +3245,16 @@ somente no dev; produção intocada até ela escrever `PUBLICAR`.
    inventar dados. Falta o teste no aparelho da Suelen: redefinir
    senha, entrar com a temporária, trocar, marcar entregue assinando
    na tela, baixar o recibo e reenviar o e-mail.
+
+## 65. Correção 27/12/2026 — e-mail do cliente cadastrado no pedido e no recibo
+
+Relato da Suelen com prints: o cliente tinha conta com e-mail verificado em Perfis, mas o pedido lançado pela equipe mostrava "E-mail do cliente: não informado" e o recibo dizia que não enviou o e-mail porque o cliente "não tinha conta". Causa: ao escolher o cliente já cadastrado, o formulário preenchia nome, WhatsApp, endereço e documento, mas não o e-mail; o pedido nascia sem vínculo com a conta e sem e-mail guardado, e o recibo só procurava a conta pelo vínculo direto do pedido.
+
+Como ficou:
+
+- No formulário de pedido da equipe há o campo **E-mail do cliente (opcional)**. Ao selecionar um cliente já cadastrado (ou usar o cadastro existente no aviso de duplicidade), o e-mail da conta dele é preenchido sozinho. Se você já digitou um e-mail, a seleção não sobrescreve o que você digitou.
+- O pedido guarda esse e-mail como **retrato** (`client_email`, migration V24) e passa a vincular a conta do cliente quando a ficha escolhida pertence a uma conta de cliente. Trocar o e-mail da conta depois não altera o retrato do pedido antigo.
+- **Pedido antigo** (anterior à correção) com ficha vinculada à conta: o detalhe, o recibo e o reenvio resolvem o e-mail da conta pela ficha, sem precisar editar o pedido. Pedido de balcão sem conta e sem e-mail continua sem destino — nada é inventado.
+- O e-mail do recibo (automático e reenvio) só vai para a conta do cliente com **e-mail verificado e aceite LGPD**, pelo canal ativo. O retrato digitado serve para contato/exibição; ele sozinho não vira destino do recibo sem conta verificada.
+- No card do recibo, o destino mostra o e-mail resolvido ou o motivo em português claro (sem e-mail/conta, e-mail não verificado ou sem aceite LGPD). Sem destino, o botão **Reenviar recibo por e-mail** fica desabilitado explicando o motivo. Códigos técnicos internos (como `SEM_CONTA_CLIENTE`) não aparecem mais na tela nem no aviso.
+- No dev, os canais seguem desligados: reenviar registra "não enviado" com o motivo, sem mandar e-mail de verdade.

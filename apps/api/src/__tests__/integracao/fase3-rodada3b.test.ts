@@ -421,3 +421,136 @@ describe('Fase 3 Rodada 3B — recibo assinado', () => {
     expect(dados(retroativo).receipt.signedAt).toBeTruthy();
   });
 });
+
+describe('Correção 27/12/2026 — e-mail do cliente cadastrado no pedido/recibo', () => {
+  async function clienteComFicha(amb: AmbienteTeste, adminToken: string) {
+    const cliente = await amb.criarPerfil(adminToken, 'cliente');
+    const agora = new Date().toISOString();
+    amb.db.executarScript(
+      `UPDATE users SET lgpd_accepted_at = '${agora}', email_verified_at = COALESCE(email_verified_at, '${agora}') WHERE id = ${cliente.user.id}`,
+    );
+    amb.db.executarScript(
+      `INSERT INTO customers (user_id, name, whatsapp, address, document, created_at, updated_at)
+       VALUES (${cliente.user.id}, 'Cliente Cadastrado', '(81) 98888-7777', '', '', '${agora}', '${agora}')`,
+    );
+    const [ficha] = await amb.consultar(
+      'SELECT id FROM customers WHERE user_id = ? ORDER BY id DESC LIMIT 1',
+      Number(cliente.user.id),
+    );
+    return { cliente, customerId: Number(ficha.id) };
+  }
+
+  it('equipe selecionando cadastrado grava retrato/vínculo; explícito não é sobrescrito', async () => {
+    const amb = criarAmbiente();
+    const admin = await amb.criarAdmin();
+    const { cliente, customerId } = await clienteComFicha(amb, admin.token);
+    const prod = await produto(amb, admin.token);
+
+    const selecionado = await amb.chamar('POST', '/api/orders', {
+      token: admin.token,
+      corpo: {
+        clientName: 'Cliente Cadastrado',
+        customerId,
+        whatsapp: '(81) 98888-7777',
+        items: [{ productId: prod.id, quantity: 1 }],
+        paidOption: 'pago',
+        artOption: 'enviar',
+      },
+    });
+    expect(selecionado.status).toBe(201);
+    expect(dados(selecionado).order).toMatchObject({
+      customerId,
+      clientUserId: cliente.user.id,
+      clientEmail: cliente.email,
+      receiptEmailDestination: cliente.email,
+      receiptEmailBlockedReason: null,
+    });
+
+    const explicito = await amb.chamar('POST', '/api/orders', {
+      token: admin.token,
+      corpo: {
+        clientName: 'Cliente Cadastrado',
+        customerId,
+        clientEmail: 'outro@endereco.local',
+        whatsapp: '(81) 98888-7777',
+        items: [{ productId: prod.id, quantity: 1 }],
+        paidOption: 'pago',
+        artOption: 'enviar',
+      },
+    });
+    expect(explicito.status).toBe(201);
+    // Retrato explícito fica; destino do recibo segue a conta verificada.
+    expect(dados(explicito).order.clientEmail).toBe('outro@endereco.local');
+    expect(dados(explicito).order.receiptEmailDestination).toBe(cliente.email);
+  });
+
+  it('pedido antigo só com ficha resolve e-mail no detalhe e no recibo/reenvio', async () => {
+    const amb = criarAmbiente();
+    const admin = await amb.criarAdmin();
+    const { cliente, customerId } = await clienteComFicha(amb, admin.token);
+    const prod = await produto(amb, admin.token);
+    const criado = await amb.chamar('POST', '/api/orders', {
+      token: admin.token,
+      corpo: {
+        clientName: 'Cliente Cadastrado',
+        customerId,
+        whatsapp: '(81) 98888-7777',
+        items: [{ productId: prod.id, quantity: 1 }],
+        paidOption: 'pago',
+        artOption: 'enviar',
+      },
+    });
+    const pedido = dados(criado).order as Dados;
+    // Simula o pedido anterior à correção: só customerId, sem vínculo
+    // direto nem retrato de e-mail.
+    amb.db.executarScript(
+      `UPDATE orders SET client_user_id = NULL, client_email = '' WHERE id = ${pedido.id}`,
+    );
+
+    const detalhe = dados(
+      await amb.chamar('GET', `/api/orders/${pedido.id}`, { token: admin.token }),
+    ).order as Dados;
+    expect(detalhe.clientEmail).toBe(cliente.email);
+    expect(detalhe.receiptEmailDestination).toBe(cliente.email);
+
+    const entrega = await entregar(amb, admin.token, pedido.id);
+    expect(entrega.status).toBe(200);
+    // Canal desligado no teste: não enviado por configuração, nunca
+    // SEM_CONTA_CLIENTE, e o destino resolvido é o da conta.
+    expect(dados(entrega).receipt.email.reason).not.toBe('SEM_CONTA_CLIENTE');
+    expect(dados(entrega).receipt.email.destination).toBe(cliente.email);
+
+    const reenvio = await amb.chamar('POST', `/api/orders/${pedido.id}/receipt/resend-email`, {
+      token: admin.token,
+      corpo: {},
+    });
+    expect(reenvio.status).toBe(200);
+    expect(dados(reenvio).email.destination).toBe(cliente.email);
+    expect(dados(reenvio).email.reason).not.toBe('SEM_CONTA_CLIENTE');
+  });
+
+  it('balcão sem conta/e-mail: destino nulo e motivo claro p/ desabilitar reenvio', async () => {
+    const amb = criarAmbiente();
+    const admin = await amb.criarAdmin();
+    const prod = await produto(amb, admin.token);
+    const criado = await amb.chamar('POST', '/api/orders', {
+      token: admin.token,
+      corpo: {
+        clientName: 'Cliente Balcão',
+        whatsapp: '(81) 97777-6666',
+        items: [{ productId: prod.id, quantity: 1 }],
+        paidOption: 'pago',
+        artOption: 'enviar',
+      },
+    });
+    expect(criado.status).toBe(201);
+    const pedido = dados(criado).order as Dados;
+    expect(pedido.clientEmail ?? null).toBeNull();
+    expect(pedido.receiptEmailDestination).toBeNull();
+    expect(pedido.receiptEmailBlockedReason).toContain('não tem e-mail');
+
+    const entrega = await entregar(amb, admin.token, pedido.id);
+    expect(entrega.status).toBe(200);
+    expect(dados(entrega).receipt.email.destination ?? null).toBeNull();
+  });
+});

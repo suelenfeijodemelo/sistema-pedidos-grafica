@@ -34,6 +34,7 @@ function pedido(id: number, status: string, extra: Partial<PedidoRegistro> = {})
     id,
     code: `CG-${String(id).padStart(4, '0')}`,
     clientUserId: null,
+        clientEmail: '',
     clientName: 'Maria',
     whatsapp: '',
     address: '',

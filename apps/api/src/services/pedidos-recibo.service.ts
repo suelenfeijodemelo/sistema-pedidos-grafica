@@ -168,7 +168,8 @@ export class ReciboPedidoService extends PedidosBase {
       orderId: pedido.id,
       code: pedido.code,
       clientName: pedido.clientName,
-      clientUserId: pedido.clientUserId,
+      clientUserId: (await this.contaClienteDoPedido(pedido))?.id ?? null,
+      clientEmail: pedido.clientEmail || null,
       receiptId: recibo.id,
       version: recibo.version,
       pdfHash: recibo.pdfHash,
@@ -184,6 +185,7 @@ export class ReciboPedidoService extends PedidosBase {
       ? {
           status: linha.status,
           reason: linha.lastError,
+          destination: linha.destination || null,
           attempts: linha.attempts,
           sentAt: linha.sentAt,
           nextAttemptAt: linha.nextAttemptAt,
@@ -219,6 +221,7 @@ export class ReciboPedidoService extends PedidosBase {
       porRecibo.set(receiptId, {
         status: linha.status,
         reason: linha.lastError,
+        destination: linha.destination || null,
         attempts: linha.attempts,
         sentAt: linha.sentAt,
         nextAttemptAt: linha.nextAttemptAt,
@@ -349,7 +352,7 @@ export class ReciboPedidoService extends PedidosBase {
       pedido.pickupPointId
         ? this.extras?.config.buscarPontoRetirada(pedido.pickupPointId)
         : undefined,
-      pedido.clientUserId ? this.extras?.users.buscarPorId(pedido.clientUserId) : undefined,
+      this.contaClienteDoPedido(pedido),
     ]);
     const retirada = pedido.deliveryType === 'retirada';
     const pickupPointName = retirada ? pedido.pickupPointName || ponto?.name || null : null;
@@ -383,7 +386,7 @@ export class ReciboPedidoService extends PedidosBase {
       cliente: {
         name: pedido.clientName,
         whatsapp: pedido.whatsapp,
-        email: conta?.email ?? null,
+        email: pedido.clientEmail?.trim() || conta?.email || null,
         documentMasked: mascararDocumento(pedido.document),
         address: enderecoCompleto(pedido),
       },
@@ -490,7 +493,8 @@ export class ReciboPedidoService extends PedidosBase {
           orderId: pedido.id,
           code: pedido.code,
           clientName: pedido.clientName,
-          clientUserId: pedido.clientUserId,
+          clientUserId: conta?.id ?? null,
+          clientEmail: pedido.clientEmail || null,
           // Marcador único pinado por subconsulta no batch (id real).
           receiptId: '__RECIBO_ID__' as unknown as number,
           version,

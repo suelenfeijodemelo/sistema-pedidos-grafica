@@ -146,6 +146,9 @@ export const orders = sqliteTable(
     id: integer('id').primaryKey({ autoIncrement: true }),
     code: text('code').notNull().unique(),
     clientUserId: integer('client_user_id'),
+    // Retrato do e-mail informado/selecionado na criação (V24).
+    // Pedido antigo = '' e a leitura resolve pela ficha/conta.
+    clientEmail: text('client_email').notNull().default(''),
     clientName: text('client_name').notNull(),
     whatsapp: text('whatsapp').notNull().default(''),
     address: text('address').notNull().default(''),

@@ -108,6 +108,7 @@ export class PedidosBase {
       emailPorRecibo.set(receiptId, {
         status: linha.status,
         reason: linha.lastError,
+        destination: linha.destination || null,
         attempts: linha.attempts,
         sentAt: linha.sentAt,
         nextAttemptAt: linha.nextAttemptAt,
@@ -121,14 +122,63 @@ export class PedidosBase {
     );
   }
 
-  /** E-mails das contas dos clientes dos pedidos, em 1 consulta. */
-  protected async emailsDosClientes(
-    pedidos: PedidoRegistro[],
-  ): Promise<Map<number, string | null>> {
-    const ids = [...new Set(pedidos.map((p) => p.clientUserId).filter((id) => id != null))];
-    if (ids.length === 0 || !this.extras?.users.buscarVariosPorIds) return new Map();
-    const usuarios = await this.extras.users.buscarVariosPorIds(ids);
-    return new Map(usuarios.map((u) => [u.id, u.email ?? null]));
+  /**
+   * E-mail do cliente por pedido (V24), em lote sem N+1: retrato
+   * gravado na criação vence; pedido antigo sem retrato resolve pela
+   * conta vinculada direto (clientUserId) ou pela ficha selecionada
+   * (customerId -> customers.userId). O destino do recibo exige
+   * conta com e-mail verificado + LGPD — e-mail só digitado no
+   * pedido aparece no detalhe, mas não vira envio automático.
+   */
+  protected async emailsDosClientes(pedidos: PedidoRegistro[]): Promise<
+    Map<
+      number,
+      { email: string | null; destination: string | null; blockedReason: string | null }
+    >
+  > {
+    const contextos = (await this.orders.contextosRecuperacao?.(pedidos.map((p) => p.id))) ?? [];
+    const contextoPorPedido = new Map(contextos.map((c) => [c.orderId, c]));
+    // Reserva p/ repositório falso antigo sem contextos: conta direta.
+    const idsDiretos = [
+      ...new Set(pedidos.map((p) => p.clientUserId).filter((id) => id != null)),
+    ];
+    const usuariosDiretos =
+      !contextos.length && idsDiretos.length && this.extras?.users.buscarVariosPorIds
+        ? await this.extras.users.buscarVariosPorIds(idsDiretos)
+        : [];
+    const diretoPorId = new Map(usuariosDiretos.map((u) => [u.id, u]));
+    const emailValido = (v: string | null | undefined) =>
+      v && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.trim()) ? v.trim() : null;
+    return new Map(
+      pedidos.map((pedido) => {
+        const contexto = contextoPorPedido.get(pedido.id);
+        const direto =
+          pedido.clientUserId != null ? diretoPorId.get(pedido.clientUserId) : undefined;
+        const emailConta = emailValido(contexto?.userEmail ?? direto?.email);
+        const email = emailValido(pedido.clientEmail) ?? emailConta;
+        const verificado = Boolean(
+          emailConta && (contexto?.userEmailVerifiedAt ?? direto?.emailVerifiedAt),
+        );
+        const lgpd = Boolean(contexto?.userLgpdAcceptedAt ?? direto?.lgpdAcceptedAt);
+        const destination = verificado && lgpd ? emailConta : null;
+        const blockedReason = destination
+          ? null
+          : !email
+            ? 'Este cliente não tem e-mail informado neste pedido nem conta vinculada.'
+            : !emailConta || !verificado
+              ? 'O e-mail deste pedido não é de uma conta verificada do cliente.'
+              : 'O cliente ainda não registrou o aceite LGPD para receber e-mail.';
+        return [pedido.id, { email, destination, blockedReason }];
+      }),
+    );
+  }
+
+  /** Conta do cliente do pedido: direta ou pela ficha (pedido antigo). */
+  protected async contaClienteDoPedido(pedido: PedidoRegistro) {
+    if (pedido.clientUserId) return this.extras?.users.buscarPorId(pedido.clientUserId);
+    if (!pedido.customerId || !this.extras) return undefined;
+    const ficha = await this.extras.config.buscarCliente(pedido.customerId);
+    return ficha?.userId ? this.extras.users.buscarPorId(ficha.userId) : undefined;
   }
 
   /** Funcionários que podem ser responsáveis (conta existente da equipe). */
@@ -360,7 +410,8 @@ export class PedidosBase {
           itens.filter((i) => i.orderId === pedido.id),
           arquivos.filter((a) => a.orderId === pedido.id),
           pagamentos?.filter((pagamento) => pagamento.orderId === pedido.id),
-          pedido.clientUserId != null ? (emails.get(pedido.clientUserId) ?? null) : null,
+          emails.get(pedido.id)?.email ?? null,
+          emails.get(pedido.id) ?? { destination: null, blockedReason: null },
           retratosAcabamentos.filter((retrato) => retrato.orderId === pedido.id),
           recibos.get(pedido.id) ?? null,
         );
@@ -542,7 +593,8 @@ export class PedidosBase {
       itens,
       arquivos,
       pagamentos,
-      pedido.clientUserId != null ? (emails.get(pedido.clientUserId) ?? null) : null,
+      emails.get(pedido.id)?.email ?? null,
+      emails.get(pedido.id) ?? { destination: null, blockedReason: null },
       retratosAcabamentos,
       recibos.get(pedido.id) ?? null,
     );

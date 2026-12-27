@@ -764,7 +764,7 @@
             "description": "Nasce em arte_em_aprovacao. Valores em centavos na resposta.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"customerId\": 1,\n  \"clientName\": \"Maria\",\n  \"whatsapp\": \"(81) 99999-0000\",\n  \"document\": \"123.456.789-00\",\n  \"items\": [\n    {\n      \"productId\": 1,\n      \"size\": \"P\",\n      \"colors\": 1,\n      \"quantity\": 100,\n      \"variationId\": \"azul\"\n    }\n  ],\n  \"paidOption\": \"pago_50\",\n  \"entry1Method\": \"Pix\",\n  \"entry2Method\": \"Cartão de crédito\",\n  \"entry2Installments\": 3,\n  \"deliveryType\": \"retirada\",\n  \"pickupPointId\": 1,\n  \"artOption\": \"contratar\",\n  \"notes\": \"\"\n}"
+              "raw": "{\n  \"customerId\": 1,\n  \"clientName\": \"Maria\",\n  \"clientEmail\": \"maria@exemplo.com\",\n  \"whatsapp\": \"(81) 99999-0000\",\n  \"document\": \"123.456.789-00\",\n  \"items\": [\n    {\n      \"productId\": 1,\n      \"size\": \"P\",\n      \"colors\": 1,\n      \"quantity\": 100,\n      \"variationId\": \"azul\"\n    }\n  ],\n  \"paidOption\": \"pago_50\",\n  \"entry1Method\": \"Pix\",\n  \"entry2Method\": \"Cartão de crédito\",\n  \"entry2Installments\": 3,\n  \"deliveryType\": \"retirada\",\n  \"pickupPointId\": 1,\n  \"artOption\": \"contratar\",\n  \"notes\": \"\"\n}"
             }
           }
         },

@@ -10,7 +10,8 @@
     "./pricing": "./src/pricing.ts",
     "./recuperacao": "./src/recuperacao.ts",
     "./status": "./src/status.ts",
-    "./permissoes": "./src/permissoes.ts"
+    "./permissoes": "./src/permissoes.ts",
+    "./recibo": "./src/recibo.ts"
   },
   "name": "@cardgraf/regras",
   "private": true,

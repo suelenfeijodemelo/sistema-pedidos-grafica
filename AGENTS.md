@@ -870,3 +870,22 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     `nao_enviado` com motivo; reenvio manual é nova tentativa.
     Pedido antigo entregue gera retroativo sem inventar
     data/recebedor. São **98 rotas**; produção só com `PUBLICAR`.
+57. **Correção 27/12/2026 — e-mail do cliente cadastrado no
+    pedido/recibo** (manual §65, publicada só no dev em
+    27/12/2026, migration V24 só no D1 dev): pedido lançado pela equipe para ficha vinculada a
+    conta de cliente grava `client_user_id` e o retrato
+    `orders.client_email` (e-mail explicitamente informado vence;
+    selecionar cadastrado na tela preenche sem sobrescrever o que
+    a equipe digitou). Pedido antigo sem retrato/vínculo resolve o
+    e-mail pela ficha (`customer_id -> customers.user_id`) no
+    detalhe, no recibo e no reenvio, em lote sem N+1
+    (`emailsDosClientes`/`contaClienteDoPedido` em
+    `pedidos-base.ts`). Destino do e-mail do recibo continua
+    exigindo conta com e-mail verificado + LGPD + canal ativo;
+    retrato digitado sozinho não vira destino e balcão sem conta
+    fica sem destino, sem inventar. Tela nunca mostra código
+    técnico da fila nem objeto cru: motivo traduzido por
+    `motivoAmigavelEmailRecibo`/`textoResultadoReenvioRecibo`
+    (`packages/regras/src/recibo.ts`) e botão de reenviar
+    desabilitado com o motivo quando não há destino. Produção só
+    com `PUBLICAR`.

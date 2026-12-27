@@ -79,6 +79,8 @@ export interface DadosEmailRecibo {
   code: string;
   clientName: string;
   clientUserId: number | null;
+  /** Retrato do pedido (V24); envio só p/ conta verificada+LGPD. */
+  clientEmail?: string | null;
   receiptId: number;
   version: number;
   pdfHash: string;
@@ -316,7 +318,9 @@ export class NotificacoesExternasService {
     const motivo = !ativos.email
       ? 'DESLIGADO_NO_PERSONALIZAR'
       : !conta
-        ? 'SEM_CONTA_CLIENTE'
+        ? dados.clientEmail
+          ? 'SEM_EMAIL_VERIFICADO'
+          : 'SEM_CONTA_CLIENTE'
         : !conta.lgpdAcceptedAt
           ? 'SEM_CONSENTIMENTO_LGPD'
           : !emailVerificado

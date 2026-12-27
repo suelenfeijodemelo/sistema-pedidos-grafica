@@ -883,6 +883,7 @@ produção. Nunca se edita migration aplicada; cria-se a próxima.
 | `V21`     | Abandonados/recuperação: carimbo, recuperação manual e opt-out (Fase 2)    |
 | `V22`     | Perfis de acesso, permissões, exceções e auditoria (Fase 3, Rodada 3A)     |
 | `V23`     | Senha temporária, entrega assinada, recibos e auditoria (Fase 3, Rodada 3B) |
+| `V24`     | E-mail do cliente como retrato no pedido (correção 27/12/2026) |
 
 ```bash
 npm run db:migrate:local          # aplicar no banco local
@@ -1032,8 +1033,8 @@ responde.
 Na rodada agendada de testes de **25/12/2026**, o guarda-chuva
 confirmou **98 rotas** (14 novas desde 23/12: Fase 2 e Fase 3
 Rodadas 3A/3B, já com casos completos), sem erro conhecido novo:
-integração com **192 testes** em 23 arquivos, `npm run check` com
-**547 testes** em 58 arquivos e fumaça verde no dev (21
+integração com **195 testes** em 23 arquivos, `npm run check` com
+**551 testes** em 59 arquivos e fumaça verde no dev (21
 conferências, só leitura). A fumaça prova o dev publicado até a
 Rodada 3A; a 3B segue só na branch `dev`. Foi só teste e
 documentação; nenhum código mudou, nada foi publicado e produção

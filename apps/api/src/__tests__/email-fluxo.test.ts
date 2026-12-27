@@ -720,6 +720,7 @@ describe('fluxo do pedido e prazo após aprovação', () => {
       id: 1,
       code: 'CG-0001',
       clientUserId: 4,
+        clientEmail: '',
       clientName: 'Maria',
       whatsapp: '',
       address: '',

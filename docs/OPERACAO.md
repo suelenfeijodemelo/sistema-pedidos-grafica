@@ -536,3 +536,47 @@ a parte 0 já gravada no staging.
    entrar com temporária e trocar, marcar entregue assinando, baixar
    recibo, reenviar e-mail e corrigir para validar a v2). Produção
    intocada; produção só com a Suelen escrever `PUBLICAR`.
+
+## Registro da publicação da correção do e-mail do cliente no dev (27/12/2026)
+
+Publicado **somente no dev** em 27/12/2026, a pedido da Suelen após
+relato com prints (manual §65): cliente cadastrado com e-mail
+verificado, pedido da equipe sem e-mail e recibo dizendo
+`SEM_CONTA_CLIENTE` com `[object Object]` no aviso.
+
+1. Testes antes de publicar: `npm run check` verde (typecheck, lint,
+   **551 testes** em 59 arquivos e build), `npm run test:integracao`
+   verde com **195 testes** em 23 arquivos (98 rotas) e dry-run do
+   dev conferindo `cardgraf-db-dev`, `cardgraf-arquivos-dev`, ASSETS
+   e `APP_NAME = "CardGraf SG (dev)"`.
+2. Migration **V24 aplicada somente no D1 dev** `cardgraf-db-dev`,
+   aditiva e sem backfill: `orders.client_email` nasce vazio e a
+   leitura resolve o e-mail pela ficha/conta. Contagens preservadas
+   antes/depois: **18 produtos, 7 pedidos, 7 itens, 2 usuários e 1
+   acabamento** (pedidos a mais são dos testes da dona no dev).
+3. Worker `cardgraf-sistema-dev` publicado na versão
+   `c57d413b-ec30-4625-9480-e07e6d6884a0`, deployment
+   `d7b11461-2da4-413a-8f0b-b4e0027c4d6c`, com **100% do tráfego do
+   dev**, preservando D1/R2 do dev, `JWT_SECRET` só pelo
+   nome/binding herdado (`keep_bindings` de segredos), Cron
+   `*/30 * * * *`, observability/logs, assets/`_headers`, SPA
+   (`run_worker_first` só `/api/*`) e canais de e-mail/WhatsApp
+   desligados no dev — nenhuma mensagem real foi enviada. Uma
+   primeira versão do pacote (`7669a042-fe05-4cea-b631-ff0ee67d2cf7`)
+   serviu o `_headers` como arquivo comum e a fumaça apontou 8
+   falhas de cache/nosniff; corrigido enviando as regras em
+   `assets.config._headers` (fora do manifest, como o Wrangler faz)
+   e republicado na versão acima.
+4. Fumaça verde com **21 conferências** contra
+   https://cardgraf-sistema-dev.cardgraf-sg.workers.dev; bundle ao
+   vivo idêntico ao build local (SHA-256 conferido) com campo de
+   e-mail, destino do recibo e motivo amigável; canais desligados e
+   rota protegida sem login em 401.
+5. Tabela temporária de staging `_deploy_staging_email` (13 partes,
+   pacote conferido por SHA-256) apagada após a publicação e
+   conferida ausente, sem nenhuma `_deploy_staging*` restante.
+6. Não testado: visual/logada no aparelho da dona (selecionar cliente
+   cadastrado e ver o e-mail preenchido, abrir o pedido antigo e ver
+   e-mail/destino do recibo, reenviar no dev com canal desligado e
+   balcão sem destino com botão desabilitado). Produção intocada;
+   produção só com a Suelen escrever `PUBLICAR`.

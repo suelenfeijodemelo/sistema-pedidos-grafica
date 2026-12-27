@@ -313,6 +313,7 @@ export interface ResponsaveisPedido {
 export interface EmailReciboPedido {
   status: string;
   reason: string | null;
+  destination: string | null;
   attempts: number;
   sentAt: string | null;
   nextAttemptAt: string | null;
@@ -378,8 +379,11 @@ export interface Pedido {
   code: string;
   clientName: string;
   whatsapp: string;
-  /** E-mail da conta do cliente (null em pedido de balcão sem conta). */
+  /** E-mail do cliente: retrato do pedido ou conta/ficha vinculada. */
   clientEmail?: string | null;
+  /** Destino válido do recibo (conta verificada + LGPD). */
+  receiptEmailDestination?: string | null;
+  receiptEmailBlockedReason?: string | null;
   address: string;
   /** CEP/número/referência da entrega (endereço composto segue em address). */
   cep: string;

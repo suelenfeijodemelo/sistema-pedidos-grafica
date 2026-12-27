@@ -12,6 +12,10 @@ import type {
 } from '../types';
 import { dataHoraBR, faltaPagarCents, reais } from '../utils/format';
 import { temPermissao } from '../utils/permissoes';
+import {
+  motivoAmigavelEmailRecibo,
+  textoResultadoReenvioRecibo,
+} from '@cardgraf/regras/recibo';
 
 /**
  * Recibo de entrega/retirada assinado (Rodada 3B).
@@ -579,8 +583,11 @@ export function CardReciboPedido({
         atuais.map((item) => (item.version === resposta.receipt.version ? resposta.receipt : item)),
       );
       const status = resposta.receipt.email?.status ?? 'registrado';
-      const motivo = resposta.receipt.email?.reason;
-      const texto = `Reenvio do recibo por e-mail: ${rotuloStatus(status).toLowerCase()}${resposta.email ? ` (${resposta.email})` : ''}${motivo ? ` — ${motivo}` : ''}.`;
+      const texto = textoResultadoReenvioRecibo(
+        status,
+        resposta.email?.destination ?? resposta.receipt.email?.destination,
+        resposta.receipt.email?.reason,
+      );
       setResultadoEmail(texto);
       if (['enviado', 'registrado', 'pendente', 'na_fila', 'aguardando'].includes(status)) {
         toasts.sucesso(texto);
@@ -696,7 +703,9 @@ export function CardReciboPedido({
             {recibo.email ? (
               <p className="break-words">
                 Status: <strong>{rotuloStatus(recibo.email.status)}</strong>
-                {recibo.email.reason ? ` — ${recibo.email.reason}` : ''}
+                {recibo.email.reason
+                  ? ` — ${motivoAmigavelEmailRecibo(recibo.email.reason)}`
+                  : ''}
                 {` • tentativas: ${recibo.email.attempts}`}
                 {recibo.email.sentAt ? ` • enviado em ${dataHoraBR(recibo.email.sentAt)}` : ''}
                 {recibo.email.nextAttemptAt
@@ -714,8 +723,10 @@ export function CardReciboPedido({
             )}
             {podeReenviar && (
               <p className="cg-descricao mt-1 break-words">
-                Destino do reenvio:{' '}
-                {pedido.clientEmail || 'e-mail do cliente não informado neste pedido'}.
+                {pedido.receiptEmailDestination
+                  ? `Destino do reenvio: ${pedido.receiptEmailDestination}.`
+                  : (pedido.receiptEmailBlockedReason ??
+                    'Sem e-mail válido para reenviar o recibo.')}
               </p>
             )}
           </div>
@@ -742,7 +753,13 @@ export function CardReciboPedido({
                 type="button"
                 variante="claro"
                 className="min-h-11"
-                disabled={reenviando}
+                disabled={reenviando || !pedido.receiptEmailDestination}
+                title={
+                  pedido.receiptEmailDestination
+                    ? undefined
+                    : (pedido.receiptEmailBlockedReason ??
+                      'Sem e-mail válido para reenviar o recibo.')
+                }
                 onClick={() => void reenviarEmail()}
               >
                 {reenviando ? 'Reenviando...' : 'Reenviar recibo por e-mail'}

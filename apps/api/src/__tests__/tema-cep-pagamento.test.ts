@@ -546,6 +546,7 @@ describe('pedido: CEP gravado e sinal do cliente', () => {
       id: 1,
       code: 'CG-0001',
       clientUserId: null,
+        clientEmail: '',
       clientName: 'Maria',
       whatsapp: '',
       address: '',

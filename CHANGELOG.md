@@ -26,6 +26,28 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ### Corrigido
 
+- **E-mail do cliente cadastrado no pedido e no recibo
+  (27/12/2026, branch `dev`)**: relato da Suelen com prints —
+  cliente com conta e e-mail verificado em Perfis, mas o pedido
+  lançado pela equipe mostrava "E-mail do cliente: não informado"
+  e o recibo dizia não enviado por `SEM_CONTA_CLIENTE`, com
+  `[object Object]` no aviso. Causa: selecionar o cliente
+  cadastrado não puxava o e-mail, o pedido nascia sem vínculo com
+  a conta e sem e-mail guardado, e o recibo só olhava o vínculo
+  direto. Correção: campo de e-mail no formulário preenchido ao
+  selecionar o cadastrado (sem sobrescrever o que a equipe
+  digitou), retrato `orders.client_email` (migration V24) e
+  vínculo com a conta do cliente no pedido novo; pedido antigo
+  resolve o e-mail pela ficha no detalhe/recibo/reenvio; destino
+  do recibo segue exigindo e-mail verificado + LGPD + canal;
+  motivo em português claro sem código técnico nem objeto cru e
+  botão de reenviar desabilitado sem destino. Manual §65.
+  `npm run check` com **551 testes** em 59 arquivos e integração
+  com **195 testes** em 23 arquivos. Publicado só no dev em
+  27/12/2026 (Worker versão `c57d413b-ec30-4625-9480-e07e6d6884a0`,
+  migration V24 só no D1 dev, fumaça de 21 conferências verde);
+  produção intocada.
+
 - **Sessão expirada no celular e Sair no menu (22/12/2026, branch
   `dev`)**: token vencido não empilha mais avisos vermelhos
   `NAO_AUTENTICADO` cobrindo a tela — a sessão é limpa uma vez e a

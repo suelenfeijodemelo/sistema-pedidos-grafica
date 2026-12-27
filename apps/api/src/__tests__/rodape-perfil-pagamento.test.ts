@@ -399,6 +399,7 @@ describe('fluxo com pagamento confirmado e prazo', () => {
       id: 1,
       code: 'CG-0001',
       clientUserId: 2,
+        clientEmail: '',
       clientName: 'Maria',
       whatsapp: '',
       address: '',

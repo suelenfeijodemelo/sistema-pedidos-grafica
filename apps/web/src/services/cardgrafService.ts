@@ -6,6 +6,7 @@ import type {
   ClienteResumo,
   ConfiguracaoRecuperacao,
   DadosEntregaPedido,
+  EmailReciboPedido,
   DadosRedefinirSenha,
   ModoCobrancaAcabamento,
   ModoSelecaoAcabamento,
@@ -394,7 +395,7 @@ export const ordersService = {
     ),
   /** Reenvia o recibo por e-mail (nova tentativa; status volta honesto). */
   resendReceiptEmail: (id: number) =>
-    api<{ receipt: ReciboPedido; email: string | null }>(
+    api<{ receipt: ReciboPedido; email: EmailReciboPedido | null }>(
       `/api/orders/${id}/receipt/resend-email`,
       json({}),
     ),

@@ -77,6 +77,7 @@ describe('DTOs e validações (Zod)', () => {
         id: 1,
         code: 'CG-0001',
         clientUserId: null,
+        clientEmail: '',
         clientName: 'Maria',
         whatsapp: '',
         address: '',

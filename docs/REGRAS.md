@@ -312,6 +312,18 @@ entrega, mas aparece no recibo. Migration V23 aditiva só no D1 dev,
 6 rotas novas (98 no total); produção só com `PUBLICAR`. Detalhe no
 manual §64.
 
+Correção 27/12/2026 (manual §65, migration V24 só no D1 dev):
+pedido da equipe para cliente já cadastrado puxa o e-mail da conta
+para o pedido como retrato (`orders.client_email`) e vincula a
+conta do cliente, sem sobrescrever e-mail explicitamente informado
+pela equipe. Pedido antigo com ficha vinculada à conta resolve o
+e-mail da conta como fallback no detalhe/recibo/reenvio; balcão sem
+conta e sem e-mail continua sem destino. O e-mail do recibo só vai
+para conta com e-mail verificado e aceite LGPD pelo canal ativo; o
+retrato digitado não substitui essa conferência. Motivo de não
+envio aparece em português claro, sem código técnico na tela, e o
+botão de reenviar fica desabilitado quando não há destino.
+
 ## Tabelas de regras do negócio (levantadas em 15/12/2026)
 
 > Como ler: estas tabelas descrevem o que o **código faz hoje** na branch

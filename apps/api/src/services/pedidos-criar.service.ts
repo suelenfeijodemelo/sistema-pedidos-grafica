@@ -577,10 +577,17 @@ export class CriarPedidoService extends PedidosBase {
     let address = dto.address;
     let document = dto.document;
     let customerId: number | null = dto.customerId ?? null;
+    // Conta do cliente vinculada (V24): cliente logado ou ficha
+    // selecionada/reaproveitada com conta. Sem isto o pedido da
+    // equipe nascia sem clientUserId e o e-mail/recibo não achavam
+    // a conta verificada que já existia no cadastro.
+    let contaClienteId: number | null = ehCliente ? usuario.sub : null;
+    let emailContaCliente: string | null = null;
     let fichaPendente:
       Parameters<NonNullable<typeof this.extras>['config']['criarCliente']>[0] | null = null;
     if (ehCliente) {
       const perfil = await this.extras?.users.buscarPorId(usuario.sub);
+      emailContaCliente = perfil?.email ?? null;
       clientName = perfil?.name ?? usuario.name;
       whatsapp = dto.whatsapp || perfil?.whatsapp || '';
       address = dto.address || perfil?.address || '';
@@ -609,6 +616,15 @@ export class CriarPedidoService extends PedidosBase {
       // pedido novo nem pela API direta (manual §32).
       if (cadastrado.archivedAt) throw new BusinessRuleError('CLIENTE_ARQUIVADO');
       clientName = dto.clientName?.trim() || cadastrado.name;
+      if (cadastrado.userId && this.extras) {
+        const conta = await this.extras.users.buscarPorId(cadastrado.userId);
+        // Só conta de cliente vira dona do pedido; ficha ligada a
+        // funcionário nunca transforma o pedido em pedido dele.
+        if (conta?.role === 'cliente') {
+          contaClienteId = conta.id;
+          emailContaCliente = conta.email ?? null;
+        }
+      }
       whatsapp = dto.whatsapp || cadastrado.whatsapp;
       address = dto.address || cadastrado.address;
       document = dto.document || cadastrado.document;
@@ -625,6 +641,13 @@ export class CriarPedidoService extends PedidosBase {
       );
       if (existente && mesmoNome(existente.name, clientName)) {
         customerId = existente.id;
+        if (existente.userId && this.extras) {
+          const conta = await this.extras.users.buscarPorId(existente.userId);
+          if (conta?.role === 'cliente') {
+            contaClienteId = conta.id;
+            emailContaCliente = conta.email ?? null;
+          }
+        }
       } else if (existente) {
         const conta =
           existente.userId !== null
@@ -705,7 +728,10 @@ export class CriarPedidoService extends PedidosBase {
       // Sufixo aleatório: com muita gente criando pedido no mesmo milissegundo,
       // TMP-<timestamp> colidia na coluna única. UUID não colide.
       code: `TMP-${crypto.randomUUID()}`,
-      clientUserId: ehCliente ? usuario.sub : null,
+      clientUserId: contaClienteId,
+      // Retrato (V24): e-mail explicitamente informado vence; sem
+      // ele, o e-mail da conta vinculada entra no pedido.
+      clientEmail: dto.clientEmail?.trim() || emailContaCliente || '',
       customerId,
       clientName,
       whatsapp,

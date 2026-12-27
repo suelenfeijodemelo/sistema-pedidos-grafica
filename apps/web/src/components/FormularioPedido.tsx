@@ -128,6 +128,10 @@ export function FormularioPedido({
   const [clientes, setClientes] = useState<ClienteCadastrado[]>([]);
   const [customerId, setCustomerId] = useState<number | null>(null);
   const [cliente, setCliente] = useState(usuario.name ?? '');
+  // E-mail do cliente (V24): selecionar cadastrado preenche o da
+  // conta; e-mail digitado pela equipe não é sobrescrito na seleção.
+  const [emailCliente, setEmailCliente] = useState(ehCliente ? (usuario.email ?? '') : '');
+  const emailClienteEditado = useRef(false);
   const [whatsapp, setWhatsapp] = useState(usuario.whatsapp ?? '');
   const [endereco, setEndereco] = useState(usuario.address ?? '');
   const [cep, setCep] = useState('');
@@ -275,6 +279,7 @@ export function FormularioPedido({
     const encontrado = clientes.find((c) => c.id === id);
     if (encontrado) {
       setCliente(encontrado.name);
+      if (!emailClienteEditado.current) setEmailCliente(encontrado.email ?? '');
       setWhatsapp(encontrado.whatsapp);
       setEndereco(encontrado.address);
       setCep('');
@@ -619,6 +624,7 @@ export function FormularioPedido({
     try {
       const dadosPedido = {
         clientName: cliente,
+        clientEmail: emailCliente.trim(),
         customerId,
         whatsapp,
         // Endereço composto continua em address; CEP/número/referência
@@ -791,6 +797,20 @@ export function FormularioPedido({
             required
             inputMode="tel"
             autoComplete="tel"
+          />
+        </Campo>
+        <Campo rotulo="E-mail do cliente (opcional)">
+          <input
+            className={classeInput}
+            value={emailCliente}
+            onChange={(e) => {
+              emailClienteEditado.current = true;
+              setEmailCliente(e.target.value);
+            }}
+            placeholder="cliente@email.com"
+            type="email"
+            autoComplete="email"
+            disabled={ehCliente}
           />
         </Campo>
         <Campo rotulo="CPF/CNPJ (opcional)">
@@ -1073,6 +1093,7 @@ export function FormularioPedido({
                     }
                     setCustomerId(id);
                     setCliente(existente.name);
+                    if (!emailClienteEditado.current) setEmailCliente(existente.email ?? '');
                     if (existente.whatsapp) setWhatsapp(existente.whatsapp);
                   }
                   setDuplicado(null);

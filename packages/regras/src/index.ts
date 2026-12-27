@@ -14,5 +14,6 @@ export * from './datas';
 export * from './pagamento';
 export * from './permissoes';
 export * from './pricing';
+export * from './recibo';
 export * from './recuperacao';
 export * from './status';

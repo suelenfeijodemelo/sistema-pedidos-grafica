@@ -20,6 +20,7 @@ function pedidoBase(extra: Partial<PedidoRegistro> = {}): PedidoRegistro {
     id: 1,
     code: 'CG-0001',
     clientUserId: null,
+        clientEmail: '',
     clientName: 'Maria',
     whatsapp: '',
     address: '',
