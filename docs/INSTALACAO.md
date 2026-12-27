@@ -251,10 +251,12 @@ continua o mesmo. Se a mudança tiver migration, rode
   prazo de produção e **variações** (cor/tamanho/modelo) com foto, descrição
   e prazo próprios. Salve antes de enviar a foto de uma variação nova. O
   cálculo **unitário × quantidade** aparece no cadastro e no pedido.
-- **Duas entradas:** no novo pedido, escolha “ainda não pagou” (1ª entrada
-  zerada), “pago 50%” (metade em cada) ou “pago” (100% na 1ª, restante
-  zerado). Cada entrada tem forma de pagamento própria e valor manual
-  editável. “Parcela única” deixa uma forma só.
+- **Duas entradas.** A equipe pode escolher “Valor manual”, que inicia
+  ambas zeradas e permite edição. “Pago 50%” fixa metade na primeira e
+  grava zero na segunda. A metade devida aparece como saldo. “Pago”
+  fixa o total na primeira e zero na segunda. Cada entrada pode ter sua
+  forma de pagamento. “Parcela única” usa uma forma só. Veja o
+  [manual](MANUAL.md) §§23.5–23.6 para o fluxo do cliente.
 - **Cartão parcelado:** ao escolher cartão de crédito, informe as parcelas;
   o sistema simula juros de **2,99% ao mês** (1x sem juros) e mostra
   quantidade/valor das parcelas e o total com juros. Para trocar a taxa,

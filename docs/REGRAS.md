@@ -14,7 +14,8 @@ este documento, o assistente deve avisar antes de executar.
    o resto, sem embutir mudanças extras.
 4. **Repetir o que entendeu antes de começar**, mostrando o plano e
    esperando o OK quando a mudança for relevante.
-5. **Trabalhar na branch `dev`** e publicar somente no ambiente **dev**.
+5. **Trabalhar a partir de `dev`**, base de integração das branches autorizadas.
+   Publicar somente no ambiente **dev** com autorização. A regra 6 rege produção.
 6. **Produção só quando a Suelen escrever `PUBLICAR`.** Sem essa palavra,
    produção não é tocada.
 7. **Nunca apagar** banco, bucket, dados ou segredos sem a Suelen
@@ -60,6 +61,38 @@ este documento, o assistente deve avisar antes de executar.
     Pedido em verificação. Corrigido na Rodada 4 de correções
     (14/12/2026, com OK dela): era o erro conhecido nº 10 em
     `docs/TESTES.md` §8.
+
+## Governança da rodada
+
+| Responsável | Decisão ou entrega |
+| --- | --- |
+| Suelen | Define prioridades, aprova escopo, telas e componentes, resolve divergências de negócio e autoriza integração e publicação. |
+| Codex e Muse | Cada assistente executa o escopo recebido, registra branch, SHA de partida, arquivos, commits, testes e pendências para a próxima pessoa. |
+| Autor da alteração | Confere o trabalho paralelo antes de editar e antes da entrega. Se houver conflito, preserva as duas versões e leva a decisão a Suelen. |
+
+### Branches e ambientes
+
+- **Integração** — confira `origin/dev` e o estado local antes de começar.
+  Compare os commits desde a última entrega e identifique arquivos em comum.
+  Use uma branch de trabalho aprovada a partir da revisão conferida.
+- **Governança** — `docs/governanca-e-contexto` reúne somente a Rodada 01
+  documental. Registre problemas técnicos no [roadmap](../README.md#roadmap).
+  Sua correção requer escopo próprio.
+- **Redesign** — Suelen aprovou uma única branch `feat/redesign-cardgraf`,
+  com commits incrementais por tela ou componente aprovado. Mantenha essa
+  frente independente da governança e das correções técnicas.
+- **Local e Codex Cloud** — são espaços de trabalho. Confira a branch e
+  o SHA mesmo após restaurar uma sessão. Use dados fictícios. Um checkout
+  local não indica o que está publicado na [Cloudflare](#ambientes).
+- **Entrega** — registre commits por tema. Autorização para um commit local
+  não inclui push, PR, merge, deploy ou publicação. Confirme o escopo de
+  cada operação com Suelen. Para `main` e produção, siga as regras 6 e 17.
+
+Na passagem de trabalho, inclua o resultado real do `check`, falhas anteriores
+e novas, verificações não executadas e o link do ambiente testado. Se não
+houve publicação, indique que o link remoto não contém a alteração local.
+Atualize o [changelog](../CHANGELOG.md) e consulte a
+[baseline da Rodada 01](TESTES.md#baseline-cloud-da-rodada-01).
 
 ## Organização do código dos pedidos (Passo 12, Rodada 2 — 20/12/2026)
 
@@ -326,7 +359,7 @@ botão de reenviar fica desabilitado quando não há destino.
 
 ## Tabelas de regras do negócio (levantadas em 15/12/2026)
 
-> Como ler: estas tabelas descrevem o que o **código faz hoje** na branch
+> Como ler: estas tabelas registram o comportamento **na data do levantamento** na branch
 > `dev`, conferido contra o `README.md` e o `docs/MANUAL.md`. Nenhum código
 > foi alterado para montar esta seção. Onde as fontes divergem, a divergência
 > está marcada na seção **Contradições para a Suelen decidir** — não foi
@@ -486,10 +519,19 @@ Perfis: **administradora** (`admin`), **atendente**, **designer gráfico**
 
 ## Contradições para a Suelen decidir
 
-Levantadas em 15/12/2026 comparando código, `README.md` e
-`docs/MANUAL.md`. **Nada foi corrigido**: cada item traz as versões
-divergentes e a pergunta. A correção (de documento ou de código) só entra
-em rodada própria, com o OK da Suelen.
+O levantamento de 15/12/2026 abaixo preserva as perguntas originais.
+Acompanhe o estado atual por número. Alinhar a descrição ao comportamento
+observado não autoriza alterar regras comerciais.
+
+| Itens | Situação documental na Rodada 01 |
+| --- | --- |
+| 1 e 5 | Decisões anteriores preservadas abaixo. |
+| 2, 3 e 11 | [Instalação](INSTALACAO.md) §9.1 e [manual](MANUAL.md) §§16.4 e 23.6 distinguem entrada gravada e saldo exibido. |
+| 4, 6 e 12 | Manual §§21.2, 21.3 e 23.2 alinhado ao prazo após as duas confirmações, à equipe completa e ao nascimento obrigatório. |
+| 9, 10 e 13 | Consulte status de pagamento, descontos e perfis padrão no [README](../README.md). Permissões personalizadas seguem o §63. |
+| 7, 8 e 14 | Decisões sobre juros, contratação posterior de arte e prazo padrão continuam com Suelen. |
+
+### Histórico das divergências
 
 1. ~~**Valor da arte: fixo por pedido × individual por produto.**~~
    **Resolvida em 21/12/2026 (Rodada 5, manual §55):** arte por produto
