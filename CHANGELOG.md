@@ -13,6 +13,24 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ### Adicionado
 
+- **Fase 4, Rodada 4B (branch dev, 27/12/2026): exportação e
+  importação de dados** (manual §67). Tela **Dados** com exportar
+  produtos CSV/JSON completos (faixas, acabamentos, arte, área
+  mínima, variações, preço/prazo, ativo, foto sem chave interna),
+  pedidos/clientes CSV com período e colunas, e importar só
+  produtos CSV/JSON com prévia entra/atualiza/recusa nomeando
+  linha/campo, nada gravando antes da confirmação, produto novo
+  nascendo inativo, duplicidade e sobrescrever preço protegidos,
+  limites de tamanho/linhas e CSV com BOM/ponto e vírgula para
+  Excel BR e neutralização de fórmula. Permissões novas
+  `dados.exportar`/`dados.importar` nascendo só da administradora,
+  aviso LGPD, download protegido sem link público e registro de
+  quem/quando sem guardar o conteúdo (migration V26 aditiva,
+  aplicada só no D1 dev). Seis rotas novas, **111 rotas** no total.
+
+
+### Adicionado
+
 - **Editor visual do Personalizar (Fase 4, Rodada 4A, 27/12/2026,
   branch `dev`)**: prévia central clicável por áreas (topo,
   logomarca, banner, vitrine, tema, pontos, rodapé) com painel ao

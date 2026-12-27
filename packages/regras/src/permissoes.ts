@@ -58,6 +58,11 @@ export const PERMISSOES = [
   { chave: 'pessoas.alterar_email', area: 'Pessoas e segurança', rotulo: 'Alterar e-mail de outra pessoa', descricao: 'Sensível: só administradora, sem delegar nesta rodada.' },
   { chave: 'pessoas.gerenciar_permissoes', area: 'Pessoas e segurança', rotulo: 'Gerenciar permissões e perfis personalizados', descricao: 'Sensível: só administradora, sem delegar nesta rodada.' },
 
+  // Dados (exportação/importação, Fase 4 Rodada 4B): nascem só da
+  // administradora; ela pode delegar depois num perfil personalizado.
+  { chave: 'dados.exportar', area: 'Dados', rotulo: 'Exportar produtos, pedidos e clientes', descricao: 'Baixa arquivos CSV/JSON; clientes e pedidos contêm dados pessoais e ficam registrados.' },
+  { chave: 'dados.importar', area: 'Dados', rotulo: 'Importar produtos', descricao: 'Prévia e confirmação de importação de produtos; produto novo nasce inativo.' },
+
   // Resumo
   { chave: 'resumo.ver', area: 'Resumo', rotulo: 'Ver resumo/relatórios agregados', descricao: 'Abre os números agregados do resumo da equipe.' },
 ] as const;

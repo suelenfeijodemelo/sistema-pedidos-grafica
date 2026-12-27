@@ -119,4 +119,10 @@ export const PERMISSAO_POR_ROTA: Record<string, RegraRota> = {
   'DELETE /api/finishes/:id': 'produtos.acabamentos',
   'POST /api/finishes/:id/photo': 'produtos.acabamentos',
   'GET /api/finishes/:id/photo': 'publica',
+  'GET /api/data/exports/products': 'dados.exportar',
+  'GET /api/data/exports/orders': 'dados.exportar',
+  'GET /api/data/exports/customers': 'dados.exportar',
+  'GET /api/data/history': 'campo-a-campo',
+  'POST /api/data/imports/products/preview': 'dados.importar',
+  'POST /api/data/imports/products/confirm': 'dados.importar',
 };

@@ -32,6 +32,7 @@ const BoasVindas = lazy(() =>
   import('../pages/BoasVindas').then((m) => ({ default: m.BoasVindas })),
 );
 const MeuPerfil = lazy(() => import('../pages/MeuPerfil').then((m) => ({ default: m.MeuPerfil })));
+const AbaDados = lazy(() => import('../pages/Dados').then((m) => ({ default: m.AbaDados })));
 
 interface Props {
   mostrarBannerTopo: boolean;
@@ -302,6 +303,9 @@ export function TelasApp({
         )}
         {!previa && equipe && temPermissao(usuario, 'resumo.ver') && aba === 'resumo' && <AbaResumo personalizados={personalizados} />}
         {!previa && temPermissao(usuario, 'pessoas.ver_perfis') && aba === 'perfis' && <AbaPerfis usuario={usuario} />}
+        {!previa && usuario && temAlgumaPermissao(usuario, ['dados.exportar', 'dados.importar']) && aba === 'dados' && (
+          <AbaDados usuario={usuario} recarregar={recarregar} />
+        )}
         {!previa && temAlgumaPermissao(usuario, ['site.personalizar', 'site.restaurar_padrao', 'site.pontos_retirada', 'site.recuperacao_automatica']) && aba === 'personalizar' && (
           <AbaPersonalizar
             usuario={usuario}

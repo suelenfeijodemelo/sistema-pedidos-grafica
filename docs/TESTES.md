@@ -9,21 +9,21 @@ teste de fumaça do ambiente dev e registrou a decisão da dona sobre o
 status inicial do valor manual (seção 8, item 10). O Passo 8 separou
 produção/pagamento (Rodada 1), criou a tabela de pagamentos com 4 rotas
 novas (Rodada 2) e a tela "Registrar pagamento" sobre essa API
-(Rodada 3, com recusa do informado). **Todas as 105 rotas têm casos completos.** Serve para ninguém esquecer uma rota e para o
+(Rodada 3, com recusa do informado). **Todas as 111 rotas têm casos completos.** Serve para ninguém esquecer uma rota e para o
 resultado esperado de cada teste vir da **regra combinada**, não do
 comportamento atual do código.
 
-> **Contagem conferida no código em 27/12/2026:** são **105 rotas** `/api`.
+> **Contagem conferida no código em 27/12/2026:** são **111 rotas** `/api`.
 > Eram 69 até o Passo 8, Rodada 2, que acrescentou as 4 rotas de
 > pagamentos do pedido; a Fase 1, Rodada 6 acrescentou as 3 rotas de
 > restaurar padrão/cópia/desfazer do Personalizar, a Rodada 7 as 2 de
 > responsáveis por etapa, a Rodada 8B as 6 de acabamentos
 > (`finishes`), a Fase 2 (4.3+4.5+4.6) as 4 de
 > abandonados/recuperação, a Fase 3 Rodada 3A as 4 de perfis de acesso
-> e a Rodada 3B as 6 de senha/recibo e a Fase 4 Rodada 4A as 7 do editor visual do Personalizar. `orders.routes.ts` tem **27**
+> e a Rodada 3B as 6 de senha/recibo e a Fase 4 Rodada 4A as 7 do editor visual do Personalizar e a Rodada 4B as 6 de exportação/importação de dados. `orders.routes.ts` tem **27**
 > rotas (inclui `GET /api/storage/status`, `GET /api/clients`,
 > `GET /api/summary`, as 4 de `payments`, as 2 de `stage-assignments`
-> e as 5 de entrega/recibo). Este documento lista as 105.
+> e as 5 de entrega/recibo). Este documento lista as 111.
 >
 > **Fase 1, Rodada 1 (20/12/2026):** contato obrigatório no pedido,
 > e-mail do cliente no DTO e mostrar/ocultar senha (manual §51), sem
@@ -311,7 +311,7 @@ Onde fica cada peça (Rodada 1, sem dependência nova — custo zero,
   pela API. E-mail/WhatsApp desligados, igual ao ambiente dev; quando o
   fluxo precisa do código de 6 dígitos, o teste grava o **hash** do
   código direto no banco real, como o envio faria.
-- `apps/api/src/__tests__/integracao/rotas.ts` — inventário das 105 rotas
+- `apps/api/src/__tests__/integracao/rotas.ts` — inventário das 111 rotas
   com cobertura/rodada de cada uma.
 - `apps/api/src/__tests__/integracao/cobertura-rotas.test.ts` — o
   guarda-chuva da seção 6 + varredura sem login de todas as rotas.
@@ -494,13 +494,13 @@ Implementado na Rodada 1 em `cobertura-rotas.test.ts`:
   neste documento e ganhar casos).
 - Este documento também é conferido: toda rota do inventário precisa
   aparecer nas tabelas da seção 7, senão o teste falha.
-- **Varredura sem login de todas as 105 rotas:** rota protegida sem login
+- **Varredura sem login de todas as 111 rotas:** rota protegida sem login
   responde 401 `NAO_AUTENTICADO`; rota pública não barra o visitante.
   É o caso mínimo de cada rota; os casos completos (sucesso, 403 por
   perfil, inválido, inexistente, dado de outro) entraram por rodada —
   conta/acesso na Rodada 1, catálogo/pedidos na 2 e
   personalização/pontos/clientes/notificações/CEP na 3 e pagamentos
-  do Passo 8 na Rodada 2 e acabamentos na Fase 1, Rodada 8B. Todas as 105 rotas estão cobertas; rota nova sem casos completos deve ser barrada
+  do Passo 8 na Rodada 2 e acabamentos na Fase 1, Rodada 8B. Todas as 111 rotas estão cobertas; rota nova sem casos completos deve ser barrada
   na revisão, além do guarda-chuva.
 - Fora da conta, de propósito: o curinga `ALL /api/*` (404 de rota
   inexistente) e o curinga `ALL *` que serve o frontend (não é API).
@@ -514,12 +514,12 @@ públicas são só as de `middleware/auth.ts` (método + caminho exato);
 todas as outras exigem login antes de qualquer permissão.
 
 **Status de cobertura:** Rodadas 1–3, Passo 8 (Rodadas 1–2) e Fase 1
-(até a Fase 4, Rodada 4A) — **todas as 105 rotas** com casos completos:
+(até a Fase 4, Rodada 4B) — **todas as 111 rotas** com casos completos:
 conta/acesso (auth + users + health),
 catálogo/status/pedidos/pagamentos (products + statuses + orders +
 payments), personalização/pontos/clientes (config), notificações,
 CEP, acabamentos (finishes), permissões, senha temporária e recibo assinado, mais fluxos ponta a ponta e a
-varredura sem login das 105 rotas.
+varredura sem login das 111 rotas.
 
 ### 7.1 Conta e acesso — `auth.routes.ts` (15 rotas) · Rodada 1
 
@@ -617,6 +617,12 @@ varredura sem login das 105 rotas.
 | DELETE | `/api/appearance/draft` | `site.personalizar` | Descarta o rascunho sem tocar o publicado; manual §66 | S descarta e público intacto; 401; 403 sem permissão | Fase 4 |
 | GET    | `/api/appearance/versions` | `site.personalizar` | Últimas 20 versões publicadas com autor/data/origem e marca da atual; manual §66 | S lista com teto de 20; 401; 403 sem permissão | Fase 4 |
 | POST   | `/api/appearance/versions/:id/restore` | `site.restaurar_padrao` | Volta uma versão, descarta o rascunho e registra nova versão; manual §66 | S volta e público restaura; inexistente ⇒ 404 `APARENCIA_VERSAO_NAO_ENCONTRADA`; 401; 403 só com `site.personalizar` | Fase 4 |
+| GET | `/api/data/exports/products` | `dados.exportar` | Produtos CSV/JSON completos, download protegido e registrado; manual §67 | S confere arquivo × banco; 401 visitante; 403 sem permissão | Fase 4 |
+| GET | `/api/data/exports/orders` | `dados.exportar` | Pedidos CSV com período/colunas e registro; manual §67 | S período/colunas; 401; 403; 400 coluna/período inválido | Fase 4 |
+| GET | `/api/data/exports/customers` | `dados.exportar` | Clientes CSV com período/colunas e registro; manual §67 | S ficha+conta; 401; 403; 400 inválido | Fase 4 |
+| GET | `/api/data/history` | `dados.exportar` ou `dados.importar` | Histórico sem conteúdo do arquivo; manual §67 | S lista quem/quando; 401; 403 sem permissão | Fase 4 |
+| POST | `/api/data/imports/products/preview` | `dados.importar` | Prévia entra/atualiza/recusa sem gravar; manual §67 | S duplicado/errado nomeia linha/campo; 401; 403 | Fase 4 |
+| POST | `/api/data/imports/products/confirm` | `dados.importar` | Confirma mesmo arquivo; novo inativo; preço exige confirmação; manual §67 | S cria/atualiza; 409 prévia diferente/preço; 422 com recusas | Fase 4 |
 | GET    | `/api/appearance/draft/images/:destino` | só com token de prévia do rascunho | Imagem do rascunho invisível sem token; cache privado; manual §66 | S com token lê PNG; sem token/token errado ⇒ 404; após publicar o token não vale | Fase 4 |
 | GET    | `/api/pickup-points`              | visitante e todos (ativos); `todos=1` só admin                               | Balcões ativos são vitrine do rodapé; lista completa só da admin; `AGENTS.md` regra 29, manual §29                                                                                                                                                                                                                                       | S visitante vê só ativos; S admin com `todos=1` vê inativos também; atendente/designer/cliente com `todos=1` continuam só com ativos; token inválido ⇒ visitante | Rodada 3 |
 | POST   | `/api/pickup-points`              | admin                                                                        | Criar ponto é só da administradora; `AGENTS.md` regra 29, manual §29                                                                                                                                                                                                                                                                     | S admin cria; 401; 403-atendente/designer/cliente (`SEM_PERMISSAO`); 400 inválido                                                                                | Rodada 3 |
@@ -682,7 +688,7 @@ adicional), cobertos nos casos dessas rotas e em
 | POST | `/api/access-profiles` | `pessoas.gerenciar_permissoes` | Criar clonando perfil da equipe; cliente não clona | S clona atendente; 401; 403 demais; nome repetido 409 | Fase 3 |
 | PATCH | `/api/access-profiles/:id` | `pessoas.gerenciar_permissoes` | Renomear/descrever/desativar personalizado e editar permissões; sistema protegido e cliente fixo | S edita e vale logado; 401; 403 demais; cliente 400; anti-lockout | Fase 3 |
 
-A matriz completa das 105 rotas fica em
+A matriz completa das 111 rotas fica em
 `integracao/permissoes-rotas.ts` e o teste falha se rota nova entrar
 sem permissão granular ou regra fixa nomeada. Equivalência inicial,
 perfil personalizado pela API direta, sensível não delegada, tirar

@@ -621,3 +621,49 @@ confirmação das áreas alteradas e histórico das últimas 20 versões.
    recarregar, publicar conferindo as áreas, descartar, histórico/
    voltar versão e imagem do rascunho sem vazar). Produção intocada;
    produção só com a Suelen escrever `PUBLICAR`.
+
+## Registro da publicação da Rodada 4B no dev (27/12/2026)
+
+Publicado **somente no dev** em 27/12/2026, com as recomendações A da
+Fase 4 aprovadas pela Suelen (manual §67): exportação de produtos
+CSV/JSON, pedidos/clientes CSV com período/colunas e importação só de
+produtos com prévia, novo inativo e preço sobrescrito protegido.
+
+1. Testes antes de publicar: `npm run check` verde (typecheck, lint,
+   **571 testes** em 63 arquivos e build), `npm run test:integracao`
+   verde com **208 testes** em 25 arquivos (**111 rotas**) e dry-run
+   do dev conferindo `cardgraf-db-dev`, `cardgraf-arquivos-dev`,
+   ASSETS e `APP_NAME = "CardGraf SG (dev)"`.
+2. Migration **V26 aplicada somente no D1 dev** `cardgraf-db-dev`,
+   aditiva: tabela `data_transfer_log` (registro sem conteúdo) e
+   permissões `dados.exportar`/`dados.importar` só no perfil
+   Administradora. Contagens preservadas antes/depois: **18 produtos,
+   7 pedidos, 7 itens, 2 usuários, 1 acabamento e 0 registros**.
+3. Worker `cardgraf-sistema-dev` publicado na versão
+   `159de4c5-b183-46fe-afcb-377b32223e71`, deployment
+   `a187a354-a54c-464e-96bc-ffa8eaaea8d6`, com **100% do tráfego do
+   dev**, preservando D1/R2 do dev, `JWT_SECRET` só pelo nome/binding
+   herdado (`keep_bindings` de segredos), Cron `*/30 * * * *`,
+   observability/logs, assets com `_headers` em
+   `assets.config._headers` (fora do manifest), SPA
+   (`run_worker_first` só `/api/*`) e canais de e-mail/WhatsApp
+   desligados — nenhuma mensagem real foi enviada. A primeira
+   publicação serviu HTML/JS/CSS como `application/octet-stream`
+   (tipo errado no upload dos assets); corrigida republicando os
+   assets com o tipo certo, fumaça final verde.
+4. Fumaça verde com **21 conferências** contra
+   https://cardgraf-sistema-dev.cardgraf-sg.workers.dev; bundle da
+   tela Dados ao vivo com exportação/importação/LGPD;
+   `GET /api/data/history` e exportação sem login em 401; canais
+   desligados.
+5. Tabelas temporárias de staging `_deploy_staging_4b` (14 partes) e
+   `_deploy_staging_4b_assets` (6 partes), pacotes conferidos por
+   SHA-256, apagadas após a publicação e conferidas ausentes, sem
+   nenhuma `_deploy_staging*` restante.
+6. Não testado: visual/logada no aparelho da dona (abrir a aba Dados
+   no celular, baixar produtos CSV/JSON e abrir, exportar
+   pedidos/clientes com período/colunas e abrir na planilha,
+   escolher arquivo de importação, conferir a prévia/recusas,
+   confirmar preço quando houver, importar e ver o produto novo
+   inativo, histórico recente). Produção intocada; produção só com
+   a Suelen escrever `PUBLICAR`.

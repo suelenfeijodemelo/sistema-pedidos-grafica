@@ -11,6 +11,7 @@ import { DrizzleConfigRepository } from './repositories/config.repository';
 import { DrizzleNotificationsRepository } from './repositories/notifications.repository';
 import { DrizzleExternalNotificationsRepository } from './repositories/external-notifications.repository';
 import { DrizzleReceiptsRepository } from './repositories/receipts.repository';
+import { DrizzleDadosRepository } from './repositories/dados.repository';
 import { NotificacoesExternasService } from './services/notificacoes-externas.service';
 import { ConfigService } from './services/config.service';
 import { AuthService } from './services/auth.service';
@@ -22,6 +23,7 @@ import { UsersService } from './services/users.service';
 import { AccessProfilesService } from './services/access-profiles.service';
 import { NotificationsService } from './services/notifications.service';
 import { CepService } from './services/cep.service';
+import { DadosService } from './services/dados.service';
 import { criarEmailService } from './services/email.service';
 import { criarWhatsappCodigoService } from './services/whatsapp-codigo.service';
 
@@ -108,6 +110,8 @@ export function criarServicos(
     // storage = R2 (FILES): imagens de aparência moram lá (Rodada C).
     config: new ConfigService(configRepo, ordersRepo, notifications, usersRepo, storage),
     cep: new CepService(),
+    // Exportação/importação (4B): registro sem conteúdo do arquivo.
+    dados: new DadosService(new DrizzleDadosRepository(db), productsRepo, finishesRepo),
     notifications,
     notificacoesExternas,
     armazenamentoDisponivel: Boolean(env.FILES),

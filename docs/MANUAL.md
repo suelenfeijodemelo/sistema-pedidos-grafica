@@ -3324,3 +3324,83 @@ confirmação e histórico das últimas 20 versões.
    lado, sem passar da tela). Falta o teste no aparelho da Suelen:
    tocar em cada área, editar, salvar rascunho, recarregar, publicar
    conferindo as áreas, descartar e voltar uma versão.
+
+
+## 67. Exportação e importação de dados (Fase 4, Rodada 4B; 27/12/2026, branch dev)
+
+Decisões A da Suelen: CSV + JSON, importar só produtos, produto novo
+importado nasce inativo e clientes/pedidos só para quem tem a
+permissão de exportar, com registro.
+
+1. **Tela Dados e permissões.** A aba **Dados** aparece para a equipe
+   com `dados.exportar` ou `dados.importar`. As duas permissões
+   nascem só no perfil Administradora (migration V26); atendente,
+   designer e cliente não ganham, e perfil personalizado sem elas
+   recebe 403 do servidor mesmo chamando a API direto. A
+   administradora pode delegar depois em Perfis de acesso.
+2. **Aviso LGPD.** A tela avisa: o arquivo baixado fica sob
+   responsabilidade de quem exportou. Não existe link público de
+   download — o arquivo sai só logado, com `no-store`, e o sistema
+   registra quem exportou/importou, quando, entidade, formato,
+   filtros, colunas e contagens, **sem guardar o conteúdo**.
+3. **Produtos CSV/JSON.** Exporta o cadastro completo: nome,
+   categoria, descrição, ativo/inativo, forma de cobrança, preço
+   base/m² e recorte em centavos, arte (inclusive grátis), prazo,
+   área/largura/altura mínimas, tamanhos, cores, variações, faixas,
+   acabamentos vinculados, foto (endereço interno, nunca a chave do
+   R2) e gabarito. No CSV, os campos de lista vão como JSON nas
+   colunas `tamanhos_json`, `cores_json`, `variacoes_json`,
+   `faixas_json` e `acabamentos_json`.
+4. **Pedidos e clientes em CSV.** Período De/Até pelo dia da loja
+   (America/Recife) e colunas escolhidas na tela; coluna inválida ou
+   período invertido recusa nomeando o problema. Pedido traz código,
+   cliente, e-mail resolvido, WhatsApp, documento, endereço, status
+   de produção/pagamento, valores em centavos, forma de pagamento,
+   entrega/retirada, prazo, atendente e observações. Cliente junta
+   ficha e conta sem inventar ficha. Teto de 5.000 linhas por arquivo.
+5. **CSV para Excel brasileiro.** UTF-8 com BOM (acentos certos),
+   separador ponto e vírgula, quebra CRLF e valores em centavos.
+   Célula de texto que começaria com `=`, `+`, `-`, `@`, `|` ou `%`
+   sai neutralizada com apóstrofo, para não virar fórmula ao abrir
+   (proteção contra CSV/formula injection); número de verdade
+   continua número.
+6. **Importar só produtos.** Arquivo CSV (ponto e vírgula ou vírgula)
+   ou JSON (lista ou objeto com `products`), até 900 mil caracteres,
+   500 linhas, 60 colunas e 20 mil caracteres por célula. A tela lê
+   o arquivo no aparelho e manda o texto; nada é buscado de endereço
+   externo. **Fazer prévia** classifica cada linha como entra
+   (criar), atualiza ou recusada, nomeando linha e campo do erro —
+   e não grava nada. Com qualquer recusa, confirmar não importa
+   nada (`IMPORTACAO_COM_RECUSAS`); arquivo trocado depois da
+   prévia recusa (`IMPORTACAO_PREVIA_DIFERENTE`, conferência por
+   hash do arquivo).
+7. **Novo inativo e preço protegido.** Produto novo importado nasce
+   **inativo**, mesmo se o arquivo disser ativo — conferir e ativar
+   em Produtos. Atualizar existente preserva ativo/inativo, foto e
+   gabarito (foto/gabarito não são importados). Duplicidade no
+   arquivo, id inexistente ou nome+categoria de outro produto
+   recusam a linha; nada é mesclado sozinho. Sobrescrever preço de
+   produto existente exige marcar a confirmação explícita na tela;
+   sem ela, nada grava (`IMPORTACAO_CONFIRMAR_PRECO`). Faixas e
+   vínculos de acabamento só substituem os atuais quando vêm no
+   arquivo; acabamento precisa já existir no cadastro.
+8. **Histórico.** A tela mostra as últimas transferências (quem,
+   quando, o que, contagens), sem conteúdo do arquivo.
+9. **Migration e rotas.** V26 aditiva no D1 e no Postgres
+   (`data_transfer_log` + permissões no perfil Administradora),
+   aplicada somente no D1 dev. Seis rotas novas
+   (`GET /api/data/exports/products`,
+   `GET /api/data/exports/orders`, `GET /api/data/exports/customers`,
+   `GET /api/data/history`,
+   `POST /api/data/imports/products/preview` e
+   `POST /api/data/imports/products/confirm`), totalizando **111
+   rotas**, com exemplos no Postman.
+10. **Testes.** Unitário `dados-csv.test.ts` (BOM, separador,
+    neutralização de fórmula, limites) e integração
+    `integracao/fase4-rodada4b.test.ts`: arquivo confere com o
+    banco, período/colunas, registro sem conteúdo, prévia sem
+    gravar, novo inativo, duplicidade/erro nomeando linha/campo,
+    preço sobrescrito protegido, roundtrip exportar→importar e
+    permissão (401/403, perfil personalizado). Falta o teste no
+    aparelho da Suelen: baixar os arquivos, abrir no Excel/planilha,
+    escolher um arquivo de importação, conferir a prévia e importar.

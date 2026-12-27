@@ -853,3 +853,33 @@ export const appearanceVersions = sqliteTable(
     index('idx_appearance_versions_kind_created').on(t.kind, t.createdAt, t.id),
   ],
 );
+
+/**
+ * Registro de exportação/importação (V26, Fase 4 Rodada 4B): quem,
+ * quando, entidade/formato, filtros/colunas e contagens. O conteúdo
+ * do arquivo NUNCA é guardado — baixou, a responsabilidade é de quem
+ * baixou (aviso LGPD na tela). Sem FK: histórico sobrevive à conta.
+ */
+export const dataTransferLog = sqliteTable(
+  'data_transfer_log',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    direction: text('direction').notNull(),
+    entity: text('entity').notNull(),
+    format: text('format').notNull(),
+    actorId: integer('actor_id'),
+    actorName: text('actor_name').notNull().default(''),
+    filtersJson: text('filters_json').notNull().default('{}'),
+    columnsJson: text('columns_json').notNull().default('[]'),
+    rowCount: integer('row_count').notNull().default(0),
+    createdCount: integer('created_count').notNull().default(0),
+    updatedCount: integer('updated_count').notNull().default(0),
+    rejectedCount: integer('rejected_count').notNull().default(0),
+    fileName: text('file_name').notNull().default(''),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [
+    index('idx_data_transfer_log_created').on(t.createdAt, t.id),
+    index('idx_data_transfer_log_actor').on(t.actorId, t.createdAt),
+  ],
+);

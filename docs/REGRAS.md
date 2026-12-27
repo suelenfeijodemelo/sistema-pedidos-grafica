@@ -648,5 +648,19 @@ versões e cópia de restauração. Avisos, pontos de retirada e
 recuperação são operação fora do rascunho; restaurar/desfazer operam o
 publicado, registram versão e descartam o rascunho. Permissões
 conferidas no servidor: `site.personalizar` edita/publica,
-`site.restaurar_padrao` volta versão. São **105 rotas**. Só no dev;
+`site.restaurar_padrao` volta versão. São **111 rotas**. Só no dev;
 produção só com `PUBLICAR`. Detalhe no manual §66.
+
+59. **Dados: exportar/importar com permissão e prévia (Fase 4, Rodada
+    4B; manual §67).** `dados.exportar`/`dados.importar` nascem só da
+    administradora e o servidor confere em cada rota (perfil
+    personalizado sem elas = 403). Download só logado, sem link
+    público, com aviso LGPD e registro de quem/quando/filtros/
+    contagens sem guardar o conteúdo (`data_transfer_log`, V26).
+    CSV com BOM + ponto e vírgula (Excel BR), centavos e célula de
+    fórmula neutralizada. Importar só produtos, sempre com prévia
+    que não grava; confirmação exige o mesmo arquivo (hash), com
+    recusa não grava nada, produto novo nasce inativo, duplicidade
+    recusa sem mesclar e sobrescrever preço exige confirmação
+    explícita separada. Limites de tamanho/linhas/colunas/célula
+    nomeando o problema.

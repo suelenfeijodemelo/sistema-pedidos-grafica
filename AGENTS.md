@@ -903,4 +903,18 @@ conjunto de itens: hambúrguer <768px, linha visível ≥768px.
     rascunho; restaurar/desfazer operam o publicado, registram
     versão e descartam o rascunho. `site.personalizar` edita e
     publica; voltar versão exige `site.restaurar_padrao`, conferido
-    no servidor. São **105 rotas**; produção só com `PUBLICAR`.
+    no servidor. São **111 rotas**; produção só com `PUBLICAR`.
+
+59. **Dados: exportar/importar com permissão e prévia (Fase 4, Rodada
+    4B; manual §67).** `dados.exportar`/`dados.importar` nascem só da
+    administradora e o servidor confere em cada rota (perfil
+    personalizado sem elas = 403). Download só logado, sem link
+    público, com aviso LGPD e registro de quem/quando/filtros/
+    contagens sem guardar o conteúdo (`data_transfer_log`, V26).
+    CSV com BOM + ponto e vírgula (Excel BR), centavos e célula de
+    fórmula neutralizada. Importar só produtos, sempre com prévia
+    que não grava; confirmação exige o mesmo arquivo (hash), com
+    recusa não grava nada, produto novo nasce inativo, duplicidade
+    recusa sem mesclar e sobrescrever preço exige confirmação
+    explícita separada. Limites de tamanho/linhas/colunas/célula
+    nomeando o problema.

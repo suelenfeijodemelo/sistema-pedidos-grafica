@@ -25,6 +25,9 @@ import type {
   ResultadoEditorAparencia,
   ResultadoRestauracaoPersonalizar,
   VersaoAparencia,
+  PreviaImportacaoProdutos,
+  ResultadoImportacaoProdutos,
+  RegistroTransferenciaDados,
   Resumo,
   Notificacao,
   StatusCopiaRestauracao,
@@ -569,4 +572,41 @@ export const notificationsService = {
     api<{ ok: boolean; removidas: number; unreadCount: number }>(`/api/notifications/${id}`, {
       method: 'DELETE',
     }),
+};
+
+/** Exportação/importação (4B): download protegido, sem link público. */
+export const dadosService = {
+  exportarProdutos: (format: 'csv' | 'json') =>
+    baixarArquivo(
+      `/api/data/exports/products?format=${format}`,
+      `cardgraf-produtos.${format}`,
+    ),
+  exportarPedidos: (filtros: { from?: string; to?: string; columns: string[] }) => {
+    const params = new URLSearchParams();
+    if (filtros.from) params.set('from', filtros.from);
+    if (filtros.to) params.set('to', filtros.to);
+    if (filtros.columns.length) params.set('columns', filtros.columns.join(','));
+    return baixarArquivo(`/api/data/exports/orders?${params}`, 'cardgraf-pedidos.csv');
+  },
+  exportarClientes: (filtros: { from?: string; to?: string; columns: string[] }) => {
+    const params = new URLSearchParams();
+    if (filtros.from) params.set('from', filtros.from);
+    if (filtros.to) params.set('to', filtros.to);
+    if (filtros.columns.length) params.set('columns', filtros.columns.join(','));
+    return baixarArquivo(`/api/data/exports/customers?${params}`, 'cardgraf-clientes.csv');
+  },
+  historico: () => api<{ history: RegistroTransferenciaDados[] }>('/api/data/history'),
+  previaImportacaoProdutos: (dados: { format: 'csv' | 'json'; fileName: string; content: string }) =>
+    api<{ preview: PreviaImportacaoProdutos }>('/api/data/imports/products/preview', json(dados)),
+  confirmarImportacaoProdutos: (dados: {
+    format: 'csv' | 'json';
+    fileName: string;
+    content: string;
+    previewHash: string;
+    confirmPriceChanges: boolean;
+  }) =>
+    api<{ result: ResultadoImportacaoProdutos }>(
+      '/api/data/imports/products/confirm',
+      json(dados),
+    ),
 };

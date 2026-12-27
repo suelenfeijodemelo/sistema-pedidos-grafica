@@ -3957,6 +3957,246 @@
           }
         }
       ]
+    },
+    {
+      "name": "Dados — exportação e importação (Fase 4, Rodada 4B)",
+      "description": "Permissões dados.exportar/dados.importar nascem só da administradora (manual §67). Download protegido, sem link público, aviso LGPD e registro sem conteúdo. Importar só produtos, com prévia; novo nasce inativo.",
+      "item": [
+        {
+          "name": "Exportar produtos CSV",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/data/exports/products?format=csv",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "data",
+                "exports",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "format",
+                  "value": "csv"
+                }
+              ]
+            },
+            "description": "CSV BOM + ponto e vírgula (Excel BR), centavos, fórmula neutralizada."
+          }
+        },
+        {
+          "name": "Exportar produtos JSON",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/data/exports/products?format=json",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "data",
+                "exports",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "format",
+                  "value": "json"
+                }
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Exportar pedidos CSV",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/data/exports/orders?from=2026-12-01&to=2026-12-31&columns=codigo,cliente,total_centavos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "data",
+                "exports",
+                "orders"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "2026-12-01"
+                },
+                {
+                  "key": "to",
+                  "value": "2026-12-31"
+                },
+                {
+                  "key": "columns",
+                  "value": "codigo,cliente,total_centavos"
+                }
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Exportar clientes CSV",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/data/exports/customers?columns=nome,email,whatsapp",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "data",
+                "exports",
+                "customers"
+              ],
+              "query": [
+                {
+                  "key": "columns",
+                  "value": "nome,email,whatsapp"
+                }
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Histórico de transferências",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/data/history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "data",
+                "history"
+              ]
+            },
+            "description": "Quem/quando/contagens, sem conteúdo."
+          }
+        },
+        {
+          "name": "Prévia de importação de produtos",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/data/imports/products/preview",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "data",
+                "imports",
+                "products",
+                "preview"
+              ]
+            },
+            "description": "Não grava nada; devolve previewHash.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"format\": \"json\",\n  \"fileName\": \"produtos.json\",\n  \"content\": \"{\\\"products\\\":[{\\\"name\\\":\\\"Produto exemplo\\\",\\\"category\\\":\\\"Exemplos\\\",\\\"basePriceCents\\\":5000}]}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Confirmar importação de produtos",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/data/imports/products/confirm",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "data",
+                "imports",
+                "products",
+                "confirm"
+              ]
+            },
+            "description": "Mesmo arquivo da prévia; novo nasce inativo; preço sobrescrito exige confirmPriceChanges true.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"format\": \"json\",\n  \"fileName\": \"produtos.json\",\n  \"content\": \"{\\\"products\\\":[{\\\"name\\\":\\\"Produto exemplo\\\",\\\"category\\\":\\\"Exemplos\\\",\\\"basePriceCents\\\":5000}]}\",\n  \"previewHash\": \"cole-o-hash-da-previa\",\n  \"confirmPriceChanges\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
     }
   ]
 }

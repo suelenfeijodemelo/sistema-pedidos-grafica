@@ -259,6 +259,9 @@ export default function App() {
     ...(temPermissao(usuario, 'resumo.ver') ? [{ chave: 'resumo', rotulo: 'Resumo' }] : []),
     { chave: 'perfil', rotulo: 'Meu perfil' },
     ...(temPermissao(usuario, 'pessoas.ver_perfis') ? [{ chave: 'perfis', rotulo: 'Perfis' }] : []),
+    ...(temAlgumaPermissao(usuario, ['dados.exportar', 'dados.importar'])
+      ? [{ chave: 'dados', rotulo: 'Dados' }]
+      : []),
     ...(temAlgumaPermissao(usuario, [
       'site.personalizar',
       'site.restaurar_padrao',

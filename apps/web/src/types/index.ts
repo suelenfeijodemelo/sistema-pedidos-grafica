@@ -886,3 +886,44 @@ export interface EnderecoCep {
   uf: string;
   complemento: string;
 }
+
+/** Exportação/importação (Fase 4, Rodada 4B). */
+export interface ItemPreviaImportacao {
+  linha: number;
+  nome: string;
+  acao: 'criar' | 'atualizar' | 'recusar';
+  produtoId: number | null;
+  mudaPreco: boolean;
+  motivos: string[];
+}
+export interface PreviaImportacaoProdutos {
+  previewHash: string;
+  total: number;
+  criar: number;
+  atualizar: number;
+  recusar: number;
+  mudamPreco: number;
+  itens: ItemPreviaImportacao[];
+}
+export interface ResultadoImportacaoProdutos {
+  total: number;
+  criados: number;
+  atualizados: number;
+  recusados: number;
+}
+export interface RegistroTransferenciaDados {
+  id: number;
+  direction: 'exportacao' | 'importacao' | string;
+  entity: 'produtos' | 'pedidos' | 'clientes' | string;
+  format: 'csv' | 'json' | string;
+  actorId: number | null;
+  actorName: string;
+  filters: unknown;
+  columns: unknown;
+  rowCount: number;
+  createdCount: number;
+  updatedCount: number;
+  rejectedCount: number;
+  fileName: string;
+  createdAt: string;
+}

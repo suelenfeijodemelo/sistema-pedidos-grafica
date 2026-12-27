@@ -22,7 +22,9 @@
  *   casos completos em `fase3-rodada3a.test.ts`).
  * - Fase 3, Rodada 3B: +6 rotas de senha/recibo (98 no total;
  * - Fase 4, Rodada 4A: +7 rotas do editor visual (105 no total;
- *   casos completos em `fase4-rodada4a.test.ts`). casos
+ *   casos completos em `fase4-rodada4a.test.ts`).
+ * - Fase 4, Rodada 4B: +6 rotas de dados (111 no total; casos
+ *   completos em `fase4-rodada4b.test.ts`). casos
  *   completos em `fase3-rodada3b.test.ts`).
  */
 export interface RotaApi {
@@ -39,7 +41,8 @@ export interface RotaApi {
     | 'recuperacao-fase2'
     | 'permissoes-fase3'
     | 'senha-recibo-fase3'
-    | 'editor-visual-fase4';
+    | 'editor-visual-fase4'
+    | 'dados-fase4';
   /** Rodada em que os casos completos entram. */
   rodada: 1 | 2 | 3 | 8 | 9 | 10 | 11;
 }
@@ -102,6 +105,14 @@ const editorVisualFase4 = (metodo: RotaApi['metodo'], rota: string, publica = fa
   rota,
   publica,
   cobertura: 'editor-visual-fase4',
+  rodada: 11,
+});
+
+const dadosFase4 = (metodo: RotaApi['metodo'], rota: string): RotaApi => ({
+  metodo,
+  rota,
+  publica: false,
+  cobertura: 'dados-fase4',
   rodada: 11,
 });
 
@@ -239,6 +250,15 @@ export const TODAS_ROTAS_API: RotaApi[] = [
   acabamentos8b('DELETE', '/api/finishes/:id'),
   acabamentos8b('POST', '/api/finishes/:id/photo'),
   acabamentos8b('GET', '/api/finishes/:id/photo', true),
+
+  // Dados — dados.routes.ts (Fase 4, Rodada 4B): exportar/importar
+  // só com dados.exportar/dados.importar (nascem só da administradora).
+  dadosFase4('GET', '/api/data/exports/products'),
+  dadosFase4('GET', '/api/data/exports/orders'),
+  dadosFase4('GET', '/api/data/exports/customers'),
+  dadosFase4('GET', '/api/data/history'),
+  dadosFase4('POST', '/api/data/imports/products/preview'),
+  dadosFase4('POST', '/api/data/imports/products/confirm'),
 ];
 
 /** Troca os parâmetros por valores concretos para a varredura sem login. */

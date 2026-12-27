@@ -330,6 +330,23 @@ export const CODIGOS_ERRO = {
     http: 404,
     mensagem: 'Essa versão da personalização não está mais no histórico.',
   },
+  IMPORTACAO_INVALIDA: {
+    http: 422,
+    mensagem: 'O arquivo de importação está inválido. Confira o conteúdo e tente de novo.',
+  },
+  IMPORTACAO_PREVIA_DIFERENTE: {
+    http: 409,
+    mensagem: 'O arquivo mudou depois da prévia. Faça a prévia de novo antes de confirmar.',
+  },
+  IMPORTACAO_COM_RECUSAS: {
+    http: 422,
+    mensagem: 'Nada foi importado: há linhas recusadas na prévia. Corrija o arquivo e tente de novo.',
+  },
+  IMPORTACAO_CONFIRMAR_PRECO: {
+    http: 409,
+    mensagem:
+      'Nada foi importado: produtos existentes teriam o preço sobrescrito. Confirme explicitamente a troca de preços.',
+  },
   // Recibo de entrega/retirada (Rodada 3B).
   RECIBO_NAO_ENCONTRADO: { http: 404, mensagem: 'Recibo não encontrado para este pedido.' },
   RECIBO_VERSAO_NAO_ENCONTRADA: {
