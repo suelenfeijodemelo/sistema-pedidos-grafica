@@ -20,8 +20,8 @@ quem cita "manual §X" continua achando a seção pelo número.
 | [postman/](postman/) | Coleção para testar a API no Postman |
 
 > **Produção é Cloudflare gratuita** (Workers + D1 + R2) e só muda quando
-> a dona escreve `PUBLICAR`. Trabalho novo entra na branch `dev` e no
-> ambiente dev primeiro (regras em [REGRAS.md](REGRAS.md)).
+> a dona escreve `PUBLICAR`. Use branches específicas a partir de `dev`,
+> sem desenvolvimento direto em `dev` ou `main`. Merge exige OK explícito de Suelen (regras em [REGRAS.md](REGRAS.md)).
 
 ---
 
@@ -216,8 +216,8 @@ Carrinho vazio não salva (pop-up explica).
 - **Parcela única** (marque se o pagamento for de uma vez só, em uma
   única forma de pagamento): a 2ª entrada/forma some da tela, fica só
   **uma** forma visível.
-- Para a equipe editar valores na mão, volte a opção para "ainda não
-  pagou": aí as duas entradas manuais voltam. O servidor impõe a mesma
+- Para a equipe editar valores na mão, selecione “Valor manual”.
+  As duas entradas voltam zeradas e editáveis. O servidor impõe a mesma
   regra (`packages/regras/src/pagamento.ts`) — valor manual divergente com opção
   travada é ignorado, não é só a tela.
 
@@ -524,20 +524,25 @@ parcial abaixo de 50% nasce em **Pagamento pendente de aprovação**
 
 ### 21.2 Prazo de produção (atualizado na seção 23)
 
-O prazo (dias úteis, sábado/domingo fora) **só começa a contar** quando um
-atendente ou a administradora altera o status para **Arte aprovada** — o
-que exige o layout de aprovação anexado, como antes. Antes disso a tela
-mostra "começa a contar após a aprovação da arte (X dias úteis)", sem data
-enganosa, e o pedido nunca fica "atrasado". Ao aprovar, o sistema grava
-quem aprovou, quando, e calcula a data prevista somando os dias úteis de
-produção a partir da aprovação. Só então a equipe pode ajustar a data
-manualmente ou mudar para **Em produção**.
+A administradora e os funcionários com `pedidos.aprovar_arte` podem registrar
+a aprovação interna com layout anexado, autor e data, conforme perfil e
+acesso ao pedido. O aceite do cliente não substitui essa ação. Veja as
+[condições da Rodada 01B](REGRAS.md#decisões-da-rodada-01b).
+O prazo exige também a confirmação do pagamento previsto na modalidade.
+O sinal pode bastar, sem exigir pagamento integral. Conte os dias úteis a partir
+da segunda confirmação, excluindo sábados e domingos. Até lá não há data
+prevista nem atraso. Depois disso, quem tiver permissão para a ação pode ajustar a data ou avançar
+para **Em produção**. Veja o fluxo completo no §23.3.
 
 ### 21.3 Notificações para todos, com link para o pedido
 
-Cliente realizou um pedido ⇒ **administradora e todos os atendentes** são
+Respeite o acesso aos dados e as exceções de cada evento. A lista geral
+não autoriza divulgar dados administrativos, financeiros ou sensíveis.
+Veja N01 em [REGRAS](REGRAS.md#decisões-da-rodada-01b) para a lacuna atual.
+
+Cliente realizou um pedido ⇒ **administradora, atendentes e designers** são
 notificados. Mudou o status (incluindo arte aprovada e status
-personalizado) ⇒ notificação para **administradora, atendentes e o cliente
+personalizado) ⇒ notificação para **administradora, atendentes, designers e o cliente
 dono** — quem fez a ação não recebe aviso de si mesmo. Tocar na
 notificação marca como lida e **abre o pedido** direto no detalhe.
 
@@ -870,8 +875,8 @@ e aproveita endereço/horário/cor já salvos.
   Rodada 4 (§54): valor antigo fica guardado, sem ser exibido.
 - **Maioridade**: nascimento informado precisa dar **18 anos ou mais**
   (cadastro, Meu perfil e painel da adm), senão `MENOR_DE_IDADE` com
-  pop-up claro. No cadastro público o campo é opcional; se preencher e
-  for menor, o cadastro é recusado.
+  pop-up claro. No cadastro público o nascimento é obrigatório e a idade
+  mínima é 18 anos (§30).
 - **Endereços**: até **2 cadastrados** (`ENDERECOS_LIMITE`), editáveis
   sempre — rótulo, endereço, CEP, número e referência, com um principal.
   O principal vira o endereço padrão do pedido. Endereço antigo em texto
@@ -1396,7 +1401,7 @@ versão atual não apaga o histórico.
 Em 14/12/2026 a Suelen definiu as regras permanentes de trabalho em
 [`docs/REGRAS.md`](REGRAS.md), referenciadas no `AGENTS.md`: custo zero,
 máximo de 3 itens por rodada, repetir o entendimento antes de começar,
-trabalhar na branch `dev`, publicar só no ambiente dev e **produção
+usar `dev` como base das branches autorizadas, publicar só no ambiente dev e **produção
 somente quando ela escrever `PUBLICAR`**.
 
 Ambiente dev criado na Cloudflare gratuita, separado da produção:
@@ -2177,7 +2182,7 @@ das métricas do D1.
      do mesmo IP ligam atraso de 5 s dobrando com **teto de 60 s**
      (balde `ip:<HMAC>`, IP nunca em claro). Rede compartilhada
      (loja/escola, muita gente no mesmo IP) logando certo nunca conta
-     nem é bloqueada — regra 18 do `AGENTS.md`: nunca só por IP. A
+     nem é bloqueada — regra 18 da [referência](REFERENCIA.md): nunca só por IP. A
      trava de rajada do middleware (30/min por IP+usuário) continua.
    - **Contador persistente fora do isolate** (tabela no banco),
      gravando só falhas, com expiração de 24 h após a última falha e

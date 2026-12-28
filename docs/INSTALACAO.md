@@ -251,18 +251,20 @@ continua o mesmo. Se a mudança tiver migration, rode
   prazo de produção e **variações** (cor/tamanho/modelo) com foto, descrição
   e prazo próprios. Salve antes de enviar a foto de uma variação nova. O
   cálculo **unitário × quantidade** aparece no cadastro e no pedido.
-- **Duas entradas:** no novo pedido, escolha “ainda não pagou” (1ª entrada
-  zerada), “pago 50%” (metade em cada) ou “pago” (100% na 1ª, restante
-  zerado). Cada entrada tem forma de pagamento própria e valor manual
-  editável. “Parcela única” deixa uma forma só.
+- **Duas entradas.** A administradora e o atendente autorizados podem escolher “Valor manual”, que inicia
+  ambas zeradas e permite edição. “Pago 50%” fixa metade na primeira e
+  grava zero na segunda. A metade devida aparece como saldo. “Pago”
+  fixa o total na primeira e zero na segunda. Cada entrada pode ter sua
+  forma de pagamento. “Parcela única” usa uma forma só. Veja o
+  [manual](MANUAL.md) §§23.5–23.6 para o fluxo do cliente.
 - **Cartão parcelado:** ao escolher cartão de crédito, informe as parcelas;
   o sistema simula juros de **2,99% ao mês** (1x sem juros) e mostra
   quantidade/valor das parcelas e o total com juros. Para trocar a taxa,
   edite `TAXA_JUROS_CARTAO_MENSAL` em `packages/regras/src/pagamento.ts` —
   é a fonte única da tela e do servidor (Passo 12, Rodada 1), sem espelho.
-- **Cliente:** usa os dados do perfil (sem recadastrar), paga **50% de sinal**
-  para finalizar, não tem “a combinar”, escolhe **entrega ou retirada** e
-  **envia a arte ou contrata a criação por R$ 40,00**. Se o envio de arquivos
+- **Cliente:** usa os dados do perfil (sem recadastrar), finaliza com **sinal de 50% ou
+  pagamento integral**, não tem “a combinar”, escolhe **entrega ou retirada** e
+  **envia a arte ou contrata a criação**. O valor padrão da criação de arte é R$ 40,00 e a administradora pode configurá-lo por produto, inclusive para oferecer a criação gratuitamente (regra 47). Se o envio de arquivos
   (R2) estiver indisponível, aparece um pop-up com as saídas (contratar a arte
   ou enviar pelo WhatsApp) e o pedido continua.
 - **Clientes:** no novo pedido a equipe seleciona cliente já cadastrado; na
@@ -346,6 +348,12 @@ deploy. Nunca edite V1–V4 já aplicadas.
 
 ## 11. Publicar no GitHub
 
+### 11.1 Criar um repositório novo e independente
+
+Use o exemplo abaixo apenas na primeira publicação autorizada de um projeto
+novo. Revise o `.gitignore` e os arquivos antes de adicioná-los. Para o
+repositório existente da CardGraf, pule o exemplo e siga o §11.2.
+
 ```bash
 git init
 git add .
@@ -357,6 +365,27 @@ git push -u origin main
 
 O `.gitignore` já protege `node_modules`, builds, `.dev.vars`, `.env` e
 `coverage/`. Nunca suba segredo nem dado real de cliente.
+
+### 11.2 Trabalhar no repositório existente da CardGraf
+
+Reutilize o checkout. Não execute `git init`, não renomeie a branch nem
+reconfigure o remoto. Na raiz do projeto, confira o estado e a base.
+
+```bash
+git status --short --branch
+git rev-parse HEAD
+git branch -avv
+git ls-remote --heads origin dev
+```
+
+Compare o SHA remoto com `origin/dev` e a última entrega antes de editar.
+Se houver mudanças locais, referências divergentes ou sobreposição com
+outro agente, preserve o trabalho e avise Suelen. Confira a origem e o
+estado da branch da frente autorizada. Use essa branch ou, se autorizada
+a criação, parta da `dev` atualizada. Nunca desenvolva diretamente em
+`main` ou `dev`. Siga a [governança](REGRAS.md#branches-e-ambientes) para
+push e PR. Merge exige aprovação explícita de Suelen. Produção exige
+`PUBLICAR` e o cumprimento da regra de trabalho 17.
 
 ## 12. Windows e Linux Mint — instalação e comandos equivalentes
 
@@ -523,7 +552,7 @@ Formato: **sintoma → causa → solução**.
   republicar no mesmo link. Enquanto isso, o sistema mostra o pop-up
   `ARMAZENAMENTO_INDISPONIVEL` explicando, e o restante (login, catálogo,
   pedidos, cálculo, orçamento, status) funciona. Para a arte do cliente, há
-  saída: contratar a criação por R$ 40 ou enviar pelo WhatsApp.
+  saída: contratar a criação de arte ou enviar pelo WhatsApp. A criação custa R$ 40,00 por padrão, mas a administradora pode definir outro valor por produto ou oferecê-la gratuitamente (regra 47).
 
 ### 13.7 GitHub App sem permissão para criar repositório (403)
 

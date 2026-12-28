@@ -32,7 +32,7 @@ funcionários (administradora, atendente e designer gráfico) e clientes podem f
 | **Operação/backup** | [docs/OPERACAO.md](docs/OPERACAO.md) — backup semanal privado do D1 de produção, cópia do R2, restauração testada e como rodar/publicar tudo |
 | **Changelog**       | [CHANGELOG.md](CHANGELOG.md) — o que mudou, o que foi testado e o que segue pendente, por data                     |
 | **API no Postman**  | [docs/postman/](docs/postman/) — coleção + ambientes local/produção                                                 |
-| **Guia p/ IA**      | [AGENTS.md](AGENTS.md) — regras de negócio e checklist para assistente de código (Codex etc.)                       |
+| **Guia p/ IA**      | [AGENTS.md](AGENTS.md) — mapa de leitura, [regras numeradas](docs/REFERENCIA.md) e checklist                       |
 | **Screenshots**     | [docs/screenshots/](docs/screenshots/README.md) — prints do sistema (sem dados reais)                               |
 
 > 📘 **Começando agora?** Leia [Instalação e primeira execução](docs/INSTALACAO.md).
@@ -50,7 +50,10 @@ olhar no código:
 
 **Backend Node/TypeScript**
 
-- **API REST** com ~40 endpoints, verbos/status HTTP corretos, envelope de
+- **API REST** com **138 rotas** na base `41a07c1`, conforme o
+  [inventário da API](apps/api/src/__tests__/integracao/rotas.ts). Cada par
+  de método HTTP e caminho conta uma vez. A API usa verbos e códigos HTTP
+  apropriados, com envelope de
   sucesso `{ data, meta? }` e de erro `{ codigo, mensagem, detalhes? }`
   ([`apps/api/src/routes/`](apps/api/src/routes),
   [`http/errors.ts`](apps/api/src/http/errors.ts)).
@@ -126,7 +129,7 @@ O sistema organiza esse fluxo de ponta a ponta:
 
 1. **Cliente** vê o catálogo com foto e preço, monta o pedido (com medidas
    em metros quando o produto é por m²), envia a arte ou contrata a criação
-   e paga 50% de sinal para finalizar.
+   e finaliza com sinal de 50% ou pagamento integral.
 2. **Equipe** (administrador/atendente) registra pedidos de balcão/WhatsApp,
    seleciona cliente já cadastrado, gera o orçamento formatado e envia pelo
    WhatsApp, PDF ou imagem.
@@ -400,8 +403,11 @@ O sistema organiza esse fluxo de ponta a ponta:
 
 Funcionários (quem trabalha na CardGraf) ficam **separados de clientes**
 (quem compra) no painel de Perfis e nas listagens. O **designer gráfico**
-tem as **mesmas permissões do atendente** — muda a função/rótulo, não o
-acesso (migration V10; manual, seção 24).
+começa com as permissões do atendente. A tabela descreve os perfis padrão observados. Alterações comerciais
+exigem aprovação de Suelen. Para aprovação interna de arte, veja
+[A01](docs/REGRAS.md#decisões-da-rodada-01b).
+Perfis personalizados podem variar conforme o manual §63. Visitantes
+consultam a vitrine pública e precisam entrar para concluir o pedido.
 
 | Ação                              | Administrador | Atendente / Designer gráfico     | Cliente                 |
 | --------------------------------- | ------------- | -------------------------------- | ----------------------- |
@@ -409,7 +415,9 @@ acesso (migration V10; manual, seção 24).
 | Excluir status personalizado      | ✅            | ❌                               | ❌                      |
 | Excluir pedido                    | qualquer      | só cancelado, se tiver permissão | ❌                      |
 | Ver/criar pedidos                 | todos         | todos                            | só os próprios          |
-| Finalizar pedido                  | —             | —                                | só pagando 50% de sinal |
+| Finalizar pedido                  | sim           | sim                              | sinal de 50% ou pagamento integral |
+| Criar/editar status personalizado | sim           | sim                              | não                     |
+| Trocar e-mail já cadastrado       | sim           | não                              | não                     |
 | Personalizar dashboard/retirada   | ✅            | ❌                               | ❌                      |
 
 O administrador é criado no primeiro acesso; o cliente cria a própria
@@ -926,7 +934,7 @@ npm run db:migrate:remote         # aplicar no D1 de produção
   pagamento são colunas separadas (V13) porque são fatos independentes
   do negócio: normalizar os dois num campo só obrigava um a esconder o
   outro.
-- **Cliente protegido de si mesmo**: só finaliza com 50% de sinal, sem
+- **Cliente protegido de si mesmo**: finaliza com sinal de 50% ou pagamento integral, sem
   “a combinar”, com dados do perfil logado e prazo do produto.
 
 ## Segurança
@@ -1009,8 +1017,8 @@ sem banco. Além deles, os **testes de integração**
 (`apps/api/src/__tests__/integracao/`, mapa completo em
 [`docs/TESTES.md`](docs/TESTES.md)) chamam a aplicação Hono de verdade
 sobre **SQLite real** (adaptador local, migrations versionadas, sem mocks
-de repositório): um guarda-chuva falha se existir rota da API sem teste,
-todas as 121 rotas têm casos completos por perfil (conta/acesso,
+de repositório). Na base `41a07c1`, o inventário reúne 138 rotas.
+Os testes incluem cenários por perfil (conta/acesso,
 catálogo/status, pedidos/pagamento/arte/anexos/exclusão/responsáveis
 por etapa, personalização/editor visual com rascunho e versões/restaurar padrão/pontos/clientes,
 notificações, CEP, acabamentos, abandonados/recuperação, permissões, senha temporária, recibo assinado e exportação/importação de dados), incluindo fluxos
@@ -1035,6 +1043,14 @@ com o D1/R2 reais da Cloudflare (a integração usa SQLite local real e a
 consulta de CEP é substituída por resposta falsa); a validação visual
 continua manual no link publicado, com a fumaça conferindo que ele
 responde.
+
+### Histórico das contagens de rotas
+
+Os totais de 73, 78, 84, 88, 92, 98, 121 e 131 rotas descrevem etapas
+anteriores. As contagens por migration e por rodada valem para a data de
+cada registro. O total do inventário mede pares de método e caminho.
+A cobertura dos cenários por perfil e os resultados da suíte são medidas
+separadas.
 
 Na rodada agendada de testes de **25/12/2026**, o guarda-chuva
 confirmou **98 rotas** (14 novas desde 23/12: Fase 2 e Fase 3
@@ -1184,9 +1200,9 @@ Passo a passo completo na seção 9 de [INSTALACAO.md](docs/INSTALACAO.md). Resu
 - **Frete não é calculado** (entrega é combinada; retirada usa pontos
   cadastrados).
 - **Pilotos (5B)**: roteiro manual assistido + simulação/pré-voo em [`docs/PILOTOS.md`](docs/PILOTOS.md); nenhum piloto real criado, health expõe versão/schema.
-- **Testes**: unitários de domínio/services e integração das 131 rotas
-  da API com SQLite real (sem mocks de repositório, `docs/TESTES.md`);
-  falta suíte end-to-end no navegador e teste com D1/R2 reais além da
+- **Testes**: unitários de domínio e serviços e integração com SQLite real
+  (sem mocks de repositório, [plano de testes](docs/TESTES.md)). A base
+  `41a07c1` tem 138 rotas inventariadas. Ainda falta suíte end-to-end no navegador e teste com D1/R2 reais além da
   fumaça pública do ambiente dev.
 - Docker/PostgreSQL local foi validado por testes da camada de tradução e
   pelo modo SQLite; a primeira subida completa com Postgres deve ser
@@ -1238,6 +1254,42 @@ dinheiro e preço que muda com o tempo?”, “como testa regra de negócio?”,
 “como faz deploy sem custo e com banco versionado?”.
 
 ## Roadmap
+
+### Pendências técnicas anteriores à Rodada 01
+
+Consulte a [baseline Cloud](docs/TESTES.md#baseline-cloud-da-rodada-01) para
+os resultados originais. Cada item abaixo permanece aberto para rodada própria.
+
+- [ ] Ordenar migrations numericamente em `apps/api/src/local/server.ts` e
+  `scripts/migrar-local.ts`. Reproduzir em SQLite vazio, pois V10 precedeu V1.
+- [ ] Validar em bases isoladas o provisionamento PostgreSQL e D1 com nomes
+  `V<N>__*.sql`. Conferir o comparador do Wrangler antes de concluir que o D1 falha.
+- [ ] Verificar o uso e a acessibilidade de `apps/web/src/assets/logo-cardgraf.svg`
+  diante da identidade configurável.
+- [ ] Rever os dados de `criarPedidoManualZero` no teste de pagamentos, preservando
+  a exigência de contato e as verificações financeiras.
+- [ ] Conciliar os 614 testes do Cloud com os 617 registrados pelo Muse.
+  Os 72 arquivos versionados foram coletados. Solicitar a lista dos 73 da 5E
+  para identificar a diferença sem presumir exclusão de testes.
+- [ ] Comparar cache e `nosniff` do servidor Node e da borda em dev, preservando
+  as verificações de [fumaça](scripts/fumaca.mjs).
+- [ ] Comparar Node.js 22 do CI com Node.js 24 do Cloud no mesmo commit e
+  lockfile antes de atribuir falhas à versão.
+
+### Pendências de validação e acesso
+
+- [ ] **SEC-02 — Confiabilidade da validação de licenças.** Intermitência
+  confirmada em `fase5-rodada5c.test.ts`. A importação esperava HTTP 422 e
+  recebeu 200 em uma de dez execuções isoladas de `6a2bf3f`. Em `41a07c1`
+  foram dez aprovações. A causa raiz permanece inconclusiva. Investigar em
+  rodada própria, preservando validação e testes.
+- [ ] **N01 — Visibilidade dos avisos de pedido.** Em rodada funcional
+  específica, verificar perfis sem acesso ao pedido ou aos seus pagamentos.
+  Garantir que o sininho não revele valores ou dados restritos ao distribuir
+  mensagens. Cobrir os perfis personalizados, o cliente dono, a exclusão do
+  autor e as exceções por evento. Ver [evidências](docs/REGRAS.md#decisões-da-rodada-01b).
+
+### Evolução do produto
 
 - [ ] Ativar o R2 e liberar anexos (foto, gabarito, arte, comprovante).
 - [ ] Testes end-to-end (Playwright) dos fluxos de cliente e equipe.

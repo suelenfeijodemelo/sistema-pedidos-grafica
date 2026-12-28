@@ -6,10 +6,36 @@ O passo a passo de instalação fica em [INSTALACAO.md](docs/INSTALACAO.md),
 o uso e os erros reais no [manual](docs/MANUAL.md); este arquivo é o
 resumo do que mudou e quando.
 
-Produção (link de teste): https://cardgraf-sistema.cardgraf-sg.workers.dev
+Produção: https://cardgraf-sistema.cardgraf-sg.workers.dev
 Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgraf-sistema-dev.cardgraf-sg.workers.dev
 
 ## [Não lançado]
+
+### Rodada 01B — fechamento documental
+
+- Atualizado o README com as 138 rotas inventariadas em `41a07c1` e
+  identificadas as contagens históricas.
+- Esclarecidos o sinal de 50%, o pagamento integral e os dois marcos do
+  prazo de produção na [regra 11](docs/REFERENCIA.md).
+- Registrados os limites de `estudo`, o Preview planejado sem custo e o
+  plano de rollback antes da produção. Separados os fluxos de repositório
+  novo e existente no [§11](docs/INSTALACAO.md#11-publicar-no-github).
+- Atualizadas as referências da [matriz](docs/auditoria/matriz-01b.md).
+
+### Rodada 01B — revisão documental
+
+- Compactado o [guia de entrada](AGENTS.md) e transferidas as regras para a
+  [referência temática](docs/REFERENCIA.md) e o registro de Suelen.
+- Formalizadas as branches e as [três decisões aprovadas](docs/REGRAS.md#decisões-da-rodada-01b).
+  Registradas SEC-02 e N01 no [roadmap](README.md#roadmap), sem mudança funcional.
+
+### Rodada 01 — governança e contexto
+
+- Reorganizadas as instruções dos assistentes e documentadas as
+  [responsabilidades e branches](docs/REGRAS.md#governança-da-rodada).
+- Registradas a [baseline anterior](docs/TESTES.md#baseline-cloud-da-rodada-01)
+  e as [pendências](README.md#roadmap). Alinhadas as orientações de pagamento,
+  prazo, cadastro, notificações e permissões. Alteração exclusivamente documental.
 
 ### Adicionado
 

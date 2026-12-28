@@ -248,6 +248,36 @@ comportamento atual do código.
 > tocada. Continuam fora desta prova a leitura visual/logada no aparelho,
 > D1/R2 reais além da fumaça pública do dev e consulta real de CEP.
 
+## Baseline Cloud da Rodada 01
+
+Referência anterior à implementação documental, aprovada por Suelen para
+`dev` em `41a07c1`. Compare os nomes das falhas além das contagens.
+
+| Verificação local | Resultado observado |
+| --- | --- |
+| SQLite | V1 a V30 aplicadas em ordem numérica pelo preparo do Cloud |
+| TypeScript e ESLint | Ambos aprovados |
+| Vitest | 612 aprovados e 2 reprovados em 614 testes de 72 arquivos |
+| `npm run check` | Saída 1 em `npm test`. O encadeamento parou antes do build |
+| `npm run build` independente | Aprovado |
+| Fumaça no Node local | 15 aprovadas e 5 reprovadas em 20 verificações |
+
+As duas falhas são testes ativos em
+[`apps/api/src/__tests__/integracao/`](../apps/api/src/__tests__/integracao/).
+Nenhuma foi marcada como `it.fails`.
+
+- `fase5-rodada5a.test.ts` — “busca de fixos” esperava lista vazia e
+  encontrou a marca no atributo `aria-label` de `logo-cardgraf.svg`.
+- `pagamentos.test.ts` — “faixas do status pela soma confirmada e validações
+  de valor/permissão” falhou na preparação. O pedido sem contato recebeu
+  422 `CONTATO_PEDIDO_OBRIGATORIO` em vez de 201, antes das asserções financeiras.
+
+O servidor Node não aplicou o cache de [`_headers`](../apps/web/public/_headers)
+na raiz, no JS, no CSS, no favicon e em `/site.webmanifest`. Também faltou
+`nosniff` na raiz e no favicon. A medição local não avalia a borda da Cloudflare.
+O [registro da Rodada 5E](OPERACAO.md) permanece histórico. Acompanhe as
+divergências no [roadmap](../README.md#roadmap).
+
 ## 1. O que é um teste de integração aqui
 
 - Chama a aplicação Hono de verdade (`app.fetch(...)`, sem subir
@@ -276,8 +306,11 @@ comportamento atual do código.
 
 ## 2. De onde vem o resultado esperado
 
-- O esperado vem das regras: `AGENTS.md` (regras de negócio numeradas e
-  rodadas), `docs/MANUAL.md` (seções citadas nas tabelas) e
+- Nas tabelas, as citações antigas ao `AGENTS.md` remetem à
+  [referência numerada 1–58 e 18B](REFERENCIA.md) e às
+  [regras 59–66](REGRAS.md#regras-59-a-66). Consulte também as
+  [decisões da Rodada 01B](REGRAS.md#decisões-da-rodada-01b).
+- O esperado vem das regras aprovadas, `docs/MANUAL.md` (seções citadas nas tabelas) e
   `docs/REGRAS.md` (regras de trabalho da Suelen — ex.: regra 11, erro
   corrigido ganha teste; regra 12, mostrar o resultado real e dizer o que
   não foi testado).
@@ -411,7 +444,7 @@ específicos da rota):
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **S**      | Sucesso com o perfil permitido, conferindo status HTTP, envelope `{ data }` e o efeito no banco/resposta seguinte (não só o 200).                                                                                                                                                                       |
 | **401**    | Sem login (visitante) em rota protegida ⇒ 401 `NAO_AUTENTICADO`. Em rota pública, visitante é o caso de sucesso — e o caso “logado” também é testado quando a resposta muda (ex.: catálogo).                                                                                                            |
-| **403-X**  | Cada perfil **sem** permissão (admin/atendente/designer/cliente, conforme a rota) ⇒ 403 `SEM_PERMISSAO`, sem efeito colateral no banco. Designer tem exatamente as permissões do atendente (`AGENTS.md` regra 25): onde um pode, o outro é testado podendo; onde um não pode, o outro também é barrado. |
+| **403-X**  | Cada perfil **sem** permissão (admin/atendente/designer/cliente, conforme a rota) ⇒ 403 `SEM_PERMISSAO`, sem efeito colateral no banco. Nos perfis padrão, designer começa com as permissões do atendente (`AGENTS.md` regra 25): onde um pode, o outro é testado podendo; onde um não pode, o outro também é barrado. |
 | **400**    | Dados inválidos (DTO): campo faltando, tipo errado, valor fora do limite ⇒ 400 `VALIDACAO` nomeando o campo (manual §30), sem gravar nada.                                                                                                                                                              |
 | **404**    | Registro inexistente (id que não existe) ⇒ 404 com código do catálogo, nunca 500.                                                                                                                                                                                                                       |
 | **ALHEIO** | Cliente tentando ver/alterar dado de **outro** cliente (pedido, arquivo, notificação) ⇒ barrado (403 ou 404, conforme a regra da rota) e sem vazar o dado na resposta.                                                                                                                                  |
@@ -843,7 +876,7 @@ comportamento como certo:
    esta rota, ou é só cliente? (`AGENTS.md` regra 12)
 3. `GET /api/products` — cliente logado recebe o DTO completo (com
    `hasTemplate`/`templateName`) igual à equipe, ou deveria receber o
-   DTO público da vitrine? (`AGENTS.md` regra 18)
+   DTO público da vitrine? ([regra 18B](REFERENCIA.md#18b-visitante-só-conclui-logado))
 4. `GET /api/statuses` — cliente pode listar status personalizados, ou é
    só equipe? (`AGENTS.md` regra 6)
 5. `POST /api/orders/:id/art-service` — cliente pode contratar arte num

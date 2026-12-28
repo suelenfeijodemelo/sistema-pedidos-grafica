@@ -14,7 +14,8 @@ este documento, o assistente deve avisar antes de executar.
    o resto, sem embutir mudanças extras.
 4. **Repetir o que entendeu antes de começar**, mostrando o plano e
    esperando o OK quando a mudança for relevante.
-5. **Trabalhar na branch `dev`** e publicar somente no ambiente **dev**.
+5. **Trabalhar a partir de `dev`**, base de integração das branches autorizadas.
+   Publicar somente no ambiente **dev** com autorização. A regra 6 rege produção.
 6. **Produção só quando a Suelen escrever `PUBLICAR`.** Sem essa palavra,
    produção não é tocada.
 7. **Nunca apagar** banco, bucket, dados ou segredos sem a Suelen
@@ -47,7 +48,8 @@ este documento, o assistente deve avisar antes de executar.
     **próximo backup** (decisão da Suelen em 14/12/2026 sobre o
     `cardgraf-db-backup-teste-20261214`), nunca antes sem ela pedir.
 17. **Publicação em produção** (quando ela escrever `PUBLICAR`): antes,
-    fazer backup do D1 de produção, confirmar o CI verde e listar as
+    preparar o [plano de rollback](#plano-de-rollback), fazer backup
+    do D1 de produção, confirmar o CI verde e listar as
     migrations que serão aplicadas; a `main` é protegida (ruleset criado
     pela dona em 14/12/2026: pull request obrigatório + status check
     `check` aprovado, sem force push e sem exclusão); depois, conferir
@@ -60,6 +62,129 @@ este documento, o assistente deve avisar antes de executar.
     Pedido em verificação. Corrigido na Rodada 4 de correções
     (14/12/2026, com OK dela): era o erro conhecido nº 10 em
     `docs/TESTES.md` §8.
+
+## Governança da rodada
+
+| Responsável | Decisão ou entrega |
+| --- | --- |
+| Suelen | Define prioridades, aprova escopo, telas e componentes, resolve divergências de negócio e autoriza integração e publicação. |
+| Codex e Muse | Cada assistente executa o escopo recebido, registra branch, SHA de partida, arquivos, commits, testes e pendências para a próxima pessoa. |
+| Autor da alteração | Confere o trabalho paralelo antes de editar e antes da entrega. Se houver conflito, preserva as duas versões e leva a decisão a Suelen. |
+
+### Branches e ambientes
+
+- **Integração** — confira `origin/dev` e o estado local antes de começar.
+  Compare os commits desde a última entrega e identifique arquivos em comum.
+  Crie ou reutilize uma branch específica por frente autorizada, baseada
+  na revisão conferida. É proibido desenvolver diretamente em `main` ou
+  `dev`. Todo merge exige aprovação explícita de Suelen.
+- **Governança** — `docs/governanca-e-contexto` reúne as Rodadas 01 e 01B
+  documentais. Registre problemas técnicos no [roadmap](../README.md#roadmap).
+  Sua correção requer escopo próprio.
+- **Redesign** — Suelen aprovou uma única branch `feat/redesign-cardgraf`,
+  com commits incrementais por tela ou componente aprovado. Mantenha essa
+  frente independente da governança e das correções técnicas.
+- **Local e Codex Cloud** — são espaços de trabalho. Confira a branch e
+  o SHA mesmo após restaurar uma sessão. Use dados fictícios. Um checkout
+  local não indica o que está publicado na [Cloudflare](#ambientes).
+- **Estudo** — `estudo` deriva de `dev` e recebe atualizações a partir dela.
+  Use somente para leitura e exercícios (manual §76). Não desenvolva
+  entregas oficiais nem publique a partir dessa branch. Qualquer
+  aproveitamento exige avaliação e autorização explícita de Suelen,
+  sem integração automática.
+- **Preview** — ambiente planejado para revisão isolada, ainda sem
+  provisionamento. Antes de criá-lo, confirme custo zero, disponibilidade
+  nas cotas gratuitas e aprovação prévia de Suelen. Isole os dados e use
+  apenas dados fictícios, sem credenciais nem recursos de produção.
+- **Entrega** — registre commits por tema. Autorização para um commit local
+  não inclui push, PR, merge, deploy ou publicação. Confirme o escopo de
+  cada operação com Suelen. Para `main` e produção, siga as regras 6 e 17.
+
+Na passagem de trabalho, inclua o resultado real do `check`, falhas anteriores
+e novas, verificações não executadas e o link do ambiente testado. Se não
+houve publicação, indique que o link remoto não contém a alteração local.
+Atualize o [changelog](../CHANGELOG.md) e consulte a
+[baseline da Rodada 01](TESTES.md#baseline-cloud-da-rodada-01).
+
+### Plano de rollback
+
+Antes de publicar em produção, registre o plano de retorno junto ao
+procedimento de [operação](OPERACAO.md). Mantenha todas as exigências
+das regras 6, 14 e 17.
+
+1. Identifique a última versão estável, os recursos afetados, as migrations
+   previstas e os backups verificados. Confira se a versão anterior funciona
+   com o esquema e os dados após a mudança.
+2. Defina critérios para interromper a publicação ou voltar à versão estável,
+   como falha de saúde ou indisponibilidade de um fluxo essencial. Descreva
+   como retornar a aplicação e quem executará a operação autorizada.
+3. Trate separadamente a recuperação dos dados. Se o esquema for incompatível,
+   voltar apenas o Worker pode falhar. Documente a recuperação compatível e
+   o risco de perder gravações recentes. Não edite migrations aplicadas nem
+   restaure ou sobrescreva dados sem autorização explícita de Suelen.
+4. Após o retorno, confira versão, saúde, integridade dos dados e fluxos
+   afetados. Registre os resultados e comunique qualquer pendência.
+
+## Decisões da Rodada 01B
+
+Suelen aprovou as três decisões abaixo. Elas prevalecem sobre descrições
+anteriores incompatíveis. A classificação técnica considera a revisão
+`41a07c1` de `dev`. A homologação da documentação continua separada.
+
+### N01 — Notificações internas de pedidos
+
+**Aprovada e parcialmente implementada.** Administradora, atendentes e
+designers recebem os avisos internos de pedidos, respeitando acesso aos
+dados, destinatários específicos e exclusão do autor conforme cada evento.
+O cliente só recebe os avisos previstos dos próprios pedidos. Isso não
+estende avisos administrativos, financeiros ou sensíveis a quem não tem
+autorização. A atribuição de etapa continua restrita ao novo responsável.
+
+Em `apps/api/src`, `domain/permissions.ts` e `domain/notifications.ts` incluem
+os três perfis. `services/notifications.service.ts` usa o mesmo texto para
+todos os destinatários de `notificarPedido`. Em `services/pedidos-pagamento.service.ts`
+esse texto pode conter valores e saldo. O fluxo não confere individualmente
+`pedidos.pagamentos_ver` antes de distribuir esses dados. Veja a
+[pendência de acesso](../README.md#roadmap). Testes existentes em
+`__tests__/integracao/fluxo-completo.test.ts`, `__tests__/notificacoes-concorrencia.test.ts`
+e `__tests__/integracao/fase1-rodada7.test.ts` cobrem destinatários e exceções,
+sem demonstrar proteção de todos os perfis personalizados.
+
+### P01 — Início do prazo de produção
+
+**Aprovada e implementada.** Exige aprovação da arte e confirmação do
+pagamento exigido na modalidade do pedido. Conte os dias úteis a partir
+da segunda condição satisfeita. Preserve as modalidades e exceções já
+aprovadas. Não exija quitação integral quando o sinal confirmado basta.
+
+Em `apps/api/src/services/`, `pedidos-criar.service.ts` inicia sem prazo.
+`pedidos-arte.service.ts`, `pedidos-base.ts` e `pedidos-status.service.ts`
+combinam os dois marcos, inclusive na ordem inversa. Para o sinal, o
+fluxo observado considera pelo menos 50% confirmado em pedido de total
+positivo. Informar um pagamento pendente não basta. Há confirmação de
+pendências durante a aprovação quando autorizada. Uma edição manual de
+data também exige os dois marcos. Testes em `apps/api/src/__tests__/`:
+`rodape-perfil-pagamento.test.ts` e `integracao/pedidos-pagamento.test.ts`.
+
+### A01 — Aprovação interna de arte
+
+**Aprovada e implementada.** A administradora e os funcionários com a
+permissão específica podem aprovar internamente a arte de pedido acessível
+e aberto, com layout de aprovação anexado. Respeite o perfil e registre
+autor e data. A manifestação do cliente sobre o layout é distinta dessa
+ação interna. Não concede permissão de aprovação interna nem inicia
+automaticamente a produção.
+
+O catálogo [de permissões](../packages/regras/src/permissoes.ts) define
+`pedidos.aprovar_arte`. Em `apps/api/src/`, `domain/permissions.ts` exclui o
+cliente. `routes/orders.routes.ts` encaminha `POST /api/orders/:id/approve`
+a `services/pedidos-arte.service.ts` pela fachada. Com pagamentos pendentes
+a rota também exige `pedidos.pagamentos_confirmar`. O PATCH em
+`services/pedidos-status.service.ts` exige também `pedidos.alterar_status`
+para mudar status. O resultado da aprovação é `arte_aprovada`.
+Testes em `__tests__/orders.service.test.ts`, `__tests__/integracao/fluxo-completo.test.ts`
+e `__tests__/integracao/pedidos-pagamento.test.ts`. A matriz de rotas está em
+`__tests__/integracao/permissoes-rotas.ts`.
 
 ## Organização do código dos pedidos (Passo 12, Rodada 2 — 20/12/2026)
 
@@ -326,7 +451,7 @@ botão de reenviar fica desabilitado quando não há destino.
 
 ## Tabelas de regras do negócio (levantadas em 15/12/2026)
 
-> Como ler: estas tabelas descrevem o que o **código faz hoje** na branch
+> Como ler: estas tabelas registram o comportamento **na data do levantamento** na branch
 > `dev`, conferido contra o `README.md` e o `docs/MANUAL.md`. Nenhum código
 > foi alterado para montar esta seção. Onde as fontes divergem, a divergência
 > está marcada na seção **Contradições para a Suelen decidir** — não foi
@@ -454,16 +579,19 @@ produção + pagamento Pago 50%, falta pagar R$ 100,00.
 
 ### Tabela 5 — Permissões por perfil
 
-Perfis: **administradora** (`admin`), **atendente**, **designer gráfico**
-(mesmas permissões do atendente, muda o rótulo), **cliente** e **visitante**
-(sem login). Funcionário = administradora, atendente e designer.
+Retrato dos perfis padrão na data do levantamento. Atendente e designer
+começam com as mesmas permissões. Nos perfis personalizados, consulte as
+permissões efetivas por ação (manual §63). “Funcionário” inclui administradora,
+atendente e designer. A categoria sozinha não autoriza uma operação.
+Cliente e visitante (sem login) têm acessos distintos.
 
 | Ação | Adm | Atendente/Designer | Cliente | Visitante | Exemplo | Onde está no código |
 | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ | ------------------------------------------- | -------------------------------------------------------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Ver vitrine/catálogo, aparência, fotos e pontos de retirada ativos | ✅ | ✅ | ✅ | ✅ somente leitura | Visitante vê sacola de R$ 1,80 e monta carrinho, sem concluir. | `ROTAS_PUBLICAS` em `apps/api/src/middleware/auth.ts` |
 | Concluir/registrar pedido | ✅ todos | ✅ todos | ✅ só os próprios, pagando no mínimo 50% | ❌ (401) | Cliente registra pedido de R$ 200,00 pagando R$ 100,00; visitante é levado ao login. | `criar` em `pedidos-criar.service.ts`; `middleware/auth.ts` |
 | Ver pedidos | ✅ todos | ✅ todos | ✅ só os próprios | ❌ | Cliente tentando abrir pedido de outra pessoa recebe recusa de acesso. | `podeAcessarPedido` em `domain/permissions.ts`; `listar`/`buscarAcessivel` em `pedidos-status.service.ts` |
-| Editar pedido (status, pagamento, entrega) e aprovar arte | ✅ | ✅ | ❌ | ❌ | Atendente move pedido de R$ 200,00 para Em produção com as travas de arte/pagamento. | `atualizar`/`aprovarArte` em `pedidos-arte.service.ts` (`ehEquipe`) |
+| Editar pedido (status, pagamento, entrega) | Conforme ação | Conforme ação | ❌ | ❌ | Mudar o status exige permissão e preserva as travas de arte e pagamento. | `pedidos-status.service.ts` |
+| Aprovar arte internamente | Conforme A01 | Com permissão específica | ❌ | ❌ | O aceite do cliente não substitui o registro interno. | [A01](#a01--aprovação-interna-de-arte) e `pedidos-arte.service.ts` |
 | Excluir pedido | ✅ qualquer status | ⚠️ só cancelado e só com permissão liberada | ❌ nunca | ❌ | Atendente com permissão exclui pedido cancelado de R$ 200,00, mas não um em produção. | `podeExcluirPedido` em `domain/permissions.ts` |
 | Valor manual no pagamento | ✅ | ✅ | ❌ só Pago 50%/Pago | ❌ | Equipe registra manual de R$ 30,00 num total de R$ 200,00; cliente não consegue. | `criar` em `pedidos-criar.service.ts` (`VALOR_MANUAL_SOMENTE_EQUIPE`) |
 | Cadastrar/editar/excluir produto, foto e gabarito | ✅ | ❌ | ❌ | ❌ | Só a adm troca o banner de R$ 60,00/m² para R$ 65,00/m². | `podeGerenciarProdutos` em `domain/permissions.ts`; `products.service.ts` |
@@ -486,10 +614,30 @@ Perfis: **administradora** (`admin`), **atendente**, **designer gráfico**
 
 ## Contradições para a Suelen decidir
 
-Levantadas em 15/12/2026 comparando código, `README.md` e
-`docs/MANUAL.md`. **Nada foi corrigido**: cada item traz as versões
-divergentes e a pergunta. A correção (de documento ou de código) só entra
-em rodada própria, com o OK da Suelen.
+O levantamento de 15/12/2026 abaixo preserva as perguntas originais.
+Acompanhe o estado atual por número. Alinhar a descrição ao comportamento
+observado não autoriza alterar regras comerciais.
+
+| Itens | Estado após a revisão 01B |
+| --- | --- |
+| 1 e 5 | Decisões anteriores preservadas abaixo. |
+| 4 e 12 | Suelen aprovou o marco duplo do prazo e os destinatários dos pedidos, com as restrições de P01 e N01. |
+| 2, 3 e 11 | [Instalação](INSTALACAO.md) §9.1 e [manual](MANUAL.md) §§16.4 e 23.6 descrevem a operação. Confirmar com Suelen a redação comercial e a exibição do saldo. |
+| 6, 9 e 10 | As descrições de cadastro, status e descontos refletem registros anteriores e a implementação. Preservar as decisões existentes e confirmar lacunas com Suelen. |
+| 13 | A01 define apenas a aprovação interna. Validar com Suelen as demais permissões resumidas no README, inclusive finalização e edição de status. |
+| 7, 8 e 14 | Juros, contratação posterior de arte e prazo padrão permanecem pendentes. |
+
+**Limites de interpretação.** A regra 23 da referência restringe o valor
+manual a administradora e atendente. Em `pedidos-criar.service.ts`, a
+validação `VALOR_MANUAL_SOMENTE_EQUIPE` verifica o caso do cliente. Esse
+trecho isolado não concede a modalidade a outros perfis. Confirmar com
+Suelen o alcance para designer e perfis personalizados antes de ampliá-la.
+A indicação de 50% como sinal não cancela a opção de pagamento integral.
+
+As perguntas históricas abaixo não revogam decisões posteriores. Divergências
+ainda abertas só podem ser corrigidas em rodada própria com o OK de Suelen.
+
+### Histórico das divergências
 
 1. ~~**Valor da arte: fixo por pedido × individual por produto.**~~
    **Resolvida em 21/12/2026 (Rodada 5, manual §55):** arte por produto
@@ -651,6 +799,11 @@ conferidas no servidor: `site.personalizar` edita/publica,
 `site.restaurar_padrao` volta versão. São **111 rotas**. Só no dev;
 produção só com `PUBLICAR`. Detalhe no manual §66.
 
+## Regras 59 a 66
+
+Continuação da [referência dos agentes](REFERENCIA.md). Os números de
+rotas e os estados de publicação são históricos.
+
 59. **Dados: exportar/importar com permissão e prévia (Fase 4, Rodada
     4B; manual §67).** `dados.exportar`/`dados.importar` nascem só da
     administradora e o servidor confere em cada rota (perfil
@@ -666,7 +819,7 @@ produção só com `PUBLICAR`. Detalhe no manual §66.
     nomeando o problema.
 
 60. **Integrações: webhooks assinados e chaves somente leitura (Fase
-    4, Rodada 4C; manual §68).** `integracoes.gerenciar` é sensível:
+    4, Rodada 4C; manual §68, V27 aplicada só no D1 dev).** `integracoes.gerenciar` é sensível:
     nasce só da administradora (V27) e só funciona para `role=admin`,
     mesmo gravada em perfil personalizado; servidor confere antes de
     validar o corpo. Webhook só para HTTPS público (sem rede
@@ -728,13 +881,15 @@ produção só com `PUBLICAR`. Detalhe no manual §66.
 
 64. **Planos e licença local sem trancar (Fase 5, Rodada 5C; manual
     §72).** Licença Ed25519 conferida localmente com chave pública do
-    ambiente; privada nunca na instalação/repo/chat e nenhuma chave
-    real gerada sem decisão da dona. Sem consulta central. Atual sem
+    ambiente (`LICENSE_PUBLIC_KEY`). Nesta rodada não se gerou chave real. Nunca armazene a chave
+    privada na instalação, no repositório ou no chat. Gerar uma chave real
+    exige decisão da dona. Sem consulta central. Atual sem
     licença = legado sem trava; nova sem licença = gratuito. Teste
     completo pelo período assinado, gratuito com limites claros,
     pago por equipe/volume/armazenamento/integrações/suporte, limites
     configuráveis na licença. Carência de 30 dias com tudo; depois
-    só recurso novo pago pausa. Login, leitura, pedidos, cliente novo
+    só recurso novo pago pausa (nova integração ou chave, equipe acima do
+    gratuito). Login, leitura, pedidos, cliente novo
     e exportação sempre; volume/armazenamento só avisam, nada apaga.
     Relógio para trás não estende. `site.licenca` sensível só da
     administradora; V29 aditiva; **131 rotas**; só dev, sem
@@ -742,12 +897,14 @@ produção só com `PUBLICAR`. Detalhe no manual §66.
 
 65. **Painel central só de metadados (Fase 5, Rodada 5D; manual §73,
     `docs/CENTRAL.md`).** Central é app separado (`apps/central`),
-    com D1 próprio em código/migration e **nenhum** binding,
+    com D1 próprio e apenas o binding `CENTRAL_DB`. Sem binding,
     credencial ou login automático para instalação: nunca cliente,
     pedido, produto, valor ou arquivo de gráfica. Heartbeat
-    desligado por padrão, lista fechada assinada Ed25519 com nonce/
+    desligado por padrão, lista fechada em `packages/regras/src/heartbeat.ts`
+    assinada Ed25519 com nonce/
     janela anti-replay; central fora não derruba login/pedido e a
-    licença segue local. Emitir licença é preparar/registrar — a
+    licença segue local. Pagamento manual, registro de suporte, encerramento e
+    auditoria ficam no central. Emitir licença é preparar/registrar — a
     privada nunca entra no central/repo/chat. Auth da dona sem
     credencial real nesta rodada (hash PBKDF2, sessão segura, TOTP
     na estreia). **Central não publicado, nenhum recurso/piloto
