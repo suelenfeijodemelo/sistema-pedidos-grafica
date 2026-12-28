@@ -11,6 +11,17 @@ Dev (branch `dev`, sem e-mail/WhatsApp e sem dados de clientes): https://cardgra
 
 ## [Não lançado]
 
+### Rodada 01B — fechamento documental
+
+- Atualizado o README com as 138 rotas inventariadas em `41a07c1` e
+  identificadas as contagens históricas.
+- Esclarecidos o sinal de 50%, o pagamento integral e os dois marcos do
+  prazo de produção na [regra 11](docs/REFERENCIA.md).
+- Registrados os limites de `estudo`, o Preview planejado sem custo e o
+  plano de rollback antes da produção. Separados os fluxos de repositório
+  novo e existente no [§11](docs/INSTALACAO.md#11-publicar-no-github).
+- Atualizadas as referências da [matriz](docs/auditoria/matriz-01b.md).
+
 ### Rodada 01B — revisão documental
 
 - Compactado o [guia de entrada](AGENTS.md) e transferidas as regras para a

@@ -55,6 +55,9 @@ a sobreposição a Suelen antes de editar. Não substitua trabalho alheio.
   Respeite a autorização para cada ação. Merge somente com aprovação explícita
   de Suelen. A integração tem como base `dev`.
 
+A branch `estudo` serve apenas para leitura e exercícios. O Preview está
+planejado e depende de custo zero. Veja os [limites de uso](docs/REGRAS.md#branches-e-ambientes).
+
 ## Segurança e ambientes
 
 Consulte a [tabela de recursos](docs/REGRAS.md#ambientes) antes de operar.
@@ -66,8 +69,8 @@ dado real de clientes. Nunca apague banco, bucket, dados ou segredos sem
 confirmação explícita da dona.
 
 **Produção exige que Suelen escreva `PUBLICAR`.** Mesmo com essa autorização,
-confirme o CI verde, liste as migrations e faça o backup do D1 antes de
-publicar. A `main` protegida exige PR e `check` aprovado. São proibidos
+prepare o [plano de rollback](docs/REGRAS.md#plano-de-rollback), confirme
+o CI verde, liste as migrations e faça o backup do D1 antes de publicar. A `main` protegida exige PR e `check` aprovado. São proibidos
 force push e exclusão. Confira o sistema no ar após a publicação autorizada.
 
 Siga as regras de trabalho 14, 16 e 17 e a [operação §4](docs/OPERACAO.md).

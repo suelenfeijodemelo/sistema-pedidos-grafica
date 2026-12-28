@@ -50,7 +50,10 @@ olhar no código:
 
 **Backend Node/TypeScript**
 
-- **API REST** com ~40 endpoints, verbos/status HTTP corretos, envelope de
+- **API REST** com **138 rotas** na base `41a07c1`, conforme o
+  [inventário da API](apps/api/src/__tests__/integracao/rotas.ts). Cada par
+  de método HTTP e caminho conta uma vez. A API usa verbos e códigos HTTP
+  apropriados, com envelope de
   sucesso `{ data, meta? }` e de erro `{ codigo, mensagem, detalhes? }`
   ([`apps/api/src/routes/`](apps/api/src/routes),
   [`http/errors.ts`](apps/api/src/http/errors.ts)).
@@ -126,7 +129,7 @@ O sistema organiza esse fluxo de ponta a ponta:
 
 1. **Cliente** vê o catálogo com foto e preço, monta o pedido (com medidas
    em metros quando o produto é por m²), envia a arte ou contrata a criação
-   e paga 50% de sinal para finalizar.
+   e finaliza com sinal de 50% ou pagamento integral.
 2. **Equipe** (administrador/atendente) registra pedidos de balcão/WhatsApp,
    seleciona cliente já cadastrado, gera o orçamento formatado e envia pelo
    WhatsApp, PDF ou imagem.
@@ -412,7 +415,7 @@ consultam a vitrine pública e precisam entrar para concluir o pedido.
 | Excluir status personalizado      | ✅            | ❌                               | ❌                      |
 | Excluir pedido                    | qualquer      | só cancelado, se tiver permissão | ❌                      |
 | Ver/criar pedidos                 | todos         | todos                            | só os próprios          |
-| Finalizar pedido                  | sim           | sim                              | só pagando 50% de sinal |
+| Finalizar pedido                  | sim           | sim                              | sinal de 50% ou pagamento integral |
 | Criar/editar status personalizado | sim           | sim                              | não                     |
 | Trocar e-mail já cadastrado       | sim           | não                              | não                     |
 | Personalizar dashboard/retirada   | ✅            | ❌                               | ❌                      |
@@ -931,7 +934,7 @@ npm run db:migrate:remote         # aplicar no D1 de produção
   pagamento são colunas separadas (V13) porque são fatos independentes
   do negócio: normalizar os dois num campo só obrigava um a esconder o
   outro.
-- **Cliente protegido de si mesmo**: só finaliza com 50% de sinal, sem
+- **Cliente protegido de si mesmo**: finaliza com sinal de 50% ou pagamento integral, sem
   “a combinar”, com dados do perfil logado e prazo do produto.
 
 ## Segurança
@@ -1014,8 +1017,8 @@ sem banco. Além deles, os **testes de integração**
 (`apps/api/src/__tests__/integracao/`, mapa completo em
 [`docs/TESTES.md`](docs/TESTES.md)) chamam a aplicação Hono de verdade
 sobre **SQLite real** (adaptador local, migrations versionadas, sem mocks
-de repositório): um guarda-chuva falha se existir rota da API sem teste,
-todas as 121 rotas têm casos completos por perfil (conta/acesso,
+de repositório). Na base `41a07c1`, o inventário reúne 138 rotas.
+Os testes incluem cenários por perfil (conta/acesso,
 catálogo/status, pedidos/pagamento/arte/anexos/exclusão/responsáveis
 por etapa, personalização/editor visual com rascunho e versões/restaurar padrão/pontos/clientes,
 notificações, CEP, acabamentos, abandonados/recuperação, permissões, senha temporária, recibo assinado e exportação/importação de dados), incluindo fluxos
@@ -1040,6 +1043,14 @@ com o D1/R2 reais da Cloudflare (a integração usa SQLite local real e a
 consulta de CEP é substituída por resposta falsa); a validação visual
 continua manual no link publicado, com a fumaça conferindo que ele
 responde.
+
+### Histórico das contagens de rotas
+
+Os totais de 73, 78, 84, 88, 92, 98, 121 e 131 rotas descrevem etapas
+anteriores. As contagens por migration e por rodada valem para a data de
+cada registro. O total do inventário mede pares de método e caminho.
+A cobertura dos cenários por perfil e os resultados da suíte são medidas
+separadas.
 
 Na rodada agendada de testes de **25/12/2026**, o guarda-chuva
 confirmou **98 rotas** (14 novas desde 23/12: Fase 2 e Fase 3
@@ -1189,9 +1200,9 @@ Passo a passo completo na seção 9 de [INSTALACAO.md](docs/INSTALACAO.md). Resu
 - **Frete não é calculado** (entrega é combinada; retirada usa pontos
   cadastrados).
 - **Pilotos (5B)**: roteiro manual assistido + simulação/pré-voo em [`docs/PILOTOS.md`](docs/PILOTOS.md); nenhum piloto real criado, health expõe versão/schema.
-- **Testes**: unitários de domínio/services e integração das 131 rotas
-  da API com SQLite real (sem mocks de repositório, `docs/TESTES.md`);
-  falta suíte end-to-end no navegador e teste com D1/R2 reais além da
+- **Testes**: unitários de domínio e serviços e integração com SQLite real
+  (sem mocks de repositório, [plano de testes](docs/TESTES.md)). A base
+  `41a07c1` tem 138 rotas inventariadas. Ainda falta suíte end-to-end no navegador e teste com D1/R2 reais além da
   fumaça pública do ambiente dev.
 - Docker/PostgreSQL local foi validado por testes da camada de tradução e
   pelo modo SQLite; a primeira subida completa com Postgres deve ser

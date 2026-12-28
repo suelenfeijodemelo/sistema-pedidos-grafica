@@ -48,7 +48,8 @@ este documento, o assistente deve avisar antes de executar.
     **próximo backup** (decisão da Suelen em 14/12/2026 sobre o
     `cardgraf-db-backup-teste-20261214`), nunca antes sem ela pedir.
 17. **Publicação em produção** (quando ela escrever `PUBLICAR`): antes,
-    fazer backup do D1 de produção, confirmar o CI verde e listar as
+    preparar o [plano de rollback](#plano-de-rollback), fazer backup
+    do D1 de produção, confirmar o CI verde e listar as
     migrations que serão aplicadas; a `main` é protegida (ruleset criado
     pela dona em 14/12/2026: pull request obrigatório + status check
     `check` aprovado, sem force push e sem exclusão); depois, conferir
@@ -86,6 +87,15 @@ este documento, o assistente deve avisar antes de executar.
 - **Local e Codex Cloud** — são espaços de trabalho. Confira a branch e
   o SHA mesmo após restaurar uma sessão. Use dados fictícios. Um checkout
   local não indica o que está publicado na [Cloudflare](#ambientes).
+- **Estudo** — `estudo` deriva de `dev` e recebe atualizações a partir dela.
+  Use somente para leitura e exercícios (manual §76). Não desenvolva
+  entregas oficiais nem publique a partir dessa branch. Qualquer
+  aproveitamento exige avaliação e autorização explícita de Suelen,
+  sem integração automática.
+- **Preview** — ambiente planejado para revisão isolada, ainda sem
+  provisionamento. Antes de criá-lo, confirme custo zero, disponibilidade
+  nas cotas gratuitas e aprovação prévia de Suelen. Isole os dados e use
+  apenas dados fictícios, sem credenciais nem recursos de produção.
 - **Entrega** — registre commits por tema. Autorização para um commit local
   não inclui push, PR, merge, deploy ou publicação. Confirme o escopo de
   cada operação com Suelen. Para `main` e produção, siga as regras 6 e 17.
@@ -95,6 +105,25 @@ e novas, verificações não executadas e o link do ambiente testado. Se não
 houve publicação, indique que o link remoto não contém a alteração local.
 Atualize o [changelog](../CHANGELOG.md) e consulte a
 [baseline da Rodada 01](TESTES.md#baseline-cloud-da-rodada-01).
+
+### Plano de rollback
+
+Antes de publicar em produção, registre o plano de retorno junto ao
+procedimento de [operação](OPERACAO.md). Mantenha todas as exigências
+das regras 6, 14 e 17.
+
+1. Identifique a última versão estável, os recursos afetados, as migrations
+   previstas e os backups verificados. Confira se a versão anterior funciona
+   com o esquema e os dados após a mudança.
+2. Defina critérios para interromper a publicação ou voltar à versão estável,
+   como falha de saúde ou indisponibilidade de um fluxo essencial. Descreva
+   como retornar a aplicação e quem executará a operação autorizada.
+3. Trate separadamente a recuperação dos dados. Se o esquema for incompatível,
+   voltar apenas o Worker pode falhar. Documente a recuperação compatível e
+   o risco de perder gravações recentes. Não edite migrations aplicadas nem
+   restaure ou sobrescreva dados sem autorização explícita de Suelen.
+4. Após o retorno, confira versão, saúde, integridade dos dados e fluxos
+   afetados. Registre os resultados e comunique qualquer pendência.
 
 ## Decisões da Rodada 01B
 

@@ -80,11 +80,18 @@ de pagamentos, confira também os [pontos em aberto](REGRAS.md#contradições-pa
     de **2,99% a.m.** (1x sem juros), constante única em
     `packages/regras/src/pagamento.ts` (Passo 12, Rodada 1: tela e
     servidor importam da mesma fonte, sem espelho).
-11. Cliente só finaliza pagando **50% na 1ª entrada**, sem "a combinar",
-    enviando a arte **ou** contratando criação pelo valor de cada
-    produto (regra 47; somado ao total). Com R2 indisponível, pop-up claro + saída (contratar/WhatsApp);
-    nunca travar o cliente. Cliente usa dados do perfil logado e **não**
-    escolhe prazo: prazo vem do produto/variação.
+11. O cliente finaliza com **sinal de 50% na primeira entrada** ou
+    **pagamento integral**, sem valor manual nem “a combinar”. Com sinal,
+    o saldo é devido na retirada ou antes da entrega (regra 17).
+    **Finalizar o pedido não inicia o prazo de produção.** O prazo começa
+    quando a arte estiver aprovada e o pagamento exigido pela modalidade
+    estiver confirmado, independentemente da ordem. Vale o segundo dos
+    dois marcos, conforme [P01](REGRAS.md#p01--início-do-prazo-de-produção).
+    O cliente usa os dados do perfil logado e envia a arte ou contrata a
+    criação pelo valor de cada produto, somado ao total (regra 47). Se o R2
+    estiver indisponível, mostre um aviso com as opções de contratar a arte
+    ou enviá-la pelo WhatsApp, sem bloquear o cliente. O prazo vem do
+    produto ou da variação. O cliente não escolhe o prazo.
 12. Variações têm foto/descrição/prazo próprios; produto tem prazo de
     produção. Sem tarja "simulado". Logo nos orçamentos (SVG em
     `apps/web/src/assets/`). LGPD: aceite registrado (data+versão) é
